@@ -25,8 +25,8 @@ which the type check rejects, since it cannot see that the environment gives the
 | `TracingSettings` | `OTEL_TRACES_EXPORTER`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT`, and the Node services' `ENABLE_OPENTELEMETRY` with `OTEL_SPAN_PROCESSOR` | off; an OTLP endpoint alone turns on OTLP |
 | `ElicitationSettings` | `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`, `ELICITATION_REQUEST_STATE_KEYS` (a JSON list of secrets of at least 32 characters, shared by every replica) | 120 s; no keys, so each process seals under its own. The timeout applies up to protocol 2025-11-25 only; 2026-07-28 has no answer timeout. The first key seals and every key opens, so a key can rotate. `packages/mcp-elicitation` reads it; the keys only let another replica take an answer when every replica shares that package's store. |
 
-The Postgres names are the ones the base Helm chart injects, and the Zitadel names match
-`unique_mcp.auth.zitadel.ZitadelOIDCProxySettings`. A service with a second upstream reads its
+The Postgres names are the ones the base Helm chart injects, and the Zitadel names are
+`ZITADEL_*`, which `mcp-zitadel` reads through `ZitadelSettings`. A service with a second upstream reads its
 retries under another prefix: `RetrySettings(_env_prefix="BILLING_RETRY_")`.
 
 ## Install
