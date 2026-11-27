@@ -5,6 +5,7 @@ FROM python:3.14-slim-trixie@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d
 COPY --from=ghcr.io/astral-sh/uv:0.12.10@sha256:2bb3ebca0a796a155094a27773d290c4b074572e6107f171d88d086682fd2500 /uv /bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 UV_PROJECT_ENVIRONMENT=/app/.venv
 WORKDIR /workspace/services/polixis-mcp
+COPY packages/mcp-auth /workspace/packages/mcp-auth
 COPY packages/mcp-configs /workspace/packages/mcp-configs
 COPY packages/mcp-observability /workspace/packages/mcp-observability
 COPY packages/mcp-openapi /workspace/packages/mcp-openapi
