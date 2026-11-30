@@ -1296,7 +1296,7 @@
             }
           ],
           "default": null,
-          "description": "Only these forms, e.g. `10-K`, `8-K`, `DEF 14A`; a form matches its amendments too."
+          "description": "Only these forms, e.g. `10-K`, `8-K`, `DEF 14A`; a form matches its amendments too; list an amendment such as `8-K/A` only with other amendments."
         },
         "limit": {
           "default": 20,

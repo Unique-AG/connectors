@@ -24,6 +24,17 @@ from edgar_mcp.upstream import UpstreamError
 _DISPLAY_NAME = re.compile(r"(?P<name>.*?)\s*(?:\((?P<tickers>[^()]*)\)\s*)?\(CIK \d+\)\s*")
 
 
+class MixedFormsError(Exception):
+    """Amendments listed with other forms, which the SEC's search can't combine."""
+
+    def __init__(self, *, amendments: list[str], others: list[str]) -> None:
+        super().__init__(
+            f"Search {', '.join(amendments)} apart from {', '.join(others)}: the SEC's search "
+            "can't combine amendments with other forms. A form matches its own amendments, so "
+            f"`{amendments[0][:-2]}` includes `{amendments[0]}`."
+        )
+
+
 class SearchUnavailableError(Exception):
     """The SEC's full-text search failed, which is never "nothing matched"."""
 
@@ -50,7 +61,7 @@ async def search_filings(
     spec = SearchSpec(
         query=query,
         ciks=ciks,
-        forms=sorted({form.strip().upper() for form in forms}),
+        forms=_searchable_forms(forms),
         since=since.isoformat() if since else "",
         until=until.isoformat() if until else "",
     )
@@ -93,6 +104,19 @@ async def search_filings(
             total_is_exact=total.relation == "eq", past_end=not selected and total.value > 0
         ),
     )
+
+
+def _searchable_forms(forms: list[str]) -> list[str]:
+    """`forms` without an amendment whose form is listed too. The SEC reads a listed `X/A` as
+    "amendments only" for every form listed, so `10-K` with `10-K/A` would answer 10-K/As alone.
+    """
+    asked = {form.strip().upper() for form in forms}
+    kept = sorted(form for form in asked if not form.endswith("/A") or form[:-2] not in asked)
+    amendments = [form for form in kept if form.endswith("/A")]
+    others = [form for form in kept if not form.endswith("/A")]
+    if amendments and others:
+        raise MixedFormsError(amendments=amendments, others=others)
+    return kept
 
 
 def _hit(hit: SearchHit) -> FilingHit:

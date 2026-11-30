@@ -71,6 +71,31 @@ async def test_passes_the_filters_to_the_sec(call_tool: CallTool, sec: FakeSec) 
     }
 
 
+async def test_searches_a_form_with_its_amendments_when_both_are_listed(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    await call_tool("search_filings", {"query": "material weakness", "forms": ["10-K", "10-K/A"]})
+
+    assert searches(sec)[0]["forms"] == "10-K"
+
+
+async def test_searches_amendments_listed_alone_as_given(call_tool: CallTool, sec: FakeSec) -> None:
+    await call_tool("search_filings", {"query": "material weakness", "forms": ["10-k/a", "8-K/A"]})
+
+    assert searches(sec)[0]["forms"] == "10-K/A,8-K/A"
+
+
+async def test_refuses_an_amendment_listed_with_another_form_instead_of_answering_no_matches(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    with pytest.raises(ToolError, match="Search 8-K/A apart from 10-K"):
+        await call_tool(
+            "search_filings", {"query": "material weakness", "forms": ["10-K", "8-K/A"]}
+        )
+
+    assert searches(sec) == []
+
+
 async def test_pages_through_the_hits_with_its_cursor(call_tool: CallTool, sec: FakeSec) -> None:
     sec.search.hits = [search_hit(number) for number in range(130)]
     arguments: dict[str, object] = {"query": "revenue", "limit": 50}

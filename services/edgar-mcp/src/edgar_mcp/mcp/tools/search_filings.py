@@ -13,7 +13,7 @@ from edgar_mcp.mcp.dependencies import get_upstream
 from edgar_mcp.mcp.inputs.company import Company
 from edgar_mcp.upstream import Upstream
 
-_ERRORS = (contexts.CompanyNotFoundError, contexts.InvalidCursorError)
+_ERRORS = (contexts.CompanyNotFoundError, contexts.InvalidCursorError, contexts.MixedFormsError)
 
 
 @tool(
@@ -38,7 +38,7 @@ async def search_filings(
         list[str] | None,
         Field(
             description="Only these forms, e.g. `10-K`, `8-K`, `DEF 14A`; a form matches its "
-            "amendments too.",
+            "amendments too; list an amendment such as `8-K/A` only with other amendments.",
             max_length=20,
         ),
     ] = None,

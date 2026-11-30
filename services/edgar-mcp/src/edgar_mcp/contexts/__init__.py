@@ -22,6 +22,7 @@ from edgar_mcp.contexts.financials import GetFinancialsResult
 from edgar_mcp.contexts.financials import PeriodType
 from edgar_mcp.contexts.financials import TooManyValuesError
 from edgar_mcp.contexts.financials import UnknownMetricError
+from edgar_mcp.contexts.search import MixedFormsError
 from edgar_mcp.contexts.search import search_filings
 from edgar_mcp.contexts.search import SearchFilingsResult
 from edgar_mcp.contexts.search import SearchUnavailableError
@@ -37,6 +38,7 @@ __all__ = [
     "GetFinancialsResult",
     "InvalidCursorError",
     "ListFilingsResult",
+    "MixedFormsError",
     "NotReadableError",
     "PhraseNotSearchableError",
     "PeriodType",
