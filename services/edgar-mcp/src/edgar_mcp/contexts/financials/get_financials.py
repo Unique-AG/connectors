@@ -217,20 +217,26 @@ def _contract_revenue_is_fees(
     """Whether contract revenue leaves out a lender's interest income in one of `targets`."""
     asked = {period.end for period in targets}
 
-    def by_end(concepts: list[str]) -> dict[date, float]:
+    def by_end(concepts: list[str]) -> dict[date, Reported]:
         values = reported_values(facts, concepts=concepts, period_type=period_type, periods=history)
-        return {end: figure.fact.val for end, figure in values.items() if end in asked}
+        return {end: figure for end, figure in values.items() if end in asked}
 
     contract = by_end(sorted(BANK_FEES_ONLY))
     noninterest = by_end([NONINTEREST_INCOME])
     interest_by_concept = [by_end([concept]) for concept in INTEREST_INCOME]
     for end, fees in contract.items():
         interest = max(
-            (values[end] for values in interest_by_concept if end in values), default=None
+            (
+                values[end].fact.val
+                for values in interest_by_concept
+                if end in values and values[end].unit == fees.unit
+            ),
+            default=None,
         )
         if interest is None or interest <= 0:
             continue
-        if interest >= fees or (end in noninterest and interest >= _BANK_INTEREST_SHARE * fees):
+        share = _BANK_INTEREST_SHARE if end in noninterest else 1
+        if interest >= share * fees.fact.val:
             return True
     return False
 

@@ -529,3 +529,26 @@ async def test_keeps_a_zero_revenue_when_interest_income_is_zero_too(
     result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
 
     assert [(end, value) for _, end, value, _ in figures(result)] == [("2026-09-26", 0)]
+
+
+async def test_compares_interest_with_contract_revenue_only_in_the_same_currency(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    fees = fact("2026-09-26", 5_000_000, accession, start="2025-09-28", filed=filed)
+    interest = fact("2026-09-26", 600_000_000, accession, start="2025-09-28", filed=filed)
+    load(
+        persistence,
+        apple_facts(
+            Revenues=concept("Revenues", "USD", []),
+            SalesRevenueNet=concept("Sales", "USD", []),
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept(
+                "Contract revenue", "USD", [fees]
+            ),
+            InterestIncomeExpenseNet=concept("Net interest income", "JPY", [interest]),
+        ),
+    )
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [(end, value) for _, end, value, _ in figures(result)] == [("2026-09-26", 5_000_000)]

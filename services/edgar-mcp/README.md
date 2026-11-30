@@ -129,11 +129,12 @@ Each alias lists its concepts from the most to the least exact. A fallback that 
 something else, such as net income after preferred dividends or cash including restricted cash,
 adds a note. Banks and lenders: contract revenue leaves out interest income (ASC 606), so at a bank
 it covers fees alone. A company counts as a bank or lender when, in one of the periods asked for,
-interest income (operating, or net) is at least the contract revenue, or at least a quarter of it in
-a bank-format income statement, one that reports non-interest income. Then `revenue` leaves the
-contract concepts out for every period asked for and, with nothing left, says to ask for interest
-income and non-interest income. A company whose interest on its cash is large next to its revenue
-keeps it: it reports no non-interest income.
+interest income (operating, or net) is above zero, in the contract revenue's unit, and at least the
+contract revenue, or at least a quarter of it in a bank-format income statement, one that reports
+non-interest income. Then `revenue` leaves the contract concepts out for every period asked for
+and, with nothing left, says to ask for interest income and non-interest income. A company whose
+interest income is below its contract revenue, and which reports no non-interest income, keeps its
+revenue.
 
 #### Limits
 
