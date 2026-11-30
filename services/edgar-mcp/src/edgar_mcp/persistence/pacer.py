@@ -107,7 +107,7 @@ class PostgresPacer:
         give_up_at = asyncio.get_running_loop().time() + self._settings.tool_wait_seconds
         turn = await self._take_turn(kind, give_up_at=give_up_at)
         try:
-            await self._wait_for_slot(turn, give_up_at=give_up_at)
+            await self._wait_for_slot(turn)
             yield
         finally:
             await self._give_back(turn)
@@ -162,19 +162,17 @@ class PostgresPacer:
             )
         return _Turn(lease_id=lease_id, starts_in_seconds=starts_in_seconds)
 
-    async def _wait_for_slot(self, turn: _Turn, *, give_up_at: float) -> None:
-        """Sleeps until the turn's slot. Another request may have been throttled meanwhile: its
-        pause holds this turn back too, or makes the call busy when it lasts past `give_up_at`.
+    async def _wait_for_slot(self, turn: _Turn) -> None:
+        """Sleeps until the turn's slot. If another request was throttled meanwhile, the call
+        answers busy: this slot was handed out before the pause, so sending when the pause ends
+        would start alongside the turns spaced after it.
         """
         if turn.starts_in_seconds <= 0:
             return
         await asyncio.sleep(turn.starts_in_seconds)
         pause_left = await self._pause_left_seconds()
-        if pause_left <= 0:
-            return
-        if asyncio.get_running_loop().time() + pause_left > give_up_at:
+        if pause_left > 0:
             raise SecBusyError(pause_left)
-        await asyncio.sleep(pause_left)
 
     async def _give_back(self, turn: _Turn) -> None:
         async with self._database.begin() as session:

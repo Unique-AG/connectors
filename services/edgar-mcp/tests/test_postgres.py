@@ -249,8 +249,9 @@ async def test_answers_busy_while_every_lease_is_held(open_one: OpenPersistence)
 
 
 @pytest.mark.usefixtures("persistence")
-async def test_a_pause_set_while_a_turn_waits_for_its_slot_holds_it_back(
-    open_one: OpenPersistence,
+@pytest.mark.parametrize("pause_seconds", [1, 60], ids=["shorter_than_the_wait", "longer"])
+async def test_a_pause_set_while_a_turn_waits_for_its_slot_makes_the_call_busy(
+    open_one: OpenPersistence, pause_seconds: int
 ) -> None:
     async with open_one(requests_per_second=1, tool_wait_seconds=5) as persistence:
         async with persistence.pacer.hold("document"):
@@ -262,12 +263,12 @@ async def test_a_pause_set_while_a_turn_waits_for_its_slot_holds_it_back(
 
         waiting = asyncio.create_task(second_turn())
         await asyncio.sleep(0.2)
-        await persistence.pacer.pause(60)
+        await persistence.pacer.pause(pause_seconds)
 
         with pytest.raises(SecBusyError) as busy:
             await waiting
 
-    assert 55 < busy.value.retry_after_seconds <= 60
+    assert 0 < busy.value.retry_after_seconds <= pause_seconds
 
 
 async def test_a_pause_holds_back_every_process(
