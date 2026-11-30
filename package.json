@@ -41,6 +41,7 @@
   "packageManager": "pnpm@10.34.5",
   "pnpm": {
     "overrides": {
+      "cron": "4.4.2",
       "esbuild": "0.28.2",
       "uuid@<11.1.1": "11.1.1",
       "deepmerge-ts@<8.0.0": "8.0.2",
