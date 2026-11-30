@@ -24,6 +24,11 @@ from tests.fake_funds import trust_submissions
 from tests.fake_sec import FakeSec
 from tests.fake_sec import FUND_TICKERS
 
+TOTAL_MARKET_INDEX = (
+    "https://www.sec.gov/Archives/edgar/data/36405/000003640526000700/"
+    "0000036405-26-000700-index.htm"
+)
+
 
 @pytest.fixture(autouse=True)
 def fund_filings(sec: FakeSec) -> None:
@@ -71,8 +76,10 @@ async def test_lists_the_largest_holdings_first(call_tool: CallTool) -> None:
     result = await call_tool("get_fund_holdings", {"fund": TOTAL_MARKET, "limit": 2})
 
     assert holdings(result)[0] == {
+        "title": "EXAMPLE TOTAL MARKET INDEX FUND NPORT-P 2026-09-30: Northwind Traders "
+        "(123456789)",
         "name": "Northwind Traders",
-        "title": "NORTHWIND TRADERS",
+        "security": "NORTHWIND TRADERS",
         "cusip": "123456789",
         "isin": "US1234567890",
         "balance": 1000.0,
@@ -84,6 +91,7 @@ async def test_lists_the_largest_holdings_first(call_tool: CallTool) -> None:
         "asset_category": "EC",
         "issuer_category": "CORP",
         "country": "US",
+        "url": TOTAL_MARKET_INDEX,
     }
     assert [row["value_usd"] for row in holdings(result)] == [500.0, 300.0]
     assert result["holdings_count"] == 3
@@ -210,8 +218,21 @@ async def test_reads_foreign_currencies_conditional_categories_and_derivatives(
     assert by_name["Northwind Realty"]["issuer_category"] == "OTHER: REIT"
     future = by_name["S&P500 EMINI FUT Dec26"]
     assert (future["isin"], future["country"], future["issuer_category"]) == (None, None, "OTHER")
+    assert str(future["title"]).endswith(": S&P500 EMINI FUT Dec26 (ESZ6)")
     assert by_name["Litware Inc"]["value_usd"] is None
     assert any("unrealized gain or loss" in note for note in notes(result))
+
+
+async def test_gives_each_holding_a_title_unique_in_the_report(call_tool: CallTool) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": INTERNATIONAL, "limit": 10})
+    titles = [str(row["title"]) for row in holdings(result)]
+
+    assert len(set(titles)) == len(titles) == 6
+    assert [title for title in titles if "Fabrikam" in title] == [
+        "EXAMPLE INTERNATIONAL INDEX FUND NPORT-P 2026-07-31: Fabrikam Inc (111111111), row 4",
+        "EXAMPLE INTERNATIONAL INDEX FUND NPORT-P 2026-07-31: Fabrikam Inc (111111111), row 5",
+    ]
+    assert {row["url"] for row in holdings(result)} == {filing(result)["url"]}
 
 
 async def test_does_not_keep_a_page_the_sec_sends_instead_of_a_report(

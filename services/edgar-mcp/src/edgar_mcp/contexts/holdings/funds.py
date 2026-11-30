@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date
 from datetime import timedelta
 
@@ -445,8 +446,13 @@ def _holdings(
 ) -> FundHoldingsResult:
     name = found.name or found.trust.name
     filing_ref = _filing_ref(filing, cik=found.trust.cik, name=name, period=report.period)
+    titles = _titles(report.holdings, prefix=f"{name} {filing.form} {report.period.isoformat()}")
     holdings = sorted(
-        (_holding(row) for row in report.holdings), key=lambda row: -(row.value_usd or 0.0)
+        (
+            _holding(row, title=title, url=filing_ref.url)
+            for row, title in zip(report.holdings, titles, strict=True)
+        ),
+        key=lambda row: -(row.value_usd or 0.0),
     )
     offset = decode_cursor(cursor, accession=filing.accession) if cursor else 0
     page = holdings[offset : offset + limit]
@@ -482,10 +488,27 @@ def _holdings(
     )
 
 
-def _holding(row: NportHolding) -> FundHolding:
+def _titles(rows: list[NportHolding], *, prefix: str) -> list[str]:
+    """A title per holding, unique within the report, since Unique merges citations by title
+    and link: the issuer and its identifier, then its row number when that still repeats.
+    """
+    names = [
+        f"{row.name or row.title or 'Unnamed holding'}"
+        f"{f' ({row.identifier})' if row.identifier else ''}"
+        for row in rows
+    ]
+    repeated = Counter(names)
+    return [
+        f"{prefix}: {name}{f', row {number}' if repeated[name] > 1 else ''}"
+        for number, name in enumerate(names, start=1)
+    ]
+
+
+def _holding(row: NportHolding, *, title: str, url: str) -> FundHolding:
     return FundHolding(
+        title=title,
         name=row.name,
-        title=row.title,
+        security=row.title,
         cusip=row.cusip,
         isin=row.isin,
         balance=row.balance,
@@ -497,6 +520,7 @@ def _holding(row: NportHolding) -> FundHolding:
         asset_category=row.asset_category,
         issuer_category=row.issuer_category,
         country=row.country,
+        url=url,
     )
 
 
@@ -535,12 +559,16 @@ class FundRef(BaseModel):
 
 
 class FundHolding(BaseModel):
-    """One holding of the N-PORT report."""
+    """One holding of the N-PORT report, a citation record."""
 
+    title: str = Field(
+        description="The fund, form, period and holding, unique within the report, e.g. "
+        "`VANGUARD 500 INDEX FUND NPORT-P 2026-09-30: NVIDIA Corp (67066G104)`."
+    )
     name: str | None = Field(
         description="The issuer, e.g. `NVIDIA Corp`; for a derivative without one, its title."
     )
-    title: str | None = Field(description="The security, as the fund names it.")
+    security: str | None = Field(description="The security, as the fund names it.")
     cusip: str | None = Field(description="Its CUSIP, when it has one.")
     isin: str | None = Field(description="Its ISIN, when the fund gives one.")
     balance: float | None = Field(description="How many shares, units or principal amount.")
@@ -572,6 +600,7 @@ class FundHolding(BaseModel):
     country: str | None = Field(
         description="The issuer's country, as an ISO code; null when the report gives none."
     )
+    url: str = Field(description="The filing's index page on sec.gov.")
 
 
 class FundHoldingsResult(BaseModel):

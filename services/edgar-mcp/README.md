@@ -336,6 +336,9 @@ The server registers it only when `MCP_TOOLS` lists it.
   can end their quarters in different months. The answer is `several_funds` and asks for the
   fund's ticker or series id. The filing list read is capped at 40, and the count says "at
   least" when it reaches the cap. Revisit the cadence when monthly N-PORT goes public.
+- Each holding is a citation record: its `title` names the fund, form, period, issuer and
+  identifier (CUSIP, ISIN, ticker or the fund's own id), with its row number in the report when
+  that still repeats, and its `url` is the filing's index page.
 - A holding not in dollars has its `currency` and the `exchange_rate` the report used. A
   derivative without an issuer is named by its title, and `N/A` in a report is null. A category
   the report writes as `OTHER` keeps the fund's description, e.g. `OTHER: REIT`. For a future or a

@@ -25,6 +25,8 @@ class NportHolding(BaseModel):
     title: str | None
     cusip: str | None
     isin: str | None
+    # The first of its CUSIP, ISIN, ticker or the fund's own id that the report gives.
+    identifier: str | None
     balance: float | None
     # `NS` shares, `PA` principal amount, `NC` contracts, `OU` other units.
     units: str | None
@@ -126,6 +128,10 @@ def _holding(row: Element) -> NportHolding:
         title=title,
         cusip=cusip,
         isin=isin,
+        identifier=cusip
+        or isin
+        or _given(_value(child(identifiers, "ticker")))
+        or _given(_value(child(identifiers, "other"))),
         balance=_float(text_of(row, "balance")),
         units=text_of(row, "units"),
         currency=text_of(row, "curCd") or (currency.get("curCd") if currency is not None else None),
