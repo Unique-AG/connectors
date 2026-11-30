@@ -203,6 +203,13 @@ hooks:
     enabled: true
     command: |
       alembic upgrade head
+    # Its own, so the Job does not ask a node for the app's room for the nightly download.
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 128Mi
 
 # NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
 # Kong ingress allow is generated from internalServices.dependents.ingressGateway.
