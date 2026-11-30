@@ -1,0 +1,222 @@
+[
+  {
+    "method": "GET",
+    "path": "/v1.0/users/shared@example.test/mailFolders/inbox",
+    "query": {
+      "$select": "displayName,totalItemCount,unreadItemCount"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8"
+    },
+    "response_json": {
+      "displayName": "Inbox",
+      "id": "AQMkZYFgUImYMfAbJC0fObk9MFOzMbNbSnU1ZH8rHvZpBSBpZCZgDWEWWqWBWeNSB8IDym3ThZ-TmiQKndYTDGQW_6xCXGaJx--PcPb00jZAYGHJSEQFEE==",
+      "totalItemCount": 3,
+      "unreadItemCount": 1
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1.0/users/shared@example.test/mailFolders/inbox/messages",
+    "headers": {
+      "prefer": "IdType=\"ImmutableId\""
+    },
+    "query": {
+      "$orderby": "receivedDateTime desc",
+      "$select": "id,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,hasAttachments,parentFolderId,webLink,importance,flag,categories,isDraft,sender,replyTo",
+      "$top": "1"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8",
+      "preference-applied": "IdType=ImmutableId"
+    },
+    "response_json": {
+      "@odata.nextLink": "https://graph.microsoft.com/v1.0/users/shared@example.test/mailFolders('inbox')/messages?$orderby=receivedDateTime%20desc&$select=id,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,hasAttachments,parentFolderId,webLink,importance,flag,categories,isDraft,sender,replyTo&$top=1&$skip=1",
+      "value": [
+        {
+          "@odata.etag": "W/\"XPIGHPZRASPPiwnrwpkFNvm/lqfu6yIyPRXSFOEd\"",
+          "bodyPreview": "synthetic text 01",
+          "categories": [],
+          "flag": {
+            "flagStatus": "notFlagged"
+          },
+          "from": {
+            "emailAddress": {
+              "address": "mia@example.test",
+              "name": "Mia Keller"
+            }
+          },
+          "hasAttachments": false,
+          "id": "URsBYdVGAFXHQMXZEmrpPv6hhRUpZU-UAr4QWNI21TH7k98N-5L1qBZVyOEXMKPAfgYR",
+          "importance": "normal",
+          "isDraft": false,
+          "isRead": true,
+          "parentFolderId": "AQMkZYFgUImYMfAbJC0fObk9MFOzMbNbSnU1ZH8rHvZpBSBpZCZgDWEWWqWBWeNSB8IDym3ThZ-TmiQKndYTDGQW_6xCXGaJx--PcPb00jZAYGHJSEQFEE==",
+          "receivedDateTime": "2026-11-30T08:21:25Z",
+          "replyTo": [],
+          "sender": {
+            "emailAddress": {
+              "address": "mia@example.test",
+              "name": "Mia Keller"
+            }
+          },
+          "subject": "synthetic text 02",
+          "toRecipients": [
+            {
+              "emailAddress": {
+                "address": "shared@example.test",
+                "name": "seed-v1 shared"
+              }
+            }
+          ],
+          "webLink": "https://outlook.office365.com/owa/?ItemID=UOyEFsLGUAOCOENATjndRa1kpGGyTK%2FCIj2BAAU65GT1s98Y%2F3U1kLDYwCJQIRGHmbTY&exvsurl=1&viewmodel=ReadMessageItem"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1.0/users/shared@example.test/mailFolders('inbox')/messages",
+    "headers": {
+      "prefer": "IdType=\"ImmutableId\""
+    },
+    "query": {
+      "$orderby": "receivedDateTime desc",
+      "$select": "id,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,hasAttachments,parentFolderId,webLink,importance,flag,categories,isDraft,sender,replyTo",
+      "$top": "1",
+      "$skip": "1"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8",
+      "preference-applied": "IdType=ImmutableId"
+    },
+    "response_json": {
+      "@odata.nextLink": "https://graph.microsoft.com/v1.0/users/shared@example.test/mailFolders('inbox')/messages?$orderby=receivedDateTime%20desc&$select=id,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,hasAttachments,parentFolderId,webLink,importance,flag,categories,isDraft,sender,replyTo&$top=1&$skip=2",
+      "value": [
+        {
+          "@odata.etag": "W/\"TXHZVMMQGOHIyijhvnsMYou/pmhc9dTiJREFHDF7\"",
+          "bodyPreview": "Hello team, the new printer for the second floor is on order.",
+          "categories": ["seed-v1"],
+          "flag": {
+            "flagStatus": "notFlagged"
+          },
+          "from": {
+            "emailAddress": {
+              "address": "tom@example.test",
+              "name": "Tom Berger"
+            }
+          },
+          "hasAttachments": false,
+          "id": "CHrQRrRHPIMEXMNHLwlhXr8dcWBeBV-STq3DMFQ14QY3u11E-7R3kKCFwJLPMSG-XzTI",
+          "importance": "normal",
+          "isDraft": false,
+          "isRead": true,
+          "parentFolderId": "AQMkZYFgUImYMfAbJC0fObk9MFOzMbNbSnU1ZH8rHvZpBSBpZCZgDWEWWqWBWeNSB8IDym3ThZ-TmiQKndYTDGQW_6xCXGaJx--PcPb00jZAYGHJSEQFEE==",
+          "receivedDateTime": "2026-11-29T14:00:00Z",
+          "replyTo": [],
+          "sender": {
+            "emailAddress": {
+              "address": "tom@example.test",
+              "name": "Tom Berger"
+            }
+          },
+          "subject": "Shared mailbox printer order",
+          "toRecipients": [
+            {
+              "emailAddress": {
+                "address": "shared@example.test",
+                "name": "seed-v1 shared"
+              }
+            }
+          ],
+          "webLink": "https://outlook.office365.com/owa/?ItemID=UOyEFsLGUAOCOENATjndRa1kpGGyTK%2FCIj2BAAU65GT1s98Y%2F7N7fYXEoOUKFXD%2FOnFE&exvsurl=1&viewmodel=ReadMessageItem"
+        }
+      ]
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1.0/users/shared@example.test/messages/CHrQRrRHPIMEXMNHLwlhXr8dcWBeBV-STq3DMFQ14QY3u11E-7R3kKCFwJLPMSG-XzTI",
+    "headers": {
+      "prefer": "IdType=\"ImmutableId\", outlook.body-content-type=\"text\""
+    },
+    "query": {
+      "$select": "id,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,hasAttachments,parentFolderId,webLink,importance,flag,categories,isDraft,sender,replyTo,ccRecipients,bccRecipients,sentDateTime,body,uniqueBody,internetMessageHeaders"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8",
+      "preference-applied": "IdType=ImmutableId,outlook.body-content-type=\"text\""
+    },
+    "response_json": {
+      "@odata.etag": "W/\"TXHZVMMQGOHIyijhvnsMYou/pmhc9dTiJREFHDF7\"",
+      "bccRecipients": [],
+      "body": {
+        "content": "Hello team, the new printer for the second floor is on order.",
+        "contentType": "text"
+      },
+      "bodyPreview": "Hello team, the new printer for the second floor is on order.",
+      "categories": ["seed-v1"],
+      "ccRecipients": [],
+      "flag": {
+        "flagStatus": "notFlagged"
+      },
+      "from": {
+        "emailAddress": {
+          "address": "tom@example.test",
+          "name": "Tom Berger"
+        }
+      },
+      "hasAttachments": false,
+      "id": "CHrQRrRHPIMEXMNHLwlhXr8dcWBeBV-STq3DMFQ14QY3u11E-7R3kKCFwJLPMSG-XzTI",
+      "importance": "normal",
+      "isDraft": false,
+      "isRead": true,
+      "parentFolderId": "AQMkZYFgUImYMfAbJC0fObk9MFOzMbNbSnU1ZH8rHvZpBSBpZCZgDWEWWqWBWeNSB8IDym3ThZ-TmiQKndYTDGQW_6xCXGaJx--PcPb00jZAYGHJSEQFEE==",
+      "receivedDateTime": "2026-11-29T14:00:00Z",
+      "replyTo": [],
+      "sender": {
+        "emailAddress": {
+          "address": "tom@example.test",
+          "name": "Tom Berger"
+        }
+      },
+      "sentDateTime": "2026-11-29T14:00:00Z",
+      "subject": "Shared mailbox printer order",
+      "toRecipients": [
+        {
+          "emailAddress": {
+            "address": "shared@example.test",
+            "name": "seed-v1 shared"
+          }
+        }
+      ],
+      "uniqueBody": {
+        "content": "Hello team, the new printer for the second floor is on order.\r\n",
+        "contentType": "text"
+      },
+      "webLink": "https://outlook.office365.com/owa/?ItemID=UOyEFsLGUAOCOENATjndRa1kpGGyTK%2FCIj2BAAU65GT1s98Y%2F7N7fYXEoOUKFXD%2FOnFE&exvsurl=1&viewmodel=ReadMessageItem"
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/v1.0/users/shared@example.test/messages/CHrQRrRHPIMEXMNHLwlhXr8dcWBeBV-STq3DMFQ14QY3u11E-7R3kKCFwJLPMSG-XzTI/attachments",
+    "headers": {
+      "prefer": "IdType=\"ImmutableId\""
+    },
+    "query": {
+      "$select": "id,name,contentType,size,isInline,lastModifiedDateTime"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8",
+      "preference-applied": "IdType=ImmutableId"
+    },
+    "response_json": {
+      "value": []
+    }
+  }
+]

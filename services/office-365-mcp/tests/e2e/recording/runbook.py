@@ -30,6 +30,7 @@ from tests.e2e.recording.record import (
     catalogs,
     dry_run_lines,
     resolve,
+    synthetic_extras,
     tool_of,
 )
 
@@ -369,7 +370,7 @@ def check(dry: bool) -> int:
 def dry_results(found: Sequence[Run], upns: Sequence[str]) -> Results:
     results: Results = {}
     for run in found:
-        lines = dry_run_lines(upns, run.plan, True, DEFAULT_CAP)
+        lines = dry_run_lines(upns, run.plan, True, DEFAULT_CAP, synthetic_extras())
         refused = [line.strip() for line in lines if "REFUSED" in line]
         if run.status == "run":
             results[run.plan.scenario] = {

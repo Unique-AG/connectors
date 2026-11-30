@@ -31,6 +31,7 @@ mock_provider "azuread" {
         "OnlineMeetingArtifact.Read.All"   = "e8888888-8888-8888-8888-888888888888"
         "Mail.Read"                        = "a1111111-1111-1111-1111-111111111111"
         "Mail.Read.Shared"                 = "a1111111-2222-2222-2222-222222222222"
+        "User.ReadBasic.All"               = "a1111111-3333-3333-3333-333333333333"
         "People.Read"                      = "a2222222-2222-2222-2222-222222222222"
         "MailboxSettings.Read"             = "a3333333-3333-3333-3333-333333333333"
         "Mail.ReadWrite"                   = "a4444444-4444-4444-4444-444444444444"
@@ -149,7 +150,7 @@ run "several_presets_are_the_union_of_their_tools" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Chat.Read,Mail.Read,Mail.Read.Shared,People.Read"
+    condition     = join(",", local.permissions) == "User.Read,Chat.Read,Mail.Read,Mail.Read.Shared,User.ReadBasic.All,People.Read"
     error_message = "teams-chat,outlook-read composed ${join(",", local.permissions)}"
   }
 
@@ -170,7 +171,7 @@ run "a_list_of_presets_resolves_like_the_comma_separated_string" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Chat.Read,Mail.Read,Mail.Read.Shared,People.Read"
+    condition     = join(",", local.permissions) == "User.Read,Chat.Read,Mail.Read,Mail.Read.Shared,User.ReadBasic.All,People.Read"
     error_message = "the list teams-chat, outlook-read composed ${join(",", local.permissions)}"
   }
 
@@ -476,7 +477,7 @@ run "preset_outlook_read" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,People.Read"
+    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,User.ReadBasic.All,People.Read"
     error_message = "outlook-read composed ${join(",", local.permissions)}"
   }
 }
@@ -503,7 +504,7 @@ run "preset_outlook_write" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,People.Read,Mail.ReadWrite,Mail.ReadWrite.Shared"
+    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,User.ReadBasic.All,People.Read,Mail.ReadWrite,Mail.ReadWrite.Shared"
     error_message = "outlook-write composed ${join(",", local.permissions)}"
   }
 }
@@ -514,7 +515,7 @@ run "preset_outlook_delete" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,People.Read,Mail.ReadWrite,Mail.ReadWrite.Shared"
+    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,User.ReadBasic.All,People.Read,Mail.ReadWrite,Mail.ReadWrite.Shared"
     error_message = "outlook-delete composed ${join(",", local.permissions)}"
   }
 
@@ -530,7 +531,7 @@ run "preset_outlook_send" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,People.Read,Mail.ReadWrite,Mail.ReadWrite.Shared,Mail.Send,Mail.ReadBasic,Mail.Send.Shared"
+    condition     = join(",", local.permissions) == "User.Read,Mail.Read,Mail.Read.Shared,User.ReadBasic.All,People.Read,Mail.ReadWrite,Mail.ReadWrite.Shared,Mail.Send,Mail.ReadBasic,Mail.Send.Shared"
     error_message = "outlook-send composed ${join(",", local.permissions)}"
   }
 }

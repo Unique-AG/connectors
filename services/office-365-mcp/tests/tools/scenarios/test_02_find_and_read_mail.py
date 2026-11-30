@@ -730,6 +730,21 @@ class TestAMailboxWhereMiaCanOpenSomeFoldersOnly:
         assert "only for a delegate with Full Access" in advice
         assert "Call outlook_list_mail with the same `mailbox`" in advice
 
+    async def test_refused_ids_of_a_delegated_search_name_the_directory_permission(
+        self, graph: respx.MockRouter
+    ) -> None:
+        routes = serve_as(graph, "rec-tool-outlook_search_mail-budget", "boss@example.test")
+        _ = routes["POST", "/users/boss@example.test/translateExchangeIds"].mock(
+            side_effect=answers({"status": 403, "body": "error.accessDenied.json"})
+        )
+
+        advice = await advice_for(
+            "outlook_search_mail", subject="Q3 budget review", mailbox="boss@example.test", limit=5
+        )
+
+        assert "Full Access" not in advice
+        assert "the delegated permission User.ReadBasic.All" in advice
+
     async def test_a_thread_is_listed_in_the_folder_of_the_message_when_the_mailbox_refuses(
         self, graph: respx.MockRouter
     ) -> None:
@@ -871,7 +886,7 @@ class TestMiaIsToldWhatHappenedWhenMicrosoftCannotDoWhatSheAsked:
 
         advice = await refusal_of("outlook_search_mail", {"sender": "Anna"}, patches=[no_token])
 
-        assert "Mail.Read, User.Read and Mail.Read.Shared" in advice
+        assert "Mail.Read, User.Read, Mail.Read.Shared and User.ReadBasic.All" in advice
         assert "have the user sign in to this connector again" in advice
         assert "retrying will not help" in advice
 

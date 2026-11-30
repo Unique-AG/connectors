@@ -26,6 +26,7 @@ from tests.e2e.recording.record import (
     main,
     persona_values,
     resolve,
+    synthetic_extras,
     tool_of,
     with_personas,
 )
@@ -434,6 +435,7 @@ def test_each_step_of_every_case_fits_the_input_schema_of_its_tool(
         STAND_IN_UPNS,
         {one.key: str(UUID(int=one.index)) for one in load_corpus().personas},
         synthetic=False,
+        extras=synthetic_extras(),
     )
     args = mapping(generated(with_personas(step.get("args", {}), personas)))
     given = args.keys() | mapping(step.get("bind", {})).keys()

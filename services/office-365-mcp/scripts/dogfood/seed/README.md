@@ -199,6 +199,9 @@ the default of `apply`, and none of them needs the earlier phases of the family.
 - `mail-prefs` runs as Anna. It sets a scheduled automatic reply for the senders inside the
   organization, from one day before the anchor date to three days after it. The text of the reply
   holds an instruction for a model. A second run sets the same reply again.
+- `mail-shared` runs as Mia, and only when `SEED_SHARED_UPN` is set. Mia has Full Access to that
+  shared mailbox. The phase makes the two `shared` mails of the corpus in its Inbox, from Anna and
+  Tom. It sends nothing. A second run adds nothing: it finds each mail by its seed key.
 
 Run `mail-people` for all three users before `mail-prefs`: `run_all.sh apply --phases mail-people 1 2 3`,
 then `run_all.sh apply --phases mail-prefs 2`. When Anna has the reply on, each mail that reaches
@@ -206,7 +209,7 @@ Anna from a new sender makes her send one automatic reply, and that reply lands 
 the sender. The default order of `record_all.sh seed` (2, 3, 1) puts the sends of Mia after the
 reply of Anna.
 
-`cleanup --phases mail-attach`, `mail-people` or `mail-prefs` deletes the messages of the phase
+`cleanup --phases mail-attach`, `mail-people`, `mail-shared` or `mail-prefs` deletes the messages of the phase
 for good, and the last one switches the reply off. A mail of `mail-people` is deleted only when
 its subject is one of the nine and its sender is a test user. The case sweep also deletes, from an
 Inbox, the copy that a recorded case sent to a test user and the automatic reply of Anna to it. It

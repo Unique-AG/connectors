@@ -326,9 +326,13 @@ def uses_ids(plan: Plan) -> bool:
     )
 
 
+def synthetic_extras() -> dict[str, str]:
+    return {name: synthetic_extra(name) for name in load().address_uses}
+
+
 def planned_values(upns: Sequence[str], extras: Mapping[str, str] | None = None) -> dict[str, str]:
     ids = {persona.key: f"persona:{persona.key}.id" for persona in load_corpus().personas}
-    named = {**{name: synthetic_extra(name) for name in load().address_uses}, **(extras or {})}
+    named = {**synthetic_extras(), **(extras or {})}
     return persona_values(upns, ids, synthetic=False, extras=named)
 
 

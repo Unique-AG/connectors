@@ -20,7 +20,13 @@ from tests.e2e.recording.conftest import body_of
 from tests.e2e.recording.families import load
 from tests.e2e.recording.guard import GRAPH_HOST, SEED_CASE, Guard
 from tests.e2e.recording.lint import lint_files
-from tests.e2e.recording.record import check, guard_for, resolve
+from tests.e2e.recording.record import (
+    check,
+    guard_for,
+    planned_values,
+    resolve,
+    synthetic_extras,
+)
 from tests.e2e.recording.runbook import plan_runs
 from tests.e2e.recording.scrub import (
     SEED,
@@ -135,7 +141,9 @@ class TestTheFamilyPlugIn:
     @pytest.mark.parametrize("case", sorted(own_cases()))
     def test_a_case_passes_the_guard_plan(self, case: str) -> None:
         plan = resolve(case)
-        assert check(plan, guard_for(stand_in.UPNS, plan, True, 40)) == []
+        extras = synthetic_extras()
+        guard = guard_for(stand_in.UPNS, plan, True, 40, extras)
+        assert check(plan, guard, planned_values(stand_in.UPNS, extras)) == []
 
     @pytest.mark.parametrize("case", sorted(own_cases()))
     def test_a_case_names_what_it_creates_with_its_own_id(self, case: str) -> None:
@@ -275,7 +283,14 @@ class TestTheCasesAgainstTheCorpus:
 
     @pytest.mark.parametrize("case", sorted(own_cases()))
     def test_a_subject_that_a_case_searches_for_is_a_subject_of_the_corpus(self, case: str) -> None:
-        subjects = [str(one["subject"]).casefold() for one in corpus_messages() if "subject" in one]
+        subjects = [
+            str(one["subject"]).casefold()
+            for one in [
+                *corpus_messages(),
+                *map(mapping, items(corpus("mail-extra.yaml")["shared"])),
+            ]
+            if "subject" in one
+        ]
         for asked in searches(own_cases()[case]):
             wanted = str(asked.get("subject", asked.get("query", ""))).casefold()
             assert any(wanted in subject for subject in subjects), wanted

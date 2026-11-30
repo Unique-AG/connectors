@@ -97,9 +97,9 @@ def mail_corpus() -> list[dict[str, Any]]:
 
 
 class TestThePhases:
-    def test_the_family_adds_three_phases_to_the_seed(self) -> None:
+    def test_the_family_adds_four_phases_to_the_seed(self) -> None:
         assert outlook_mail in seed.FAMILIES
-        assert outlook_mail.PHASES == ("mail-attach", "mail-people", "mail-prefs")
+        assert outlook_mail.PHASES == ("mail-attach", "mail-people", "mail-prefs", "mail-shared")
         assert set(outlook_mail.PHASES) <= set(seed.PHASES)
 
     def test_a_phase_that_is_not_asked_for_adds_no_step(self) -> None:
@@ -562,3 +562,43 @@ def test_every_check_of_the_family_uses_an_exception_and_not_assert() -> None:
     assert not re.search(r"^\s*assert\b", source, re.M)
     with pytest.raises(seed.ConfigError):
         outlook_mail._received("yesterday", ANCHOR)
+
+
+class TestTheSharedMailbox:
+    SHARED = "seed_shared_upn@seed.invalid"
+
+    def test_mia_creates_the_shared_messages_in_the_shared_inbox_and_nobody_else_does(
+        self,
+    ) -> None:
+        steps = plan(1, {"mail-shared"})
+        inbox = f"/users/{self.SHARED}/mailFolders/inbox/messages"
+        assert [(step.kind, step.path) for step in steps] == [
+            ("lookup", inbox),
+            *(("create", inbox) for _ in outlook_mail.SPEC["shared"]),
+        ]
+        assert [step.key for step in steps[1:]] == [
+            f"mail:{one['id']}" for one in outlook_mail.SPEC["shared"]
+        ]
+        assert plan(2, {"mail-shared"}) == plan(3, {"mail-shared"}) == []
+
+    def test_a_shared_message_is_addressed_to_the_shared_mailbox_and_tagged(self) -> None:
+        body = plan(1, {"mail-shared"})[1].body
+        assert body["toRecipients"] == [{"emailAddress": {"address": self.SHARED}}]
+        assert body["categories"] == [outlook_mail.TAG]
+
+    def test_the_cleanup_deletes_only_the_shared_messages_that_the_seed_made(self) -> None:
+        made = {
+            "id": "made",
+            "singleValueExtendedProperties": [
+                {
+                    "id": outlook_mail.KEY_PROP,
+                    "value": f"seed-v1:mail:{outlook_mail.SPEC['shared'][0]['id']}",
+                }
+            ],
+        }
+        other = {"id": "other", "singleValueExtendedProperties": []}
+        inbox = f"/users/{self.SHARED}/mailFolders/inbox/messages"
+        graph = FakeGraph({inbox: [made, other]})
+        found = list(outlook_mail.cleanup(graph, context(), "mia", {"mail-shared"}))
+        assert found == [("POST", f"{inbox}/made/permanentDelete", None)]
+        assert list(outlook_mail.cleanup(graph, context(), "anna", {"mail-shared"})) == []
