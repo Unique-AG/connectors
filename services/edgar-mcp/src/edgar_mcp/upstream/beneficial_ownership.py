@@ -8,8 +8,6 @@ from xml.etree.ElementTree import ParseError
 
 from pydantic import BaseModel
 
-# Both schedules' namespaces start with it: `.../schedule13D` and `.../schedule13g`.
-SCHEDULE_NAMESPACE = b"http://www.sec.gov/edgar/schedule13"
 # Paths with `{*}`, any namespace: each schedule has its own.
 _PERSONS = {
     "13G": (

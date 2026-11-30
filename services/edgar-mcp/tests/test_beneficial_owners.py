@@ -241,13 +241,21 @@ async def test_says_when_a_holder_is_listed_under_two_ciks(
     assert "Example Asset Management, Inc.: listed under more than one CIK" in str(result.notes)
 
 
-async def test_counts_a_body_that_is_not_a_schedule_as_unread_without_keeping_it(
-    call_tool: CallTool, sec: FakeSec
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<html>Try again later</html>",
+        b'<edgarSubmission xmlns="http://www.sec.gov/edgar/schedule13g"><headerData>',
+    ],
+    ids=["not_a_schedule", "cut_short"],
+)
+async def test_counts_a_body_that_does_not_parse_as_unread_without_keeping_it(
+    call_tool: CallTool, sec: FakeSec, body: bytes
 ) -> None:
     filing = holder_13g(1, "2026-06-01")
     serve(sec, [filing])
     url = f"{APPLE_ARCHIVE}/{filing[0].replace('-', '')}/primary_doc.xml"
-    sec.pages[url] = b"<html>Try again later</html>"
+    sec.pages[url] = body
 
     busy = await read(call_tool)
     sec.pages[url] = filing[5]

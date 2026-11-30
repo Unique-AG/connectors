@@ -33,7 +33,6 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
-from edgar_mcp.upstream.beneficial_ownership import SCHEDULE_NAMESPACE
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.nport import looks_like_nport
@@ -271,17 +270,13 @@ class Upstream:
     ) -> BeneficialOwnershipReport | None:
         """A Schedule 13D or 13G's `primary_doc.xml`; None when the body is not one."""
         try:
-            response = await self._get(
+            return await self._get(
                 self._document_url(cik, accession, "primary_doc.xml"),
                 _read_schedule_xml,
                 kind="beneficial_ownership",
                 ttl_seconds=_YEAR,
             )
         except _NotScheduleXmlError:
-            return None
-        try:
-            return await asyncio.to_thread(parse_beneficial_ownership, response.body)
-        except ValueError:
             return None
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
@@ -574,10 +569,13 @@ def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
     return response
 
 
-def _read_schedule_xml(response: CachedResponse) -> CachedResponse:
-    if SCHEDULE_NAMESPACE not in response.body:
-        raise _NotScheduleXmlError
-    return response
+def _read_schedule_xml(response: CachedResponse) -> BeneficialOwnershipReport:
+    # Parsed before the body is cached. A schedule is tens of kB at most and parses in under a
+    # millisecond, so unlike a large body it can be parsed on the event loop.
+    try:
+        return parse_beneficial_ownership(response.body)
+    except ValueError as error:
+        raise _NotScheduleXmlError from error
 
 
 def _archive(cik: int, accession: str) -> str:

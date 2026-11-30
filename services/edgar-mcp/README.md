@@ -415,8 +415,7 @@ and lists each holder's latest, largest stake first.
   report, the 13G's own total in Item 4, or, when persons differ and no total is a number, the
   largest person's. Persons' amounts can overlap (a parent counts its funds' shares), so the
   group may hold more than the largest.
-- A body without a Schedule 13D or 13G namespace is not cached and counts as unread. One that has
-  it but does not parse stays cached for a year and counts as unread on every call that reads it.
+- A body that does not parse as a Schedule 13D or 13G is not cached and counts as unread.
 - A title names the holder, the company, the form and the filing date, and is unique in the
   result.
 
