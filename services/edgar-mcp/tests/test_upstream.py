@@ -267,6 +267,22 @@ async def test_reports_a_body_that_does_not_fit_the_model(
         with pytest.raises(UpstreamError, match="Unexpected answer from the SEC: name: Field"):
             await sec.company()
 
+        assert sec.cache.responses == {}
+
+
+async def test_does_not_cache_a_page_that_is_not_a_filing_index(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    answers = Answers(200, 200, body={"message": "Request rate threshold exceeded"})
+
+    async with open_sec(upstream_settings, answers) as sec:
+        for _ in range(2):
+            with pytest.raises(UpstreamError, match="not a filing index"):
+                await sec.upstream.filing_index(320193, "0000320193-26-000026")
+
+        assert sec.cache.responses == {}
+        assert len(answers.requests) == 2
+
 
 @pytest.mark.parametrize("user_agent", ["", "Example Inc.", "admin@example.com"])
 def test_refuses_a_user_agent_without_a_company_and_a_contact(user_agent: str) -> None:
