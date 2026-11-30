@@ -95,6 +95,10 @@ class CompanyFactsStore(Protocol):
         """
         ...
 
+    async def bodies(self, ciks: list[int], /) -> dict[int, bytes]:
+        """The gzipped JSON of each of `ciks` that is stored."""
+        ...
+
     async def last_load(self) -> CompanyFactsLoad: ...
 
     async def claim_load(self, rule: LoadDueRule, /, *, started_at: datetime) -> bool:
@@ -145,6 +149,15 @@ class PostgresCompanyFactsStore:
             return
         async with self._database.begin() as session:
             await session.execute(_UPSERT, [entry.model_dump() for entry in entries])
+
+    async def bodies(self, ciks: list[int], /) -> dict[int, bytes]:
+        async with self._database() as session:
+            rows = await session.execute(
+                select(CompanyFactsRow.cik, CompanyFactsRow.body).where(
+                    CompanyFactsRow.cik.in_(ciks)
+                )
+            )
+            return {cik: body for cik, body in rows.tuples()}
 
     async def last_load(self) -> CompanyFactsLoad:
         async with self._database() as session:
