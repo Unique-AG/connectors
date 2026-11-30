@@ -110,7 +110,7 @@ async def get_filing(
                 title=page_of.title(chosen, offset),
                 section=chosen.section,
                 text=text[offset : offset + PAGE_CHARACTERS],
-                url=page_of.document_url,
+                url=page_of.url(chosen, offset),
             )
         )
         if offset + PAGE_CHARACTERS < len(text):
@@ -147,7 +147,7 @@ async def get_filing(
                 title=page_of.title(found.section, found.page_offset),
                 section=found.section.section,
                 excerpt=found.excerpt,
-                url=page_of.document_url,
+                url=page_of.url(found.section, found.page_offset),
                 cursor=encode_cursor(
                     Position(
                         accession=accession,
@@ -190,7 +190,7 @@ class _Pages:
     ) -> None:
         self._parsed: ParsedDocument = parsed
         self._filing_title: str = filing_title
-        self.document_url: str = url
+        self._url: str = url
         self._target: FilingDocument = target
         self._main: FilingDocument = main
         self._starts: list[int] = _line_starts(parsed.lines)
@@ -205,6 +205,30 @@ class _Pages:
         if count == 1:
             return f"{self._filing_title}, {words}"
         return f"{self._filing_title}, {words}, page {offset // PAGE_CHARACTERS + 1} of {count}"
+
+    def url(self, section: Section, offset: int) -> str:
+        """The document's URL, at the last place it links to inside itself before the page."""
+        line, span_start = self._line_at(section, offset)
+        anchor = next(
+            (
+                anchor.id
+                for anchor in reversed(self._parsed.anchors)
+                if span_start <= anchor.line <= line
+            ),
+            None,
+        )
+        return f"{self._url}#{anchor}" if anchor else self._url
+
+    def _line_at(self, section: Section, offset: int) -> tuple[int, int]:
+        """The line at `offset` in `section`'s text, and the first line of the span holding it."""
+        before = 0
+        for start, end in section.spans:
+            length = self._starts[end] - self._starts[start]
+            if offset < before + length:
+                return bisect_right(self._starts, self._starts[start] + offset - before) - 1, start
+            before += length
+        start, end = section.spans[-1]
+        return max(start, end - 1), start
 
     def _words(self, section: Section) -> str:
         if self._target.file != self._main.file:

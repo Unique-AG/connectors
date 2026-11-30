@@ -67,7 +67,7 @@ async def test_reads_an_item_in_pages_that_continue_with_the_cursor(
     assert second.next_cursor is None
     assert "hidden XBRL header" not in page_1.text
     assert page_1.url == (
-        "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm"
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm#risk"
     )
 
 
@@ -121,7 +121,7 @@ async def test_finds_a_phrase_with_cursors_that_open_its_page(call_tool: CallToo
     first = filing.matches[0]
     assert "Supply chain disruptions" in first.excerpt
     assert first.title == "Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors, page 1 of 2"
-    assert first.url.endswith("/000032019326000026/aapl-20260926.htm")
+    assert first.url.endswith("/000032019326000026/aapl-20260926.htm#risk")
     opened = await read(call_tool, accession=TEN_K, cursor=filing.matches[-1].cursor)
     assert "Supply chain" in opened.pages[0].text
 

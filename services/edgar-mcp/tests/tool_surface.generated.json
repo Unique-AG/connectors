@@ -583,7 +583,7 @@
                 "type": "string"
               },
               "url": {
-                "description": "The document on sec.gov.",
+                "description": "The page's link, as in `pages`.",
                 "type": "string"
               }
             },
@@ -634,7 +634,7 @@
                 "type": "string"
               },
               "url": {
-                "description": "The document on sec.gov.",
+                "description": "The document on sec.gov, at the page's part when it links there.",
                 "type": "string"
               }
             },

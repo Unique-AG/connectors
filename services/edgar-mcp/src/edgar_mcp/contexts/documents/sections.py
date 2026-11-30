@@ -14,6 +14,7 @@ from edgar_mcp.contexts.documents.cross_reference import pointed_pages
 from edgar_mcp.contexts.documents.cross_reference import REFERRED_HEADINGS
 from edgar_mcp.contexts.documents.cross_reference import refers_elsewhere
 from edgar_mcp.contexts.documents.cross_reference import Span
+from edgar_mcp.contexts.documents.text import Anchor
 from edgar_mcp.contexts.documents.text import DocumentText
 from edgar_mcp.contexts.filings import EIGHT_K_ITEM_TITLES
 
@@ -85,6 +86,7 @@ class ParsedDocument(BaseModel):
     lines: list[str]
     # Its Items in order; empty when it has none.
     sections: list[Section]
+    anchors: list[Anchor]
 
     def whole(self) -> Section:
         return Section(section=WHOLE_DOCUMENT, title="Whole document", spans=[(0, len(self.lines))])
@@ -134,7 +136,7 @@ def split_document(document: DocumentText, *, form: str) -> ParsedDocument:
     ]
     if annual:
         sections = _where_items_point(sections, document)
-    return ParsedDocument(lines=lines, sections=sections)
+    return ParsedDocument(lines=lines, sections=sections, anchors=document.anchors)
 
 
 def find_section(document: ParsedDocument, requested: str) -> Section | None:

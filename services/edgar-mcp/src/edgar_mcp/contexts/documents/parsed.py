@@ -70,5 +70,5 @@ async def parsed_document(
 def _parse(raw: bytes, *, file: str, form: str | None) -> ParsedDocument:
     document = html_lines(raw) if file.lower().endswith(_HTML) else text_lines(raw)
     if form is None:
-        return ParsedDocument(lines=document.lines, sections=[])
+        return ParsedDocument(lines=document.lines, sections=[], anchors=document.anchors)
     return split_document(document, form=form)

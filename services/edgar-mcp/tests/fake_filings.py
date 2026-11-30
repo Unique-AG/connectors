@@ -45,19 +45,20 @@ def index_page(
     ).encode()
 
 
-def _item(code: str, title: str, body: str) -> str:
-    return f"<p>Item {code}. {title}</p><p>{body}</p>"
+def _item(code: str, title: str, body: str, *, anchor: str = "") -> str:
+    target = f' id="{anchor}"' if anchor else ""
+    return f"<p{target}>Item {code}. {title}</p><p>{body}</p>"
 
 
 TEN_K_DOCUMENT = (
     "<html><body>"
     '<div style="display:none"><ix:header>hidden XBRL header</ix:header></div>'
     "<p>PART I</p><p>Item 1.</p><p>Business</p>"
-    "<p>Item 1A.</p><p>Risk Factors</p>"
+    '<p><a href="#risk">Item 1A.</a></p><p>Risk Factors</p>'
     "<p>Item 1B.</p><p>Unresolved Staff Comments</p><p>PART II</p><p>Item 7.</p><p>MD&amp;A</p>"
     "<p>PART I</p>"
     + _item("1", "Business", "The Company designs smartphones. " * 20)
-    + _item("1A", "Risk Factors", RISK_SENTENCE * 400)
+    + _item("1A", "Risk Factors", RISK_SENTENCE * 400, anchor="risk")
     + "<p>Apple Inc. | 2026 Form 10-K | 12</p><p>Item 1A.</p>"
     + f"<p>{RISK_SENTENCE * 20}</p>"
     + _item("1B", "Unresolved Staff Comments", "None.")

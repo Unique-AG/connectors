@@ -23,7 +23,7 @@ class SectionText(BaseModel):
     )
     section: str = Field(description="The section read.")
     text: str = Field(description="The page's text, up to 20,000 characters.")
-    url: str = Field(description="The document on sec.gov.")
+    url: str = Field(description="The document on sec.gov, at the page's part when it links there.")
 
 
 class DocumentRef(BaseModel):
@@ -40,7 +40,7 @@ class Match(BaseModel):
     title: str = Field(description="The page that holds the phrase, titled as in `pages`.")
     section: str = Field(description="The section the phrase is in.")
     excerpt: str = Field(description="About 300 characters around the phrase.")
-    url: str = Field(description="The document on sec.gov.")
+    url: str = Field(description="The page's link, as in `pages`.")
     cursor: str = Field(description="Pass it as `cursor` to read the page that holds it.")
 
 

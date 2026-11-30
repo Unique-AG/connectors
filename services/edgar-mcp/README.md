@@ -177,6 +177,8 @@ such as an exhibit, is read whole, and `documents` lists only the files that can
   spaces as one. With `section` it searches only that section; without it, it searches the whole
   document, text before the first Item included, and names the section that holds each match.
   A note says when nothing matched or when more than 10 did.
+- A page's URL ends with the last anchor the document links to from inside itself, such as a
+  table of contents entry, at or before the page, so a citation opens at its part.
 - A tool argument that fails answers a `ToolError` with `from None`, and the tool does not trace
   its arguments, so an accession, section or file name never reaches a span or a log line.
 
