@@ -1,3 +1,6 @@
+from datetime import date
+from typing import override
+
 from fastmcp.exceptions import ToolError
 import pytest
 
@@ -34,7 +37,7 @@ async def test_lists_each_holders_latest_stake_largest_first(call_tool: CallTool
         ("Example Group", 9100002, "SCHEDULE 13G/A", 0),
     ]
     first = result.holders[0]
-    assert first.title == "Example Capital Management, SCHEDULE 13G filed 2026-04-29"
+    assert first.title == "Example Capital Management in Apple Inc., SCHEDULE 13G filed 2026-04-29"
     assert (first.shares, str(first.event_date), first.structured) == (
         1099168953,
         "2026-03-31",
@@ -74,7 +77,17 @@ async def test_lists_a_free_text_filing_by_its_filer_without_a_stake(
     assert "read its stake with get_filing" in str(result.notes)
 
 
-async def test_reads_the_last_two_years_unless_told_otherwise(call_tool: CallTool) -> None:
+async def test_reads_the_last_two_years_unless_told_otherwise(
+    call_tool: CallTool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class Day(date):
+        @classmethod
+        @override
+        def today(cls) -> date:
+            return date(2026, 12, 1)
+
+    monkeypatch.setattr("edgar_mcp.mcp.tools.get_beneficial_owners.date", Day)
+
     result = await read(call_tool, limit=1)
 
     assert [owner.holder for owner in result.holders] == ["Example Capital Management"]

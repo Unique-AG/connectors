@@ -13,7 +13,8 @@ from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
 _FORMS = ["SC 13D", "SC 13G", "SCHEDULE 13D", "SCHEDULE 13G"]
-# One request each: at 2 requests a second, about 13 s of a tool call's 30.
+# One request each: at 2 requests a second, about 13 s of a tool call's 25 s, which the ticker
+# file, the submissions file and up to 3 older filing list pages also draw on.
 _MAX_FILINGS = 25
 # Every filing in the pages of the filing list read, before those the company filed itself.
 _LISTED = 1000
@@ -21,9 +22,7 @@ _UNDER_THRESHOLD = 5
 
 
 class _Read(BaseModel):
-    """What one filing says about its holder; no owner when it could not be read, or when the
-    company itself is the holder, of another company's stock.
-    """
+    """What one filing says about its holder."""
 
     owner: BeneficialOwner | None
     elsewhere: bool = False
@@ -32,13 +31,7 @@ class _Read(BaseModel):
 async def get_beneficial_owners(
     *, upstream: Upstream, company: str, since: date, limit: int
 ) -> GetBeneficialOwnersResult:
-    """The latest Schedule 13D or 13G of each holder of the company since `since`, largest
-    stake first. Reads the newest 25 such filings, one request each: a structured one's
-    `primary_doc.xml`, or a free-text one's index page for the holder's name.
-
-    A company that holds 5% of others, such as a bank, files many itself; its own accession
-    numbers start with its CIK, so those are left out without a request.
-    """
+    """The latest Schedule 13D or 13G of each holder of the company since `since`."""
     listed = await list_filings(
         upstream=upstream,
         company=company,
@@ -54,7 +47,10 @@ async def get_beneficial_owners(
         filing for filing in listed.filings if not filing.accession.startswith(own_prefix)
     ]
     chosen = candidates[:_MAX_FILINGS]
-    reads = await gather(_read(upstream=upstream, cik=cik, filing=filing) for filing in chosen)
+    reads = await gather(
+        _read(upstream=upstream, cik=cik, company=listed.company.name, filing=filing)
+        for filing in chosen
+    )
     latest: dict[str, BeneficialOwner] = {}
     for owner in (read.owner for read in reads if read.owner is not None):
         latest.setdefault(str(owner.holder_cik or owner.holder.lower()), owner)
@@ -84,20 +80,22 @@ async def get_beneficial_owners(
     )
 
 
-async def _read(*, upstream: Upstream, cik: int, filing: FilingRef) -> _Read:
+async def _read(*, upstream: Upstream, cik: int, company: str, filing: FilingRef) -> _Read:
     try:
         if filing.form.startswith("SCHEDULE"):
             report = (await upstream.beneficial_ownership(cik, filing.accession)).value
-            return _structured(report, cik=cik, filing=filing)
+            return _structured(report, cik=cik, company=company, filing=filing)
         index = (await upstream.filing_index(cik, filing.accession)).value
-        return _free_text(index, cik=cik, filing=filing)
+        return _free_text(index, cik=cik, company=company, filing=filing)
     except UpstreamError as error:
         if error.status == 404:
             return _Read(owner=None)
         raise
 
 
-def _structured(report: BeneficialOwnershipReport, *, cik: int, filing: FilingRef) -> _Read:
+def _structured(
+    report: BeneficialOwnershipReport, *, cik: int, company: str, filing: FilingRef
+) -> _Read:
     if report.issuer_cik is not None and report.issuer_cik != cik:
         return _Read(owner=None, elsewhere=True)
     # A joint filing names each person in a group; the largest stake is the group's.
@@ -105,14 +103,14 @@ def _structured(report: BeneficialOwnershipReport, *, cik: int, filing: FilingRe
     holder = person.name if person else "Unknown"
     return _Read(
         owner=BeneficialOwner(
-            title=f"{holder}, {filing.form} filed {filing.filed.isoformat()}",
+            title=f"{holder} in {company}, {filing.form} filed {filing.filed.isoformat()}",
             holder=holder,
             holder_cik=report.filer_cik or (person.cik if person else None),
             form=filing.form,
             filed=filing.filed,
             event_date=report.event_date,
             percent_of_class=person.percent_of_class if person else None,
-            shares=person.shares if person else None,
+            shares=_whole(person.shares) if person else None,
             security=report.security,
             structured=True,
             accession=filing.accession,
@@ -121,7 +119,11 @@ def _structured(report: BeneficialOwnershipReport, *, cik: int, filing: FilingRe
     )
 
 
-def _free_text(index: FilingIndex, *, cik: int, filing: FilingRef) -> _Read:
+def _whole(shares: float | None) -> int | float | None:
+    return int(shares) if shares is not None and shares.is_integer() else shares
+
+
+def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef) -> _Read:
     subject = next((filer for filer in index.filers if filer.role == "Subject"), None)
     if subject is not None and subject.cik != cik:
         return _Read(owner=None, elsewhere=True)
@@ -131,7 +133,7 @@ def _free_text(index: FilingIndex, *, cik: int, filing: FilingRef) -> _Read:
     name = holder.name if holder else "Unknown"
     return _Read(
         owner=BeneficialOwner(
-            title=f"{name}, {filing.form} filed {filing.filed.isoformat()}",
+            title=f"{name} in {company}, {filing.form} filed {filing.filed.isoformat()}",
             holder=name,
             holder_cik=holder.cik if holder else None,
             form=filing.form,

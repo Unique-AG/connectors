@@ -315,6 +315,227 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "List who reported owning over 5% of a company on Schedule 13D or 13G, largest stake first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "The company whose stock is held: ticker or CIK.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "How many holders to list.",
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings filed on or after this day, `YYYY-MM-DD`. Default: 2 years ago."
+        }
+      },
+      "required": [
+        "company"
+      ],
+      "type": "object"
+    },
+    "name": "get_beneficial_owners",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "description": "The company whose stock is held.",
+          "properties": {
+            "cik": {
+              "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+              "type": "integer"
+            },
+            "name": {
+              "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "type": "string"
+            },
+            "ticker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+            }
+          },
+          "required": [
+            "cik",
+            "name",
+            "ticker"
+          ],
+          "type": "object"
+        },
+        "filings_read": {
+          "description": "How many Schedule 13D and 13G filings were read.",
+          "type": "integer"
+        },
+        "holders": {
+          "description": "Each holder's latest filing, largest stake first; free-text filings last, newest first.",
+          "items": {
+            "description": "A holder's latest Schedule 13D or 13G about the company.",
+            "properties": {
+              "accession": {
+                "description": "The filing's accession number.",
+                "type": "string"
+              },
+              "event_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The date the stake is reported as of; null for a free-text filing."
+              },
+              "filed": {
+                "description": "When it was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "form": {
+                "description": "`SCHEDULE 13D` (may seek to influence the company), `SCHEDULE 13G` (passive), an amendment such as `SCHEDULE 13G/A`, or `SC 13D`/`SC 13G` before 2024-12-18.",
+                "type": "string"
+              },
+              "holder": {
+                "description": "The holder's name as filed.",
+                "type": "string"
+              },
+              "holder_cik": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The CIK of the account that filed it."
+              },
+              "percent_of_class": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The percent of the class held, e.g. `7.48`; null for a free-text filing."
+              },
+              "security": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The class held, e.g. `Common Stock`."
+              },
+              "shares": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The shares held; null for a free-text filing."
+              },
+              "structured": {
+                "description": "True when read from the SEC's structured format; false for a free-text filing before 2024-12-18, whose stake get_filing reads.",
+                "type": "boolean"
+              },
+              "title": {
+                "description": "The holder and the filing, e.g. `Example Capital LLC in Example Corp, SCHEDULE 13G filed 2026-04-29`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The filing on sec.gov.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "holder",
+              "holder_cik",
+              "form",
+              "filed",
+              "event_date",
+              "percent_of_class",
+              "shares",
+              "security",
+              "structured",
+              "accession",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matching_filings` when no Schedule 13D or 13G about the company was filed in the dates asked; otherwise null."
+        }
+      },
+      "required": [
+        "company",
+        "holders",
+        "filings_read",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Beneficial Owners"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "Read an SEC filing by Item, exhibit or phrase, a page at a time; cite a page by title.",
     "inputSchema": {
       "additionalProperties": false,

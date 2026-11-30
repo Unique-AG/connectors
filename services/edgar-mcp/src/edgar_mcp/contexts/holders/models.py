@@ -10,8 +10,8 @@ class BeneficialOwner(BaseModel):
     """A holder's latest Schedule 13D or 13G about the company."""
 
     title: str = Field(
-        description="The holder and the filing, e.g. `Example Capital LLC, SCHEDULE 13G filed "
-        "2026-04-29`."
+        description="The holder and the filing, e.g. `Example Capital LLC in Example Corp, "
+        "SCHEDULE 13G filed 2026-04-29`."
     )
     holder: str = Field(description="The holder's name as filed.")
     holder_cik: int | None = Field(description="The CIK of the account that filed it.")
@@ -27,7 +27,7 @@ class BeneficialOwner(BaseModel):
     percent_of_class: float | None = Field(
         description="The percent of the class held, e.g. `7.48`; null for a free-text filing."
     )
-    shares: float | None = Field(description="The shares held; null for a free-text filing.")
+    shares: int | float | None = Field(description="The shares held; null for a free-text filing.")
     security: str | None = Field(description="The class held, e.g. `Common Stock`.")
     structured: bool = Field(
         description="True when read from the SEC's structured format; false for a free-text "
