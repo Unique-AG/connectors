@@ -28,10 +28,10 @@ from edgar_mcp.contexts.holdings import get_fund_holdings
 from edgar_mcp.contexts.holdings import get_institutional_holdings
 from edgar_mcp.contexts.holdings import InstitutionalHoldingsResult
 from edgar_mcp.contexts.holdings import InvalidPeriodError
-from edgar_mcp.contexts.search import MixedFormsError
 from edgar_mcp.contexts.insiders import get_insider_transactions
 from edgar_mcp.contexts.insiders import GetInsiderTransactionsResult
 from edgar_mcp.contexts.insiders import InvalidInsiderCursorError
+from edgar_mcp.contexts.search import MixedFormsError
 from edgar_mcp.contexts.search import search_filings
 from edgar_mcp.contexts.search import SearchFilingsResult
 from edgar_mcp.contexts.search import SearchUnavailableError
@@ -47,8 +47,10 @@ __all__ = [
     "FundNotFoundError",
     "GetFilingResult",
     "GetFinancialsResult",
+    "GetInsiderTransactionsResult",
     "InstitutionalHoldingsResult",
     "InvalidCursorError",
+    "InvalidInsiderCursorError",
     "InvalidPeriodError",
     "ListFilingsResult",
     "MixedFormsError",
@@ -64,6 +66,7 @@ __all__ = [
     "get_filing",
     "get_financials",
     "get_fund_holdings",
+    "get_insider_transactions",
     "get_institutional_holdings",
     "keep_company_facts_loaded",
     "list_filings",

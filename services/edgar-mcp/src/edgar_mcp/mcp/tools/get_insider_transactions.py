@@ -4,7 +4,6 @@ from typing import Annotated
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -18,7 +17,6 @@ from edgar_mcp.upstream import Upstream
     title="Get Insider Transactions",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("since", "until", "filings")
 async def get_insider_transactions(
     *,
     company: Annotated[
@@ -48,12 +46,8 @@ async def get_insider_transactions(
     ] = None,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.GetInsiderTransactionsResult:
-    """List insider purchases, sales, grants and option exercises that officers, directors and
-    10% owners reported on Forms 3, 4 and 5 for a company, newest filing first.
-
-    Each transaction has its code (`S` sale, `P` purchase, `A` grant, `M` exercise, `F` tax
-    withholding, `G` gift), shares, price and holding after, with a link to the form. A call
-    reads up to `filings` forms; follow `next_cursor` for older ones.
+    """List insider trades a company's officers, directors and 10% owners reported on Forms 3, 4
+    and 5, newest first, with each code, shares, price and a link to the form.
     """
     try:
         return await contexts.get_insider_transactions(
@@ -65,4 +59,4 @@ async def get_insider_transactions(
             cursor=cursor,
         )
     except (contexts.CompanyNotFoundError, contexts.InvalidInsiderCursorError) as error:
-        raise ToolError(str(error)) from error
+        raise ToolError(str(error)) from None
