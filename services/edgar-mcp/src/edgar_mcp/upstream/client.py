@@ -10,6 +10,7 @@ from email.utils import parsedate_to_datetime
 from functools import partial
 import logging
 from pathlib import Path
+import re
 from weakref import WeakValueDictionary
 
 from fastmcp.exceptions import ToolError
@@ -29,6 +30,8 @@ from edgar_mcp.telemetry import SEC_CACHE_LOOKUPS
 from edgar_mcp.telemetry import SEC_PACER_WAIT
 from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
+from edgar_mcp.upstream.filing_index import FilingIndex
+from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import Fetched
 from edgar_mcp.upstream.responses import FilingColumns
@@ -45,6 +48,9 @@ _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
 _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
 _DAY = 24 * 60 * 60
+# A filing never changes: its pages are kept until the cache's size cap evicts them.
+_YEAR = 365 * _DAY
+_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HALF_HOUR = 30 * 60
 _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
@@ -129,6 +135,31 @@ class Upstream:
             _FILING_COLUMNS,
             kind="submissions_page",
             ttl_seconds=_HALF_HOUR,
+        )
+
+    async def filing_index(self, cik: int, accession: str) -> Fetched[FilingIndex]:
+        """A filing's form, dates, 8-K items and documents. An accession the company did not
+        file is a 404 UpstreamError.
+        """
+        response = await self.get(
+            f"{_archive(cik, accession)}/{accession}-index.htm",
+            kind="filing_index",
+            ttl_seconds=_YEAR,
+        )
+        try:
+            index = parse_filing_index(response.body)
+        except ValueError as error:
+            raise UpstreamError("Unexpected answer from the SEC: not a filing index") from error
+        return Fetched(value=index, fetched_at=response.fetched_at)
+
+    async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
+        """One document of a filing, as the SEC stores it. `file` is a name from the filing's
+        index, such as `aapl-20260926.htm`; anything with a path in it is a ValueError.
+        """
+        if not _FILE_NAME.fullmatch(file):
+            raise ValueError(f"{file} is not a document name")
+        return await self.get(
+            f"{_archive(cik, accession)}/{file}", kind="document", ttl_seconds=_YEAR
         )
 
     async def get_json[T](
@@ -273,6 +304,10 @@ async def _stream_to(response: httpx2.Response, destination: Path) -> None:
     with destination.open("wb") as file:
         async for chunk in response.aiter_bytes(_DOWNLOAD_CHUNK_BYTES):
             await asyncio.to_thread(file.write, chunk)
+
+
+def _archive(cik: int, accession: str) -> str:
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
 
 
 def _sec_url(url: str) -> httpx2.URL:

@@ -8,6 +8,8 @@ import json
 
 import httpx2
 
+from tests.fake_filings import FILING_PAGES
+
 APPLE_CIK = 320193
 FILING_FIELDS = (
     "accessionNumber",
@@ -150,6 +152,8 @@ class FakeSec:
     async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         await asyncio.sleep(self.delay_seconds)
+        if (page := FILING_PAGES.get(str(request.url))) is not None:
+            return httpx2.Response(200, content=page, headers={"Content-Type": "text/html"})
         answer = self.answers.get(str(request.url))
         if answer is None:
             return httpx2.Response(404)

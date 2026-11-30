@@ -1,0 +1,154 @@
+from fastmcp.exceptions import ToolError
+import pytest
+
+from edgar_mcp.contexts import GetFilingResult
+from tests.conftest import CallTool
+from tests.fake_filings import EIGHT_K
+from tests.fake_filings import RISK_SENTENCE
+from tests.fake_filings import TEN_K
+from tests.fake_filings import TEN_Q
+from tests.fake_sec import FakeSec
+
+
+async def read(call_tool: CallTool, **arguments: object) -> GetFilingResult:
+    result = await call_tool("get_filing", {"company": "AAPL", **arguments})
+    return GetFilingResult.model_validate(result)
+
+
+async def test_lists_the_items_from_the_body_not_the_table_of_contents(
+    call_tool: CallTool,
+) -> None:
+    filing = await read(call_tool, accession=TEN_K)
+
+    assert [(part.section, part.title) for part in filing.sections] == [
+        ("1", "Business"),
+        ("1A", "Risk Factors"),
+        ("1B", "Unresolved Staff Comments"),
+        (
+            "7",
+            "Management's Discussion and Analysis of Financial Condition and Results of Operations",
+        ),
+    ]
+    assert filing.sections[1].characters > len(RISK_SENTENCE) * 400
+    assert filing.filing.title == "Apple Inc. 10-K, 2026-11-03"
+    assert filing.page is None
+
+
+async def test_lists_the_readable_documents_and_says_what_it_left_out(
+    call_tool: CallTool,
+) -> None:
+    filing = await read(call_tool, accession=TEN_K)
+
+    assert [document.type for document in filing.documents] == ["10-K", "EX-21.1"]
+    assert "2 XBRL data, image and full-submission files are left out of `documents`." in (
+        filing.notes
+    )
+
+
+async def test_reads_an_item_in_pages_that_continue_with_the_cursor(
+    call_tool: CallTool,
+) -> None:
+    first = await read(call_tool, accession=TEN_K, section="1a")
+    assert first.page is not None and first.next_cursor is not None
+
+    second = await read(call_tool, accession=TEN_K, cursor=first.next_cursor)
+
+    assert first.page.title == "Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors"
+    assert first.page.text.startswith("Item 1A. Risk Factors")
+    assert len(first.page.text) == 20_000
+    assert second.page is not None and second.page.section == "1A"
+    assert first.page.text + second.page.text == first.page.text + second.page.text.lstrip()
+    assert "hidden XBRL header" not in first.page.text
+    assert first.page.url == (
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm"
+    )
+
+
+async def test_keeps_a_repeated_page_header_inside_its_item(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, section="1A")
+    assert filing.next_cursor is not None
+    rest = await read(call_tool, accession=TEN_K, cursor=filing.next_cursor)
+
+    assert rest.page is not None
+    assert "2026 Form 10-K | 12\nItem 1A." in rest.page.text
+
+
+async def test_reads_an_exhibit_by_its_file_name(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, document="a10-kexhibit21109262026.htm")
+
+    assert filing.page is not None
+    assert filing.page.text == (
+        "Subsidiaries of Apple Inc.\nApple Operations International Limited, Ireland"
+    )
+    assert filing.page.title == "Apple Inc. 10-K, 2026-11-03, EX-21.1 a10-kexhibit21109262026.htm"
+
+
+async def test_points_an_8_k_to_its_press_release(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=EIGHT_K)
+    release = await read(call_tool, accession=EIGHT_K, document="a8-kex991.htm")
+
+    assert [part.section for part in filing.sections] == ["2.02", "9.01"]
+    assert [item.code for item in filing.filing.items] == ["2.02", "9.01"]
+    assert filing.notes[0].startswith(
+        "This 8-K's announcement, such as a press release, is in a8-kex991.htm"
+    )
+    assert release.page is not None
+    assert release.page.text == "Apple reports fourth quarter results"
+
+
+async def test_finds_a_phrase_with_cursors_that_open_its_page(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, find="supply chain")
+
+    assert len(filing.matches) == 10
+    assert {match.section for match in filing.matches} == {"1A"}
+    assert "Supply chain disruptions" in filing.matches[0].excerpt
+    opened = await read(call_tool, accession=TEN_K, cursor=filing.matches[-1].cursor)
+    assert opened.page is not None and "Supply chain" in opened.page.text
+
+
+async def test_finds_risk_factors_in_part_ii_of_a_10_q(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_Q, section="1A")
+
+    assert [part.section for part in filing.sections] == ["2", "II-1A"]
+    assert filing.page is not None and filing.page.section == "II-1A"
+    assert filing.page.title == "Apple Inc. 10-Q, 2026-07-31, Item 1A Risk Factors"
+
+
+async def test_answers_a_missing_section_with_a_reason_not_an_error(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, section="9A")
+
+    assert filing.reason == "section_not_found"
+    assert filing.page is None
+
+
+async def test_parses_a_document_once(call_tool: CallTool, sec: FakeSec) -> None:
+    await read(call_tool, accession=TEN_K, section="1A")
+    await read(call_tool, accession=TEN_K, section="7")
+    await read(call_tool, accession=TEN_K, find="sales")
+
+    assert (
+        sec.urls().count(
+            "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm"
+        )
+        == 1
+    )
+
+
+@pytest.mark.parametrize(
+    ("arguments", "message"),
+    [
+        ({"company": "MSFT", "accession": TEN_K}, "No filing"),
+        ({"company": "AAPL", "accession": "0000320193-26-999999"}, "No filing"),
+        ({"company": "AAPL", "accession": TEN_K, "document": "missing.htm"}, "No document"),
+        (
+            {"company": "AAPL", "accession": TEN_K, "document": "aapl-20260926_g1.jpg"},
+            "not a text document",
+        ),
+        ({"company": "AAPL", "accession": TEN_K, "cursor": "not-a-cursor"}, "cursor"),
+    ],
+)
+async def test_refuses_what_it_cannot_read(
+    call_tool: CallTool, arguments: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ToolError, match=message):
+        await call_tool("get_filing", arguments)
