@@ -62,7 +62,8 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 ## Financials: the nightly companyfacts load
 
 `get_financials` and `find_metrics` answer financial figures from Postgres, never from the SEC per
-question: the only SEC file they read is the daily ticker file, to turn a ticker into a CIK. A
+question. The only SEC files they read are the daily ticker files, to turn a ticker into a CIK:
+`company_tickers.json`, and `company_tickers_mf.json` for a fund-shaped ticker the first lacks. A
 deployment serves them only when `MCP_TOOLS` lists them. This section covers the load that fills
 the tables, then how `get_financials` picks a figure.
 
@@ -98,7 +99,7 @@ one concept. A duration of about a year from a 10-K, 20-F or 40-F, or about a qu
 counts; 52- and 53-week years and 16-week quarters included.
 
 - **A filing's own period** is its latest end, never after it was filed, among the ends that carry
-  at least a fifth of its facts. A stray fact, such as a dividend declared for the next quarter
+  at least a fifth as many of its facts as its most reported end. A stray fact, such as a dividend declared for the next quarter
   or a calendar-year benefit cost at a June year-end, makes no period.
 - **A period no filing has as its own** counts when two filings or more report it, it ends one
   period before a period that counts, and one period or more after the own period before it: a
@@ -126,12 +127,13 @@ answered in that one, with a note.
 
 Each alias lists its concepts from the most to the least exact. A fallback that measures
 something else, such as net income after preferred dividends or cash including restricted cash,
-adds a note. Banks and lenders: contract revenue leaves out interest income (ASC 606), so at a
-bank it covers fees alone. In any period asked for, when interest income (operating, or net) is
-at least the contract revenue, or at least a quarter of it in a bank-format income statement,
-one that reports non-interest income, `revenue` leaves the contract concepts out. With nothing
-left, it says to ask for interest income and non-interest income. A company whose interest on
-its cash is large next to its revenue keeps it: it reports no non-interest income.
+adds a note. Banks and lenders: contract revenue leaves out interest income (ASC 606), so at a bank
+it covers fees alone. A company counts as a bank or lender when, in one of the periods asked for,
+interest income (operating, or net) is at least the contract revenue, or at least a quarter of it in
+a bank-format income statement, one that reports non-interest income. Then `revenue` leaves the
+contract concepts out for every period asked for and, with nothing left, says to ask for interest
+income and non-interest income. A company whose interest on its cash is large next to its revenue
+keeps it: it reports no non-interest income.
 
 #### Limits
 
