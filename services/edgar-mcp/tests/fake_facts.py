@@ -189,3 +189,34 @@ def entry(cik: int, facts: dict[str, object]) -> CompanyFactsEntry:
         json_bytes=len(body),
         body=gzip.compress(body),
     )
+
+
+# start, end, value, form, filed, accession
+Row = tuple[str, str, float, str, str, str]
+
+
+def company_facts(
+    name: str, *, eps_diluted: list[Row], covers: list[Row] | None = None
+) -> dict[str, object]:
+    """A company's diluted EPS and cover-page shares outstanding, from rows of its filings."""
+
+    def rows(of: list[Row]) -> list[dict[str, object]]:
+        return [
+            fact(end, value, accession, start=start or None, form=form, filed=filed)
+            for start, end, value, form, filed, accession in of
+        ]
+
+    facts: dict[str, object] = {
+        "us-gaap": {
+            "EarningsPerShareDiluted": concept(
+                "Earnings Per Share, Diluted", "USD/shares", rows(eps_diluted)
+            )
+        }
+    }
+    if covers:
+        facts["dei"] = {
+            "EntityCommonStockSharesOutstanding": concept(
+                "Entity Common Stock, Shares Outstanding", "shares", rows(covers)
+            )
+        }
+    return {"entityName": name, "facts": facts}

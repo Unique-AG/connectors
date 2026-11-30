@@ -1,8 +1,10 @@
 import asyncio
 from datetime import date
 from itertools import pairwise
+from typing import ClassVar
 
 from pydantic import BaseModel
+from pydantic import ConfigDict
 
 from edgar_mcp.contexts.companies import CompanyNotFoundError
 from edgar_mcp.contexts.companies import CompanyRef
@@ -148,6 +150,7 @@ def _company_financials(request: _Request) -> _Answer:
     targets = history[: request.periods]
     answer = _Answer(company=company)
     fees_only = _is_lender(facts, history=history, targets=targets, period_type=request.period_type)
+    splits = _splits(facts)
     for metric, asked_concepts in request.metrics.items():
         concepts = asked_concepts
         if fees_only and len(asked_concepts) > 1:
@@ -184,23 +187,53 @@ def _company_financials(request: _Request) -> _Answer:
                 )
             )
             continue
-        gaps = [period.end for period in targets if period.end not in reported]
-        if gaps or not targets:
+        words = _PERIOD_WORDS[request.period_type]
+        units = {figure.unit for figure in reported.values()}
+        counts = bool(units) and units <= _NOT_ADDITIVE
+        gaps = [period for period in targets if period.end not in reported]
+        uncomputed = [
+            period.end for period in gaps if counts and _derived_only(period, request.period_type)
+        ]
+        if unreported := [period.end for period in gaps if period.end not in uncomputed]:
             answer.missing.append(
                 Missing(
                     cik=request.cik,
                     metric=metric,
                     reason="no_data_for_periods",
-                    message=f"{name} reported no {metric} for the "
-                    + _PERIOD_WORDS[request.period_type]
-                    + (f" ending {_dates(gaps)}." if gaps else " it filed."),
+                    message=f"{name} reported no {metric} for the {words} ending "
+                    f"{_dates(unreported)}.",
                 )
             )
+        if not targets:
+            answer.missing.append(
+                Missing(
+                    cik=request.cik,
+                    metric=metric,
+                    reason="no_data_for_periods",
+                    message=f"{name} reported no {metric} for the {words} it filed.",
+                )
+            )
+        if uncomputed:
+            answer.missing.append(
+                Missing(
+                    cik=request.cik,
+                    metric=metric,
+                    reason="not_derived",
+                    message=f"No filing reports {name}'s {metric} for the {words} ending "
+                    f"{_dates(uncomputed)}, and a share count or ratio is not derived from "
+                    "other periods, as it doesn't add up. "
+                    + _SHARE_COUNTS_INSTEAD[request.period_type],
+                )
+            )
+        served, left_out = _hold_back(
+            chosen, splits=splits, cik=request.cik, company=name, metric=metric, words=words
+        )
+        answer.missing += left_out
         answer.values += [
-            _value(figure, metric=metric, company=name, cik=request.cik) for figure in chosen
+            _value(figure, metric=metric, company=name, cik=request.cik) for figure in served
         ]
-        answer.notes += _metric_notes(company=name, metric=metric, chosen=chosen)
-        answer.notes += _split_notes(facts, company=name, metric=metric, chosen=chosen)
+        answer.notes += _metric_notes(company=name, metric=metric, chosen=served)
+        answer.notes += _split_notes(splits, company=name, metric=metric, chosen=served)
     answer.notes += _period_notes(company=name, targets=targets, period_type=request.period_type)
     if request.statement is not None and targets:
         answer.notes.append(_statement_note(name, statement=request.statement, cik=request.cik))
@@ -212,6 +245,72 @@ _PERIOD_WORDS = {
     PeriodType.QUARTERLY: "fiscal quarters",
     PeriodType.TTM: "trailing twelve months",
 }
+_NOT_ADDITIVE = frozenset({"shares", "pure"})
+_SHARE_COUNTS_INSTEAD = {
+    PeriodType.ANNUAL: "",
+    PeriodType.QUARTERLY: "`annual` gives the fiscal year's.",
+    PeriodType.TTM: "`annual` gives each fiscal year's, and `quarterly` each 10-Q quarter's.",
+}
+
+
+def _derived_only(period: FiscalPeriod, period_type: PeriodType) -> bool:
+    """Whether only a derived figure answers it: a fourth quarter, or a TTM short of a year end."""
+    match period_type:
+        case PeriodType.ANNUAL:
+            return False
+        case PeriodType.QUARTERLY:
+            return period.fourth_quarter
+        case PeriodType.TTM:
+            return not period.fourth_quarter
+
+
+def _hold_back(
+    chosen: list[Reported],
+    *,
+    splits: list[_Split],
+    cik: int,
+    company: str,
+    metric: str,
+    words: str,
+) -> tuple[list[Reported], list[Missing]]:
+    """The derived figures whose parts disagree, as `missing`, and the rest: README, "Derived"."""
+    restated = [figure for figure in chosen if figure.restated]
+    across: dict[_Split, list[Reported]] = {}
+    for figure in chosen:
+        if figure.restated or "/shares" not in figure.unit or not figure.parts:
+            continue
+        filed = [part.filed for part in figure.parts]
+        if split := next((s for s in splits if s.between(min(filed), max(filed))), None):
+            across.setdefault(split, []).append(figure)
+    missing: list[Missing] = []
+    if restated:
+        missing.append(
+            Missing(
+                cik=cik,
+                metric=metric,
+                reason="not_derived",
+                message=f"{company} {metric} for the {words} ending "
+                f"{_dates([figure.fact.end for figure in restated])} is left out: a later filing "
+                "restated one of the figures it is computed from and not the other, as after a "
+                "sale of a business or a stock split, so they cover different things. `annual` "
+                "gives each fiscal year as last reported.",
+            )
+        )
+    for split, figures in across.items():
+        missing.append(
+            Missing(
+                cik=cik,
+                metric=metric,
+                reason="not_derived",
+                message=f"{company} {metric} for the {words} ending "
+                f"{_dates([figure.fact.end for figure in figures])} is left out: "
+                f"{_split_words(split)} between the filings of the figures it is computed from, "
+                "so they may count shares on different bases. `annual` gives each fiscal year as "
+                "last reported.",
+            )
+        )
+    held = {id(figure) for figures in [restated, *across.values()] for figure in figures}
+    return [figure for figure in chosen if id(figure) not in held], missing
 
 
 def _figures(
@@ -377,33 +476,45 @@ _SPLIT_FACTORS = (1.8, 100)
 class _Cover(BaseModel):
     """Shares outstanding as a cover page gives them."""
 
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
     day: date
     shares: float
+    # When the filing that carries it was filed, a few days after `day`.
+    filed: date
 
 
 class _Split(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
     before: _Cover
     after: _Cover
 
+    def between(self, first: date, last: date) -> bool:
+        """Whether it may fall between filings made on `first` and on `last`."""
+        return first < self.after.filed and self.before.filed < last
+
+
+def _split_words(split: _Split) -> str:
+    return (
+        f"its shares outstanding went from {split.before.shares:,.0f} on "
+        f"{split.before.day.isoformat()} to {split.after.shares:,.0f} on "
+        f"{split.after.day.isoformat()}"
+    )
+
 
 def _split_notes(
-    facts: CompanyFactsJson, *, company: str, metric: str, chosen: list[Reported]
+    splits: list[_Split], *, company: str, metric: str, chosen: list[Reported]
 ) -> list[str]:
     """A split between the filings of share or per-share figures, which earlier ones miss."""
     if not any("shares" in figure.unit for figure in chosen):
         return []
-    first = min((figure.fact.filed for figure in chosen), default=None)
-    last = max((figure.fact.filed for figure in chosen), default=None)
+    filed = [part.filed for figure in chosen for part in figure.parts or [figure.fact]]
     return [
-        f"{company} {metric}: its shares outstanding went from {split.before.shares:,.0f} on "
-        f"{split.before.day.isoformat()} to {split.after.shares:,.0f} on "
-        f"{split.after.day.isoformat()}, a stock split that falls between the filings these "
-        "figures come from, so those filed before it are not adjusted for it."
-        for split in _splits(facts)
-        if first is not None
-        and last is not None
-        and first < split.after.day
-        and split.before.day < last
+        f"{company} {metric}: {_split_words(split)}, a stock split that falls between the "
+        "filings these figures come from, so those filed before it are not adjusted for it."
+        for split in splits
+        if split.between(min(filed), max(filed))
     ]
 
 
@@ -411,10 +522,11 @@ def _splits(facts: CompanyFactsJson) -> list[_Split]:
     """Each jump in shares outstanding between two cover pages: README, "Stock splits"."""
     concept = find_concept(facts, _SHARES_OUTSTANDING)
     rows: list[Fact] = [fact for rows in concept.units.values() for fact in rows] if concept else []
-    covers = [
-        _Cover(day=day, shares=shares)
-        for day, shares in sorted({fact.end: fact.val for fact in rows if fact.val > 0}.items())
-    ]
+    by_day: dict[date, _Cover] = {}
+    for fact in sorted(rows, key=lambda fact: fact.filed, reverse=True):
+        if fact.val > 0:
+            by_day[fact.end] = _Cover(day=fact.end, shares=fact.val, filed=fact.filed)
+    covers = sorted(by_day.values(), key=lambda cover: cover.day)
     low, high = _SPLIT_FACTORS
     return [
         _Split(before=before, after=after)

@@ -63,6 +63,10 @@ class Reported(BaseModel):
     reporters: int
     # How it was computed, when no filing reports it as such.
     derivation: str | None = None
+    # The reported figures a derived one is computed from.
+    parts: list[Fact] = []
+    # A later filing restated one of `parts` but not the others, so they cover different things.
+    restated: bool = False
 
 
 def fiscal_periods(facts: CompanyFactsJson, *, period_type: PeriodType) -> list[FiscalPeriod]:

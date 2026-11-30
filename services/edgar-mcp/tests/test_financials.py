@@ -12,12 +12,14 @@ from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
 from tests.fake_facts import annual
 from tests.fake_facts import apple_facts
+from tests.fake_facts import company_facts
 from tests.fake_facts import concept
 from tests.fake_facts import contract_revenue_rows
 from tests.fake_facts import EMPTY_FACTS
 from tests.fake_facts import entry
 from tests.fake_facts import fact
 from tests.fake_facts import quarter
+from tests.fake_facts import Row
 from tests.fake_facts import TEN_KS
 from tests.fake_facts import TEN_QS
 from tests.fake_sec import FakeSec
@@ -808,3 +810,230 @@ async def test_sums_no_trailing_twelve_months_from_quarters_that_overlap(
             "Apple Inc. reported no revenue for the trailing twelve months ending 2026-06-27.",
         )
     ]
+
+
+def eps_and_missing(result: dict[str, object]) -> tuple[list[tuple[str, float]], list[str]]:
+    answer = financials(result)
+    return (
+        [(value.period_end.isoformat(), value.value) for value in answer.values],
+        [f"{missing.reason}: {missing.message}" for missing in answer.missing],
+    )
+
+
+WALMART = 104169
+WALMART_EPS: list[Row] = [
+    ("2022-02-01", "2022-04-30", 0.74, "10-Q", "2022-06-03", "0000104169-22-000029"),
+    ("2022-02-01", "2022-07-31", 2.61, "10-Q", "2022-09-02", "0000104169-22-000072"),
+    ("2022-05-01", "2022-07-31", 1.88, "10-Q", "2022-09-02", "0000104169-22-000072"),
+    ("2022-02-01", "2022-10-31", 1.97, "10-Q", "2022-12-01", "0000104169-22-000083"),
+    ("2022-08-01", "2022-10-31", -0.66, "10-Q", "2022-12-01", "0000104169-22-000083"),
+    ("2022-02-01", "2022-10-31", 1.97, "10-Q", "2023-11-30", "0000104169-23-000132"),
+    ("2022-08-01", "2022-10-31", -0.66, "10-Q", "2023-11-30", "0000104169-23-000132"),
+    ("2022-02-01", "2023-01-31", 4.27, "10-K", "2023-03-17", "0000104169-23-000020"),
+    # Restated for the 3-for-1 split of February 2024; the nine months never were.
+    ("2022-02-01", "2023-01-31", 1.42, "10-K", "2024-03-15", "0000104169-24-000056"),
+    ("2022-02-01", "2023-01-31", 1.42, "10-K", "2025-03-14", "0000104169-25-000021"),
+]
+
+
+async def test_leaves_out_a_fourth_quarter_whose_year_a_later_10_k_restated_for_a_split(
+    call_tool: CallTool, loaded: FakeCompanyFactsStore
+) -> None:
+    loaded.entries[WALMART] = entry(WALMART, company_facts("Walmart Inc.", eps_diluted=WALMART_EPS))
+
+    result = await call_tool(
+        "get_financials",
+        {
+            "companies": [str(WALMART)],
+            "metrics": ["eps_diluted"],
+            "period_type": "quarterly",
+            "periods": 4,
+        },
+    )
+
+    assert eps_and_missing(result) == (
+        [("2022-10-31", -0.66), ("2022-07-31", 1.88), ("2022-04-30", 0.74)],
+        [
+            "not_derived: Walmart Inc. eps_diluted for the fiscal quarters ending 2023-01-31 is "
+            "left out: a later filing restated one of the figures it is computed from and not "
+            "the other, as after a sale of a business or a stock split, so they cover different "
+            "things. `annual` gives each fiscal year as last reported."
+        ],
+    )
+
+
+BOOKING = 1075531
+BOOKING_EPS: list[Row] = [
+    ("2025-01-01", "2025-03-31", 10.07, "10-Q", "2025-04-29", "0001075531-25-000024"),
+    ("2025-01-01", "2025-06-30", 37.38, "10-Q", "2025-07-29", "0001075531-25-000036"),
+    ("2025-04-01", "2025-06-30", 27.43, "10-Q", "2025-07-29", "0001075531-25-000036"),
+    ("2025-01-01", "2025-09-30", 121.39, "10-Q", "2025-10-28", "0001075531-25-000051"),
+    ("2025-07-01", "2025-09-30", 84.41, "10-Q", "2025-10-28", "0001075531-25-000051"),
+    ("2025-01-01", "2025-12-31", 165.57, "10-K", "2026-02-18", "0001075531-26-000009"),
+    # After the 25-for-1 split of April 2026 each 10-Q restates the year before's quarters.
+    ("2025-01-01", "2025-03-31", 0.4, "10-Q", "2026-04-28", "0001075531-26-000025"),
+    ("2026-01-01", "2026-03-31", 1.36, "10-Q", "2026-04-28", "0001075531-26-000025"),
+    ("2025-01-01", "2025-06-30", 1.5, "10-Q", "2026-08-04", "0001075531-26-000037"),
+    ("2025-04-01", "2025-06-30", 1.1, "10-Q", "2026-08-04", "0001075531-26-000037"),
+    ("2026-01-01", "2026-06-30", 3.88, "10-Q", "2026-08-04", "0001075531-26-000037"),
+    ("2026-04-01", "2026-06-30", 2.53, "10-Q", "2026-08-04", "0001075531-26-000037"),
+    ("2025-01-01", "2025-09-30", 4.86, "10-Q", "2026-11-03", "0001075531-26-000045"),
+    ("2025-07-01", "2025-09-30", 3.38, "10-Q", "2026-11-03", "0001075531-26-000045"),
+    ("2026-01-01", "2026-09-30", 7.45, "10-Q", "2026-11-03", "0001075531-26-000045"),
+    ("2026-07-01", "2026-09-30", 3.61, "10-Q", "2026-11-03", "0001075531-26-000045"),
+]
+
+
+async def test_leaves_out_a_fourth_quarter_whose_nine_months_were_restated_for_a_split(
+    call_tool: CallTool, loaded: FakeCompanyFactsStore
+) -> None:
+    facts = company_facts("Booking Holdings Inc.", eps_diluted=BOOKING_EPS)
+    loaded.entries[BOOKING] = entry(BOOKING, facts)
+
+    quarterly = await call_tool(
+        "get_financials",
+        {
+            "companies": [str(BOOKING)],
+            "metrics": ["eps_diluted"],
+            "period_type": "quarterly",
+            "periods": 4,
+        },
+    )
+    ttm = await call_tool(
+        "get_financials",
+        {
+            "companies": [str(BOOKING)],
+            "metrics": ["eps_diluted"],
+            "period_type": "ttm",
+            "periods": 1,
+        },
+    )
+
+    values, missing = eps_and_missing(quarterly)
+    assert values == [("2026-09-30", 3.61), ("2026-06-30", 2.53), ("2026-03-31", 1.36)]
+    assert [m.split(" is left out")[0] for m in missing] == [
+        "not_derived: Booking Holdings Inc. eps_diluted for the fiscal quarters ending 2025-12-31"
+    ]
+    values, missing = eps_and_missing(ttm)
+    assert values == []
+    assert [m.split(" is left out")[0] for m in missing] == [
+        "not_derived: Booking Holdings Inc. eps_diluted for the trailing twelve months ending "
+        "2026-09-30"
+    ]
+
+
+NVIDIA = 1045810
+NVIDIA_EPS: list[Row] = [
+    ("2022-01-31", "2022-10-30", 1.17, "10-Q", "2022-11-18", "0001045810-22-000166"),
+    ("2022-08-01", "2022-10-30", 0.27, "10-Q", "2022-11-18", "0001045810-22-000166"),
+    ("2022-01-31", "2023-01-29", 1.74, "10-K", "2023-02-24", "0001045810-23-000017"),
+    ("2023-01-30", "2023-04-30", 0.82, "10-Q", "2023-05-26", "0001045810-23-000093"),
+    ("2023-01-30", "2023-07-30", 3.3, "10-Q", "2023-08-28", "0001045810-23-000175"),
+    ("2023-05-01", "2023-07-30", 2.48, "10-Q", "2023-08-28", "0001045810-23-000175"),
+    ("2022-01-31", "2022-10-30", 1.17, "10-Q", "2023-11-21", "0001045810-23-000227"),
+    ("2022-08-01", "2022-10-30", 0.27, "10-Q", "2023-11-21", "0001045810-23-000227"),
+    ("2022-01-31", "2023-01-29", 1.74, "10-K", "2024-02-21", "0001045810-24-000029"),
+    ("2023-01-30", "2023-04-30", 0.82, "10-Q", "2024-05-29", "0001045810-24-000124"),
+    # After the 10-for-1 split of June 2024.
+    ("2023-01-30", "2023-07-30", 0.33, "10-Q", "2024-08-28", "0001045810-24-000264"),
+    ("2023-05-01", "2023-07-30", 0.25, "10-Q", "2024-08-28", "0001045810-24-000264"),
+]
+NVIDIA_COVERS: list[Row] = [
+    ("", "2024-05-24", 2_460_000_000, "10-Q", "2024-05-29", "0001045810-24-000124"),
+    ("", "2024-08-23", 24_530_000_000, "10-Q", "2024-08-28", "0001045810-24-000264"),
+]
+NVIDIA_YEAR_RESTATED: Row = (
+    "2022-01-31",
+    "2023-01-29",
+    0.17,
+    "10-K",
+    "2025-02-26",
+    "0001045810-25-000023",
+)
+
+
+@pytest.mark.parametrize(
+    ("restated_year", "why"),
+    [
+        ([NVIDIA_YEAR_RESTATED], "a later filing restated one of the figures"),
+        ([], "its shares outstanding went from 2,460,000,000 on 2024-05-24 to 24,530,000,000"),
+    ],
+    ids=["with the year restated", "with quarters filed on both sides of the split"],
+)
+async def test_leaves_out_a_trailing_twelve_months_of_quarters_on_both_sides_of_a_split(
+    *, call_tool: CallTool, loaded: FakeCompanyFactsStore, restated_year: list[Row], why: str
+) -> None:
+    facts = company_facts(
+        "NVIDIA CORP", eps_diluted=NVIDIA_EPS + restated_year, covers=NVIDIA_COVERS
+    )
+    loaded.entries[NVIDIA] = entry(NVIDIA, facts)
+
+    result = await call_tool(
+        "get_financials",
+        {
+            "companies": [str(NVIDIA)],
+            "metrics": ["eps_diluted"],
+            "period_type": "ttm",
+            "periods": 1,
+        },
+    )
+
+    values, missing = eps_and_missing(result)
+    assert values == []
+    assert len(missing) == 1
+    assert missing[0].startswith(
+        "not_derived: NVIDIA CORP eps_diluted for the trailing twelve months ending 2023-07-30 is "
+        f"left out: {why}"
+    )
+
+
+async def test_says_a_share_count_is_not_derived_for_a_fourth_quarter_or_a_ttm(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    counts = [
+        fact("2026-09-26", 15_004_697_000, accession, start="2025-09-28", filed=filed),
+        quarter("2026-06-27", 14_948_500_000, start="2026-03-29"),
+        quarter("2026-03-28", 14_994_082_000, start="2025-12-28"),
+        quarter("2025-12-27", 15_150_865_000, start="2025-09-28"),
+    ]
+    load(
+        persistence,
+        apple_facts(
+            WeightedAverageNumberOfDilutedSharesOutstanding=concept(
+                "Weighted average diluted shares", "shares", counts
+            )
+        ),
+    )
+
+    quarterly = await call_tool(
+        "get_financials",
+        {
+            "companies": ["AAPL"],
+            "metrics": ["shares_diluted"],
+            "period_type": "quarterly",
+            "periods": 2,
+        },
+    )
+    ttm = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["shares_diluted"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert eps_and_missing(quarterly) == (
+        [("2026-06-27", 14_948_500_000)],
+        [
+            "not_derived: No filing reports Apple Inc.'s shares_diluted for the fiscal quarters "
+            "ending 2026-09-26, and a share count or ratio is not derived from other periods, as "
+            "it doesn't add up. `annual` gives the fiscal year's."
+        ],
+    )
+    assert eps_and_missing(ttm) == (
+        [("2026-09-26", 15_004_697_000)],
+        [
+            "not_derived: No filing reports Apple Inc.'s shares_diluted for the trailing twelve "
+            "months ending 2026-06-27, and a share count or ratio is not derived from other "
+            "periods, as it doesn't add up. `annual` gives each fiscal year's, and `quarterly` "
+            "each 10-Q quarter's."
+        ],
+    )

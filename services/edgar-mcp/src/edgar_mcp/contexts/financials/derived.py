@@ -3,6 +3,7 @@
 from datetime import date
 from datetime import timedelta
 from itertools import pairwise
+import math
 
 from pydantic import BaseModel
 
@@ -33,6 +34,8 @@ _NOT_ADDITIVE = frozenset({"shares", "pure"})
 _APPROXIMATE = "; approximate, as per-share figures do not add up exactly"
 # Periods whose figures pick the concept that answers an alias, as in reported_values.
 _RECENT_PERIODS = 5
+# Two filings' figures for one period closer than this share are the same figure, rounded.
+_SAME_FIGURE = 0.001
 
 
 class _Difference(BaseModel):
@@ -108,6 +111,8 @@ def _twelve_months(
             "reporters": 1,
             "derivation": f"sum of the 4 quarters ending {ends}"
             + (_APPROXIMATE if "/shares" in latest.unit else ""),
+            "parts": [part for figure in four for part in figure.parts or [figure.fact]],
+            "restated": any(figure.restated for figure in four),
         }
     )
 
@@ -151,8 +156,23 @@ def _quarters(
             reporters=1,
             derivation=f"{_span(whole)} to {whole.end} − {_span(part)} to {part.end}"
             + (_APPROXIMATE if "/shares" in unit else ""),
+            parts=[whole, part],
+            restated=_differs_as_of(durations, latest=whole, day=part.filed)
+            or _differs_as_of(durations, latest=part, day=whole.filed),
         )
     return derived
+
+
+def _differs_as_of(durations: list[Fact], *, latest: Fact, day: date) -> bool:
+    """Whether `latest`'s period, as last filed by `day` or else as first filed, differs from it."""
+    versions = [fact for fact in durations if (fact.start, fact.end) == (latest.start, latest.end)]
+    by_then = [fact for fact in versions if fact.filed <= day]
+    then = max(by_then, key=_filing) if by_then else min(versions, key=_filing)
+    return not math.isclose(then.val, latest.val, rel_tol=_SAME_FIGURE)
+
+
+def _filing(fact: Fact) -> tuple[date, str]:
+    return fact.filed, fact.accn
 
 
 def _quarter_from_year_to_date(durations: list[Fact], *, end: date) -> _Difference | None:

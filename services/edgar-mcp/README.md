@@ -158,10 +158,25 @@ computed here, carries `derived: true`, and says how in `derivation`:
 - **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
   and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
   starting where the one before ends, and spanning a year.
-- **Share counts** are never derived, since they don't add up. Per-share figures add up only
-  roughly, and their `derivation` says so.
+- **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
+  `not_derived`. Per-share figures add up only roughly, and their `derivation` says so.
 
 A derived figure links to the filing of the longer period, or of the latest quarter it sums.
+
+A derived figure whose parts disagree is left out, as `not_derived` in `missing`, and so is a
+trailing twelve months that sums one:
+
+- **One part was restated after the other was filed**: the longer period as last filed by the
+  shorter one's last filing differs from it as last filed, or the shorter period as last filed by
+  the longer one's last filing does. Figures within 0.1% of each other are the same figure,
+  rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
+  months come from 10-Qs filed before, or the other way round.
+- **A per-share figure whose parts were filed on both sides of a jump in shares outstanding**
+  (see "Stock splits"), as reported quarters filed before and after a split are.
+
+On the 1,500 largest filers, this leaves out about 5% of derived fourth-quarter revenue and EPS
+and 3% of derived 10-Q cash flow quarters. Of 53 negative fourth-quarter revenues it leaves out
+45; most of the 8 left are insurers' and banks' investment losses.
 
 #### Statements
 
@@ -174,8 +189,9 @@ be missing or differ from the one presented, and a note says so.
 A split shows as shares outstanding that grow or shrink between two cover pages by 1.8 to 100
 times. Below that is ordinary buying back and issuing, and above it a cover page misstated its unit.
 The tag for a split's ratio is not used: filers repeat it on every later period that mentions an
-old split. When the filings of share or per-share figures fall on both sides of a jump, a note
-names it.
+old split. A filing falls before a jump when it was filed no later than the filing of the earlier
+cover page, and after it when filed no earlier than that of the later one. When the filings of
+share or per-share figures fall on both sides of a jump, a note names it.
 
 #### Limits
 
