@@ -8,6 +8,7 @@ import json
 
 import httpx2
 
+from edgar_mcp.contexts.company_facts.same_day import FINANCIAL_FORMS
 from tests.fake_filings import FILING_PAGES
 from tests.fake_search import FakeSearch
 
@@ -141,8 +142,10 @@ class FakeSec:
         self.requests: list[httpx2.Request] = []
         self.delay_seconds: float = 0
         self.search: FakeSearch = FakeSearch()
-        # More documents by URL, for a test to add.
-        self.pages: dict[str, bytes] = {}
+        # Bodies that are not JSON, such as the latest-filings feed, by URL; filing pages are FILING_PAGES.
+        self.pages: dict[str, bytes] = {
+            current_filings_url(form): current_filings_feed() for form in FINANCIAL_FORMS
+        }
         self.answers: dict[str, Callable[[], object]] = {
             "https://www.sec.gov/files/company_tickers.json": lambda: COMPANY_TICKERS,
             "https://www.sec.gov/files/company_tickers_mf.json": lambda: FUND_TICKERS,
@@ -184,3 +187,35 @@ class FakeSec:
 
     def urls(self) -> list[str]:
         return [str(request.url) for request in self.requests]
+
+
+def current_filings_url(form: str, *, start: int = 0) -> str:
+    return (
+        "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&owner=include"
+        f"&type={form}&start={start}&count=100&output=atom"
+    )
+
+
+def current_filings_feed(*filings: tuple[str, int, str, str]) -> bytes:
+    """The SEC's Atom feed of the latest filings, each given as (form, CIK, accession, time)."""
+    entries = "".join(
+        f"""<entry>
+<title>{form} - Filer {cik} ({cik:010}) (Filer)</title>
+<link rel="alternate" type="text/html"
+ href="{_archive(cik, accession)}/{accession}-index.htm"/>
+<summary type="html"> &lt;b&gt;AccNo:&lt;/b&gt; {accession}</summary>
+<updated>{accepted}</updated>
+<category scheme="https://www.sec.gov/" label="form type" term="{form}"/>
+<id>urn:tag:sec.gov,2008:accession-number={accession}</id>
+</entry>"""
+        for form, cik, accession, accepted in filings
+    )
+    return (
+        '<?xml version="1.0" encoding="ISO-8859-1" ?>\n'
+        '<feed xmlns="http://www.w3.org/2005/Atom"><title>Latest Filings</title>'
+        f"{entries}</feed>"
+    ).encode("latin-1")
+
+
+def _archive(cik: int, accession: str) -> str:
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"

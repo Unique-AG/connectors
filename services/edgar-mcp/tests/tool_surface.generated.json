@@ -1102,8 +1102,20 @@
         "companies": {
           "description": "The companies found, as asked.",
           "items": {
-            "description": "A company, fund or other filer in EDGAR.",
+            "description": "A company found, and when its figures were read.",
             "properties": {
+              "as_of": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When its figures were read from the SEC: the nightly file's time or, for a company that filed a 10-K, 10-Q, 20-F or 40-F since, the time its facts were read live. Null before the first load."
+              },
               "cik": {
                 "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
                 "type": "integer"
@@ -1127,7 +1139,8 @@
             "required": [
               "cik",
               "name",
-              "ticker"
+              "ticker",
+              "as_of"
             ],
             "type": "object"
           },

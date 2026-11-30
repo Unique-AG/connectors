@@ -26,3 +26,7 @@ class CompanyFactsSettings(BaseSettings):
     check_every_seconds: float = Field(default=600, gt=0)
     # A failed load is tried again after this long.
     retry_after_seconds: float = Field(default=3600, gt=0)
+    # Poll the SEC's feed of the latest filings, so a company that filed financial statements
+    # after the nightly file is answered from its live facts.
+    same_day_enabled: bool = True
+    same_day_poll_seconds: float = Field(default=600, gt=0)

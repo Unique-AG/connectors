@@ -33,6 +33,8 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
+from edgar_mcp.upstream.current_filings import CurrentFiling
+from edgar_mcp.upstream.current_filings import parse_current_filings
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.filing_summary import FilingReport
@@ -68,6 +70,7 @@ _DOWNLOAD_CHUNK_BYTES = 1 << 20
 # A 1.4 GB file: no limit on the whole read, only on each wait for bytes.
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
+CURRENT_FILINGS_PAGE = 100
 _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
 _DAY = 24 * 60 * 60
 # A filing never changes: its pages are kept until the cache's size cap evicts them.
@@ -78,6 +81,8 @@ _SEC_ERROR_PAGE = re.compile(
     rb"request rate threshold exceeded|undeclared automated tool", re.IGNORECASE
 )
 _SEC_ERROR_PAGE_BYTES = 4096
+_TEN_MINUTES = 10 * 60
+_HOUR = 60 * 60
 _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
 _SUBMISSIONS = TypeAdapter(Submissions)
@@ -354,6 +359,32 @@ class Upstream:
                     await self._cache.put(url, absent, kind="frame", ttl_seconds=_DAY)
             return None
         return answer if answer.value.data else None
+
+    async def current_filings(self, form: str, *, start: int = 0) -> Fetched[list[CurrentFiling]]:
+        """The latest filings of `form` and its amendments, newest first, 100 from `start`.
+        Refreshed every 10 minutes.
+        """
+        response = await self.get(
+            "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&owner=include"
+            f"&type={form}&start={start}&count={CURRENT_FILINGS_PAGE}&output=atom",
+            kind="current_filings",
+            ttl_seconds=_TEN_MINUTES,
+        )
+        try:
+            filings = parse_current_filings(response.body)
+        except ValueError as error:
+            raise UpstreamError("Unexpected answer from the SEC: not a feed of filings") from error
+        return Fetched(value=filings, fetched_at=response.fetched_at)
+
+    async def company_facts_live(self, cik: int) -> CachedResponse:
+        """A company's XBRL facts as the SEC's API serves them now, JSON. Refreshed hourly: for
+        a company that filed after the nightly companyfacts.zip.
+        """
+        return await self.get(
+            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json",
+            kind="company_facts_live",
+            ttl_seconds=_HOUR,
+        )
 
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float

@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import datetime
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -75,6 +76,16 @@ class Missing(BaseModel):
         )
 
 
+class FinancialsCompany(CompanyRef):
+    """A company found, and when its figures were read."""
+
+    as_of: datetime | None = Field(
+        description="When its figures were read from the SEC: the nightly file's time or, for a "
+        "company that filed a 10-K, 10-Q, 20-F or 40-F since, the time its facts were read live. "
+        "Null before the first load."
+    )
+
+
 class NotFound(BaseModel):
     company: str = Field(description="The company as asked for.")
     reason: str = Field(description="`company_not_found`: no such ticker or CIK in EDGAR.")
@@ -84,7 +95,7 @@ class GetFinancialsResult(BaseModel):
     values: list[FinancialValue] = Field(
         description="The figures: per company and metric, the most recent period first."
     )
-    companies: list[CompanyRef] = Field(description="The companies found, as asked.")
+    companies: list[FinancialsCompany] = Field(description="The companies found, as asked.")
     missing: list[Missing] = Field(description="What could not be answered, and why.")
     not_found: list[NotFound] = Field(description="The companies not found.")
     as_of: date | None = Field(

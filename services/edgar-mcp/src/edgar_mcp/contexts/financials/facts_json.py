@@ -38,7 +38,14 @@ class CompanyFactsJson(BaseModel):
 
 def parse_company_facts(body: bytes) -> CompanyFactsJson:
     """The gzipped JSON a load stored. Slow for a large company: call it in a worker thread."""
-    return CompanyFactsJson.model_validate_json(gzip.decompress(body))
+    return parse_company_facts_json(gzip.decompress(body))
+
+
+def parse_company_facts_json(body: bytes) -> CompanyFactsJson:
+    """The JSON as the SEC's API serves it. Slow for a large company: call it in a worker
+    thread.
+    """
+    return CompanyFactsJson.model_validate_json(body)
 
 
 def find_concept(facts: CompanyFactsJson, concept: str) -> Concept | None:
