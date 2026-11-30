@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date
 from datetime import timedelta
 
@@ -16,10 +15,8 @@ from edgar_mcp.contexts.holdings.paging import quarter_name
 from edgar_mcp.upstream import FundTicker
 from edgar_mcp.upstream import NportHolding
 from edgar_mcp.upstream import NportReport
-from edgar_mcp.upstream import parse_nport
 from edgar_mcp.upstream import SERIES_ID
 from edgar_mcp.upstream import Upstream
-from edgar_mcp.upstream import UpstreamError
 
 _FORM = "NPORT-P"
 # A fund files a quarter's report within 60 days of its last month.
@@ -27,6 +24,7 @@ _FILED_WITHIN = timedelta(days=75)
 # How many of a series' filings a call reads at most to find a quarter's report.
 _REPORTS_TRIED = 3
 _FILINGS_READ = 40
+_DERIVATIVE = "DE"
 
 
 class FundNotFoundError(Exception):
@@ -114,6 +112,7 @@ async def get_fund_holdings(
     page = holdings[offset : offset + limit]
     end = offset + len(page)
     name = report.series_name or report.registrant or trust.name
+    derivatives = any(row.asset_category == _DERIVATIVE for row in report.holdings)
     return FundHoldingsResult(
         fund=FundRef(
             name=name,
@@ -136,6 +135,14 @@ async def get_fund_holdings(
             "Funds make public the N-PORT for each fiscal quarter's last month, up to 60 days "
             "after it.",
             "`pct_of_net_assets` is in percent: 8.4 means 8.4% of the fund's net assets.",
+            *(
+                [
+                    "For a derivative (`asset_category` `DE`), `value_usd` is its fair value: "
+                    "for a future or a swap, its unrealized gain or loss, not its exposure."
+                ]
+                if derivatives
+                else []
+            ),
         ],
     )
 
@@ -186,11 +193,7 @@ async def _report_for(
 
 
 async def _read(upstream: Upstream, candidate: _Candidate, *, cik: int) -> NportReport:
-    raw = await upstream.document(cik, candidate.accession, "primary_doc.xml")
-    try:
-        return await asyncio.to_thread(parse_nport, raw.body)
-    except ValueError as error:
-        raise UpstreamError("Unexpected answer from the SEC: not an N-PORT report") from error
+    return await upstream.nport_report(cik, candidate.accession)
 
 
 def _holding(row: NportHolding) -> FundHolding:
@@ -202,6 +205,7 @@ def _holding(row: NportHolding) -> FundHolding:
         balance=row.balance,
         units=row.units,
         currency=row.currency,
+        exchange_rate=row.exchange_rate,
         value_usd=row.value_usd,
         pct_of_net_assets=row.percent,
         asset_category=row.asset_category,
@@ -253,7 +257,9 @@ class FundRef(BaseModel):
 class FundHolding(BaseModel):
     """One holding of the N-PORT report."""
 
-    name: str = Field(description="The issuer, e.g. `NVIDIA Corp`.")
+    name: str | None = Field(
+        description="The issuer, e.g. `NVIDIA Corp`; for a derivative without one, its title."
+    )
     title: str | None = Field(description="The security, as the fund names it.")
     cusip: str | None = Field(description="Its CUSIP, when it has one.")
     isin: str | None = Field(description="Its ISIN, when the fund gives one.")
@@ -262,22 +268,30 @@ class FundHolding(BaseModel):
         description="What `balance` counts: `NS` shares, `PA` principal amount, `NC` contracts, "
         "`OU` other units."
     )
-    currency: str | None = Field(description="The currency the holding is denominated in.")
+    currency: str | None = Field(
+        description="The currency it is denominated in, which a `PA` balance is in, e.g. `JPY`."
+    )
+    exchange_rate: float | None = Field(
+        description="Units of `currency` per dollar that the report used; null for dollars."
+    )
     value_usd: float | None = Field(
-        description="Its value at the period's end, in dollars; null when the report gives none."
+        description="Its value at the period's end, in dollars, which for a future or a swap is "
+        "its unrealized gain or loss; null when the report gives none."
     )
     pct_of_net_assets: float | None = Field(
         description="Its value as a percent of the fund's net assets: 8.4 means 8.4%."
     )
     asset_category: str | None = Field(
         description="`EC` equity, `DBT` debt, `STIV` short-term investment vehicle, `DE` "
-        "derivative, and other N-PORT codes."
+        "derivative, other N-PORT codes, or `OTHER: ` and the fund's own description."
     )
     issuer_category: str | None = Field(
         description="`CORP` corporate, `UST` US Treasury, `USGA` US agency, `RF` registered "
-        "fund, and other N-PORT codes."
+        "fund, other N-PORT codes, or `OTHER: ` and the fund's own description, e.g. `OTHER: REIT`."
     )
-    country: str | None = Field(description="The issuer's country, as an ISO code.")
+    country: str | None = Field(
+        description="The issuer's country, as an ISO code; null when the report gives none."
+    )
 
 
 class FundHoldingsResult(BaseModel):

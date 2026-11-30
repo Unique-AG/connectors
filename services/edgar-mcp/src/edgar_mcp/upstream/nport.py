@@ -14,10 +14,14 @@ from edgar_mcp.upstream.xml_document import text_of
 from edgar_mcp.upstream.xml_document import xml_root
 
 SERIES_ID = re.compile(r"S\d{9}")
+# The N-PORT namespace, declared on the root element at the start of the document.
+_NPORT_NAMESPACE = re.compile(rb'xmlns(?::[\w.-]+)?="http://www\.sec\.gov/edgar/nport"')
+_NPORT_NAMESPACE_WITHIN = 64 * 1024
 
 
 class NportHolding(BaseModel):
-    name: str
+    # A derivative often has no issuer: its title stands in.
+    name: str | None
     title: str | None
     cusip: str | None
     isin: str | None
@@ -25,6 +29,9 @@ class NportHolding(BaseModel):
     # `NS` shares, `PA` principal amount, `NC` contracts, `OU` other units.
     units: str | None
     currency: str | None
+    # Units of `currency` per dollar, for a holding not in dollars.
+    exchange_rate: float | None
+    # For a future or a swap, its unrealized gain or loss.
     value_usd: float | None
     # In percent of net assets: 0.0756 is 0.0756%.
     percent: float | None
@@ -55,6 +62,11 @@ class SeriesFilings(BaseModel):
     trust_name: str
     # Newest first.
     filings: list[SeriesFiling]
+
+
+def looks_like_nport(raw: bytes) -> bool:
+    """Whether `raw` declares the N-PORT namespace, a check cheap enough for the event loop."""
+    return _NPORT_NAMESPACE.search(raw, 0, _NPORT_NAMESPACE_WITHIN) is not None
 
 
 def parse_nport(raw: bytes) -> NportReport:
@@ -105,30 +117,55 @@ def parse_series_filings(raw: bytes) -> SeriesFilings:
 
 def _holding(row: Element) -> NportHolding:
     identifiers = child(row, "identifiers")
-    isin = child(identifiers, "isin")
+    cusip = _present(text_of(row, "cusip"))
+    isin = _given(_value(child(identifiers, "isin")))
+    title = _given(text_of(row, "title"))
+    currency = child(row, "currencyConditional")
     return NportHolding(
-        name=text_of(row, "name") or text_of(row, "title") or "",
-        title=text_of(row, "title"),
-        cusip=_present(text_of(row, "cusip")),
-        isin=isin.get("value") if isin is not None else None,
+        name=_given(text_of(row, "name")) or title,
+        title=title,
+        cusip=cusip,
+        isin=isin,
         balance=_float(text_of(row, "balance")),
         units=text_of(row, "units"),
-        currency=text_of(row, "curCd"),
+        currency=text_of(row, "curCd") or (currency.get("curCd") if currency is not None else None),
+        exchange_rate=_float(currency.get("exchangeRt")) if currency is not None else None,
         value_usd=_float(text_of(row, "valUSD")),
         percent=_float(text_of(row, "pctVal")),
-        asset_category=text_of(row, "assetCat"),
-        issuer_category=text_of(row, "issuerCat"),
-        country=text_of(row, "invCountry"),
+        asset_category=text_of(row, "assetCat")
+        or _conditional(row, "assetConditional", "assetCat"),
+        issuer_category=text_of(row, "issuerCat")
+        or _conditional(row, "issuerConditional", "issuerCat"),
+        country=_given(text_of(row, "invCountry")),
     )
+
+
+def _conditional(row: Element, name: str, code: str) -> str | None:
+    """A category the report writes as an attribute, with its description: `OTHER: REIT`."""
+    element = child(row, name)
+    if element is None or not (category := element.get(code)):
+        return None
+    description = _given(element.get("desc"))
+    return f"{category}: {description}" if description else category
+
+
+def _value(element: Element | None) -> str | None:
+    return element.get("value") if element is not None else None
 
 
 def _children(parent: Element | None) -> list[Element]:
     return [] if parent is None else list(parent)
 
 
+def _given(value: str | None) -> str | None:
+    """N-PORT writes `N/A` for what a holding doesn't have."""
+    return None if value is None or value.strip().upper() in {"", "N/A"} else value
+
+
 def _present(value: str | None) -> str | None:
     """N-PORT writes `N/A` or zeros for a security without the identifier."""
-    return None if value is None or value.upper() == "N/A" or not value.strip("0") else value
+    given = _given(value)
+    return given if given and given.strip("0") else None
 
 
 def _float(text: str | None) -> float | None:

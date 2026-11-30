@@ -33,6 +33,9 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
+from edgar_mcp.upstream.nport import looks_like_nport
+from edgar_mcp.upstream.nport import NportReport
+from edgar_mcp.upstream.nport import parse_nport
 from edgar_mcp.upstream.nport import parse_series_filings
 from edgar_mcp.upstream.nport import SERIES_ID
 from edgar_mcp.upstream.nport import SeriesFilings
@@ -78,6 +81,7 @@ _SEARCH_URL = "https://efts.sec.gov/LATEST/search-index"
 SEARCH_PAGE_SIZE = 100
 SEARCH_WINDOW = 10_000
 _NOT_A_TABLE = "Unexpected answer from the SEC: not a 13F information table"
+_NOT_AN_NPORT = "Unexpected answer from the SEC: not an N-PORT report"
 
 
 class UpstreamError(ToolError):
@@ -251,6 +255,19 @@ class Upstream:
             kind="thirteen_f_table",
             ttl_seconds=_YEAR,
         )
+
+    async def nport_report(self, cik: int, accession: str) -> NportReport:
+        """A fund's N-PORT report, its XML primary document."""
+        body = await self._get(
+            _document(cik, accession, "primary_doc.xml"),
+            _check_nport,
+            kind="nport_report",
+            ttl_seconds=_YEAR,
+        )
+        try:
+            return await asyncio.to_thread(parse_nport, body)
+        except ValueError as error:
+            raise UpstreamError(_NOT_AN_NPORT) from error
 
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
@@ -464,6 +481,13 @@ async def _read_thirteen_f_table(response: CachedResponse) -> list[ThirteenFHold
         return await asyncio.to_thread(parse_information_table, response.body)
     except ValueError as error:
         raise UpstreamError(_NOT_A_TABLE) from error
+
+
+def _check_nport(response: CachedResponse) -> bytes:
+    # About 0.5 MB for an index fund, more for a bond fund: parsed in a worker thread.
+    if not looks_like_nport(response.body):
+        raise UpstreamError(_NOT_AN_NPORT)
+    return response.body
 
 
 def _document(cik: int, accession: str, file: str) -> str:

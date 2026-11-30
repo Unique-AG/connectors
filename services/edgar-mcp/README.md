@@ -321,8 +321,12 @@ The server registers it only when `MCP_TOOLS` lists it.
 - A trust whose newest period has more than one original report files for several funds. The
   answer is `several_funds` and asks for the fund's ticker or series id. The filing list read is
   capped at 40, and the count says "at least" when it reaches the cap.
+- A holding not in dollars has its `currency` and the `exchange_rate` the report used. A
+  derivative without an issuer is named by its title, and `N/A` in a report is null. A category
+  the report writes as `OTHER` keeps the fund's description, e.g. `OTHER: REIT`. For a future or a
+  swap, `value_usd` is its unrealized gain or loss, and a note says so.
 - The series feed is kept 30 minutes, the ticker file a day, a report a year. A page the SEC sends
-  instead of the feed is not kept.
+  instead of the feed or a report is not kept.
 - `pct_of_net_assets` is in percent. A holding without a value in the report has a null
   `value_usd`.
 

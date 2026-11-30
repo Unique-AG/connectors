@@ -9,6 +9,10 @@ TOTAL_MARKET = "S000002848"
 TOTAL_MARKET_Q3 = "0000036405-26-000700"
 TOTAL_MARKET_Q2 = "0000036405-26-000500"
 TOTAL_MARKET_Q1_AMENDED = "0000036405-26-000710"
+INTERNATIONAL = "S000005555"
+INTERNATIONAL_Q3 = "0000036405-26-000650"
+BROKEN_REPORT_SERIES = "S000006666"
+BROKEN_REPORT = "0000036405-26-000660"
 SPY_CIK = 884394
 SPY_Q3 = "0001410368-26-123764"
 SPY_Q2 = "0001410368-26-089410"
@@ -69,12 +73,41 @@ def _document(cik: int, accession: str) -> str:
     return f"{folder}/primary_doc.xml"
 
 
+# Rows as N-PORT writes them outside the plain equity case: a foreign share, a REIT, a future
+# without an issuer, and a share without a value.
+INTERNATIONAL_HOLDINGS = [
+    "<invstOrSec><name>Contoso KK</name><title>CONTOSO KK</title><cusip>N/A</cusip>"
+    '<identifiers><isin value="JP3000000001"/></identifiers><balance>5000</balance>'
+    '<units>NS</units><currencyConditional curCd="JPY" exchangeRt="159.105"/>'
+    "<valUSD>400.0</valUSD><pctVal>40.0</pctVal><assetCat>EC</assetCat>"
+    "<issuerCat>CORP</issuerCat><invCountry>JP</invCountry></invstOrSec>",
+    "<invstOrSec><name>Northwind Realty</name><title>NORTHWIND REALTY REIT</title>"
+    '<cusip>222222222</cusip><identifiers><isin value="US2222222220"/></identifiers>'
+    "<balance>100</balance><units>NS</units><curCd>USD</curCd><valUSD>300.0</valUSD>"
+    '<pctVal>30.0</pctVal><assetConditional assetCat="OTHER" desc="UNITS"/>'
+    '<issuerConditional desc="REIT" issuerCat="OTHER"/><invCountry>US</invCountry>'
+    "</invstOrSec>",
+    "<invstOrSec><name>N/A</name><title>S&amp;P500 EMINI FUT Dec26</title><cusip>N/A</cusip>"
+    '<identifiers><isin value="N/A"/><ticker value="ESZ6"/></identifiers><balance>11</balance>'
+    "<units>NC</units><curCd>USD</curCd><valUSD>-30.0</valUSD><pctVal>-3.0</pctVal>"
+    '<assetCat>DE</assetCat><issuerConditional desc="N/A" issuerCat="OTHER"/>'
+    "<invCountry>N/A</invCountry></invstOrSec>",
+    _holding("Fabrikam Inc", "111111111", value=200.0, percent=20.0),
+    _holding("Fabrikam Inc", "111111111", value=100.0, percent=10.0),
+    "<invstOrSec><name>Litware Inc</name><title>LITWARE INC</title><cusip>333333333</cusip>"
+    "<balance>10</balance><units>NS</units><curCd>USD</curCd><pctVal>0.0</pctVal>"
+    "<assetCat>EC</assetCat><issuerCat>CORP</issuerCat><invCountry>US</invCountry>"
+    "</invstOrSec>",
+]
+
+
 HOLDINGS = [
     _holding("Contoso Ltd", "987654321", value=300.0, percent=30.0),
     _holding("Northwind Traders", "123456789", value=500.0, percent=50.0),
     _holding("Fabrikam Inc", "111111111", value=200.0, percent=20.0),
 ]
 TOTAL_MARKET_NAME = ("EXAMPLE TOTAL MARKET INDEX FUND", TOTAL_MARKET)
+
 
 FUND_PAGES: dict[str, bytes] = {
     feed_url(TOTAL_MARKET): _feed(
@@ -86,6 +119,12 @@ FUND_PAGES: dict[str, bytes] = {
             (TOTAL_MARKET_Q2, "2026-08-28", "NPORT-P"),
         ],
     ),
+    feed_url(INTERNATIONAL): _feed(
+        VANGUARD_CIK, "VANGUARD INDEX FUNDS", [(INTERNATIONAL_Q3, "2026-11-20", "NPORT-P")]
+    ),
+    feed_url(BROKEN_REPORT_SERIES): _feed(
+        VANGUARD_CIK, "VANGUARD INDEX FUNDS", [(BROKEN_REPORT, "2026-11-20", "NPORT-P")]
+    ),
     feed_url("S000999999"): b"<!DOCTYPE HTML><html><title>Company Information:</title></html>",
     _document(VANGUARD_CIK, TOTAL_MARKET_Q3): nport(
         series=TOTAL_MARKET_NAME, period="2026-09-30", net_assets=1000.0, holdings=HOLDINGS
@@ -95,6 +134,15 @@ FUND_PAGES: dict[str, bytes] = {
     ),
     _document(VANGUARD_CIK, TOTAL_MARKET_Q2): nport(
         series=TOTAL_MARKET_NAME, period="2026-06-30", net_assets=900.0, holdings=HOLDINGS[:1]
+    ),
+    _document(VANGUARD_CIK, INTERNATIONAL_Q3): nport(
+        series=("EXAMPLE INTERNATIONAL INDEX FUND", INTERNATIONAL),
+        period="2026-07-31",
+        net_assets=1000.0,
+        holdings=INTERNATIONAL_HOLDINGS,
+    ),
+    _document(VANGUARD_CIK, BROKEN_REPORT): (
+        b"<!DOCTYPE HTML><html><title>Rate limited</title></html>"
     ),
     _document(SPY_CIK, SPY_Q3): nport(
         series=None, period="2026-09-30", net_assets=800.0, holdings=HOLDINGS[1:]

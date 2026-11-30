@@ -2,9 +2,12 @@ from fastmcp.exceptions import ToolError
 import pytest
 
 from tests.conftest import CallTool
+from tests.fake_funds import BROKEN_REPORT
+from tests.fake_funds import BROKEN_REPORT_SERIES
 from tests.fake_funds import feed_url
 from tests.fake_funds import FUND_PAGES
 from tests.fake_funds import FUND_SUBMISSIONS
+from tests.fake_funds import INTERNATIONAL
 from tests.fake_funds import SPY_Q2
 from tests.fake_funds import SPY_Q3
 from tests.fake_funds import TOTAL_MARKET
@@ -24,6 +27,12 @@ def fund_filings(sec: FakeSec) -> None:
 
 def holdings(result: dict[str, object]) -> list[dict[str, object]]:
     listed = result["holdings"]
+    assert isinstance(listed, list)
+    return listed  # pyright: ignore[reportUnknownVariableType]
+
+
+def notes(result: dict[str, object]) -> list[str]:
+    listed = result["notes"]
     assert isinstance(listed, list)
     return listed  # pyright: ignore[reportUnknownVariableType]
 
@@ -62,6 +71,7 @@ async def test_lists_the_largest_holdings_first(call_tool: CallTool) -> None:
         "balance": 1000.0,
         "units": "NS",
         "currency": "USD",
+        "exchange_rate": None,
         "value_usd": 500.0,
         "pct_of_net_assets": 50.0,
         "asset_category": "EC",
@@ -146,6 +156,36 @@ async def test_does_not_keep_a_page_the_sec_sends_instead_of_a_feed(
             await call_tool("get_fund_holdings", {"fund": "S000999999"})
 
     assert sec.urls().count(feed_url("S000999999")) == 2
+
+
+async def test_reads_foreign_currencies_conditional_categories_and_derivatives(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": INTERNATIONAL, "limit": 10})
+    by_name = {row["name"]: row for row in holdings(result)}
+
+    assert (by_name["Contoso KK"]["currency"], by_name["Contoso KK"]["exchange_rate"]) == (
+        "JPY",
+        159.105,
+    )
+    assert by_name["Contoso KK"]["cusip"] is None
+    assert by_name["Northwind Realty"]["asset_category"] == "OTHER: UNITS"
+    assert by_name["Northwind Realty"]["issuer_category"] == "OTHER: REIT"
+    future = by_name["S&P500 EMINI FUT Dec26"]
+    assert (future["isin"], future["country"], future["issuer_category"]) == (None, None, "OTHER")
+    assert by_name["Litware Inc"]["value_usd"] is None
+    assert any("unrealized gain or loss" in note for note in notes(result))
+
+
+async def test_does_not_keep_a_page_the_sec_sends_instead_of_a_report(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    for _ in range(2):
+        with pytest.raises(ToolError, match="not an N-PORT report"):
+            await call_tool("get_fund_holdings", {"fund": BROKEN_REPORT_SERIES})
+
+    report = [url for url in sec.urls() if BROKEN_REPORT.replace("-", "") in url]
+    assert len(report) == 2
 
 
 async def test_answers_a_quarter_without_a_report_with_a_reason(call_tool: CallTool) -> None:
