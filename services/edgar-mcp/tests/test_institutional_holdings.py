@@ -1,0 +1,148 @@
+from fastmcp.exceptions import ToolError
+import pytest
+
+from tests.conftest import CallTool
+from tests.fake_holdings import HOLDINGS_PAGES
+from tests.fake_holdings import MANAGER_CIK
+from tests.fake_holdings import manager_submissions
+from tests.fake_holdings import Q1_2026_RESTATED
+from tests.fake_holdings import Q2_2026
+from tests.fake_holdings import Q2_2026_NEW_HOLDINGS
+from tests.fake_holdings import Q3_2026
+from tests.fake_sec import FakeSec
+
+MANAGER = str(MANAGER_CIK)
+
+
+@pytest.fixture(autouse=True)
+def manager_filings(sec: FakeSec) -> None:
+    sec.answers[f"https://data.sec.gov/submissions/CIK{MANAGER_CIK:010}.json"] = manager_submissions
+    sec.pages = HOLDINGS_PAGES
+
+
+def positions(result: dict[str, object]) -> list[dict[str, object]]:
+    listed = result["positions"]
+    assert isinstance(listed, list)
+    return listed  # pyright: ignore[reportUnknownVariableType]
+
+
+def filing(result: dict[str, object]) -> dict[str, object]:
+    found = result["filing"]
+    assert isinstance(found, dict)
+    return found  # pyright: ignore[reportUnknownVariableType]
+
+
+async def test_answers_the_latest_quarter_largest_position_first(call_tool: CallTool) -> None:
+    result = await call_tool("get_institutional_holdings", {"manager": MANAGER})
+
+    assert result["quarter"] == "2026-Q3"
+    assert filing(result)["accession"] == Q3_2026
+    assert "Since 2026-Q4, Example Capital Management LLC files 13F-NT notices" in str(
+        result["notes"]
+    )
+    assert filing(result)["title"] == "Example Capital Management LLC 13F-HR, 2026-11-14"
+    assert result["total_value_usd"] == 9_000_000
+    assert result["positions_count"] == 3
+    assert positions(result)[0] == {
+        "issuer": "CONTOSO LTD",
+        "title_of_class": "COM",
+        "cusip": "987654321",
+        "value_usd": 5_000_000,
+        "shares": 10_000,
+        "principal_amount": None,
+        "put_call": None,
+        "discretion": "DFND",
+        "other_managers": None,
+        "voting_sole": 10_000,
+        "voting_shared": 0,
+        "voting_none": 0,
+    }
+
+
+async def test_pages_through_the_positions_with_its_cursor(call_tool: CallTool) -> None:
+    first = await call_tool("get_institutional_holdings", {"manager": MANAGER, "limit": 2})
+    second = await call_tool(
+        "get_institutional_holdings",
+        {"manager": MANAGER, "limit": 2, "cursor": first["next_cursor"]},
+    )
+
+    values = [row["value_usd"] for row in positions(first) + positions(second)]
+    assert values == [5_000_000, 3_000_000, 1_000_000]
+    assert second["next_cursor"] is None
+
+
+async def test_reads_a_quarter_s_restatement_in_place_of_its_report(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-q1"}
+    )
+
+    assert filing(result)["accession"] == Q1_2026_RESTATED
+    assert result["total_value_usd"] == 3_500_000
+
+
+async def test_names_an_amendment_that_only_adds_holdings(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q2"}
+    )
+
+    assert filing(result)["accession"] == Q2_2026
+    assert f"The amendment {Q2_2026_NEW_HOLDINGS}, filed 2026-09-01, adds holdings" in str(
+        result["notes"]
+    )
+
+
+async def test_shows_values_reported_in_thousands_in_dollars(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2022-Q3"}
+    )
+
+    assert positions(result)[0]["value_usd"] == 2_500_000
+    assert "in thousands of dollars" in str(result["notes"])
+
+
+async def test_answers_a_filing_without_an_information_table_with_a_reason(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2012-Q3"}
+    )
+
+    assert result["reason"] == "not_structured"
+    assert positions(result) == []
+
+
+async def test_answers_a_quarter_not_reported_with_the_latest_ones(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2027-Q1"}
+    )
+
+    assert result["reason"] == "no_matching_filings"
+    assert result["filing"] is None
+
+
+async def test_answers_a_quarter_reported_by_another_manager_with_a_reason(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q4"}
+    )
+
+    assert result["reason"] == "no_matching_filings"
+    assert "filed a 13F-NT notice for that quarter" in str(result["notes"])
+
+
+async def test_answers_a_company_that_files_no_13f_with_a_reason(call_tool: CallTool) -> None:
+    result = await call_tool("get_institutional_holdings", {"manager": "AAPL"})
+
+    assert result["reason"] == "no_matching_filings"
+    assert "Apple Inc. has filed no 13F-HR" in str(result["notes"])
+
+
+async def test_refuses_a_cursor_of_another_quarter(call_tool: CallTool) -> None:
+    first = await call_tool("get_institutional_holdings", {"manager": MANAGER, "limit": 1})
+
+    with pytest.raises(ToolError, match="Invalid cursor"):
+        await call_tool(
+            "get_institutional_holdings",
+            {"manager": MANAGER, "quarter": "2026-Q2", "cursor": first["next_cursor"]},
+        )

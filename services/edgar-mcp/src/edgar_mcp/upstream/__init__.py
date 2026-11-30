@@ -21,6 +21,9 @@ from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.responses import SubmissionsFile
 from edgar_mcp.upstream.settings import SecRetrySettings
 from edgar_mcp.upstream.settings import UpstreamSettings
+from edgar_mcp.upstream.thirteen_f import parse_cover
+from edgar_mcp.upstream.thirteen_f import parse_information_table
+from edgar_mcp.upstream.thirteen_f import ThirteenFHolding
 
 __all__ = [
     "SEARCH_PAGE_SIZE",
@@ -38,8 +41,11 @@ __all__ = [
     "SecRetrySettings",
     "Submissions",
     "SubmissionsFile",
+    "ThirteenFHolding",
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",
     "open_upstream",
+    "parse_cover",
+    "parse_information_table",
 ]

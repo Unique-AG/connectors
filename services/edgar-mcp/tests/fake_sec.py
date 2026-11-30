@@ -141,6 +141,8 @@ class FakeSec:
         self.requests: list[httpx2.Request] = []
         self.delay_seconds: float = 0
         self.search: FakeSearch = FakeSearch()
+        # More documents by URL, for a test to add.
+        self.pages: dict[str, bytes] = {}
         self.answers: dict[str, Callable[[], object]] = {
             "https://www.sec.gov/files/company_tickers.json": lambda: COMPANY_TICKERS,
             "https://www.sec.gov/files/company_tickers_mf.json": lambda: FUND_TICKERS,
@@ -156,7 +158,9 @@ class FakeSec:
         await asyncio.sleep(self.delay_seconds)
         if request.url.host == "efts.sec.gov":
             return self.search(request)
-        if (page := FILING_PAGES.get(str(request.url))) is not None:
+        if (
+            page := FILING_PAGES.get(str(request.url), self.pages.get(str(request.url)))
+        ) is not None:
             return httpx2.Response(200, content=page, headers={"Content-Type": "text/html"})
         answer = self.answers.get(str(request.url))
         if answer is None:
