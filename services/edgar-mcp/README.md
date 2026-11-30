@@ -86,6 +86,11 @@ compressing it again, and the few stored (uncompressed) entries are gzipped. The
 Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
 it.
 
+A company that filed a 10-K, 10-Q, 20-F or 40-F after the nightly file is answered from its live
+facts instead, one request cached for an hour. The server finds such companies by reading the
+SEC's feed of the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes), four
+requests a poll, and keeps the list in memory. Each company's `as_of` says which it is.
+
 ### How get_financials picks a figure
 
 A company's companyfacts JSON holds every figure once for each filing that reported it: Apple's
