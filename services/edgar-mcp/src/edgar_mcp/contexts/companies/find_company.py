@@ -26,13 +26,14 @@ async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
             ranked.insert(0, (_Rank.TICKER, fund))
     matches = [match for _, match in ranked]
     notes: list[str] = []
-    if len(matches) > _MAX_MATCHES:
-        notes.append(f"{len(matches)} filers matched; the best {_MAX_MATCHES} are listed.")
-    elif not ranked or ranked[0][0] > _Rank.CIK:
+    listed_too_many = len(matches) > _MAX_MATCHES
+    lookup_failed = False
+    if not listed_too_many and (not ranked or ranked[0][0] > _Rank.CIK):
         listed = {match.company.cik for match in matches}
         try:
             looked_up = (await upstream.entity_search(query)).value.hits
         except UpstreamError:
+            lookup_failed = True
             notes.append(
                 "The SEC's name lookup is unavailable, so only filers with a listed ticker were "
                 "searched. Try again shortly."
@@ -44,7 +45,14 @@ async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
                     f"The SEC's name lookup found {looked_up.total.value} filers and gives the "
                     f"best {len(looked_up.hits)}. Add more of the name to narrow it."
                 )
-    if not matches:
+    if len(matches) > _MAX_MATCHES:
+        notes.append(f"{len(matches)} filers matched; the best {_MAX_MATCHES} are listed.")
+    if listed_too_many:
+        notes.append(
+            "Filers without a listed ticker were not searched: add more of the name to include "
+            "them."
+        )
+    if not matches and not lookup_failed:
         notes.append("Nothing matched. Try another spelling, the full name, the ticker or the CIK.")
     return FindCompanyResult(companies=matches[:_MAX_MATCHES], notes=notes)
 

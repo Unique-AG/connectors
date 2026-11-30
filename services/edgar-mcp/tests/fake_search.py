@@ -82,7 +82,7 @@ ENTITY_TOTALS = {"bridgewater": 83}
 
 
 class FakeSearch:
-    """Full-text search over `hits`, whatever the query, and the name lookup over `ENTITIES`.
+    """Full-text search over `hits`, whatever the query, and the name lookup over `entities`.
     `failure` replaces every search answer, `lookup_failure` every name lookup answer.
     """
 
@@ -91,6 +91,7 @@ class FakeSearch:
         self.total_is_exact: bool = True
         self.failure: httpx2.Response | None = None
         self.lookup_failure: httpx2.Response | None = None
+        self.entities: dict[str, list[dict[str, object]]] = dict(ENTITIES)
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         parameters: dict[str, str] = dict(request.url.params)
@@ -98,7 +99,7 @@ class FakeSearch:
             if self.lookup_failure is not None:
                 return self.lookup_failure
             name = parameters["keysTyped"].lower()
-            hits = ENTITIES.get(name, [])
+            hits = self.entities.get(name, [])
             total = ENTITY_TOTALS.get(name, len(hits))
             return _json({"hits": {"total": {"value": total, "relation": "eq"}, "hits": hits}})
         if self.failure is not None:
