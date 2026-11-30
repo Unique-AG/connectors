@@ -1267,7 +1267,7 @@
             }
           ],
           "default": null,
-          "description": "Only filings by these filers."
+          "description": "Only filings that list one of these, as filer or as the company an insider's Form 4 or a holder's Schedule 13G is about."
         },
         "cursor": {
           "anyOf": [
@@ -1356,7 +1356,7 @@
                 "type": "string"
               },
               "company": {
-                "description": "The filer.",
+                "description": "With `companies`, the one of them the filing lists; otherwise the first entity the SEC lists, which for an insider's form or a Schedule 13D or 13G can be the insider, the holder or the subject company.",
                 "properties": {
                   "cik": {
                     "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
@@ -1409,6 +1409,40 @@
                 "format": "date",
                 "type": "string"
               },
+              "filers": {
+                "description": "Every entity the filing lists, in the SEC's order; `role` is null, as the search does not say which is the filer.",
+                "items": {
+                  "description": "An entity a filing lists: its filer, or an insider, holder or subject company.",
+                  "properties": {
+                    "cik": {
+                      "description": "Its CIK.",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "description": "Its name as the filing lists it.",
+                      "type": "string"
+                    },
+                    "role": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "As the filing's index page names it, e.g. `Filer`, `Reporting`, `Subject`; null when the source does not say."
+                    }
+                  },
+                  "required": [
+                    "cik",
+                    "name",
+                    "role"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "filing_url": {
                 "description": "The filing's index page on sec.gov, listing every file.",
                 "type": "string"
@@ -1458,7 +1492,7 @@
                 "description": "The period it reports on, when the SEC gives one."
               },
               "title": {
-                "description": "The filer, form, date and the matching document's type, e.g. `Apple Inc. 10-K, 2026-11-03 (EX-23.1)`.",
+                "description": "`company`, form, date and the matching document's type, e.g. `Apple Inc. 10-K, 2026-11-03 (EX-23.1)`.",
                 "type": "string"
               },
               "url": {
@@ -1469,6 +1503,7 @@
             "required": [
               "title",
               "company",
+              "filers",
               "accession",
               "form",
               "filed",

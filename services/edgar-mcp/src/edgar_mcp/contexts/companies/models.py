@@ -12,6 +12,17 @@ class CompanyRef(BaseModel):
     )
 
 
+class Filer(BaseModel):
+    """An entity a filing lists: its filer, or an insider, holder or subject company."""
+
+    cik: int = Field(description="Its CIK.")
+    name: str = Field(description="Its name as the filing lists it.")
+    role: str | None = Field(
+        description="As the filing's index page names it, e.g. `Filer`, `Reporting`, `Subject`; "
+        "null when the source does not say."
+    )
+
+
 class CompanyNotFoundError(Exception):
     """No company in EDGAR has the ticker or CIK the caller gave."""
 

@@ -16,6 +16,20 @@ def hits(result: dict[str, object]) -> list[dict[str, object]]:
     return found  # pyright: ignore[reportUnknownVariableType]
 
 
+def with_source(hit: dict[str, object], **changes: object) -> dict[str, object]:
+    source = hit["_source"]
+    assert isinstance(source, dict)
+    return hit | {"_source": source | changes}
+
+
+INSIDER_FORM_FOUR = with_source(
+    search_hit(0, file="form4.xml", form="4"),
+    ciks=["0001999999", "0000320193"],
+    display_names=["Doe Jane  (CIK 0001999999)", "Apple Inc.  (CIK 0000320193)"],
+    xsl="xslF345X06",
+)
+
+
 def searches(sec: FakeSec) -> list[httpx2.QueryParams]:
     return [request.url.params for request in sec.requests if "q" in request.url.params]
 
@@ -28,6 +42,7 @@ async def test_answers_each_matching_document_with_its_filing_and_links(
     assert hits(result)[1] == {
         "title": "Apple Inc. 8-K, 2026-11-02 (EX-99.1)",
         "company": {"cik": 320193, "name": "Apple Inc.", "ticker": "AAPL"},
+        "filers": [{"cik": 320193, "name": "Apple Inc.", "role": None}],
         "accession": "0000320193-26-000024",
         "form": "8-K",
         "filed": "2026-11-02",
@@ -119,11 +134,65 @@ async def test_refuses_a_cursor_of_another_search(call_tool: CallTool, sec: Fake
         )
 
 
+async def test_names_the_asked_company_on_a_filing_that_lists_it_after_an_insider(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.hits = [INSIDER_FORM_FOUR]
+
+    found = hits(await call_tool("search_filings", {"query": "sale", "companies": ["AAPL"]}))[0]
+
+    assert found["company"] == {"cik": 320193, "name": "Apple Inc.", "ticker": "AAPL"}
+    assert found["title"] == "Apple Inc. 4, 2026-03-02"
+    assert found["filers"] == [
+        {"cik": 1999999, "name": "Doe Jane", "role": None},
+        {"cik": 320193, "name": "Apple Inc.", "role": None},
+    ]
+    assert str(found["url"]).startswith("https://www.sec.gov/Archives/edgar/data/320193/")
+
+
+async def test_names_the_first_listed_entity_without_a_companies_filter(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.hits = [INSIDER_FORM_FOUR]
+
+    found = hits(await call_tool("search_filings", {"query": "sale"}))[0]
+
+    assert found["company"] == {"cik": 1999999, "name": "Doe Jane", "ticker": None}
+    assert found["title"] == "Doe Jane 4, 2026-03-02"
+
+
+async def test_keeps_brackets_in_a_name_without_taking_them_for_a_ticker(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.hits = [
+        with_source(search_hit(0), display_names=["Northwind Trust (DE)  (CIK 0001234567)"])
+    ]
+
+    found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
+
+    assert found["company"] == {"cik": 1234567, "name": "Northwind Trust (DE)", "ticker": None}
+
+
+async def test_takes_the_ticker_from_the_ticker_file_not_the_listed_name(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.hits = [
+        with_source(
+            search_hit(0),
+            ciks=["0000320193"],
+            display_names=["APPLE COMPUTER INC  (AAPL-OLD)  (CIK 0000320193)"],
+        )
+    ]
+
+    found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
+
+    assert found["company"] == {"cik": 320193, "name": "APPLE COMPUTER INC", "ticker": "AAPL"}
+
+
 async def test_cites_an_xml_hit_by_the_sec_rendered_page(call_tool: CallTool, sec: FakeSec) -> None:
-    form_four = search_hit(0, file="primary_doc.xml", form="4")
-    source = form_four["_source"]
-    assert isinstance(source, dict)
-    sec.search.hits = [form_four | {"_source": source | {"xsl": "xslF345X06"}}]
+    sec.search.hits = [
+        with_source(search_hit(0, file="primary_doc.xml", form="4"), xsl="xslF345X06")
+    ]
 
     found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
 
@@ -137,10 +206,7 @@ async def test_cites_an_xml_hit_by_the_sec_rendered_page(call_tool: CallTool, se
 async def test_leaves_the_title_of_an_8k_item_not_in_the_table_null(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
-    old_eight_k = search_hit(0, form="8-K")
-    source = old_eight_k["_source"]
-    assert isinstance(source, dict)
-    sec.search.hits = [old_eight_k | {"_source": source | {"items": ["12"]}}]
+    sec.search.hits = [with_source(search_hit(0, form="8-K"), items=["12"])]
 
     found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
 
@@ -164,10 +230,7 @@ async def test_refuses_a_cursor_whose_offset_is_not_ascii_digits(
 async def test_leaves_out_a_document_listed_without_a_filer(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
-    orphan = search_hit(1)
-    source = orphan["_source"]
-    assert isinstance(source, dict)
-    sec.search.hits = [search_hit(0), orphan | {"_source": source | {"ciks": []}}]
+    sec.search.hits = [search_hit(0), with_source(search_hit(1), ciks=[])]
 
     result = await call_tool("search_filings", {"query": "revenue"})
 

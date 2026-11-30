@@ -16,6 +16,7 @@ from edgar_mcp.upstream.responses import FilingColumns
 from edgar_mcp.upstream.responses import FundTicker
 from edgar_mcp.upstream.responses import SearchHit
 from edgar_mcp.upstream.responses import SearchPage
+from edgar_mcp.upstream.responses import SearchSource
 from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.responses import SubmissionsFile
 from edgar_mcp.upstream.settings import SecRetrySettings
@@ -33,6 +34,7 @@ __all__ = [
     "FundTicker",
     "SearchHit",
     "SearchPage",
+    "SearchSource",
     "SecRetrySettings",
     "Submissions",
     "SubmissionsFile",

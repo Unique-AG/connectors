@@ -32,7 +32,11 @@ async def search_filings(
     ],
     companies: Annotated[
         list[Company] | None,
-        Field(description="Only filings by these filers.", max_length=10),
+        Field(
+            description="Only filings that list one of these, as filer or as the company an "
+            "insider's Form 4 or a holder's Schedule 13G is about.",
+            max_length=10,
+        ),
     ] = None,
     forms: Annotated[
         list[str] | None,

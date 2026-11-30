@@ -5,6 +5,8 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from edgar_mcp.contexts.companies import CompanyRef
+from edgar_mcp.contexts.companies import Filer
+from edgar_mcp.contexts.companies import main_tickers
 from edgar_mcp.contexts.companies import resolve_cik
 from edgar_mcp.contexts.filings import EIGHT_K_ITEM_TITLES
 from edgar_mcp.contexts.filings import EightKItem
@@ -17,11 +19,14 @@ from edgar_mcp.upstream import SEARCH_PAGE_SIZE
 from edgar_mcp.upstream import SEARCH_WINDOW
 from edgar_mcp.upstream import SearchHit
 from edgar_mcp.upstream import SearchPage
+from edgar_mcp.upstream import SearchSource
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
-# "Apple Inc.  (AAPL)  (CIK 0000320193)", "BERKSHIRE HATHAWAY INC  (BRK-B, BRK-A)  (CIK …)"
-_DISPLAY_NAME = re.compile(r"(?P<name>.*?)\s*(?:\((?P<tickers>[^()]*)\)\s*)?\(CIK \d+\)\s*")
+# "Apple Inc.  (AAPL)  (CIK 0000320193)", "PIMCO FUNDS (DELAWARE)  (CIK 0000810893)": the SEC
+# puts two spaces before the tickers and the CIK, and one inside a name.
+_DISPLAY_SUFFIX = re.compile(r"\s{2,}\([^)]*\)")
+_DISPLAY_CIK = re.compile(r"\(CIK (\d+)\)\s*$")
 
 
 class MixedFormsError(Exception):
@@ -88,12 +93,14 @@ async def search_filings(
             break
     hits = [hit for page in pages for hit in page.hits.hits]
     selected = hits[offset - first_page : offset - first_page + limit]
+    tickers = await main_tickers(upstream=upstream)
+    asked = set(ciks)
     total = pages[0].hits.total
     reachable = min(total.value, SEARCH_WINDOW)
     next_offset = offset + len(selected)
     return SearchFilingsResult(
         # A document the SEC lists without a filer can't be linked or read.
-        hits=[_hit(hit) for hit in selected if hit.source.ciks],
+        hits=[_hit(hit, companies=asked, tickers=tickers) for hit in selected if hit.source.ciks],
         total=total.value,
         total_is_exact=total.relation == "eq",
         next_cursor=encode_cursor(spec, offset=next_offset)
@@ -119,23 +126,22 @@ def _searchable_forms(forms: list[str]) -> list[str]:
     return kept
 
 
-def _hit(hit: SearchHit) -> FilingHit:
+def _hit(hit: SearchHit, *, companies: set[int], tickers: dict[int, str]) -> FilingHit:
     source = hit.source
     accession, _, file = hit.id.partition(":")
-    cik = int(source.ciks[0])
-    match = _DISPLAY_NAME.fullmatch(source.display_names[0]) if source.display_names else None
-    name = match.group("name").strip() if match else str(cik)
-    tickers = match.group("tickers") if match else None
-    company = CompanyRef(
-        cik=cik, name=name, ticker=tickers.split(",")[0].strip() if tickers else None
-    )
+    filers = _filers(source)
+    # An insider's Form 4 lists the insider first, a Schedule 13G its subject company.
+    chosen = next((filer for filer in filers if filer.cik in companies), filers[0])
+    cik = chosen.cik
+    company = CompanyRef(cik=cik, name=chosen.name, ticker=tickers.get(cik))
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     page = f"{folder}/{source.xsl}/{file}" if source.xsl else f"{folder}/{file}"
     document_type = source.file_type or source.form
     return FilingHit(
-        title=f"{name} {source.form}, {source.file_date.isoformat()}"
+        title=f"{chosen.name} {source.form}, {source.file_date.isoformat()}"
         + (f" ({document_type})" if document_type != source.form else ""),
         company=company,
+        filers=filers,
         accession=accession,
         form=source.form,
         filed=source.file_date,
@@ -147,6 +153,14 @@ def _hit(hit: SearchHit) -> FilingHit:
         url=page,
         filing_url=f"{folder}/{accession}-index.htm",
     )
+
+
+def _filers(source: SearchSource) -> list[Filer]:
+    names: dict[int, str] = {}
+    for display_name in source.display_names:
+        if match := _DISPLAY_CIK.search(display_name):
+            names[int(match.group(1))] = _DISPLAY_SUFFIX.sub("", display_name).strip()
+    return [Filer(cik=int(cik), name=names.get(int(cik), cik), role=None) for cik in source.ciks]
 
 
 def _notes(*, total_is_exact: bool, past_end: bool) -> list[str]:
@@ -168,10 +182,18 @@ class FilingHit(BaseModel):
     """A document of a filing that matched the search."""
 
     title: str = Field(
-        description="The filer, form, date and the matching document's type, e.g. "
+        description="`company`, form, date and the matching document's type, e.g. "
         "`Apple Inc. 10-K, 2026-11-03 (EX-23.1)`."
     )
-    company: CompanyRef = Field(description="The filer.")
+    company: CompanyRef = Field(
+        description="With `companies`, the one of them the filing lists; otherwise the first "
+        "entity the SEC lists, which for an insider's form or a Schedule 13D or 13G can be the "
+        "insider, the holder or the subject company."
+    )
+    filers: list[Filer] = Field(
+        description="Every entity the filing lists, in the SEC's order; `role` is null, as the "
+        "search does not say which is the filer."
+    )
     accession: str = Field(
         description="The filing's accession number, which get_filing takes with the company."
     )
