@@ -292,6 +292,10 @@ The server registers it only when `MCP_TOOLS` lists it.
   from the information table, which the answer is read from.
 - A position is a row of the information table, not a security: the same security can repeat,
   split by investment discretion or by the other managers it is reported for.
+- Each position is a citation record: its `title` names the manager, form, quarter and security,
+  and its `url` is the filing's index page. Unique merges records with the same title and link,
+  so a security that repeats adds its discretion and other managers to the title, then its row
+  number in the filing when that is still not unique (about a fifth of a bank's rows).
 - A filing without a structured information table (before 2013, or on paper) answers
   `not_structured`; `get_filing` reads it.
 - The cursor holds the filing's accession number and the next offset. It opens the same page of

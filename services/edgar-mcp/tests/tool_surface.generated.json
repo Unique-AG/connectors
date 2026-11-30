@@ -1239,8 +1239,16 @@
                 ],
                 "description": "The number of shares; null for a debt position."
               },
+              "title": {
+                "description": "The filing and the security, unique within the filing, e.g. `BERKSHIRE HATHAWAY INC 13F-HR 2026-Q3: APPLE INC COM (DFND, other managers 4,11)`.",
+                "type": "string"
+              },
               "title_of_class": {
                 "description": "The class of security, e.g. `COM`, `CL A`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The filing's index page on sec.gov.",
                 "type": "string"
               },
               "value_usd": {
@@ -1261,6 +1269,7 @@
               }
             },
             "required": [
+              "title",
               "issuer",
               "title_of_class",
               "cusip",
@@ -1272,7 +1281,8 @@
               "other_managers",
               "voting_sole",
               "voting_shared",
-              "voting_none"
+              "voting_none",
+              "url"
             ],
             "type": "object"
           },

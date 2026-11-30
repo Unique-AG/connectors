@@ -206,7 +206,11 @@ HOLDINGS_PAGES: dict[str, bytes] = {
     **_documents(
         Q3_2025,
         _cover("09-30-2025"),
-        _table(_row("CONTOSO LTD", "987654321", value=3_000_000, shares=10_000)),
+        _table(
+            _row("CONTOSO LTD", "987654321", value=3_000_000, shares=10_000),
+            _row("CONTOSO LTD", "987654321", value=2_000_000, shares=7_000),
+            _row("NORTHWIND TRADERS", "123456789", value=1_000_000, shares=10_000),
+        ),
     ),
     **_filing(Q2_2025_IN_THOUSANDS, form="13F-HR", filed="2025-08-14", period="2025-06-30"),
     **_documents(

@@ -59,6 +59,7 @@ async def test_answers_the_latest_quarter_largest_position_first(call_tool: Call
     assert result["total_value_usd"] == 9_000_000
     assert result["positions_count"] == 3
     assert positions(result)[0] == {
+        "title": "Example Capital Management LLC 13F-HR 2026-Q3: CONTOSO LTD COM",
         "issuer": "CONTOSO LTD",
         "title_of_class": "COM",
         "cusip": "987654321",
@@ -71,7 +72,40 @@ async def test_answers_the_latest_quarter_largest_position_first(call_tool: Call
         "voting_sole": 10_000,
         "voting_shared": 0,
         "voting_none": 0,
+        "url": "https://www.sec.gov/Archives/edgar/data/1234500/000123450026000030/"
+        "0001234500-26-000030-index.htm",
     }
+
+
+@pytest.mark.parametrize(
+    ("quarter", "titles"),
+    [
+        (
+            "2026-Q3",
+            [
+                "Example Capital Management LLC 13F-HR 2026-Q3: CONTOSO LTD COM",
+                "Example Capital Management LLC 13F-HR 2026-Q3: NORTHWIND TRADERS COM (DFND)",
+                "Example Capital Management LLC 13F-HR 2026-Q3: NORTHWIND TRADERS COM (DFND, "
+                "other managers 2)",
+            ],
+        ),
+        (
+            "2025-Q3",
+            [
+                "Example Capital Management LLC 13F-HR 2025-Q3: CONTOSO LTD COM (DFND), row 1",
+                "Example Capital Management LLC 13F-HR 2025-Q3: CONTOSO LTD COM (DFND), row 2",
+                "Example Capital Management LLC 13F-HR 2025-Q3: NORTHWIND TRADERS COM",
+            ],
+        ),
+    ],
+)
+async def test_titles_each_position_uniquely_so_each_is_its_own_citation(
+    call_tool: CallTool, quarter: str, titles: list[str]
+) -> None:
+    result = await call_tool("get_institutional_holdings", {"manager": MANAGER, "quarter": quarter})
+
+    assert [row["title"] for row in positions(result)] == titles
+    assert {row["url"] for row in positions(result)} == {filing(result)["url"]}
 
 
 async def test_pages_through_the_positions_with_its_cursor(call_tool: CallTool) -> None:

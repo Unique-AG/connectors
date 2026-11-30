@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date
 from datetime import timedelta
 
@@ -92,8 +93,13 @@ async def get_institutional_holdings(
     if primary is not None:
         cover = await upstream.thirteen_f_cover(found.company.cik, chosen.accession, primary)
         notes.extend(_cover_notes(cover, rows, manager=found.company.name, scale=scale))
+    titles = _titles(rows, prefix=f"{found.company.name} {chosen.form} {quarter_name(period)}")
     positions = sorted(
-        (_position(row, scale=scale) for row in rows), key=lambda row: -row.value_usd
+        (
+            _position(row, title=title, url=chosen.url, scale=scale)
+            for row, title in zip(rows, titles, strict=True)
+        ),
+        key=lambda row: -row.value_usd,
     )
     offset = decode_cursor(cursor, accession=chosen.accession) if cursor else 0
     page = positions[offset : offset + limit]
@@ -254,8 +260,35 @@ def _information_table(index: FilingIndex) -> str | None:
     )
 
 
-def _position(row: ThirteenFHolding, *, scale: int) -> Position:
+def _titles(rows: list[ThirteenFHolding], *, prefix: str) -> list[str]:
+    """A title per row, unique within the filing, since Unique merges citations by title and
+    link: a repeated security adds its discretion and other managers, then its row number.
+    """
+    securities = [_security(row) for row in rows]
+    repeated = Counter(securities)
+    split = [
+        f"{security} ({_split(row)})" if repeated[security] > 1 else security
+        for security, row in zip(securities, rows, strict=True)
+    ]
+    still = Counter(split)
+    return [
+        f"{prefix}: {name}{f', row {number}' if still[name] > 1 else ''}"
+        for number, name in enumerate(split, start=1)
+    ]
+
+
+def _security(row: ThirteenFHolding) -> str:
+    return " ".join(part for part in (row.issuer, row.title_of_class, row.put_call) if part)
+
+
+def _split(row: ThirteenFHolding) -> str:
+    others = f", other managers {row.other_managers}" if row.other_managers else ""
+    return f"{row.discretion}{others}"
+
+
+def _position(row: ThirteenFHolding, *, title: str, url: str, scale: int) -> Position:
     return Position(
+        title=title,
         issuer=row.issuer,
         title_of_class=row.title_of_class,
         cusip=row.cusip,
@@ -268,6 +301,7 @@ def _position(row: ThirteenFHolding, *, scale: int) -> Position:
         voting_sole=row.voting_sole,
         voting_shared=row.voting_shared,
         voting_none=row.voting_none,
+        url=url,
     )
 
 
@@ -372,6 +406,10 @@ _NOT_A_FILER = (
 class Position(BaseModel):
     """One row of the 13F information table."""
 
+    title: str = Field(
+        description="The filing and the security, unique within the filing, e.g. `BERKSHIRE "
+        "HATHAWAY INC 13F-HR 2026-Q3: APPLE INC COM (DFND, other managers 4,11)`."
+    )
     issuer: str = Field(description="The issuer's name as the manager wrote it.")
     title_of_class: str = Field(description="The class of security, e.g. `COM`, `CL A`.")
     cusip: str = Field(description="The security's CUSIP.")
@@ -390,6 +428,7 @@ class Position(BaseModel):
     voting_sole: int = Field(description="Shares the manager votes alone.")
     voting_shared: int = Field(description="Shares it votes with others.")
     voting_none: int = Field(description="Shares it doesn't vote.")
+    url: str = Field(description="The filing's index page on sec.gov.")
 
 
 class InstitutionalHoldingsResult(BaseModel):
