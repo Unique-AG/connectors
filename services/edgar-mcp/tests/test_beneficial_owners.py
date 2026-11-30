@@ -212,6 +212,23 @@ async def test_keeps_a_holders_latest_filing_per_class_and_says_the_classes_diff
     assert "percents are of different classes" in str(result.notes)
 
 
+async def test_names_the_class_in_the_titles_of_a_holder_listed_for_several(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    class_a = holder_13g(1, "2026-06-02", security="Class A Common Stock, $0.01 par value")
+    class_b = holder_13g(1, "2026-06-02", security="Class B Common Stock")
+    other = holder_13g(2, "2026-06-02", name="Other Fund", security="Class B Common Stock")
+    serve(sec, [class_a, (f"{class_b[0][:-1]}9", *class_b[1:]), other])
+
+    result = await read(call_tool)
+
+    assert sorted(owner.title for owner in result.holders) == [
+        "Example Fund in Apple Inc. Class A Common Stock, SCHEDULE 13G filed 2026-06-02",
+        "Example Fund in Apple Inc. Class B Common Stock, SCHEDULE 13G filed 2026-06-02",
+        "Other Fund in Apple Inc., SCHEDULE 13G filed 2026-06-02",
+    ]
+
+
 async def test_says_when_a_holder_is_listed_under_two_ciks(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

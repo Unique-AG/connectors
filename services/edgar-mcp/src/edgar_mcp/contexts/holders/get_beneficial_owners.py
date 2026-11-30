@@ -26,7 +26,7 @@ _MAX_FILINGS = 25
 _LISTED = 1000
 _UNDER_THRESHOLD = 5
 # What a class title says after its name, such as `, $0.0001 par value per share`.
-_CLASS_DETAIL = re.compile(r"[,(;$]|\bpar value\b")
+_CLASS_DETAIL = re.compile(r"[,(;$]|\bpar value\b", re.IGNORECASE)
 _NAME_SUFFIXES = {"co", "corp", "corporation", "inc", "llc", "lp", "ltd", "plc"}
 
 
@@ -57,7 +57,9 @@ async def get_beneficial_owners(
         _read(upstream=upstream, cik=cik, company=listed.company.name, filing=filing)
         for filing in chosen
     )
-    holders = _latest(read.owner for read in reads if read.owner is not None)
+    holders = _latest(
+        (read.owner for read in reads if read.owner is not None), company=listed.company.name
+    )
     if len(others) > _MAX_FILINGS:
         oldest = others[_MAX_FILINGS - 1].filed
     elif listed.next_cursor is not None and listed.filings:
@@ -81,11 +83,11 @@ async def get_beneficial_owners(
     )
 
 
-def _latest(owners: Iterable[BeneficialOwner]) -> list[BeneficialOwner]:
+def _latest(owners: Iterable[BeneficialOwner], *, company: str) -> list[BeneficialOwner]:
     """Each holder's newest filing per class, largest stake first."""
     newest_first = sorted(owners, key=lambda owner: (owner.filed, owner.accession), reverse=True)
     classes: dict[str, set[str | None]] = {}
-    latest: list[BeneficialOwner] = []
+    latest: list[tuple[str, BeneficialOwner]] = []
     for owner in newest_first:
         holder = str(owner.holder_cik) if owner.holder_cik else _name_key(owner.holder)
         seen = classes.setdefault(holder, set())
@@ -94,9 +96,25 @@ def _latest(owners: Iterable[BeneficialOwner]) -> list[BeneficialOwner]:
         if stock in seen or None in seen or (stock is None and seen):
             continue
         seen.add(stock)
-        latest.append(owner)
+        latest.append((holder, owner))
+    titled = [
+        owner.model_copy(
+            update={
+                "title": _title(
+                    holder=owner.holder,
+                    company=company,
+                    form=owner.form,
+                    filed=owner.filed,
+                    security=_class_name(owner.security),
+                )
+            }
+        )
+        if len(classes[holder]) > 1
+        else owner
+        for holder, owner in latest
+    ]
     return sorted(
-        latest,
+        titled,
         key=lambda owner: (
             owner.percent_of_class is None,
             -(owner.percent_of_class or 0),
@@ -147,7 +165,7 @@ def _structured(
     return _Read(
         status="holder",
         owner=BeneficialOwner(
-            title=f"{holder} in {company}, {filing.form} filed {filing.filed.isoformat()}",
+            title=_title(holder=holder, company=company, form=filing.form, filed=filing.filed),
             holder=holder,
             holder_cik=report.filer_cik or (largest.cik if largest else None),
             form=filing.form,
@@ -190,7 +208,7 @@ def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef)
     return _Read(
         status="holder",
         owner=BeneficialOwner(
-            title=f"{name} in {company}, {filing.form} filed {filing.filed.isoformat()}",
+            title=_title(holder=name, company=company, form=filing.form, filed=filing.filed),
             holder=name,
             holder_cik=holder.cik if holder else None,
             form=filing.form,
@@ -208,10 +226,22 @@ def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef)
     )
 
 
-def _class_key(security: str | None) -> str | None:
+def _title(
+    *, holder: str, company: str, form: str, filed: date, security: str | None = None
+) -> str:
+    stock = f" {security}" if security else ""
+    return f"{holder} in {company}{stock}, {form} filed {filed.isoformat()}"
+
+
+def _class_name(security: str | None) -> str | None:
     if security is None:
         return None
-    return " ".join(_CLASS_DETAIL.split(security.lower(), maxsplit=1)[0].split()) or None
+    return " ".join(_CLASS_DETAIL.split(security, maxsplit=1)[0].split()) or None
+
+
+def _class_key(security: str | None) -> str | None:
+    name = _class_name(security)
+    return name.lower() if name else None
 
 
 def _name_key(name: str) -> str:

@@ -547,7 +547,7 @@
                 "type": "boolean"
               },
               "title": {
-                "description": "The holder and the filing, e.g. `Example Capital LLC in Example Corp, SCHEDULE 13G filed 2026-04-29`.",
+                "description": "The holder and the filing, e.g. `Example Capital LLC in Example Corp, SCHEDULE 13G filed 2026-04-29`, with the class when the holder is listed for several.",
                 "type": "string"
               },
               "url": {

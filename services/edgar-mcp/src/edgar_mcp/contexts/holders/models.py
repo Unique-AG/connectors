@@ -27,7 +27,7 @@ class BeneficialOwner(BaseModel):
 
     title: str = Field(
         description="The holder and the filing, e.g. `Example Capital LLC in Example Corp, "
-        "SCHEDULE 13G filed 2026-04-29`."
+        "SCHEDULE 13G filed 2026-04-29`, with the class when the holder is listed for several."
     )
     holder: str = Field(
         description="The holder's name as filed; for a joint filing, its person with the "

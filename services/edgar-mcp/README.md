@@ -416,8 +416,8 @@ and lists each holder's latest, largest stake first.
   largest person's. Persons' amounts can overlap (a parent counts its funds' shares), so the
   group may hold more than the largest.
 - A body that does not parse as a Schedule 13D or 13G is not cached and counts as unread.
-- A title names the holder, the company, the form and the filing date, and is unique in the
-  result.
+- A title names the holder, the company, the form and the filing date, and the class of stock
+  when the holder is listed for more than one.
 
 ## Routes
 
