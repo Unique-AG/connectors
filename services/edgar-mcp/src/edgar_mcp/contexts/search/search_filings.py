@@ -1,0 +1,183 @@
+from datetime import date
+import re
+
+from pydantic import BaseModel
+from pydantic import Field
+
+from edgar_mcp.contexts.companies import CompanyRef
+from edgar_mcp.contexts.companies import resolve_cik
+from edgar_mcp.contexts.filings import EIGHT_K_ITEM_TITLES
+from edgar_mcp.contexts.filings import EightKItem
+from edgar_mcp.contexts.filings import InvalidCursorError
+from edgar_mcp.contexts.search.cursor import decode_cursor
+from edgar_mcp.contexts.search.cursor import encode_cursor
+from edgar_mcp.contexts.search.cursor import SearchSpec
+from edgar_mcp.telemetry import SEC_SEARCH_FAILURES
+from edgar_mcp.upstream import SEARCH_PAGE_SIZE
+from edgar_mcp.upstream import SEARCH_WINDOW
+from edgar_mcp.upstream import SearchHit
+from edgar_mcp.upstream import SearchPage
+from edgar_mcp.upstream import Upstream
+from edgar_mcp.upstream import UpstreamError
+
+# "Apple Inc.  (AAPL)  (CIK 0000320193)", "BERKSHIRE HATHAWAY INC  (BRK-B, BRK-A)  (CIK …)"
+_DISPLAY_NAME = re.compile(r"(?P<name>.*?)\s*(?:\((?P<tickers>[^()]*)\)\s*)?\(CIK \d+\)\s*")
+
+
+class SearchUnavailableError(Exception):
+    """The SEC's full-text search failed. Never to be read as "nothing matched"."""
+
+    def __init__(self, error: UpstreamError) -> None:
+        super().__init__(
+            f"The SEC's full-text search is unavailable ({error}). Try again shortly, or use "
+            "list_filings to browse a company's filings by form and date."
+        )
+
+
+async def search_filings(
+    *,
+    upstream: Upstream,
+    query: str,
+    companies: list[str],
+    forms: list[str],
+    since: date | None,
+    until: date | None,
+    limit: int,
+    cursor: str | None,
+) -> SearchFilingsResult:
+    """The documents of SEC filings whose text matches `query`, most relevant first, `limit` at
+    a time from `cursor`. Reads one or two of the SEC's pages of 100.
+    """
+    ciks = sorted({await resolve_cik(upstream=upstream, company=company) for company in companies})
+    spec = SearchSpec(
+        query=query,
+        ciks=ciks,
+        forms=sorted({form.strip().upper() for form in forms}),
+        since=since.isoformat() if since else "",
+        until=until.isoformat() if until else "",
+    )
+    offset = decode_cursor(cursor, spec=spec) if cursor else 0
+    if offset >= SEARCH_WINDOW:
+        raise InvalidCursorError
+    first_page = offset - offset % SEARCH_PAGE_SIZE
+    pages: list[SearchPage] = []
+    for page_offset in range(first_page, min(offset + limit, SEARCH_WINDOW), SEARCH_PAGE_SIZE):
+        try:
+            answer = await upstream.full_text_search(
+                query,
+                ciks=ciks,
+                forms=spec.forms,
+                since=since,
+                until=until,
+                offset=page_offset,
+            )
+        except UpstreamError as error:
+            SEC_SEARCH_FAILURES.inc()
+            raise SearchUnavailableError(error) from error
+        pages.append(answer.value)
+        if len(answer.value.hits.hits) < SEARCH_PAGE_SIZE:
+            break
+    hits = [hit for page in pages for hit in page.hits.hits]
+    selected = hits[offset - first_page : offset - first_page + limit]
+    total = pages[0].hits.total
+    reachable = min(total.value, SEARCH_WINDOW)
+    next_offset = offset + len(selected)
+    return SearchFilingsResult(
+        hits=[_hit(hit) for hit in selected],
+        total=total.value,
+        total_is_exact=total.relation == "eq",
+        next_cursor=encode_cursor(spec, offset=next_offset)
+        if selected and next_offset < reachable
+        else None,
+        reason="no_matches" if total.value == 0 else None,
+        notes=_notes(
+            total_is_exact=total.relation == "eq", past_end=not selected and total.value > 0
+        ),
+    )
+
+
+def _hit(hit: SearchHit) -> FilingHit:
+    source = hit.source
+    accession, _, file = hit.id.partition(":")
+    cik = int(source.ciks[0])
+    match = _DISPLAY_NAME.fullmatch(source.display_names[0]) if source.display_names else None
+    name = match.group("name").strip() if match else str(cik)
+    tickers = match.group("tickers") if match else None
+    company = CompanyRef(
+        cik=cik, name=name, ticker=tickers.split(",")[0].strip() if tickers else None
+    )
+    folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
+    document_type = source.file_type or source.form
+    return FilingHit(
+        title=f"{name} {source.form}, {source.file_date.isoformat()}"
+        + (f" ({document_type})" if document_type != source.form else ""),
+        company=company,
+        accession=accession,
+        form=source.form,
+        filed=source.file_date,
+        period=source.period_ending,
+        items=[
+            EightKItem(code=code, title=EIGHT_K_ITEM_TITLES.get(code, "")) for code in source.items
+        ],
+        document=file,
+        document_type=document_type,
+        description=source.file_description,
+        url=f"{folder}/{file}",
+        filing_url=f"{folder}/{accession}-index.htm",
+    )
+
+
+def _notes(*, total_is_exact: bool, past_end: bool) -> list[str]:
+    notes = [
+        "Hits are documents, most relevant first, not newest first. Read one with get_filing "
+        "and its `find` to see the passage."
+    ]
+    if not total_is_exact:
+        notes.append(
+            f"More than {SEARCH_WINDOW:,} documents match, and the SEC pages only the first "
+            f"{SEARCH_WINDOW:,}. Narrow the search with companies, forms or dates."
+        )
+    if past_end:
+        notes.append("The cursor is past the last document the SEC pages.")
+    return notes
+
+
+class FilingHit(BaseModel):
+    """A document of a filing that matched the search."""
+
+    title: str = Field(
+        description="The filer, form, date and the matching document's type, e.g. "
+        "`Apple Inc. 10-K, 2026-11-03 (EX-23.1)`."
+    )
+    company: CompanyRef = Field(description="The filer.")
+    accession: str = Field(
+        description="The filing's accession number, which get_filing takes with the company."
+    )
+    form: str = Field(description="The filing's form, e.g. `10-K`, `10-K/A`, `8-K`.")
+    filed: date = Field(description="When it was filed.")
+    period: date | None = Field(description="The period it reports on, when the SEC gives one.")
+    items: list[EightKItem] = Field(description="For an 8-K, the items it reports; else empty.")
+    document: str = Field(
+        description="The file that matched, e.g. `aapl-20260926.htm`; get_filing reads it as "
+        "`document`."
+    )
+    document_type: str = Field(
+        description="The SEC's type of that file, e.g. `10-K` for the main document, `EX-99.1`."
+    )
+    description: str | None = Field(description="The SEC's description of the file, if any.")
+    url: str = Field(description="The matching document on sec.gov.")
+    filing_url: str = Field(description="The filing's index page on sec.gov, listing every file.")
+
+
+class SearchFilingsResult(BaseModel):
+    hits: list[FilingHit] = Field(description="The matching documents, most relevant first.")
+    total: int = Field(description="How many documents match, as the SEC counts them.")
+    total_is_exact: bool = Field(
+        description="False when more than 10,000 match: `total` is then a lower bound."
+    )
+    next_cursor: str | None = Field(
+        description="Pass it as `cursor`, with the same query and filters, for the next hits; "
+        "null when there are no more."
+    )
+    reason: str | None = Field(description="`no_matches` when nothing matched; otherwise null.")
+    notes: list[str] = Field(description="How to read the result.")

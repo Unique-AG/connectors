@@ -20,9 +20,12 @@ async def find_company(
     query: Annotated[
         str,
         StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
-        Field(description="A company or fund name, ticker or CIK, e.g. `Alphabet`, `NVDA`."),
+        Field(
+            description="A company, fund or other filer's name, ticker or CIK, e.g. `Alphabet`, "
+            "`NVDA`, `Bridgewater Associates`."
+        ),
     ],
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.FindCompanyResult:
-    """Find SEC filers by name, ticker or CIK, for the CIK other tools take; do not cite it."""
+    """Find companies, funds and managers by name, ticker or CIK, for the CIK; do not cite it."""
     return await contexts.find_company(upstream=upstream, query=query)

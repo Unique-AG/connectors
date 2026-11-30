@@ -5,12 +5,12 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Find SEC filers by name, ticker or CIK, for the CIK other tools take; do not cite it.",
+    "description": "Find companies, funds and managers by name, ticker or CIK, for the CIK; do not cite it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "query": {
-          "description": "A company or fund name, ticker or CIK, e.g. `Alphabet`, `NVDA`.",
+          "description": "A company, fund or other filer's name, ticker or CIK, e.g. `Alphabet`, `NVDA`, `Bridgewater Associates`.",
           "maxLength": 100,
           "minLength": 1,
           "type": "string"
@@ -59,10 +59,11 @@
                 "type": "object"
               },
               "kind": {
-                "description": "`company` for a listed company, `fund` for a mutual fund or ETF share class, whose `company` is the trust that files for it.",
+                "description": "`company` for a listed company, `fund` for a mutual fund or ETF share class, whose `company` is the trust that files for it, `filer` for any other filer without a listed ticker, such as an investment manager, a private company or a person.",
                 "enum": [
                   "company",
-                  "fund"
+                  "fund",
+                  "filer"
                 ],
                 "type": "string"
               },
@@ -1238,5 +1239,299 @@
       "type": "object"
     },
     "title": "List Filings"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Search the full text of SEC filings since 2001, documents and exhibits alike, as the\nSEC's own full-text search does, most relevant first.\n\nCall it for questions such as \"10-Ks since 2025 that mention a material weakness\" or \"8-Ks\nthat mention a cyber incident\". A hit names the filing and the document that matched; read\nthe passage with get_filing, passing the hit's `document` and the phrase as `find`. Cite a\nhit by its title and url.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "companies": {
+          "anyOf": [
+            {
+              "items": {
+                "description": "A ticker such as `AAPL`, `BRK.B` or the fund `VTSAX`, or a CIK such as `320193`. find_company gives both for a name.",
+                "maxLength": 20,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 10,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings by these filers."
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The previous result's `next_cursor`, unchanged, with the same query and filters."
+        },
+        "forms": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only these forms, e.g. `10-K`, `8-K`, `DEF 14A`; a form matches its amendments too."
+        },
+        "limit": {
+          "default": 20,
+          "description": "How many hits to return.",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Words to find. Put a phrase in double quotes (\"material weakness\"), write OR between alternatives, and -word to leave a word out. Every other word must occur.",
+          "maxLength": 200,
+          "minLength": 2,
+          "type": "string"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings filed on or after this day, `YYYY-MM-DD`."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings filed on or before this day."
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "search_filings",
+    "outputSchema": {
+      "properties": {
+        "hits": {
+          "description": "The matching documents, most relevant first.",
+          "items": {
+            "description": "A document of a filing that matched the search.",
+            "properties": {
+              "accession": {
+                "description": "The filing's accession number, which get_filing takes with the company.",
+                "type": "string"
+              },
+              "company": {
+                "description": "The filer.",
+                "properties": {
+                  "cik": {
+                    "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                    "type": "string"
+                  },
+                  "ticker": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+                  }
+                },
+                "required": [
+                  "cik",
+                  "name",
+                  "ticker"
+                ],
+                "type": "object"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The SEC's description of the file, if any."
+              },
+              "document": {
+                "description": "The file that matched, e.g. `aapl-20260926.htm`; get_filing reads it as `document`.",
+                "type": "string"
+              },
+              "document_type": {
+                "description": "The SEC's type of that file, e.g. `10-K` for the main document, `EX-99.1`.",
+                "type": "string"
+              },
+              "filed": {
+                "description": "When it was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "filing_url": {
+                "description": "The filing's index page on sec.gov, listing every file.",
+                "type": "string"
+              },
+              "form": {
+                "description": "The filing's form, e.g. `10-K`, `10-K/A`, `8-K`.",
+                "type": "string"
+              },
+              "items": {
+                "description": "For an 8-K, the items it reports; else empty.",
+                "items": {
+                  "properties": {
+                    "code": {
+                      "description": "The 8-K item, e.g. `2.02`.",
+                      "type": "string"
+                    },
+                    "title": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; null for a code today's form does not list, such as the numbered items 8-Ks used before August 2004."
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "title"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "period": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The period it reports on, when the SEC gives one."
+              },
+              "title": {
+                "description": "The filer, form, date and the matching document's type, e.g. `Apple Inc. 10-K, 2026-11-03 (EX-23.1)`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The matching document on sec.gov.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "company",
+              "accession",
+              "form",
+              "filed",
+              "period",
+              "items",
+              "document",
+              "document_type",
+              "description",
+              "url",
+              "filing_url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as `cursor`, with the same query and filters, for the next hits; null when there are no more."
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matches` when nothing matched; otherwise null."
+        },
+        "total": {
+          "description": "How many documents match, as the SEC counts them.",
+          "type": "integer"
+        },
+        "total_is_exact": {
+          "description": "False when more than 10,000 match: `total` is then a lower bound.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hits",
+        "total",
+        "total_is_exact",
+        "next_cursor",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Search Filings"
   }
 ]

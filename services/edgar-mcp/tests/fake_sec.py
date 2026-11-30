@@ -9,6 +9,7 @@ import json
 import httpx2
 
 from tests.fake_filings import FILING_PAGES
+from tests.fake_search import FakeSearch
 
 APPLE_CIK = 320193
 FILING_FIELDS = (
@@ -139,6 +140,7 @@ class FakeSec:
     def __init__(self) -> None:
         self.requests: list[httpx2.Request] = []
         self.delay_seconds: float = 0
+        self.search: FakeSearch = FakeSearch()
         self.answers: dict[str, Callable[[], object]] = {
             "https://www.sec.gov/files/company_tickers.json": lambda: COMPANY_TICKERS,
             "https://www.sec.gov/files/company_tickers_mf.json": lambda: FUND_TICKERS,
@@ -152,6 +154,8 @@ class FakeSec:
     async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
         await asyncio.sleep(self.delay_seconds)
+        if request.url.host == "efts.sec.gov":
+            return self.search(request)
         if (page := FILING_PAGES.get(str(request.url))) is not None:
             return httpx2.Response(200, content=page, headers={"Content-Type": "text/html"})
         answer = self.answers.get(str(request.url))
