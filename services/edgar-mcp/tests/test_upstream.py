@@ -98,18 +98,17 @@ async def test_does_not_retry_a_client_error_or_a_throttle(
     assert len(answers.requests) == 1
 
 
-async def test_logs_the_error_body_but_does_not_return_it(
+async def test_keeps_the_error_body_out_of_the_error_and_the_log(
     upstream_settings: UpstreamSettings, caplog: pytest.LogCaptureFixture
 ) -> None:
-    answers = Answers(404, body={"detail": "internal"})
+    answers = Answers(400, body={"error": "Bad query: Acme Holdings merger"})
 
     with pytest.raises(UpstreamError) as error:
         await request(upstream_settings, answers)
 
-    assert str(error.value) == f"404 Not Found for GET {URL}"
-    assert [record.getMessage() for record in caplog.records] == [
-        f'404 Not Found for GET {URL}: {{"detail":"internal"}}'
-    ]
+    assert str(error.value) == f"400 Bad Request for GET {URL}"
+    assert [record.getMessage() for record in caplog.records] == [f"400 Bad Request for GET {URL}"]
+    assert "Acme" not in caplog.text
 
 
 @pytest.mark.parametrize("user_agent", ["", "Example Inc.", "admin@example.com"])

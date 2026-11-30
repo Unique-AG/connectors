@@ -14,7 +14,6 @@ from pydantic import ValidationError
 from edgar_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
-_LOGGED_BODY_CHARS = 200
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
 
 
@@ -67,8 +66,15 @@ class Upstream:
             url = error.request.url.copy_with(query=None)
             status = f"{error.response.status_code} {error.response.reason_phrase}"
             message = f"{status} for {error.request.method} {url}"
-            # The body may hold the upstream's internals, so only the server log sees it.
-            _LOGGER.warning("%s: %s", message, error.response.text[:_LOGGED_BODY_CHARS])
+            # Not the body: a full-text search error can repeat the query, which may name a client.
+            _LOGGER.warning(
+                "%s",
+                message,
+                extra={
+                    "content_type": error.response.headers.get("content-type", ""),
+                    "body_bytes": len(error.response.content),
+                },
+            )
             raise UpstreamError(message) from error
         except httpx2.HTTPError as error:
             raise UpstreamError(str(error) or type(error).__name__) from error
