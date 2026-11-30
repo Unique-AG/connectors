@@ -77,8 +77,8 @@ class GetFinancialsResult(BaseModel):
     missing: list[Missing] = Field(description="What could not be answered, and why.")
     not_found: list[NotFound] = Field(description="The companies not found.")
     as_of: date | None = Field(
-        description="The date of the SEC's nightly companyfacts file the figures come from: a "
-        "filing made since is not in them. Null before the first load."
+        description="The date of the SEC's companyfacts file the last completed load read; null "
+        "before the first. A load in progress may already have newer figures for some companies."
     )
     notes: list[str] = Field(description="How to read the figures.")
 

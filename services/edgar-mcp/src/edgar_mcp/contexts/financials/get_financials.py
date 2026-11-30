@@ -282,7 +282,10 @@ def _general_notes(*, as_of: date | None, not_found: list[NotFound]) -> list[str
             "first load finishes."
         )
     else:
-        notes.append(f"Figures are as of the SEC's companyfacts file of {as_of.isoformat()}.")
+        notes.append(
+            f"Figures are as of the SEC's companyfacts file of {as_of.isoformat()} or later: a "
+            "load in progress may already have newer figures for some companies."
+        )
     for missing in not_found:
         notes.append(
             f"{missing.company} isn't a ticker or CIK in EDGAR. Use find_company to look it up."

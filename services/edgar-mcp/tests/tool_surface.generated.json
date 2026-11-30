@@ -121,7 +121,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List the metrics get_financials takes: its aliases and, for a company, the XBRL concepts it\nreports. Call it when a metric is not an alias. A lookup, not a source: do not cite it.",
+    "description": "List get_financials' metrics: its aliases and a company's XBRL concepts. Do not cite it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -314,7 +314,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Figures companies reported to the SEC, by fiscal year or quarter, as of `as_of`. Cite each\nby its own link. At most 150 figures a call: companies \u00d7 metrics \u00d7 periods.",
+    "description": "Figures companies reported to the SEC, per fiscal year or quarter: cite each by its link.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -350,7 +350,7 @@
         },
         "periods": {
           "default": 3,
-          "description": "How many of the most recent periods to return.",
+          "description": "How many of the most recent periods to return. One call gives at most 150 figures: companies \u00d7 metrics \u00d7 periods.",
           "maximum": 20,
           "minimum": 1,
           "type": "integer"
@@ -375,7 +375,7 @@
               "type": "null"
             }
           ],
-          "description": "The date of the SEC's nightly companyfacts file the figures come from: a filing made since is not in them. Null before the first load."
+          "description": "The date of the SEC's companyfacts file the last completed load read; null before the first. A load in progress may already have newer figures for some companies."
         },
         "companies": {
           "description": "The companies found, as asked.",

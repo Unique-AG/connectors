@@ -42,14 +42,18 @@ async def get_financials(
         ),
     ] = contexts.PeriodType.ANNUAL,
     periods: Annotated[
-        int, Field(ge=1, le=20, description="How many of the most recent periods to return.")
+        int,
+        Field(
+            ge=1,
+            le=20,
+            description="How many of the most recent periods to return. One call gives at most "
+            "150 figures: companies × metrics × periods.",
+        ),
     ] = 3,
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
 ) -> contexts.GetFinancialsResult:
-    """Figures companies reported to the SEC, by fiscal year or quarter, as of `as_of`. Cite each
-    by its own link. At most 150 figures a call: companies × metrics × periods.
-    """
+    """Figures companies reported to the SEC, per fiscal year or quarter: cite each by its link."""
     try:
         return await contexts.get_financials(
             upstream=upstream,

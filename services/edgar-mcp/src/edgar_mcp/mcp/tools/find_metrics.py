@@ -33,9 +33,7 @@ async def find_metrics(
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
 ) -> contexts.FindMetricsResult:
-    """List the metrics get_financials takes: its aliases and, for a company, the XBRL concepts it
-    reports. Call it when a metric is not an alias. A lookup, not a source: do not cite it.
-    """
+    """List get_financials' metrics: its aliases and a company's XBRL concepts. Do not cite it."""
     return await contexts.find_metrics(
         upstream=upstream, persistence=persistence, company=company, query=query, limit=limit
     )
