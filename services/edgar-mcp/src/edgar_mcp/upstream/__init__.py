@@ -13,7 +13,6 @@ from edgar_mcp.upstream.nport import NportHolding
 from edgar_mcp.upstream.nport import NportReport
 from edgar_mcp.upstream.nport import SERIES_ID
 from edgar_mcp.upstream.ownership import OwnershipDocument
-from edgar_mcp.upstream.ownership import OwnershipTransaction
 from edgar_mcp.upstream.ownership import ReportingOwner
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityHit
@@ -44,7 +43,6 @@ __all__ = [
     "NportHolding",
     "NportReport",
     "OwnershipDocument",
-    "OwnershipTransaction",
     "ReportingOwner",
     "SearchHit",
     "SearchPage",

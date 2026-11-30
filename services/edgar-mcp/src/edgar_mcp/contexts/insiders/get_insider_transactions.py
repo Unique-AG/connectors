@@ -27,11 +27,7 @@ async def get_insider_transactions(
     filings: int,
     cursor: str | None,
 ) -> GetInsiderTransactionsResult:
-    """The transactions on the company's newest `filings` Forms 3, 4 and 5 in the dates asked,
-    one request per filing, and a cursor to the older ones. A filing in which the company is the
-    insider rather than the issuer, such as a fund reporting its stake in another company, is
-    left out.
-    """
+    """The transactions on the company's newest `filings` Forms 3, 4 and 5, and a cursor on."""
     position = None
     if cursor:
         position = decode_cursor(cursor, cik=await resolve_cik(upstream=upstream, company=company))
@@ -70,6 +66,7 @@ async def get_insider_transactions(
         filings_read=len(chosen),
         next_cursor=next_cursor,
         reason="no_matching_filings" if not chosen else None,
+        as_of=listed.as_of,
         notes=_notes(
             company=listed.company.name,
             documents=documents,
@@ -83,9 +80,7 @@ async def get_insider_transactions(
 async def _ownership_documents(
     *, upstream: Upstream, cik: int, filings: list[FilingRef]
 ) -> list[OwnershipDocument | None]:
-    """Each filing's ownership XML, read at once: the pacer spaces the requests. None for a
-    filing without one, such as a form filed on paper before 2003.
-    """
+    """Each filing's ownership XML, read at once; None for a filing without one."""
 
     async def read(filing: FilingRef) -> OwnershipDocument | None:
         file = filing.document_url.rsplit("/", 1)[-1]
@@ -170,9 +165,6 @@ def _notes(
             "read them with get_filing."
         )
     parsed = [doc for doc in documents if doc is not None]
-    if parsed and not any(doc.transactions for doc in parsed):
-        notes.append(
-            "The filings read report holdings only, no transactions: a Form 3 states what an "
-            "insider owns on taking the role."
-        )
+    if holdings_only := sum(1 for doc in parsed if not doc.transactions):
+        notes.append(f"{holdings_only} of the filings read report holdings only.")
     return notes

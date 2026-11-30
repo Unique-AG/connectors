@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import datetime
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -23,7 +24,10 @@ class InsiderTransaction(BaseModel):
     form: str = Field(description="`3`, `4` or `5`, or an amendment such as `4/A`.")
     filed: date = Field(description="When the form was filed.")
     transaction_date: date | None = Field(description="When the transaction took place.")
-    code: str = Field(description="The form's transaction code, e.g. `S`, `P`, `A`, `M`, `F`, `G`.")
+    code: str = Field(
+        description="The form's transaction code: `S` sale, `P` purchase, `A` grant, `M` exercise, "
+        "`F` shares withheld to pay an exercise price or tax, `G` gift."
+    )
     code_meaning: str = Field(
         description="What the code means, e.g. `Open-market or private sale`."
     )
@@ -59,5 +63,8 @@ class GetInsiderTransactionsResult(BaseModel):
     reason: str | None = Field(
         description="`no_matching_filings` when the company has no Form 3, 4 or 5 in the dates "
         "asked; otherwise null."
+    )
+    as_of: datetime = Field(
+        description="When the filing list was fetched from the SEC; it is reused for 30 minutes."
     )
     notes: list[str] = Field(description="How to read the result.")
