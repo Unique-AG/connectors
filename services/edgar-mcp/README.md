@@ -186,12 +186,17 @@ be missing or differ from the one presented, and a note says so.
 
 #### Stock splits
 
-A split shows as shares outstanding that grow or shrink between two cover pages by 1.8 to 100
-times. Below that is ordinary buying back and issuing, and above it a cover page misstated its unit.
-The tag for a split's ratio is not used: filers repeat it on every later period that mentions an
-old split. A filing falls before a jump when it was filed no later than the filing of the earlier
-cover page, and after it when filed no earlier than that of the later one. When the filings of
-share or per-share figures fall on both sides of a jump, a note names it.
+A jump in shares outstanding of 1.8 to 100 times between two cover pages may be a stock split, a
+reverse split or a large share issuance, as in a merger. Below that is ordinary buying back and
+issuing, and above it a cover page misstated its unit. A split restates the per-share figures of
+the filings after it, a share issuance doesn't, and company facts can't tell the two apart: a
+quarter of the jumps on the 1,500 largest filers have ratios that are not round, mostly mergers.
+So a note names the jump with its ratio, as any of the three, when the filings of share or
+per-share figures fall on both sides of it. The tag for a split's ratio is not used: filers
+repeat it on every later period that mentions an old split.
+
+A filing falls before a jump when it was filed no later than the filing of the earlier cover
+page, and after it when filed no earlier than that of the later one.
 
 #### Limits
 

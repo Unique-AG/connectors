@@ -304,7 +304,7 @@ def _hold_back(
                 reason="not_derived",
                 message=f"{company} {metric} for the {words} ending "
                 f"{_dates([figure.fact.end for figure in figures])} is left out: "
-                f"{_split_words(split)} between the filings of the figures it is computed from, "
+                f"{_split_words(split)}, between the filings of the figures it is computed from, "
                 "so they may count shares on different bases. `annual` gives each fiscal year as "
                 "last reported.",
             )
@@ -499,20 +499,21 @@ def _split_words(split: _Split) -> str:
     return (
         f"its shares outstanding went from {split.before.shares:,.0f} on "
         f"{split.before.day.isoformat()} to {split.after.shares:,.0f} on "
-        f"{split.after.day.isoformat()}"
+        f"{split.after.day.isoformat()}, {split.after.shares / split.before.shares:.3g} times as "
+        "many: a stock split, reverse split or large share issuance"
     )
 
 
 def _split_notes(
     splits: list[_Split], *, company: str, metric: str, chosen: list[Reported]
 ) -> list[str]:
-    """A split between the filings of share or per-share figures, which earlier ones miss."""
+    """A jump in shares outstanding near the filings of share figures, which a split restates."""
     if not any("shares" in figure.unit for figure in chosen):
         return []
     filed = [part.filed for figure in chosen for part in figure.parts or [figure.fact]]
     return [
-        f"{company} {metric}: {_split_words(split)}, a stock split that falls between the "
-        "filings these figures come from, so those filed before it are not adjusted for it."
+        f"{company} {metric}: {_split_words(split)}. If it was a split, those of these figures "
+        "filed before it are not adjusted for it."
         for split in splits
         if split.between(min(filed), max(filed))
     ]

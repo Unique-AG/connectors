@@ -405,7 +405,7 @@ async def test_counts_a_16_week_quarter(call_tool: CallTool, persistence: Persis
     assert [end for _, end, _, _ in figures(result)] == ["2026-09-26", "2026-06-27", "2026-05-23"]
 
 
-async def test_warns_of_a_stock_split_between_the_filings_of_per_share_figures(
+async def test_notes_a_jump_in_shares_outstanding_among_the_filings_of_per_share_figures(
     call_tool: CallTool, persistence: Persistence
 ) -> None:
     covers = [
@@ -446,8 +446,9 @@ async def test_warns_of_a_stock_split_between_the_filings_of_per_share_figures(
 
     assert (
         "Apple Inc. eps_diluted: its shares outstanding went from 14,800,000,000 on 2026-01-16 "
-        "to 59,200,000,000 on 2026-04-17, a stock split that falls between the filings these "
-        "figures come from, so those filed before it are not adjusted for it."
+        "to 59,200,000,000 on 2026-04-17, 4 times as many: a stock split, reverse split or "
+        "large share issuance. If it was a split, those of these figures filed before it are not "
+        "adjusted for it."
     ) in financials(quarterly).notes
     assert not any("stock split" in note for note in financials(annual).notes)
 
