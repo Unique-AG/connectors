@@ -152,6 +152,9 @@ such as an exhibit, is read whole, and `documents` lists only the files that can
 - A page holds 20,000 characters. `next_cursor` continues the section and a match's `cursor`
   opens the page that holds it. A cursor is stateless: it holds the accession, file, section and
   offset, so the same cursor always opens the same page.
+- The page read is the one record of `pages`, and each match is a record too, each with a title
+  that names the filing, the part and the page, and the document's URL. Unique's citation
+  extractor cites a titled, linked record of a list, so each page and match is its own source.
 - A section that is not in the document answers `reason: section_not_found`, not an error.
 - A short Item, under 600 characters, usually refers to another part of the filing: a note says
   so, and `find` reaches that part.

@@ -18,8 +18,8 @@ class SectionText(BaseModel):
     """One page of a section or document."""
 
     title: str = Field(
-        description="The filing and the part read, e.g. `Apple Inc. 10-K, 2026-11-03, Item 1A "
-        "Risk Factors`."
+        description="The filing, the part and the page read, e.g. `Apple Inc. 10-K, 2026-11-03, "
+        "Item 1A Risk Factors, page 2 of 5`; cite the page by it."
     )
     section: str = Field(description="The section read.")
     text: str = Field(description="The page's text, up to 20,000 characters.")
@@ -37,8 +37,10 @@ class DocumentRef(BaseModel):
 
 
 class Match(BaseModel):
+    title: str = Field(description="The page that holds the phrase, titled as in `pages`.")
     section: str = Field(description="The section the phrase is in.")
     excerpt: str = Field(description="About 300 characters around the phrase.")
+    url: str = Field(description="The document on sec.gov.")
     cursor: str = Field(description="Pass it as `cursor` to read the page that holds it.")
 
 
@@ -51,8 +53,9 @@ class GetFilingResult(BaseModel):
     documents: list[DocumentRef] = Field(
         description="The readable files: XBRL data, images and the full submission are left out."
     )
-    page: SectionText | None = Field(
-        description="The page asked for; null when none was asked for or it was not found."
+    pages: list[SectionText] = Field(
+        description="The page asked for, alone in the list; empty when none was asked for or it "
+        "was not found."
     )
     matches: list[Match] = Field(description="Where `find` occurs, up to 10.")
     next_cursor: str | None = Field(

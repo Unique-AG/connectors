@@ -32,7 +32,7 @@ async def test_lists_the_items_from_the_body_not_the_table_of_contents(
     ]
     assert filing.sections[1].characters > len(RISK_SENTENCE) * 400
     assert filing.filing.title == "Apple Inc. 10-K, 2026-11-03"
-    assert filing.page is None
+    assert filing.pages == []
 
 
 async def test_lists_the_readable_documents_and_says_what_it_left_out(
@@ -53,19 +53,33 @@ async def test_reads_an_item_in_pages_that_continue_with_the_cursor(
     call_tool: CallTool,
 ) -> None:
     first = await read(call_tool, accession=TEN_K, section="1a")
-    assert first.page is not None and first.next_cursor is not None
+    assert first.next_cursor is not None
 
     second = await read(call_tool, accession=TEN_K, cursor=first.next_cursor)
 
-    assert first.page.title == "Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors"
-    assert first.page.text.startswith("Item 1A. Risk Factors")
-    assert len(first.page.text) == 20_000
-    assert second.page is not None and second.page.section == "1A"
-    assert first.page.text + second.page.text == first.page.text + second.page.text.lstrip()
-    assert "hidden XBRL header" not in first.page.text
-    assert first.page.url == (
+    [page_1], [page_2] = first.pages, second.pages
+    assert page_1.title == "Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors, page 1 of 2"
+    assert page_2.title == "Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors, page 2 of 2"
+    assert page_1.text.startswith("Item 1A. Risk Factors")
+    assert len(page_1.text) == 20_000
+    assert page_2.section == "1A"
+    assert second.next_cursor is None
+    assert "hidden XBRL header" not in page_1.text
+    assert page_1.url == (
         "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm"
     )
+
+
+async def test_pages_join_into_the_whole_section(call_tool: CallTool) -> None:
+    listing = await read(call_tool, accession=TEN_K)
+    first = await read(call_tool, accession=TEN_K, section="1A")
+    assert first.next_cursor is not None
+    second = await read(call_tool, accession=TEN_K, cursor=first.next_cursor)
+
+    whole = first.pages[0].text + second.pages[0].text
+    [risk_factors] = [part for part in listing.sections if part.section == "1A"]
+    assert len(whole) == risk_factors.characters
+    assert whole.count(RISK_SENTENCE.strip()) == 420
 
 
 async def test_keeps_a_repeated_page_header_inside_its_item(call_tool: CallTool) -> None:
@@ -73,18 +87,17 @@ async def test_keeps_a_repeated_page_header_inside_its_item(call_tool: CallTool)
     assert filing.next_cursor is not None
     rest = await read(call_tool, accession=TEN_K, cursor=filing.next_cursor)
 
-    assert rest.page is not None
-    assert "2026 Form 10-K | 12\nItem 1A." in rest.page.text
+    assert "2026 Form 10-K | 12\nItem 1A." in rest.pages[0].text
 
 
 async def test_reads_an_exhibit_by_its_file_name(call_tool: CallTool) -> None:
     filing = await read(call_tool, accession=TEN_K, document="a10-kexhibit21109262026.htm")
 
-    assert filing.page is not None
-    assert filing.page.text == (
-        "Subsidiaries of Apple Inc.\nApple Operations International Limited, Ireland"
+    [page] = filing.pages
+    assert (
+        page.text == "Subsidiaries of Apple Inc.\nApple Operations International Limited, Ireland"
     )
-    assert filing.page.title == "Apple Inc. 10-K, 2026-11-03, EX-21.1 a10-kexhibit21109262026.htm"
+    assert page.title == "Apple Inc. 10-K, 2026-11-03, EX-21.1 a10-kexhibit21109262026.htm"
 
 
 async def test_points_an_8_k_to_its_press_release(call_tool: CallTool) -> None:
@@ -96,8 +109,7 @@ async def test_points_an_8_k_to_its_press_release(call_tool: CallTool) -> None:
     assert filing.notes[0].startswith(
         "This 8-K's announcement, such as a press release, is in a8-kex991.htm"
     )
-    assert release.page is not None
-    assert release.page.text == "Apple reports fourth quarter results"
+    assert [page.text for page in release.pages] == ["Apple reports fourth quarter results"]
 
 
 async def test_finds_a_phrase_with_cursors_that_open_its_page(call_tool: CallTool) -> None:
@@ -105,17 +117,21 @@ async def test_finds_a_phrase_with_cursors_that_open_its_page(call_tool: CallToo
 
     assert len(filing.matches) == 10
     assert {match.section for match in filing.matches} == {"1A"}
-    assert "Supply chain disruptions" in filing.matches[0].excerpt
+    first = filing.matches[0]
+    assert "Supply chain disruptions" in first.excerpt
+    assert first.title == "Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors, page 1 of 2"
+    assert first.url.endswith("/000032019326000026/aapl-20260926.htm")
     opened = await read(call_tool, accession=TEN_K, cursor=filing.matches[-1].cursor)
-    assert opened.page is not None and "Supply chain" in opened.page.text
+    assert "Supply chain" in opened.pages[0].text
 
 
 async def test_finds_risk_factors_in_part_ii_of_a_10_q(call_tool: CallTool) -> None:
     filing = await read(call_tool, accession=TEN_Q, section="1A")
 
     assert [part.section for part in filing.sections] == ["2", "II-1A"]
-    assert filing.page is not None and filing.page.section == "II-1A"
-    assert filing.page.title == "Apple Inc. 10-Q, 2026-07-31, Item 1A Risk Factors"
+    [page] = filing.pages
+    assert page.section == "II-1A"
+    assert page.title == "Apple Inc. 10-Q, 2026-07-31, Item 1A Risk Factors"
 
 
 async def test_names_the_company_asked_about_when_another_filer_is_listed_first(
@@ -131,7 +147,7 @@ async def test_answers_a_missing_section_with_a_reason_not_an_error(call_tool: C
     filing = await read(call_tool, accession=TEN_K, section="9A")
 
     assert filing.reason == "section_not_found"
-    assert filing.page is None
+    assert filing.pages == []
 
 
 async def test_parses_a_document_once(call_tool: CallTool, sec: FakeSec) -> None:

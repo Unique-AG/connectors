@@ -577,11 +577,21 @@
               "section": {
                 "description": "The section the phrase is in.",
                 "type": "string"
+              },
+              "title": {
+                "description": "The page that holds the phrase, titled as in `pages`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The document on sec.gov.",
+                "type": "string"
               }
             },
             "required": [
+              "title",
               "section",
               "excerpt",
+              "url",
               "cursor"
             ],
             "type": "object"
@@ -606,41 +616,37 @@
           },
           "type": "array"
         },
-        "page": {
-          "anyOf": [
-            {
-              "description": "One page of a section or document.",
-              "properties": {
-                "section": {
-                  "description": "The section read.",
-                  "type": "string"
-                },
-                "text": {
-                  "description": "The page's text, up to 20,000 characters.",
-                  "type": "string"
-                },
-                "title": {
-                  "description": "The filing and the part read, e.g. `Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors`.",
-                  "type": "string"
-                },
-                "url": {
-                  "description": "The document on sec.gov.",
-                  "type": "string"
-                }
+        "pages": {
+          "description": "The page asked for, alone in the list; empty when none was asked for or it was not found.",
+          "items": {
+            "description": "One page of a section or document.",
+            "properties": {
+              "section": {
+                "description": "The section read.",
+                "type": "string"
               },
-              "required": [
-                "title",
-                "section",
-                "text",
-                "url"
-              ],
-              "type": "object"
+              "text": {
+                "description": "The page's text, up to 20,000 characters.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The filing, the part and the page read, e.g. `Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors, page 2 of 5`; cite the page by it.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The document on sec.gov.",
+                "type": "string"
+              }
             },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "The page asked for; null when none was asked for or it was not found."
+            "required": [
+              "title",
+              "section",
+              "text",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
         },
         "reason": {
           "anyOf": [
@@ -685,7 +691,7 @@
         "filing",
         "sections",
         "documents",
-        "page",
+        "pages",
         "matches",
         "next_cursor",
         "reason",

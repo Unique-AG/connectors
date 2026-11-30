@@ -73,14 +73,25 @@ async def get_filing(
     filing = _filing_ref(index, company=company_ref, accession=accession, folder=folder, main=main)
     wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
     chosen = find_section(sections, wanted) if wanted else None
-    page, next_cursor = None, None
+    url = f"{folder}/{target.file}"
+
+    def page_title(part: Section, offset: int) -> str:
+        words = _section_words(part, target=target, main=main)
+        pages = max(1, -(-len(part.text) // PAGE_CHARACTERS))
+        number = offset // PAGE_CHARACTERS + 1
+        return f"{filing.title}, {words}" + (f", page {number} of {pages}" if pages > 1 else "")
+
+    pages: list[SectionText] = []
+    next_cursor = None
     if chosen is not None:
         offset = position.offset if position else 0
-        page = SectionText(
-            title=f"{filing.title}, {_section_words(chosen, target=target, main=main)}",
-            section=chosen.section,
-            text=chosen.text[offset : offset + PAGE_CHARACTERS],
-            url=f"{folder}/{target.file}",
+        pages.append(
+            SectionText(
+                title=page_title(chosen, offset),
+                section=chosen.section,
+                text=chosen.text[offset : offset + PAGE_CHARACTERS],
+                url=url,
+            )
         )
         if offset + PAGE_CHARACTERS < len(chosen.text):
             next_cursor = encode_cursor(
@@ -91,7 +102,24 @@ async def get_filing(
                     offset=offset + PAGE_CHARACTERS,
                 )
             )
-    matches = _matches(sections, phrase=find, accession=accession, file=target.file) if find else []
+    matches = (
+        [
+            Match(
+                title=page_title(part, offset),
+                section=part.section,
+                excerpt=excerpt,
+                url=url,
+                cursor=encode_cursor(
+                    Position(
+                        accession=accession, file=target.file, section=part.section, offset=offset
+                    )
+                ),
+            )
+            for part, offset, excerpt in _occurrences(sections, phrase=find)
+        ]
+        if find
+        else []
+    )
     return GetFilingResult(
         company=company_ref,
         filing=filing,
@@ -109,7 +137,7 @@ async def get_filing(
             for doc in _listed(index)
             if _readable(doc)
         ],
-        page=page,
+        pages=pages,
         matches=matches[:_MAX_MATCHES],
         next_cursor=next_cursor,
         reason="section_not_found" if wanted and chosen is None else None,
@@ -184,29 +212,16 @@ def _section_words(section: Section, *, target: FilingDocument, main: FilingDocu
     return f"Item {section.section.removeprefix('II-')} {section.title}"
 
 
-def _matches(sections: list[Section], *, phrase: str, accession: str, file: str) -> list[Match]:
+def _occurrences(sections: list[Section], *, phrase: str) -> list[tuple[Section, int, str]]:
+    """Each place `phrase` occurs: its section, the offset of its page and an excerpt."""
     pattern = re.compile(r"\s+".join(map(re.escape, phrase.split())), re.IGNORECASE)
-    matches: list[Match] = []
+    found: list[tuple[Section, int, str]] = []
     for section in sections:
-        for found in pattern.finditer(section.text):
-            start = max(0, found.start() - _EXCERPT_CHARACTERS // 2)
+        for match in pattern.finditer(section.text):
+            start = max(0, match.start() - _EXCERPT_CHARACTERS // 2)
             excerpt = section.text[start : start + _EXCERPT_CHARACTERS].replace("\n", " ")
-            page_start = found.start() // PAGE_CHARACTERS * PAGE_CHARACTERS
-            matches.append(
-                Match(
-                    section=section.section,
-                    excerpt=excerpt,
-                    cursor=encode_cursor(
-                        Position(
-                            accession=accession,
-                            file=file,
-                            section=section.section,
-                            offset=page_start,
-                        )
-                    ),
-                )
-            )
-    return matches
+            found.append((section, match.start() // PAGE_CHARACTERS * PAGE_CHARACTERS, excerpt))
+    return found
 
 
 def _notes(
