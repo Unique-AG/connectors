@@ -169,10 +169,7 @@ class Upstream:
         until: date | None,
         offset: int,
     ) -> Fetched[SearchPage]:
-        """A page of EDGAR full-text search, most relevant first, from the document at `offset`,
-        which is a multiple of `SEARCH_PAGE_SIZE` below `SEARCH_WINDOW`. A form matches its
-        amendments. Kept for half an hour.
-        """
+        """A page of full-text search from `offset`, kept 30 min."""
         assert offset % SEARCH_PAGE_SIZE == 0 and 0 <= offset < SEARCH_WINDOW, offset
         parameters = [("q", query)]
         if ciks:
@@ -192,9 +189,7 @@ class Upstream:
         )
 
     async def entity_search(self, name: str) -> Fetched[EntityPage]:
-        """The 10 filers whose name best matches every word of `name`, including those without a
-        ticker and people. Kept for a day.
-        """
+        """The 10 filers whose name best matches every word of `name`, kept for a day."""
         return await self.get_json(
             str(httpx2.URL(_SEARCH_URL, params={"keysTyped": name})),
             _ENTITY_PAGE,

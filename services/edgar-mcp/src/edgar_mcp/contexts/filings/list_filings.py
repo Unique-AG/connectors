@@ -322,7 +322,7 @@ def _rows(columns: FilingColumns, *, cik: int) -> Iterator[_Row]:
 
 
 class InvalidCursorError(Exception):
-    """A cursor that no call of list_filings made."""
+    """A cursor that no call of list_filings or search_filings made, or one for other arguments."""
 
     def __init__(self) -> None:
         super().__init__("Invalid cursor; call again without it.")
