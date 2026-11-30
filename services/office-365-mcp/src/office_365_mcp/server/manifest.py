@@ -29,6 +29,7 @@ NEEDS_ADMIN_CONSENT: Mapping[str, bool] = {
     "Mail.Read": False,
     "Mail.Read.Shared": False,
     "People.Read": False,
+    "User.ReadBasic.All": False,
     "MailboxSettings.Read": False,
     "Mail.ReadWrite": False,
     "Mail.ReadWrite.Shared": False,

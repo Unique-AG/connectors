@@ -221,7 +221,8 @@
           "permissions": [
             "Mail.Read",
             "User.Read",
-            "Mail.Read.Shared"
+            "Mail.Read.Shared",
+            "User.ReadBasic.All"
           ]
         },
         {
@@ -1611,6 +1612,7 @@
         "ChatMember.ReadWrite",
         "Mail.Read",
         "Mail.Read.Shared",
+        "User.ReadBasic.All",
         "People.Read",
         "MailboxSettings.Read",
         "Mail.ReadWrite",
@@ -1659,6 +1661,7 @@
         "Mail.Read": false,
         "Mail.Read.Shared": false,
         "People.Read": false,
+        "User.ReadBasic.All": false,
         "MailboxSettings.Read": false,
         "Mail.ReadWrite": false,
         "Mail.ReadWrite.Shared": false,

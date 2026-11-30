@@ -613,7 +613,7 @@ Messages, folders, drafts, and sending.
 
 **What it needs**
 
-- **Graph permissions (4):** `Mail.Read`, `Mail.Read.Shared`, `People.Read`, `User.Read`
+- **Graph permissions (5):** `Mail.Read`, `Mail.Read.Shared`, `People.Read`, `User.Read`, `User.ReadBasic.All`
 - **Admin consent:** Not required.
 - **User approval:** None. No tool of this preset asks the user.
 
@@ -662,7 +662,7 @@ every link in the text.
 
 **What it needs**
 
-- **Graph permissions (6):** `Mail.Read`, `Mail.Read.Shared`, `Mail.ReadWrite`, `Mail.ReadWrite.Shared`, `People.Read`, `User.Read`
+- **Graph permissions (7):** `Mail.Read`, `Mail.Read.Shared`, `Mail.ReadWrite`, `Mail.ReadWrite.Shared`, `People.Read`, `User.Read`, `User.ReadBasic.All`
 - **Admin consent:** Not required.
 - **User approval:** Asks 🤝 in some cases for `outlook_mark_mail`, `outlook_move_mail`, `outlook_copy_mail`, `outlook_create_folder`, `outlook_rename_folder`, `outlook_draft_mail`, `outlook_draft_reply`, `outlook_draft_reply_all`, `outlook_update_draft`.
 
@@ -685,7 +685,7 @@ every link in the text.
 
 **What it needs**
 
-- **Graph permissions (6):** `Mail.Read`, `Mail.Read.Shared`, `Mail.ReadWrite`, `Mail.ReadWrite.Shared`, `People.Read`, `User.Read`
+- **Graph permissions (7):** `Mail.Read`, `Mail.Read.Shared`, `Mail.ReadWrite`, `Mail.ReadWrite.Shared`, `People.Read`, `User.Read`, `User.ReadBasic.All`
 - **Admin consent:** Not required.
 - **User approval:** Asks ✋ every time for `outlook_delete_folder`. Asks 🤝 in some cases for `outlook_mark_mail`, `outlook_move_mail`, `outlook_copy_mail`, `outlook_create_folder`, `outlook_rename_folder`, `outlook_draft_mail`, `outlook_draft_reply`, `outlook_draft_reply_all`, `outlook_update_draft`.
 
@@ -706,7 +706,7 @@ every link in the text.
 
 **What it needs**
 
-- **Graph permissions (9):** `Mail.Read`, `Mail.Read.Shared`, `Mail.ReadBasic`, `Mail.ReadWrite`, `Mail.ReadWrite.Shared`, `Mail.Send`, `Mail.Send.Shared`, `People.Read`, `User.Read`
+- **Graph permissions (10):** `Mail.Read`, `Mail.Read.Shared`, `Mail.ReadBasic`, `Mail.ReadWrite`, `Mail.ReadWrite.Shared`, `Mail.Send`, `Mail.Send.Shared`, `People.Read`, `User.Read`, `User.ReadBasic.All`
 - **Admin consent:** Not required.
 - **User approval:** Asks ✋ every time for `outlook_send_draft`. Asks 🤝 in some cases for `outlook_mark_mail`, `outlook_move_mail`, `outlook_copy_mail`, `outlook_create_folder`, `outlook_rename_folder`, `outlook_draft_mail`, `outlook_draft_reply`, `outlook_draft_reply_all`, `outlook_update_draft`.
 
@@ -1682,7 +1682,7 @@ This reference lists all 147 tools. Use it to build an `enabled` list, or to fin
 
 | Tool | Kind | Graph permissions | Admin consent | User approval |
 | --- | --- | --- | --- | --- |
-| `outlook_search_mail` | 🟢 Read | `Mail.Read`, `User.Read`, `Mail.Read.Shared` | No | — |
+| `outlook_search_mail` | 🟢 Read | `Mail.Read`, `User.Read`, `Mail.Read.Shared`, `User.ReadBasic.All` | No | — |
 | `outlook_read_mail` | 🟢 Read | `Mail.Read`, `Mail.Read.Shared` | No | — |
 | `outlook_list_attachments` | 🟢 Read | `Mail.Read`, `Mail.Read.Shared` | No | — |
 | `outlook_read_attachment` | 🟢 Read | `Mail.Read`, `Mail.Read.Shared` | No | — |

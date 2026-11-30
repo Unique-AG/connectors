@@ -22,6 +22,7 @@ REQUESTABLE_PERMISSIONS: frozenset[str] = frozenset(
         "Mail.Read",
         "Mail.Read.Shared",
         "People.Read",
+        "User.ReadBasic.All",
         "MailboxSettings.Read",
         "Mail.ReadWrite",
         "Mail.ReadWrite.Shared",

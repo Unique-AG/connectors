@@ -50,7 +50,12 @@ PRESETS: tuple[str, ...] = ("outlook-read", "outlook-write", "outlook-delete", "
 STEP_SEARCH = "mail_search"
 STEP_IDS = "mail_ids"
 
-GRAPH_PERMISSIONS: tuple[str, ...] = ("Mail.Read", "User.Read", "Mail.Read.Shared")
+GRAPH_PERMISSIONS: tuple[str, ...] = (
+    "Mail.Read",
+    "User.Read",
+    "Mail.Read.Shared",
+    "User.ReadBasic.All",
+)
 
 GRAPH_CALL_EXAMPLE: Mapping[str, object] = {"query": "invoice"}
 
@@ -130,6 +135,15 @@ NEEDS_FULL_ACCESS = (
     + "fails the same way."
 )
 
+NEEDS_DIRECTORY_READ = (
+    "Microsoft 365 found messages in the mailbox {mailbox!r}, but refused to give their stable "
+    + "ids, because the connector may not use User.ReadBasic.All for this user. Microsoft 365 "
+    + "needs this permission to identify a message in a mailbox that is not the user's own. Ask "
+    + "a Microsoft 365 administrator to grant the delegated permission User.ReadBasic.All to this "
+    + "connector's app registration, and to consent for the organization. A search with the same "
+    + "arguments fails the same way. A search in the user's own mailbox is not affected."
+)
+
 _WINDOW_RUNS_BACKWARDS = (
     "outlook_search_mail searched nothing, because `received_before` falls before "
     + "`received_after` and no mailbox holds a window that runs backwards. A date covers the whole "
@@ -190,13 +204,17 @@ async def search_mail(
         ],
     )
 
-    refused = NEEDS_FULL_ACCESS.format(mailbox=mailbox)
-    with owner_refused(mailbox is not None, refused), graph_errors():
-        with graph_step(STEP_SEARCH):
+    delegated = mailbox is not None
+    with graph_errors():
+        with (
+            owner_refused(delegated, NEEDS_FULL_ACCESS.format(mailbox=mailbox)),
+            graph_step(STEP_SEARCH),
+        ):
             page = await _search_page(reached, address, kql.as_search_value(search), limit)
         found = [message for message in (page.value if page is not None else None) or []]
         kept = _narrowed(found, flagged=flagged, has_attachments=has_attachments, category=category)
-        stable = await _stable_ids(reached, kept)
+        with owner_refused(delegated, NEEDS_DIRECTORY_READ.format(mailbox=mailbox)):
+            stable = await _stable_ids(reached, kept)
 
     return MailSearchResults(
         messages=[
