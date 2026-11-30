@@ -225,15 +225,15 @@ def _company_financials(request: _Request) -> _Answer:
                     + _SHARE_COUNTS_INSTEAD[request.period_type],
                 )
             )
-        served, left_out = _hold_back(
+        held = _hold_back(
             chosen, splits=splits, cik=request.cik, company=name, metric=metric, words=words
         )
-        answer.missing += left_out
+        answer.missing += held.missing
         answer.values += [
-            _value(figure, metric=metric, company=name, cik=request.cik) for figure in served
+            _value(figure, metric=metric, company=name, cik=request.cik) for figure in held.served
         ]
-        answer.notes += _metric_notes(company=name, metric=metric, chosen=served)
-        answer.notes += _split_notes(splits, company=name, metric=metric, chosen=served)
+        answer.notes += _metric_notes(company=name, metric=metric, chosen=held.served)
+        answer.notes += _split_notes(splits, company=name, metric=metric, chosen=held.served)
     answer.notes += _period_notes(company=name, targets=targets, period_type=request.period_type)
     if request.statement is not None and targets:
         answer.notes.append(_statement_note(name, statement=request.statement, cik=request.cik))
@@ -272,7 +272,7 @@ def _hold_back(
     company: str,
     metric: str,
     words: str,
-) -> tuple[list[Reported], list[Missing]]:
+) -> _HeldBack:
     """The derived figures whose parts disagree, as `missing`, and the rest: README, "Derived"."""
     restated = [figure for figure in chosen if figure.restated]
     across: dict[_Split, list[Reported]] = {}
@@ -310,7 +310,14 @@ def _hold_back(
             )
         )
     held = {id(figure) for figures in [restated, *across.values()] for figure in figures}
-    return [figure for figure in chosen if id(figure) not in held], missing
+    return _HeldBack(
+        served=[figure for figure in chosen if id(figure) not in held], missing=missing
+    )
+
+
+class _HeldBack(BaseModel):
+    served: list[Reported]
+    missing: list[Missing]
 
 
 def _figures(
