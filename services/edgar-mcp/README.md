@@ -314,13 +314,28 @@ The server registers it only when `MCP_TOOLS` lists it.
   trust that files for one fund, read through its filing list.
 - Without a quarter, the latest report is the newest original N-PORT-P. An amendment can correct
   an old report, so it is not the latest.
-- A fund files a quarter's report within 60 days of its last month, and the SEC publishes it up to
-  60 days after the fiscal quarter. The filings from the quarter's start to 75 days after its end
-  are candidates, and at most 3 of them are read to find the quarter's report, because a series'
-  filings don't say their period.
-- A trust whose newest period has more than one original report files for several funds. The
-  answer is `several_funds` and asks for the fund's ticker or series id. The filing list read is
-  capped at 40, and the count says "at least" when it reaches the cap.
+- A quarter is a calendar quarter. A fund's fiscal quarter can end in any of its months, so a
+  report whose period falls in the quarter is the quarter's. A fund files it within 60 days of
+  that month's end.
+- On a series' feed, which gives no periods, the filings from the quarter's start to 75 days
+  after its end are candidates. Originals are read before amendments, newest first, at most 3.
+  The newest original still counts when it was filed later.
+- On a trust's filing list, which gives each filing's period, the filings of that window are read
+  first, then later amendments, as get_institutional_holdings reads them, under the same budget.
+- When there is no report for the quarter, the answer keeps the fund's name, series id and
+  tickers and says why: the report is not due or not filed yet (with the fund's latest period),
+  the quarter comes before the fund's first report, or the series files no N-PORT-P at all, as a
+  money market fund files Form N-MFP instead. `no_matching_filings` only follows a read of every
+  filing in range. A series' feed holds its 40 newest filings, so a quarter before them is
+  `not_searched`, with the date the feed reached.
+- The original report is returned. An NPORT-P/A for the same period, filed later, is named in
+  `notes`. Its period comes from a trust's filing list, or from the index page of each of the
+  series' first 3 later amendments. Any more are named as unchecked.
+- A trust files for several funds when its newest period has more than one original report, or
+  when it filed more than 6 originals in 400 days, since one fund files 4 a year and its funds
+  can end their quarters in different months. The answer is `several_funds` and asks for the
+  fund's ticker or series id. The filing list read is capped at 40, and the count says "at
+  least" when it reaches the cap. Revisit the cadence when monthly N-PORT goes public.
 - A holding not in dollars has its `currency` and the `exchange_rate` the report used. A
   derivative without an issuer is named by its title, and `N/A` in a report is null. A category
   the report writes as `OTHER` keeps the fund's description, e.g. `OTHER: REIT`. For a future or a

@@ -2,6 +2,10 @@
 filing feed, a trust that is one fund (as SPY's is), and a trust that files for two funds.
 """
 
+from datetime import date
+from datetime import timedelta
+
+from tests.fake_filings import index_page
 from tests.fake_sec import filing_columns
 
 VANGUARD_CIK = 36405
@@ -9,13 +13,17 @@ TOTAL_MARKET = "S000002848"
 TOTAL_MARKET_Q3 = "0000036405-26-000700"
 TOTAL_MARKET_Q2 = "0000036405-26-000500"
 TOTAL_MARKET_Q1_AMENDED = "0000036405-26-000710"
+TOTAL_MARKET_Q2_AMENDED = "0000036405-26-000705"
 INTERNATIONAL = "S000005555"
 INTERNATIONAL_Q3 = "0000036405-26-000650"
 BROKEN_REPORT_SERIES = "S000006666"
 BROKEN_REPORT = "0000036405-26-000660"
+MONEY_MARKET = "S000007777"
+FULL_FEED_SERIES = "S000008888"
 SPY_CIK = 884394
 SPY_Q3 = "0001410368-26-123764"
 SPY_Q2 = "0001410368-26-089410"
+SPY_Q2_AMENDED = "0001410368-26-126001"
 TWO_FUND_TRUST_CIK = 1234600
 
 
@@ -68,13 +76,26 @@ def nport(
     ).encode()
 
 
-def _document(cik: int, accession: str) -> str:
+def _document(cik: int, accession: str, file: str = "primary_doc.xml") -> str:
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
-    return f"{folder}/primary_doc.xml"
+    return f"{folder}/{file}"
+
+
+def _amendment_index(cik: int, accession: str, *, filed: str, period: str) -> dict[str, bytes]:
+    return {
+        _document(cik, accession, f"{accession}-index.htm"): index_page(
+            form="NPORT-P/A",
+            filed=filed,
+            period=period,
+            items="",
+            rows=[("primary_doc.xml", "NPORT-P/A", "")],
+            filers=[("VANGUARD INDEX FUNDS", "Filer", f"{cik:010}")],
+        )
+    }
 
 
 # Rows as N-PORT writes them outside the plain equity case: a foreign share, a REIT, a future
-# without an issuer, and a share without a value.
+# without an issuer, and one security in two rows.
 INTERNATIONAL_HOLDINGS = [
     "<invstOrSec><name>Contoso KK</name><title>CONTOSO KK</title><cusip>N/A</cusip>"
     '<identifiers><isin value="JP3000000001"/></identifiers><balance>5000</balance>'
@@ -108,13 +129,13 @@ HOLDINGS = [
 ]
 TOTAL_MARKET_NAME = ("EXAMPLE TOTAL MARKET INDEX FUND", TOTAL_MARKET)
 
-
 FUND_PAGES: dict[str, bytes] = {
     feed_url(TOTAL_MARKET): _feed(
         VANGUARD_CIK,
         "VANGUARD INDEX FUNDS",
         [
             (TOTAL_MARKET_Q1_AMENDED, "2026-11-30", "NPORT-P/A"),
+            (TOTAL_MARKET_Q2_AMENDED, "2026-11-29", "NPORT-P/A"),
             (TOTAL_MARKET_Q3, "2026-11-27", "NPORT-P"),
             (TOTAL_MARKET_Q2, "2026-08-28", "NPORT-P"),
         ],
@@ -125,6 +146,19 @@ FUND_PAGES: dict[str, bytes] = {
     feed_url(BROKEN_REPORT_SERIES): _feed(
         VANGUARD_CIK, "VANGUARD INDEX FUNDS", [(BROKEN_REPORT, "2026-11-20", "NPORT-P")]
     ),
+    feed_url(MONEY_MARKET): _feed(1234900, "EXAMPLE MONEY MARKET TRUST", []),
+    feed_url(FULL_FEED_SERIES): _feed(
+        VANGUARD_CIK,
+        "VANGUARD INDEX FUNDS",
+        [
+            (
+                f"0000036405-26-{number:06}",
+                (date(2026, 11, 20) - timedelta(days=number)).isoformat(),
+                "NPORT-P",
+            )
+            for number in range(1, 41)
+        ],
+    ),
     feed_url("S000999999"): b"<!DOCTYPE HTML><html><title>Company Information:</title></html>",
     _document(VANGUARD_CIK, TOTAL_MARKET_Q3): nport(
         series=TOTAL_MARKET_NAME, period="2026-09-30", net_assets=1000.0, holdings=HOLDINGS
@@ -132,8 +166,17 @@ FUND_PAGES: dict[str, bytes] = {
     _document(VANGUARD_CIK, TOTAL_MARKET_Q1_AMENDED): nport(
         series=TOTAL_MARKET_NAME, period="2026-03-31", net_assets=850.0, holdings=HOLDINGS[:1]
     ),
+    _document(VANGUARD_CIK, TOTAL_MARKET_Q2_AMENDED): nport(
+        series=TOTAL_MARKET_NAME, period="2026-06-30", net_assets=905.0, holdings=HOLDINGS[:1]
+    ),
     _document(VANGUARD_CIK, TOTAL_MARKET_Q2): nport(
         series=TOTAL_MARKET_NAME, period="2026-06-30", net_assets=900.0, holdings=HOLDINGS[:1]
+    ),
+    **_amendment_index(
+        VANGUARD_CIK, TOTAL_MARKET_Q1_AMENDED, filed="2026-11-30", period="2026-03-31"
+    ),
+    **_amendment_index(
+        VANGUARD_CIK, TOTAL_MARKET_Q2_AMENDED, filed="2026-11-29", period="2026-06-30"
     ),
     _document(VANGUARD_CIK, INTERNATIONAL_Q3): nport(
         series=("EXAMPLE INTERNATIONAL INDEX FUND", INTERNATIONAL),
@@ -141,9 +184,9 @@ FUND_PAGES: dict[str, bytes] = {
         net_assets=1000.0,
         holdings=INTERNATIONAL_HOLDINGS,
     ),
-    _document(VANGUARD_CIK, BROKEN_REPORT): (
-        b"<!DOCTYPE HTML><html><title>Rate limited</title></html>"
-    ),
+    _document(
+        VANGUARD_CIK, BROKEN_REPORT
+    ): b"<!DOCTYPE HTML><html><title>Rate limited</title></html>",
     _document(SPY_CIK, SPY_Q3): nport(
         series=None, period="2026-09-30", net_assets=800.0, holdings=HOLDINGS[1:]
     ),
@@ -185,6 +228,7 @@ FUND_SUBMISSIONS = {
         "SPDR S&P 500 ETF TRUST",
         ticker="SPY",
         rows=[
+            (SPY_Q2_AMENDED, "2026-11-28", "2026-06-30", "NPORT-P/A"),
             (SPY_Q3, "2026-11-25", "2026-09-30", "NPORT-P"),
             (SPY_Q2, "2026-08-28", "2026-06-30", "NPORT-P"),
         ],
@@ -200,3 +244,32 @@ FUND_SUBMISSIONS = {
         ],
     ),
 }
+
+
+def quarterly_trust(cik: int, name: str, *, quarters: int) -> tuple[dict[str, object], str]:
+    """A trust that is one fund and has filed a report each quarter back from 2026-Q3, and the
+    accession of its oldest, which is the only one with a document.
+    """
+    rows: list[tuple[str, str, str, str]] = []
+    year, quarter = 2026, 3
+    for number in range(quarters):
+        month, day = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}[quarter]
+        period = date(year, month, day)
+        rows.append(
+            (
+                f"{cik:010}-{year % 100:02}-{number:06}",
+                (period + timedelta(days=55)).isoformat(),
+                period.isoformat(),
+                "NPORT-P",
+            )
+        )
+        year, quarter = (year, quarter - 1) if quarter > 1 else (year - 1, 4)
+    return trust_submissions(cik, name, ticker=None, rows=rows), rows[-1][0]
+
+
+def oldest_report_page(cik: int, accession: str, *, period: str) -> dict[str, bytes]:
+    return {
+        _document(cik, accession): nport(
+            series=None, period=period, net_assets=500.0, holdings=HOLDINGS[:1]
+        )
+    }

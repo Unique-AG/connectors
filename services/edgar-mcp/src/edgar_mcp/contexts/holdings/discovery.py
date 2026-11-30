@@ -22,9 +22,12 @@ _LATEST_LISTED = 4
 
 class PeriodFilings(BaseModel):
     company: CompanyRef
+    # The period's last day.
     period: date
     # The period's filings read, newest first.
     filings: list[FilingRef]
+    # The first day of the window read first, and of the periods kept.
+    window_from: date
     # The last day of the window the period's report is due in, read first.
     due_by: date
     # Set when the window was not read to its start: filings filed from the period's end to
@@ -40,7 +43,7 @@ class PeriodFilings(BaseModel):
         if self.window_unread_until is not None:
             notes.append(
                 f"{self.company.name} files so many filings that those filed from "
-                f"{self.period.isoformat()} to "
+                f"{self.window_from.isoformat()} to "
                 f"{self.window_unread_until.isoformat()}, when this period's {form} was due, were "
                 f"not all read in this call. list_filings with forms `{form}` and these dates "
                 "lists them."
@@ -70,10 +73,15 @@ async def find_period_filings(
     forms: list[str],
     period: date,
     due_within: timedelta,
+    period_from: date | None = None,
 ) -> PeriodFilings:
-    """The filings of `forms` for `period`: its due window first, then later amendments."""
+    """The filings of `forms` for `period`: its due window first, then later amendments. With
+    `period_from`, a filing's period may be any day from it to `period`, as a fund's fiscal
+    quarter ends in any month of a calendar quarter.
+    """
+    window_from = period_from or period
     due_by = period + due_within
-    window = await _read(upstream, company=company, forms=forms, since=period, until=due_by)
+    window = await _read(upstream, company=company, forms=forms, since=window_from, until=due_by)
     filings = window.filings
     later_unread_until = None
     if window.unread_until is None:
@@ -89,7 +97,12 @@ async def find_period_filings(
     return PeriodFilings(
         company=window.company,
         period=period,
-        filings=[filing for filing in filings if filing.period == period],
+        filings=[
+            filing
+            for filing in filings
+            if filing.period is not None and window_from <= filing.period <= period
+        ],
+        window_from=window_from,
         due_by=due_by,
         window_unread_until=window.unread_until,
         later_unread_until=later_unread_until,
@@ -102,15 +115,16 @@ async def find_latest_filings(
     company: str,
     forms: list[str],
     enough: Callable[[list[FilingRef]], bool],
+    listed: int = _LATEST_LISTED,
 ) -> LatestFilings:
-    """The newest filings of `forms`, read until `enough` holds of them."""
+    """The newest filings of `forms`, `listed` a call, read until `enough` holds of them."""
     found = await _read(
         upstream,
         company=company,
         forms=forms,
         since=None,
         until=None,
-        limit=_LATEST_LISTED,
+        limit=listed,
         enough=enough,
     )
     return LatestFilings(

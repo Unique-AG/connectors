@@ -7,7 +7,8 @@ from pydantic import Field
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.companies import normalize_ticker
 from edgar_mcp.contexts.filings import FilingRef
-from edgar_mcp.contexts.filings import list_filings
+from edgar_mcp.contexts.holdings.discovery import find_latest_filings
+from edgar_mcp.contexts.holdings.discovery import find_period_filings
 from edgar_mcp.contexts.holdings.paging import decode_cursor
 from edgar_mcp.contexts.holdings.paging import encode_cursor
 from edgar_mcp.contexts.holdings.paging import quarter_end
@@ -17,13 +18,21 @@ from edgar_mcp.upstream import NportHolding
 from edgar_mcp.upstream import NportReport
 from edgar_mcp.upstream import SERIES_ID
 from edgar_mcp.upstream import Upstream
+from edgar_mcp.upstream import UpstreamError
 
 _FORM = "NPORT-P"
+_AMENDMENT = "NPORT-P/A"
 # A fund files a quarter's report within 60 days of its last month.
+_DUE_DAYS = 60
 _FILED_WITHIN = timedelta(days=75)
 # How many of a series' filings a call reads at most to find a quarter's report.
 _REPORTS_TRIED = 3
+# How many later amendments of a series a call checks for the period they amend.
+_AMENDMENTS_CHECKED = 3
 _FILINGS_READ = 40
+# One fund files 4 reports a year: more than 6 originals in 400 days are several funds'.
+_CADENCE = timedelta(days=400)
+_ONE_FUND_AT_MOST = 6
 _DERIVATIVE = "DE"
 
 
@@ -43,6 +52,20 @@ class _Candidate(BaseModel):
     period: date | None
 
 
+class _Found(BaseModel):
+    """The fund as far as it is known, and its report when one was read for the question."""
+
+    trust: CompanyRef
+    # Null when no report of the fund was read.
+    name: str | None
+    series_id: str | None
+    tickers: list[str]
+    filing: _Candidate | None
+    report: NportReport | None
+    reason: str | None
+    notes: list[str]
+
+
 async def get_fund_holdings(
     *,
     upstream: Upstream,
@@ -56,74 +79,385 @@ async def get_fund_holdings(
     classes = (await upstream.fund_tickers()).value
     series_id = _series_of(fund, classes=classes)
     if series_id is not None:
-        feed = (await upstream.series_filings(series_id, form=_FORM)).value
-        if feed is None:
-            raise FundNotFoundError(fund)
-        trust = CompanyRef(cik=feed.trust_cik, name=feed.trust_name, ticker=None)
-        candidates = [
-            _Candidate(
-                accession=filing.accession, form=filing.form, filed=filing.filed, period=None
-            )
-            for filing in feed.filings
-            if filing.form.startswith(_FORM)
-        ]
+        found = await _series_report(
+            upstream, fund=fund, series_id=series_id, classes=classes, period=period
+        )
     else:
-        listed = await list_filings(
-            upstream=upstream,
-            company=fund,
-            forms=[_FORM],
-            since=None,
-            until=None,
-            cursor=None,
-            limit=_FILINGS_READ,
+        found = await _trust_report(upstream, fund=fund, classes=classes, period=period)
+    quarter_asked = quarter_name(period) if period else None
+    if found.filing is None or found.report is None:
+        return FundHoldingsResult(
+            fund=FundRef(
+                name=found.name,
+                series_id=found.series_id,
+                trust=found.trust,
+                tickers=found.tickers,
+            ),
+            quarter=quarter_asked,
+            filing=None,
+            net_assets_usd=None,
+            total_assets_usd=None,
+            holdings_count=0,
+            holdings=[],
+            next_cursor=None,
+            reason=found.reason,
+            notes=found.notes,
         )
-        trust = listed.company
-        candidates = [
-            _Candidate(
-                accession=filing.accession,
-                form=filing.form,
-                filed=filing.filed,
-                period=filing.period,
+    return _holdings(found, filing=found.filing, report=found.report, limit=limit, cursor=cursor)
+
+
+async def _series_report(
+    upstream: Upstream,
+    *,
+    fund: str,
+    series_id: str,
+    classes: list[FundTicker],
+    period: date | None,
+) -> _Found:
+    """A series' report, found through its own filing feed, whose filings give no period."""
+    tickers = [entry.symbol for entry in classes if entry.series_id == series_id]
+    feed = (await upstream.series_filings(series_id, form=_FORM)).value
+    if feed is None:
+        # The SEC answers an unknown series with a page, and sometimes a known one too.
+        if tickers:
+            raise UpstreamError(
+                "The SEC answered with a page instead of the fund's filing feed. Try again shortly."
             )
-            for filing in listed.filings
+        raise FundNotFoundError(fund)
+    trust = CompanyRef(cik=feed.trust_cik, name=feed.trust_name, ticker=None)
+    candidates = [
+        _Candidate(accession=filing.accession, form=filing.form, filed=filing.filed, period=None)
+        for filing in feed.filings
+        if filing.form.startswith(_FORM)
+    ]
+    originals = [candidate for candidate in candidates if candidate.form == _FORM]
+    found = _Found(
+        trust=trust,
+        name=None,
+        series_id=series_id,
+        tickers=tickers,
+        filing=None,
+        report=None,
+        reason="no_matching_filings",
+        notes=[],
+    )
+    if not originals:
+        label = f"The series {series_id}{f' ({", ".join(tickers)})' if tickers else ''}"
+        return found.model_copy(
+            update={
+                "notes": [
+                    f"{label} of {trust.name} has filed no N-PORT-P. A money market fund files "
+                    "Form N-MFP instead, which this tool doesn't read."
+                ]
+            }
+        )
+    if period is None:
+        latest = await upstream.nport_report(trust.cik, originals[0].accession)
+        return await _series_found(upstream, found, candidates, chosen=originals[0], report=latest)
+    first_day = _quarter_start(period)
+    likely = _originals_first(
+        [
+            candidate
+            for candidate in candidates
+            if first_day < candidate.filed <= period + _FILED_WITHIN
         ]
-        if (funds := _funds_reported(candidates)) > 1:
-            count = f"at least {funds}" if len(candidates) >= _FILINGS_READ else funds
-            return _no_report(
-                trust,
-                reason="several_funds",
-                note=f"{trust.name} files N-PORT for {count} funds. Pass the fund's ticker or "
-                "series id instead; find_company gives a fund's ticker.",
-            )
-    found = await _report_for(upstream, candidates, cik=trust.cik, period=period)
-    if found is None:
-        when = f" for {quarter_name(period)}" if period else ""
-        return _no_report(
-            trust,
-            reason="no_matching_filings",
-            note=f"{trust.name} filed no N-PORT-P{when} among its latest {len(candidates)} "
-            "filings. Only registered funds file one; list_filings shows what it files.",
+    )
+    for candidate in likely[:_REPORTS_TRIED]:
+        report = await upstream.nport_report(trust.cik, candidate.accession)
+        if first_day <= report.period <= period:
+            return await _series_found(upstream, found, candidates, chosen=candidate, report=report)
+    latest = await upstream.nport_report(trust.cik, originals[0].accession)
+    if first_day <= latest.period <= period:
+        # Filed after the window: a late report is still the quarter's.
+        return await _series_found(upstream, found, candidates, chosen=originals[0], report=latest)
+    return _series_without_report(
+        found,
+        period=period,
+        name=latest.series_name or latest.registrant,
+        latest=latest.period,
+        first_filed=originals[-1].filed,
+        reached=candidates[-1].filed if len(feed.filings) >= _FILINGS_READ else None,
+        unread=max(0, len(likely) - _REPORTS_TRIED),
+    )
+
+
+async def _series_found(
+    upstream: Upstream,
+    found: _Found,
+    candidates: list[_Candidate],
+    *,
+    chosen: _Candidate,
+    report: NportReport,
+) -> _Found:
+    later = [
+        candidate
+        for candidate in reversed(candidates)
+        if candidate.form == _AMENDMENT and candidate.filed > chosen.filed
+    ]
+    return found.model_copy(
+        update={
+            "name": report.series_name or report.registrant or found.trust.name,
+            "series_id": report.series_id or found.series_id,
+            "filing": chosen,
+            "report": report,
+            "reason": None,
+            "notes": await _series_amendment_notes(
+                upstream, later, cik=found.trust.cik, report=report
+            ),
+        }
+    )
+
+
+def _series_without_report(
+    found: _Found,
+    *,
+    period: date,
+    name: str,
+    latest: date,
+    first_filed: date,
+    reached: date | None,
+    unread: int,
+) -> _Found:
+    """Why a series has no report for the quarter ending `period`, with what is known of it."""
+    quarter = quarter_name(period)
+    reason = "no_matching_filings"
+    if latest < period:
+        note = _not_filed(name, period=period, latest=latest)
+    elif reached is not None and reached > _quarter_start(period):
+        reason = "not_searched"
+        note = (
+            f"{name}'s {_FILINGS_READ} newest N-PORT filings go back to {reached.isoformat()}; "
+            f"older ones were not read. list_filings with company `{found.trust.cik}`, forms "
+            f"`{_FORM}` and these dates lists the reports {found.trust.name} files for its funds."
         )
-    filing, report = found
+    elif period + _FILED_WITHIN < first_filed:
+        note = (
+            f"{name} filed no N-PORT-P for {quarter}: its first public one was filed "
+            f"{first_filed.isoformat()}."
+        )
+    elif unread:
+        reason = "not_searched"
+        note = (
+            f"{name}'s N-PORT-P for {quarter} was not among the {_REPORTS_TRIED} reports read; "
+            f"{unread} more filed from {_quarter_start(period).isoformat()} to "
+            f"{(period + _FILED_WITHIN).isoformat()} were not read. get_filing reads them."
+        )
+    else:
+        note = f"{name} filed no N-PORT-P for {quarter}. Its latest is for {latest.isoformat()}."
+    return found.model_copy(update={"name": name, "reason": reason, "notes": [note]})
+
+
+async def _series_amendment_notes(
+    upstream: Upstream, later: list[_Candidate], *, cik: int, report: NportReport
+) -> list[str]:
+    """The amendments filed after `report` that amend it, from their index pages' periods."""
+    notes: list[str] = []
+    for amendment in later[:_AMENDMENTS_CHECKED]:
+        index = (await upstream.filing_index(cik, amendment.accession)).value
+        if index.period == report.period:
+            notes.append(_amends(amendment))
+    unchecked = later[_AMENDMENTS_CHECKED:]
+    if unchecked:
+        notes.append(
+            f"{len(unchecked)} more amendments filed after this report, from "
+            f"{unchecked[0].filed.isoformat()} to {unchecked[-1].filed.isoformat()}, were not "
+            "checked; one may amend it. get_filing reads them."
+        )
+    return notes
+
+
+async def _trust_report(
+    upstream: Upstream, *, fund: str, classes: list[FundTicker], period: date | None
+) -> _Found:
+    """The report of a trust that is one fund, found through its filing list, which gives
+    each filing's period.
+    """
+    latest = await find_latest_filings(
+        upstream=upstream,
+        company=fund,
+        forms=[_FORM],
+        enough=lambda filings: any(filing.form == _FORM for filing in filings),
+        listed=_FILINGS_READ,
+    )
+    trust = latest.company
+    found = _Found(
+        trust=trust,
+        name=trust.name,
+        series_id=None,
+        tickers=[trust.ticker] if trust.ticker else [],
+        filing=None,
+        report=None,
+        reason="no_matching_filings",
+        notes=[],
+    )
+    several = _several_funds(trust, filings=latest.filings)
+    if several is not None:
+        return found.model_copy(update={"reason": "several_funds", "notes": [several]})
+    originals = [filing for filing in latest.filings if filing.form == _FORM]
+    if period is None:
+        if originals:
+            return await _trust_found(
+                upstream, found, latest.filings, chosen=originals[0], classes=classes
+            )
+        if latest.unread_until is not None:
+            return found.model_copy(
+                update={
+                    "reason": "not_searched",
+                    "notes": [
+                        f"{trust.name}'s filings back to {latest.unread_until.isoformat()} hold "
+                        "no N-PORT-P; older ones were not read. Pass a quarter to read that "
+                        "quarter's."
+                    ],
+                }
+            )
+        return found.model_copy(update={"notes": [_NOT_A_FUND.format(name=trust.name)]})
+    period_filings = await find_period_filings(
+        upstream=upstream,
+        company=str(trust.cik),
+        forms=[_FORM],
+        period=period,
+        due_within=_FILED_WITHIN,
+        period_from=_quarter_start(period),
+    )
+    unread_notes = period_filings.unread_notes(_FORM)
+    reports = _originals_first(period_filings.filings)
+    if reports:
+        chosen = await _trust_found(
+            upstream, found, period_filings.filings, chosen=reports[0], classes=classes
+        )
+        return chosen.model_copy(update={"notes": [*chosen.notes, *unread_notes]})
+    if period_filings.window_unread_until is not None:
+        return found.model_copy(update={"reason": "not_searched", "notes": unread_notes})
+    reported = max((filing.period for filing in originals if filing.period), default=None)
+    if reported is None:
+        lead = _NOT_A_FUND.format(name=trust.name)
+    elif reported < period:
+        lead = _not_filed(trust.name, period=period, latest=reported)
+    else:
+        lead = (
+            f"{trust.name} filed no N-PORT-P for {quarter_name(period)}. Its latest is for "
+            f"{reported.isoformat()}."
+        )
+    unread = period_filings.later_unread_until is not None
+    return found.model_copy(
+        update={
+            "reason": "not_searched" if unread else "no_matching_filings",
+            "notes": [lead, *unread_notes],
+        }
+    )
+
+
+async def _trust_found(
+    upstream: Upstream,
+    found: _Found,
+    filings: list[FilingRef],
+    *,
+    chosen: FilingRef,
+    classes: list[FundTicker],
+) -> _Found:
+    report = await upstream.nport_report(found.trust.cik, chosen.accession)
+    tickers = [entry.symbol for entry in classes if entry.series_id == report.series_id]
+    later = [
+        filing
+        for filing in reversed(filings)
+        if filing.form == _AMENDMENT
+        and filing.period == chosen.period
+        and filing.filed > chosen.filed
+    ]
+    return found.model_copy(
+        update={
+            "name": report.series_name or report.registrant or found.trust.name,
+            "series_id": report.series_id,
+            "tickers": tickers if report.series_id and tickers else found.tickers,
+            "filing": _Candidate(
+                accession=chosen.accession,
+                form=chosen.form,
+                filed=chosen.filed,
+                period=chosen.period,
+            ),
+            "report": report,
+            "reason": None,
+            "notes": [_amends(filing) for filing in later],
+        }
+    )
+
+
+def _several_funds(trust: CompanyRef, *, filings: list[FilingRef]) -> str | None:
+    """A note when the trust files for several funds: several originals for its newest period,
+    or more originals in 400 days than one fund files, for funds whose quarters end in other
+    months.
+    """
+    originals = [filing for filing in filings if filing.form == _FORM]
+    if not originals:
+        return None
+    newest = originals[0]
+    same_period = sum(1 for filing in originals if filing.period == newest.period)
+    recent = sum(1 for filing in originals if filing.filed > newest.filed - _CADENCE)
+    if same_period > 1:
+        count = f"at least {same_period}" if len(filings) >= _FILINGS_READ else str(same_period)
+    elif recent > _ONE_FUND_AT_MOST:
+        count = "several"
+    else:
+        return None
+    return (
+        f"{trust.name} files N-PORT for {count} funds. Pass the fund's ticker or series id "
+        "instead; find_company gives a fund's ticker."
+    )
+
+
+def _originals_first[T: (_Candidate, FilingRef)](filings: list[T]) -> list[T]:
+    """Originals before amendments, each newest first: an amendment can correct an old report."""
+    return [filing for filing in filings if filing.form == _FORM] + [
+        filing for filing in filings if filing.form != _FORM
+    ]
+
+
+def _not_filed(name: str, *, period: date, latest: date) -> str:
+    due = period + timedelta(days=_DUE_DAYS)
+    return (
+        f"{name}'s N-PORT-P for {quarter_name(period)} is due within {_DUE_DAYS} days of its "
+        f"fiscal quarter's end, by {due.isoformat()} at the latest, and has not been filed. "
+        f"Its latest is for {latest.isoformat()}."
+    )
+
+
+def _amends(amendment: _Candidate | FilingRef) -> str:
+    return (
+        f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, amends this "
+        "report and is not included: read it with get_filing."
+    )
+
+
+def _quarter_start(period: date) -> date:
+    return date(period.year, period.month - 2, 1)
+
+
+def _series_of(fund: str, *, classes: list[FundTicker]) -> str | None:
+    text = fund.strip().upper()
+    if SERIES_ID.fullmatch(text):
+        return text
+    ticker = normalize_ticker(text)
+    return next((entry.series_id for entry in classes if entry.symbol == ticker), None)
+
+
+def _holdings(
+    found: _Found, *, filing: _Candidate, report: NportReport, limit: int, cursor: str | None
+) -> FundHoldingsResult:
+    name = found.name or found.trust.name
+    filing_ref = _filing_ref(filing, cik=found.trust.cik, name=name, period=report.period)
     holdings = sorted(
         (_holding(row) for row in report.holdings), key=lambda row: -(row.value_usd or 0.0)
     )
     offset = decode_cursor(cursor, accession=filing.accession) if cursor else 0
     page = holdings[offset : offset + limit]
     end = offset + len(page)
-    name = report.series_name or report.registrant or trust.name
     derivatives = any(row.asset_category == _DERIVATIVE for row in report.holdings)
     return FundHoldingsResult(
         fund=FundRef(
-            name=name,
-            series_id=report.series_id,
-            trust=trust,
-            tickers=[entry.symbol for entry in classes if entry.series_id == report.series_id]
-            if report.series_id
-            else [ticker for ticker in [trust.ticker] if ticker],
+            name=name, series_id=found.series_id, trust=found.trust, tickers=found.tickers
         ),
         quarter=quarter_name(report.period),
-        filing=_filing_ref(filing, cik=trust.cik, name=name, period=report.period),
+        filing=filing_ref,
         net_assets_usd=report.net_assets,
         total_assets_usd=report.total_assets,
         holdings_count=len(holdings),
@@ -143,57 +477,9 @@ async def get_fund_holdings(
                 if derivatives
                 else []
             ),
+            *found.notes,
         ],
     )
-
-
-def _series_of(fund: str, *, classes: list[FundTicker]) -> str | None:
-    text = fund.strip().upper()
-    if SERIES_ID.fullmatch(text):
-        return text
-    ticker = normalize_ticker(text)
-    return next((entry.series_id for entry in classes if entry.symbol == ticker), None)
-
-
-def _funds_reported(candidates: list[_Candidate]) -> int:
-    """How many funds a trust files for: its original reports for the latest period."""
-    originals = [candidate for candidate in candidates if not candidate.form.endswith("/A")]
-    latest = originals[0].period if originals else None
-    return sum(1 for candidate in originals if candidate.period == latest) if latest else 0
-
-
-async def _report_for(
-    upstream: Upstream, candidates: list[_Candidate], *, cik: int, period: date | None
-) -> tuple[_Candidate, NportReport] | None:
-    """The newest original report, or the newest one of the quarter ending `period`."""
-    if period is None:
-        # An amendment can correct an old report, so the latest is the newest original.
-        originals = [candidate for candidate in candidates if not candidate.form.endswith("/A")]
-        latest = (originals or candidates or [None])[0]
-        return (latest, await _read(upstream, latest, cik=cik)) if latest else None
-    first_day = date(period.year, period.month - 2, 1)
-
-    def in_quarter(day: date) -> bool:
-        return first_day <= day <= period
-
-    likely = [
-        candidate
-        for candidate in candidates
-        if (
-            in_quarter(candidate.period)
-            if candidate.period is not None
-            else first_day < candidate.filed <= period + _FILED_WITHIN
-        )
-    ]
-    for candidate in likely[:_REPORTS_TRIED]:
-        report = await _read(upstream, candidate, cik=cik)
-        if in_quarter(report.period):
-            return candidate, report
-    return None
-
-
-async def _read(upstream: Upstream, candidate: _Candidate, *, cik: int) -> NportReport:
-    return await upstream.nport_report(cik, candidate.accession)
 
 
 def _holding(row: NportHolding) -> FundHolding:
@@ -229,23 +515,17 @@ def _filing_ref(filing: _Candidate, *, cik: int, name: str, period: date) -> Fil
     )
 
 
-def _no_report(trust: CompanyRef, *, reason: str, note: str) -> FundHoldingsResult:
-    return FundHoldingsResult(
-        fund=FundRef(name=trust.name, series_id=None, trust=trust, tickers=[]),
-        quarter=None,
-        filing=None,
-        net_assets_usd=None,
-        total_assets_usd=None,
-        holdings_count=0,
-        holdings=[],
-        next_cursor=None,
-        reason=reason,
-        notes=[note],
-    )
+_NOT_A_FUND = (
+    "{name} has filed no N-PORT-P. Only registered funds file one; list_filings shows what it "
+    "files."
+)
 
 
 class FundRef(BaseModel):
-    name: str = Field(description="The fund, e.g. `VANGUARD 500 INDEX FUND`.")
+    name: str | None = Field(
+        description="The fund, e.g. `VANGUARD 500 INDEX FUND`; null when it has no N-PORT-P to "
+        "read its name from."
+    )
     series_id: str | None = Field(
         description="The SEC's id of the fund, e.g. `S000002839`; null for a trust that is "
         "one fund, such as SPY's."
@@ -296,7 +576,9 @@ class FundHolding(BaseModel):
 
 class FundHoldingsResult(BaseModel):
     fund: FundRef = Field(description="The fund whose report this is.")
-    quarter: str | None = Field(description="The calendar quarter the report falls in.")
+    quarter: str | None = Field(
+        description="The calendar quarter the report falls in, or the quarter asked for."
+    )
     filing: FilingRef | None = Field(
         description="The N-PORT-P read, with its link; null when there is none."
     )
@@ -310,6 +592,7 @@ class FundHoldingsResult(BaseModel):
     )
     reason: str | None = Field(
         description="`no_matching_filings` when there is no N-PORT-P for the quarter, "
+        "`not_searched` when the filings read end before the quarter's (notes give the dates), "
         "`several_funds` for a trust that files for several funds; otherwise null."
     )
     notes: list[str] = Field(description="How to read the result.")

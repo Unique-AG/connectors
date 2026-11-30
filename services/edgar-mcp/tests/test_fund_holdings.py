@@ -5,17 +5,24 @@ from tests.conftest import CallTool
 from tests.fake_funds import BROKEN_REPORT
 from tests.fake_funds import BROKEN_REPORT_SERIES
 from tests.fake_funds import feed_url
+from tests.fake_funds import FULL_FEED_SERIES
 from tests.fake_funds import FUND_PAGES
 from tests.fake_funds import FUND_SUBMISSIONS
 from tests.fake_funds import INTERNATIONAL
+from tests.fake_funds import MONEY_MARKET
+from tests.fake_funds import oldest_report_page
+from tests.fake_funds import quarterly_trust
 from tests.fake_funds import SPY_Q2
+from tests.fake_funds import SPY_Q2_AMENDED
 from tests.fake_funds import SPY_Q3
 from tests.fake_funds import TOTAL_MARKET
 from tests.fake_funds import TOTAL_MARKET_Q1_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q2
+from tests.fake_funds import TOTAL_MARKET_Q2_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q3
 from tests.fake_funds import trust_submissions
 from tests.fake_sec import FakeSec
+from tests.fake_sec import FUND_TICKERS
 
 
 @pytest.fixture(autouse=True)
@@ -158,6 +165,36 @@ async def test_does_not_keep_a_page_the_sec_sends_instead_of_a_feed(
     assert sec.urls().count(feed_url("S000999999")) == 2
 
 
+async def test_reads_a_quarter_s_original_before_amendments_filed_in_its_window(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": "VTI", "quarter": "2026-Q3"})
+
+    assert filing(result)["accession"] == TOTAL_MARKET_Q3
+    reports = [url for url in sec.urls() if url.endswith("primary_doc.xml")]
+    assert len(reports) == 1
+
+
+async def test_names_a_later_amendment_of_the_report_it_returns(call_tool: CallTool) -> None:
+    amended = await call_tool("get_fund_holdings", {"fund": "VTI", "quarter": "2026-Q2"})
+    latest = await call_tool("get_fund_holdings", {"fund": "VTI"})
+
+    assert filing(amended)["accession"] == TOTAL_MARKET_Q2
+    amendment_notes = [note for note in notes(amended) if "amendment" in note]
+    assert amendment_notes == [
+        f"The amendment {TOTAL_MARKET_Q2_AMENDED}, filed 2026-11-29, amends this report and is "
+        "not included: read it with get_filing."
+    ]
+    assert not any("amendment" in note for note in notes(latest))
+
+
+async def test_names_a_trust_s_later_amendment_from_its_filing_list(call_tool: CallTool) -> None:
+    amended = await call_tool("get_fund_holdings", {"fund": "SPY", "quarter": "2026-Q2"})
+
+    assert filing(amended)["accession"] == SPY_Q2
+    assert any(SPY_Q2_AMENDED in note for note in notes(amended))
+
+
 async def test_reads_foreign_currencies_conditional_categories_and_derivatives(
     call_tool: CallTool,
 ) -> None:
@@ -188,19 +225,135 @@ async def test_does_not_keep_a_page_the_sec_sends_instead_of_a_report(
     assert len(report) == 2
 
 
-async def test_answers_a_quarter_without_a_report_with_a_reason(call_tool: CallTool) -> None:
+async def test_keeps_the_fund_and_says_a_quarter_s_report_is_not_filed_yet(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": "VTI", "quarter": "2026-Q4"})
+
+    assert result["fund"] == {
+        "name": "EXAMPLE TOTAL MARKET INDEX FUND",
+        "series_id": TOTAL_MARKET,
+        "trust": {"cik": 36405, "name": "VANGUARD INDEX FUNDS", "ticker": None},
+        "tickers": ["VTSAX", "VTI"],
+    }
+    assert (result["reason"], result["quarter"], result["filing"]) == (
+        "no_matching_filings",
+        "2026-Q4",
+        None,
+    )
+    assert notes(result) == [
+        "EXAMPLE TOTAL MARKET INDEX FUND's N-PORT-P for 2026-Q4 is due within 60 days of its "
+        "fiscal quarter's end, by 2027-03-01 at the latest, and has not been filed. Its latest "
+        "is for 2026-09-30."
+    ]
+
+
+async def test_says_a_quarter_comes_before_a_series_first_report(call_tool: CallTool) -> None:
     result = await call_tool("get_fund_holdings", {"fund": "VTI", "quarter": "2025-Q1"})
 
     assert result["reason"] == "no_matching_filings"
-    assert result["filing"] is None
+    assert result["fund"]["series_id"] == TOTAL_MARKET  # pyright: ignore[reportIndexIssue]
+    assert notes(result) == [
+        "EXAMPLE TOTAL MARKET INDEX FUND filed no N-PORT-P for 2025-Q1: its first public one was "
+        "filed 2026-08-28."
+    ]
+
+
+async def test_does_not_answer_no_report_before_the_feed_s_oldest_filing(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    folder = "https://www.sec.gov/Archives/edgar/data/36405"
+    newest = f"{folder}/000003640526000001/primary_doc.xml"
+    sec.pages = {**FUND_PAGES, newest: FUND_PAGES[f"{folder}/000003640526000700/primary_doc.xml"]}
+
+    result = await call_tool("get_fund_holdings", {"fund": FULL_FEED_SERIES, "quarter": "2026-Q1"})
+
+    assert result["reason"] == "not_searched"
+    assert "go back to 2026-10-11; older ones were not read" in notes(result)[0]
+
+
+async def test_points_a_money_market_series_to_n_mfp(call_tool: CallTool, sec: FakeSec) -> None:
+    tickers = {
+        **FUND_TICKERS,
+        "data": [*FUND_TICKERS["data"], [1234900, MONEY_MARKET, "C1", "XMMXX"]],
+    }
+    sec.answers["https://www.sec.gov/files/company_tickers_mf.json"] = lambda: tickers
+
+    result = await call_tool("get_fund_holdings", {"fund": "XMMXX"})
+
+    assert result["fund"] == {
+        "name": None,
+        "series_id": MONEY_MARKET,
+        "trust": {"cik": 1234900, "name": "EXAMPLE MONEY MARKET TRUST", "ticker": None},
+        "tickers": ["XMMXX"],
+    }
+    assert result["reason"] == "no_matching_filings"
+    assert "files Form N-MFP instead" in notes(result)[0]
+
+
+async def test_finds_a_trust_s_report_older_than_its_newest_forty(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    submissions, oldest = quarterly_trust(1234800, "EXAMPLE LONG LIVED TRUST", quarters=46)
+    sec.answers["https://data.sec.gov/submissions/CIK0001234800.json"] = lambda: submissions
+    sec.pages = {**FUND_PAGES, **oldest_report_page(1234800, oldest, period="2015-06-30")}
+
+    result = await call_tool("get_fund_holdings", {"fund": "1234800", "quarter": "2015-Q2"})
+
+    assert result["reason"] is None
+    assert filing(result)["accession"] == oldest
+
+
+async def test_asks_for_the_fund_of_a_trust_whose_funds_end_quarters_in_other_months(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.answers["https://data.sec.gov/submissions/CIK0001234700.json"] = lambda: trust_submissions(
+        1234700,
+        "EXAMPLE STAGGERED TRUST",
+        ticker=None,
+        rows=[
+            (
+                f"0001234700-26-{month:06}",
+                f"2026-{month + 1:02}-25",
+                f"2026-{month:02}-28",
+                "NPORT-P",
+            )
+            for month in range(9, 1, -1)
+        ],
+    )
+
+    result = await call_tool("get_fund_holdings", {"fund": "1234700"})
+
+    assert result["reason"] == "several_funds"
+    assert "files N-PORT for several funds" in notes(result)[0]
+
+
+async def test_says_a_trust_s_quarter_is_not_filed_yet_and_names_its_latest(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": "SPY", "quarter": "2026-Q4"})
+
+    assert result["reason"] == "no_matching_filings"
+    assert result["fund"]["name"] == "SPDR S&P 500 ETF TRUST"  # pyright: ignore[reportIndexIssue]
+    assert "Its latest is for 2026-09-30." in notes(result)[0]
 
 
 async def test_answers_a_company_that_files_no_n_port_with_a_reason(call_tool: CallTool) -> None:
     result = await call_tool("get_fund_holdings", {"fund": "AAPL"})
 
     assert result["reason"] == "no_matching_filings"
+    assert "has filed no N-PORT-P" in notes(result)[0]
 
 
 async def test_points_an_unknown_series_to_find_company(call_tool: CallTool) -> None:
     with pytest.raises(ToolError, match="Use find_company"):
         await call_tool("get_fund_holdings", {"fund": "S000999999"})
+
+
+async def test_does_not_call_a_fund_with_a_ticker_unknown_when_the_sec_sends_a_page(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages = {**FUND_PAGES, feed_url(TOTAL_MARKET): FUND_PAGES[feed_url("S000999999")]}
+
+    with pytest.raises(ToolError, match="instead of the fund's filing feed"):
+        await call_tool("get_fund_holdings", {"fund": "VTI"})
