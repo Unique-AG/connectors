@@ -261,13 +261,23 @@ The server registers it only when `MCP_TOOLS` lists it.
 
 ### How get_institutional_holdings picks a 13F
 
-- A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the manager's latest
-  13F-HR is read. A 13F is filed up to 45 days after the quarter.
-- The filings come from the manager's submission list, 13F-HR and 13F-NT, from the quarter's end
-  to three years later, 50 at most.
+- A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the quarter of the
+  manager's latest 13F-HR is read: its newest 13F-HR and 13F-NT filings are listed until one is an
+  original 13F-HR.
+- A 13F-HR is due 45 days after the quarter. The filings from the quarter's end to 50 days later
+  are read first, which reaches a bank's report of years ago in a few submissions pages. The
+  filings since then are read newest first for later amendments, at most 2 list_filings calls of
+  3 older pages each, about 6 pages or 2 MB for a bank. When they run out, a note gives the dates
+  not read; list_filings lists them.
+- `no_matching_filings` only follows a read of every filing in range. Otherwise the answer is
+  `not_searched`, with the dates not read.
 - A restatement amendment replaces the quarter's report: the newest one is read. An amendment that
-  only adds holdings does not; it is named in `notes` and the original is read. A quarter with only
-  such an amendment reads the newest amendment.
+  only adds holdings does not; it is named in `notes` and the original is read. Without the
+  original, the answer is `no_matching_filings` and names the amendments: they are not the
+  quarter's report. An amendment without an XML cover page is named too, since its type is
+  unknown.
+- For a quarter without a report, the note names the manager's latest quarter, and says a quarter
+  after it is due 45 days after its end.
 - A 13F-NT notice means the manager's holdings are in another manager's 13F-HR. Without a quarter,
   the latest own report is read and a note says the notices began; for a quarter with only a
   notice, the answer is `no_matching_filings` with a note.

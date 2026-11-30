@@ -4,6 +4,12 @@ from fastmcp.exceptions import ToolError
 import pytest
 
 from tests.conftest import CallTool
+from tests.fake_holdings import BANK_CIK
+from tests.fake_holdings import BANK_FILES
+from tests.fake_holdings import BANK_PAGES
+from tests.fake_holdings import BANK_Q3_2024_RESTATED
+from tests.fake_holdings import BUSY_CIK
+from tests.fake_holdings import BUSY_FILES
 from tests.fake_holdings import document_url
 from tests.fake_holdings import HOLDINGS_PAGES
 from tests.fake_holdings import MANAGER_CIK
@@ -11,6 +17,8 @@ from tests.fake_holdings import manager_submissions
 from tests.fake_holdings import Q1_2026_RESTATED
 from tests.fake_holdings import Q2_2026
 from tests.fake_holdings import Q2_2026_NEW_HOLDINGS
+from tests.fake_holdings import Q3_2025
+from tests.fake_holdings import Q3_2025_UNSTRUCTURED_AMENDMENT
 from tests.fake_holdings import Q3_2026
 from tests.fake_holdings import Q4_2025_ONLY_AMENDMENT
 from tests.fake_sec import FakeSec
@@ -22,7 +30,9 @@ SEC_ERROR_PAGE = b"<html><body>Your request originates from an undeclared tool.<
 @pytest.fixture(autouse=True)
 def manager_filings(sec: FakeSec) -> None:
     sec.answers[f"https://data.sec.gov/submissions/CIK{MANAGER_CIK:010}.json"] = manager_submissions
-    sec.pages = HOLDINGS_PAGES
+    for url, answer in {**BANK_FILES, **BUSY_FILES}.items():
+        sec.answers[url] = lambda answer=answer: answer
+    sec.pages = {**HOLDINGS_PAGES, **BANK_PAGES}
 
 
 def positions(result: dict[str, object]) -> list[dict[str, object]]:
@@ -96,13 +106,31 @@ async def test_names_an_amendment_that_only_adds_holdings(call_tool: CallTool) -
     )
 
 
-async def test_reads_the_amendment_of_a_quarter_without_its_report(call_tool: CallTool) -> None:
+async def test_never_answers_with_an_amendment_that_only_adds_holdings(
+    call_tool: CallTool,
+) -> None:
     result = await call_tool(
         "get_institutional_holdings", {"manager": MANAGER, "quarter": "2025-Q4"}
     )
 
-    assert filing(result)["accession"] == Q4_2025_ONLY_AMENDMENT
-    assert Q4_2025_ONLY_AMENDMENT not in str(result["notes"])
+    assert result["reason"] == "no_matching_filings"
+    assert result["filing"] is None
+    assert result["total_value_usd"] is None
+    notes = str(result["notes"])
+    assert "13F-HR for 2025-Q4 was not found, only amendments that add holdings" in notes
+    assert f"The amendment {Q4_2025_ONLY_AMENDMENT}, filed 2026-02-20, adds holdings" in notes
+
+
+async def test_names_an_amendment_whose_type_it_cannot_read(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2025-Q3"}
+    )
+
+    assert filing(result)["accession"] == Q3_2025
+    assert (
+        f"The amendment {Q3_2025_UNSTRUCTURED_AMENDMENT}, filed 2025-12-01, has no structured "
+        "cover page"
+    ) in str(result["notes"])
 
 
 async def test_shows_values_reported_in_thousands_in_dollars(call_tool: CallTool) -> None:
@@ -125,13 +153,60 @@ async def test_answers_a_filing_without_an_information_table_with_a_reason(
     assert positions(result) == []
 
 
-async def test_answers_a_quarter_not_reported_with_the_latest_ones(call_tool: CallTool) -> None:
+async def test_answers_a_quarter_not_filed_yet_with_its_due_date_and_the_latest(
+    call_tool: CallTool,
+) -> None:
     result = await call_tool(
         "get_institutional_holdings", {"manager": MANAGER, "quarter": "2027-Q1"}
     )
 
     assert result["reason"] == "no_matching_filings"
     assert result["filing"] is None
+    assert result["notes"] == [
+        "Example Capital Management LLC's 13F-HR for 2027-Q1 is due 45 days after the "
+        "quarter's end, by 2027-05-15, and has not been filed. Its latest is 2026-Q3."
+    ]
+
+
+async def test_answers_an_old_quarter_not_reported_with_the_latest(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2024-Q2"}
+    )
+
+    assert result["reason"] == "no_matching_filings"
+    assert result["notes"] == [
+        "Example Capital Management LLC filed no 13F-HR for 2024-Q2. Its latest is 2026-Q3."
+    ]
+
+
+async def test_finds_a_bank_s_report_of_years_ago_and_says_how_far_it_read_amendments(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": str(BANK_CIK), "quarter": "2024-Q3"}
+    )
+
+    assert filing(result)["accession"] == BANK_Q3_2024_RESTATED
+    assert result["total_value_usd"] == 2_000
+    assert (
+        "Later amendments were read back to 2025-06-01: one filed from 2024-11-20 to "
+        "2025-06-01 is not included."
+    ) in str(result["notes"])
+
+
+async def test_never_answers_no_report_over_filings_of_the_due_window_it_did_not_read(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": str(BUSY_CIK), "quarter": "2025-Q1"}
+    )
+
+    assert result["reason"] == "not_searched"
+    assert result["filing"] is None
+    assert (
+        "Example Busy Holdings files so many filings that those filed from 2025-03-31 to "
+        "2025-04-11, when this period's 13F-HR was due, were not all read"
+    ) in str(result["notes"])
 
 
 async def test_answers_a_quarter_reported_by_another_manager_with_a_reason(
@@ -142,7 +217,10 @@ async def test_answers_a_quarter_reported_by_another_manager_with_a_reason(
     )
 
     assert result["reason"] == "no_matching_filings"
-    assert "filed a 13F-NT notice for that quarter" in str(result["notes"])
+    assert result["notes"] == [
+        "Example Capital Management LLC filed a 13F-NT notice for 2026-Q4: its holdings are "
+        "reported in another manager's 13F-HR."
+    ]
 
 
 async def test_answers_a_company_that_files_no_13f_with_a_reason(call_tool: CallTool) -> None:
@@ -207,3 +285,15 @@ async def test_fails_on_an_error_page_in_place_of_an_amendment_s_cover_and_reads
     )
 
     assert filing(result)["accession"] == Q1_2026_RESTATED
+
+
+async def test_never_answers_no_latest_report_over_filings_it_did_not_read(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_institutional_holdings", {"manager": str(BUSY_CIK)})
+
+    assert result["reason"] == "not_searched"
+    assert result["notes"] == [
+        "Example Busy Holdings's filings back to 2025-04-11 hold no 13F-HR; older ones were not "
+        "read. Pass a quarter to read that quarter's."
+    ]

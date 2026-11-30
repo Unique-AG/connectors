@@ -1302,7 +1302,7 @@
               "type": "null"
             }
           ],
-          "description": "`no_matching_filings` when the manager filed no 13F-HR for the quarter, `not_structured` for a filing without an XML information table; otherwise null."
+          "description": "`no_matching_filings` when the manager filed no 13F-HR for the quarter, `not_searched` when its filings were too many to read them all (notes give the dates), `not_structured` for a filing without an XML information table; otherwise null."
         },
         "total_value_usd": {
           "anyOf": [

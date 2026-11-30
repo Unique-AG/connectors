@@ -1,19 +1,28 @@
-"""A fictional institutional manager's 13F-HR filings, in the SEC's shapes: a quarter with one
-security split over two rows, an amendment that only adds holdings, a restatement, a filing from
-when values were in thousands, and one from before the XML information table.
+"""Fictional institutional managers' 13F filings, in the SEC's shapes.
+
+The manager: a quarter with one security split over two rows, an amendment that only adds
+holdings, a restatement, an amendment without an XML cover, a filing from when values were in
+thousands, and one from before the XML information table. The bank: thousands of filings a year,
+so its submissions run over monthly pages, and a busy filer with weekly pages.
 """
+
+from datetime import date
+from datetime import timedelta
 
 from tests.fake_filings import index_page
 from tests.fake_sec import filing_columns
 
 MANAGER_CIK = 1234500
-_ARCHIVE = f"https://www.sec.gov/Archives/edgar/data/{MANAGER_CIK}"
+BANK_CIK = 1234600
+BUSY_CIK = 1234700
 Q3_2026 = "0001234500-26-000030"
 Q2_2026 = "0001234500-26-000020"
 Q2_2026_NEW_HOLDINGS = "0001234500-26-000025"
 Q1_2026 = "0001234500-26-000010"
 Q1_2026_RESTATED = "0001234500-26-000015"
 Q4_2025_ONLY_AMENDMENT = "0001234500-26-000002"
+Q3_2025 = "0001234500-25-000030"
+Q3_2025_UNSTRUCTURED_AMENDMENT = "0001234500-25-000035"
 Q3_2022 = "0001234500-22-000003"
 Q3_2012 = "0001234500-12-000003"
 
@@ -25,13 +34,15 @@ _FILINGS = [
     (Q1_2026_RESTATED, "2026-06-01", "2026-03-31", "13F-HR/A"),
     (Q1_2026, "2026-05-15", "2026-03-31", "13F-HR"),
     (Q4_2025_ONLY_AMENDMENT, "2026-02-20", "2025-12-31", "13F-HR/A"),
+    (Q3_2025_UNSTRUCTURED_AMENDMENT, "2025-12-01", "2025-09-30", "13F-HR/A"),
+    (Q3_2025, "2025-11-14", "2025-09-30", "13F-HR"),
     (Q3_2022, "2022-11-14", "2022-09-30", "13F-HR"),
     (Q3_2012, "2012-11-14", "2012-09-30", "13F-HR"),
 ]
 
 
-def document_url(accession: str, file: str) -> str:
-    return f"{_ARCHIVE}/{accession.replace('-', '')}/{file}"
+def document_url(accession: str, file: str, *, cik: int = MANAGER_CIK) -> str:
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}/{file}"
 
 
 def manager_submissions() -> dict[str, object]:
@@ -85,10 +96,11 @@ def _table(*rows: str) -> bytes:
     ).encode()
 
 
-def _filing(accession: str, *, form: str, filed: str, period: str) -> dict[str, bytes]:
-    folder = f"{_ARCHIVE}/{accession.replace('-', '')}"
+def _filing(
+    accession: str, *, form: str, filed: str, period: str, cik: int = MANAGER_CIK
+) -> dict[str, bytes]:
     return {
-        f"{folder}/{accession}-index.htm": index_page(
+        document_url(accession, f"{accession}-index.htm", cik=cik): index_page(
             form=form,
             filed=filed,
             period=period,
@@ -103,9 +115,13 @@ def _filing(accession: str, *, form: str, filed: str, period: str) -> dict[str, 
     }
 
 
-def _documents(accession: str, cover: bytes, table: bytes) -> dict[str, bytes]:
-    folder = f"{_ARCHIVE}/{accession.replace('-', '')}"
-    return {f"{folder}/primary_doc.xml": cover, f"{folder}/table.xml": table}
+def _documents(
+    accession: str, cover: bytes, table: bytes, *, cik: int = MANAGER_CIK
+) -> dict[str, bytes]:
+    return {
+        document_url(accession, "primary_doc.xml", cik=cik): cover,
+        document_url(accession, "table.xml", cik=cik): table,
+    }
 
 
 HOLDINGS_PAGES: dict[str, bytes] = {
@@ -155,11 +171,152 @@ HOLDINGS_PAGES: dict[str, bytes] = {
         _cover("09-30-2022"),
         _table(_row("CONTOSO LTD", "987654321", value=2_500, shares=10_000)),
     ),
-    f"{_ARCHIVE}/000123450012000003/{Q3_2012}-index.htm": index_page(
+    **_filing(Q3_2025, form="13F-HR", filed="2025-11-14", period="2025-09-30"),
+    **_documents(
+        Q3_2025,
+        _cover("09-30-2025"),
+        _table(_row("CONTOSO LTD", "987654321", value=3_000_000, shares=10_000)),
+    ),
+    document_url(Q3_2025_UNSTRUCTURED_AMENDMENT, f"{Q3_2025_UNSTRUCTURED_AMENDMENT}-index.htm"): (
+        index_page(
+            form="13F-HR/A",
+            filed="2025-12-01",
+            period="2025-09-30",
+            items="",
+            rows=[("form13fa.txt", "13F-HR/A", "")],
+        )
+    ),
+    document_url(Q3_2012, f"{Q3_2012}-index.htm"): index_page(
         form="13F-HR",
         filed="2012-11-14",
         period="2012-09-30",
         items="",
         rows=[("form13f.txt", "13F-HR", "")],
+    ),
+}
+
+
+type _Row = tuple[str, str, str, str, str, str, str]
+
+BANK_Q3_2026 = "0001234600-26-000900"
+BANK_Q3_2024 = "0001234600-24-000900"
+BANK_Q3_2024_RESTATED = "0001234600-25-000900"
+_BANK_FORMS = {
+    "2024-11-08": (BANK_Q3_2024, "2024-09-30", "13F-HR"),
+    "2025-10-20": (BANK_Q3_2024_RESTATED, "2024-09-30", "13F-HR/A"),
+}
+
+
+def _bank_row(cik: int, day: date, number: int, *, form: str = "424B2", period: str = "") -> _Row:
+    accession = f"{cik:010}-{day.year % 100:02}-{number:06}"
+    return (accession, day.isoformat(), period or day.isoformat(), form, "", "doc.htm", form)
+
+
+def _filer(
+    cik: int, name: str, *, recent: list[_Row], pages: list[list[_Row]]
+) -> dict[str, object]:
+    """Its submissions and older pages by URL, newest first, as `FakeSec.answers` takes them."""
+    names = [f"CIK{cik:010}-submissions-{number:03}.json" for number in range(1, len(pages) + 1)]
+    submissions: dict[str, object] = {
+        "cik": f"{cik:010}",
+        "name": name,
+        "tickers": [],
+        "filings": {
+            "recent": filing_columns(list(recent)),
+            "files": [
+                {
+                    "name": page_name,
+                    "filingCount": len(rows),
+                    "filingFrom": rows[-1][1],
+                    "filingTo": rows[0][1],
+                }
+                for page_name, rows in zip(names, pages, strict=True)
+            ],
+        },
+    }
+    return {
+        f"https://data.sec.gov/submissions/CIK{cik:010}.json": submissions,
+        **{
+            f"https://data.sec.gov/submissions/{page_name}": filing_columns(list(rows))
+            for page_name, rows in zip(names, pages, strict=True)
+        },
+    }
+
+
+def _bank_month(year: int, month: int, number: int) -> list[_Row]:
+    """A month of a bank's filings, newest first: notes on the 28th and the 1st, and a 13F."""
+    rows = [_bank_row(BANK_CIK, date(year, month, 28), number)]
+    for filed, (accession, period, form) in _BANK_FORMS.items():
+        day = date.fromisoformat(filed)
+        if (day.year, day.month) == (year, month):
+            rows.append((accession, filed, period, form, "", "primary_doc.xml", form))
+    rows.append(_bank_row(BANK_CIK, date(year, month, 1), number + 1))
+    return rows
+
+
+def _months_back(year: int, month: int, count: int) -> list[tuple[int, int]]:
+    months: list[tuple[int, int]] = []
+    for _ in range(count):
+        months.append((year, month))
+        year, month = (year, month - 1) if month > 1 else (year - 1, 12)
+    return months
+
+
+BANK_FILES: dict[str, object] = _filer(
+    BANK_CIK,
+    "Example Bancorp",
+    recent=[
+        _bank_row(BANK_CIK, date(2026, 11, 28), 1),
+        (BANK_Q3_2026, "2026-11-13", "2026-09-30", "13F-HR", "", "primary_doc.xml", "13F-HR"),
+        _bank_row(BANK_CIK, date(2026, 6, 1), 2),
+        _bank_row(BANK_CIK, date(2025, 12, 1), 3),
+    ],
+    # One page a month, from 2025-11 back to 2024-08.
+    pages=[
+        _bank_month(year, month, number=10 * index)
+        for index, (year, month) in enumerate(_months_back(2025, 11, 16), start=1)
+    ],
+)
+_WEEK = timedelta(days=7)
+BUSY_Q1_2025 = "0001234700-25-000900"
+BUSY_FILES: dict[str, object] = _filer(
+    BUSY_CIK,
+    "Example Busy Holdings",
+    recent=[_bank_row(BUSY_CIK, date(2026, 11, 28), 1)],
+    # One page a week through 2025-Q1's due window, the report in the oldest.
+    pages=[
+        [
+            _bank_row(BUSY_CIK, date(2025, 5, 19) - week * _WEEK, 10 * week + 10),
+            _bank_row(BUSY_CIK, date(2025, 5, 16) - week * _WEEK, 10 * week + 11),
+        ]
+        for week in range(7)
+    ]
+    + [
+        [
+            (BUSY_Q1_2025, "2025-04-07", "2025-03-31", "13F-HR", "", "primary_doc.xml", "13F-HR"),
+            _bank_row(BUSY_CIK, date(2025, 4, 1), 99),
+        ]
+    ],
+)
+BANK_PAGES: dict[str, bytes] = {
+    **_filing(BANK_Q3_2024, form="13F-HR", filed="2024-11-08", period="2024-09-30", cik=BANK_CIK),
+    **_documents(
+        BANK_Q3_2024,
+        _cover("09-30-2024"),
+        _table(_row("CONTOSO LTD", "987654321", value=1_000, shares=10)),
+        cik=BANK_CIK,
+    ),
+    **_filing(
+        BANK_Q3_2024_RESTATED,
+        form="13F-HR/A",
+        filed="2025-10-20",
+        period="2024-09-30",
+        cik=BANK_CIK,
+    ),
+    **_documents(
+        BANK_Q3_2024_RESTATED,
+        _cover("09-30-2024", amendment="RESTATEMENT"),
+        _table(_row("CONTOSO LTD", "987654321", value=2_000, shares=10)),
+        cik=BANK_CIK,
     ),
 }

@@ -1,11 +1,15 @@
 from datetime import date
+from datetime import timedelta
 
 from pydantic import BaseModel
 from pydantic import Field
 
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.filings import FilingRef
-from edgar_mcp.contexts.filings import list_filings
+from edgar_mcp.contexts.holdings.discovery import find_latest_filings
+from edgar_mcp.contexts.holdings.discovery import find_period_filings
+from edgar_mcp.contexts.holdings.discovery import LatestFilings
+from edgar_mcp.contexts.holdings.discovery import PeriodFilings
 from edgar_mcp.contexts.holdings.paging import decode_cursor
 from edgar_mcp.contexts.holdings.paging import encode_cursor
 from edgar_mcp.contexts.holdings.paging import quarter_end
@@ -16,9 +20,13 @@ from edgar_mcp.upstream import Upstream
 
 # 13F filings since this day give values in dollars; earlier ones in thousands.
 _DOLLARS_SINCE = date(2023, 1, 3)
-# About 12 years of quarterly 13Fs and their amendments.
-_FILINGS_READ = 50
+_REPORT = "13F-HR"
+_NOTICE = "13F-NT"
+_FORMS = [_REPORT, _NOTICE]
 _RESTATEMENT = "RESTATEMENT"
+_DUE_DAYS = 45
+# The days after a quarter's end searched first: its due date, plus weekends and late filers.
+_DUE_WITHIN = timedelta(days=50)
 
 
 async def get_institutional_holdings(
@@ -30,42 +38,34 @@ async def get_institutional_holdings(
     cursor: str | None,
 ) -> InstitutionalHoldingsResult:
     """What `manager` reported holding on Form 13F-HR for `quarter`, the latest when None."""
-    period = quarter_end(quarter) if quarter else None
-    listed = await list_filings(
-        upstream=upstream,
-        company=manager,
-        forms=["13F-HR", "13F-NT"],
-        since=period,
-        # Amendments come within months; a window keeps an old quarter within the filings read.
-        until=period.replace(year=period.year + 3) if period else None,
-        cursor=None,
-        limit=_FILINGS_READ,
-    )
-    reports = [filing for filing in listed.filings if filing.form.startswith("13F-HR")]
-    reported = sorted({filing.period for filing in reports if filing.period}, reverse=True)
-    noticed = sorted(
-        {
-            filing.period
-            for filing in listed.filings
-            if filing.form.startswith("13F-NT") and filing.period
-        }
-    )
-    target = period or (reported[0] if reported else None)
-    candidates = [filing for filing in reports if filing.period == target]
-    if target is None or not candidates:
-        return _no_report(listed.company, period=period, reported=reported, noticed=noticed)
-    chosen, notes = await _report_for_quarter(upstream, candidates, cik=listed.company.cik)
-    if period is None and (later := [day for day in noticed if day > target]):
-        notes.append(
-            f"Since {quarter_name(later[0])}, {listed.company.name} files 13F-NT notices: its "
-            "holdings are reported in another manager's 13F-HR, so this is its latest own report."
+    company = manager
+    notes: list[str] = []
+    if quarter is None:
+        latest = await find_latest_filings(
+            upstream=upstream, company=manager, forms=_FORMS, report_form=_REPORT
         )
-    index = (await upstream.filing_index(listed.company.cik, chosen.accession)).value
+        period = _latest_reported(latest)
+        if period is None:
+            return _no_latest_report(latest)
+        company = str(latest.company.cik)
+        notes.extend(_notices_since(latest, period))
+    else:
+        period = quarter_end(quarter)
+    found = await find_period_filings(
+        upstream=upstream, company=company, forms=_FORMS, period=period, due_within=_DUE_WITHIN
+    )
+    reports = [filing for filing in found.filings if filing.form.startswith(_REPORT)]
+    chosen, amendment_notes = await _report_for_quarter(upstream, reports, cik=found.company.cik)
+    notes.extend(amendment_notes)
+    notes.extend(found.unread_notes(_REPORT))
+    if chosen is None:
+        return await _no_report(upstream, found, notes=notes, amended_only=bool(reports))
+    index = (await upstream.filing_index(found.company.cik, chosen.accession)).value
     table = _information_table(index)
     if table is None:
         return InstitutionalHoldingsResult(
-            manager=listed.company,
-            quarter=quarter_name(target),
+            manager=found.company,
+            quarter=quarter_name(period),
             filing=chosen,
             total_value_usd=None,
             positions_count=0,
@@ -78,7 +78,7 @@ async def get_institutional_holdings(
                 "Read it with get_filing.",
             ],
         )
-    rows = await upstream.thirteen_f_table(listed.company.cik, chosen.accession, table)
+    rows = await upstream.thirteen_f_table(found.company.cik, chosen.accession, table)
     scale = 1 if chosen.filed >= _DOLLARS_SINCE else 1000
     if scale != 1:
         notes.append("This 13F reported values in thousands of dollars; they are shown in dollars.")
@@ -93,8 +93,8 @@ async def get_institutional_holdings(
         "split by investment discretion or by the other managers it is reported for."
     )
     return InstitutionalHoldingsResult(
-        manager=listed.company,
-        quarter=quarter_name(target),
+        manager=found.company,
+        quarter=quarter_name(period),
         filing=chosen,
         total_value_usd=sum(position.value_usd for position in positions),
         positions_count=len(positions),
@@ -105,32 +105,71 @@ async def get_institutional_holdings(
     )
 
 
+def _latest_reported(latest: LatestFilings) -> date | None:
+    """The latest quarter among the 13F-HR filings read, amendments included."""
+    return max(
+        (
+            filing.period
+            for filing in latest.filings
+            if filing.form.startswith(_REPORT) and filing.period
+        ),
+        default=None,
+    )
+
+
+def _notices_since(latest: LatestFilings, period: date) -> list[str]:
+    later = sorted(
+        filing.period
+        for filing in latest.filings
+        if filing.form.startswith(_NOTICE) and filing.period and filing.period > period
+    )
+    if not later:
+        return []
+    return [
+        f"Since {quarter_name(later[0])}, {latest.company.name} files 13F-NT notices: its "
+        "holdings are reported in another manager's 13F-HR, so this is its latest own report."
+    ]
+
+
 async def _report_for_quarter(
-    upstream: Upstream, candidates: list[FilingRef], *, cik: int
-) -> tuple[FilingRef, list[str]]:
-    """The filing a quarter's answer reads, and notes naming the amendments it leaves out."""
+    upstream: Upstream, reports: list[FilingRef], *, cik: int
+) -> tuple[FilingRef | None, list[str]]:
+    """The newest original or restatement, newest first, and notes on the amendments it leaves
+    out. None when only amendments that add holdings were found: they are not the report.
+    """
+    chosen: FilingRef | None = None
     adding: list[FilingRef] = []
-    for filing in candidates:
-        if not filing.form.endswith("/A") or await _restates(upstream, filing, cik=cik):
+    unknown: list[FilingRef] = []
+    for filing in reports:
+        if not filing.form.endswith("/A"):
+            chosen = filing
             break
-        adding.append(filing)
-    else:
-        filing, adding = adding[0], adding[1:]
+        kind = await _amendment_type(upstream, filing, cik=cik)
+        if kind == _RESTATEMENT:
+            chosen = filing
+            break
+        (adding if kind is not None else unknown).append(filing)
     notes = [
         f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, adds "
         "holdings to this quarter's report and is not included: read it with get_filing."
         for amendment in adding
+    ] + [
+        f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, has no "
+        "structured cover page, so whether it restates this quarter's report or adds to it is "
+        "unknown. It is not included: read it with get_filing."
+        for amendment in unknown
     ]
-    return filing, notes
+    return chosen, notes
 
 
-async def _restates(upstream: Upstream, amendment: FilingRef, *, cik: int) -> bool:
+async def _amendment_type(upstream: Upstream, amendment: FilingRef, *, cik: int) -> str | None:
+    """`RESTATEMENT` or `NEW HOLDINGS`; None for an amendment without an XML cover page."""
     index = (await upstream.filing_index(cik, amendment.accession)).value
     primary = _primary_document(index)
     if primary is None:
-        return False
+        return None
     cover = await upstream.thirteen_f_cover(cik, amendment.accession, primary)
-    return cover.amendment_type == _RESTATEMENT
+    return cover.amendment_type or ""
 
 
 def _primary_document(index: FilingIndex) -> str | None:
@@ -172,34 +211,102 @@ def _position(row: ThirteenFHolding, *, scale: int) -> Position:
     )
 
 
-def _no_report(
-    manager: CompanyRef, *, period: date | None, reported: list[date], noticed: list[date]
+async def _no_report(
+    upstream: Upstream, found: PeriodFilings, *, notes: list[str], amended_only: bool
 ) -> InstitutionalHoldingsResult:
-    if period in noticed or (period is None and noticed):
-        note = (
-            f"{manager.name} filed a 13F-NT notice{' for that quarter' if period else ''}: its "
-            "holdings are reported in another manager's 13F-HR."
+    """A quarter without a report read. "No report" only once every filing in range was read."""
+    name = found.company.name
+    quarter = quarter_name(found.period)
+    if amended_only:
+        lead = (
+            f"{name}'s 13F-HR for {quarter} was not found, only amendments that add holdings to "
+            "it, which are not the quarter's whole report."
         )
-    elif reported:
-        latest = ", ".join(quarter_name(day) for day in reported[:4])
-        note = f"{manager.name} filed no 13F-HR for that quarter. Its latest: {latest}."
+    elif any(filing.form.startswith(_NOTICE) for filing in found.filings):
+        lead = (
+            f"{name} filed a 13F-NT notice for {quarter}: its holdings are reported in another "
+            "manager's 13F-HR."
+        )
+    elif found.window_unread_until is not None:
+        lead = None
     else:
-        note = (
-            f"{manager.name} has filed no 13F-HR"
-            f"{' since that quarter' if period else ''}. Only institutional managers with over "
-            "$100 million in US equities file one; find_company finds a manager by name."
+        latest = await find_latest_filings(
+            upstream=upstream,
+            company=str(found.company.cik),
+            forms=_FORMS,
+            report_form=_REPORT,
         )
+        lead = _not_filed(name, period=found.period, latest=latest)
+    unread = found.window_unread_until is not None or found.later_unread_until is not None
+    return _empty(
+        found.company,
+        quarter=quarter,
+        reason="not_searched" if unread else "no_matching_filings",
+        notes=[lead, *notes] if lead else notes,
+    )
+
+
+def _not_filed(name: str, *, period: date, latest: LatestFilings) -> str:
+    quarter = quarter_name(period)
+    reported = _latest_reported(latest)
+    if reported is None:
+        if latest.unread_until is not None:
+            return (
+                f"{name} has filed no 13F-HR since {latest.unread_until.isoformat()}; its older "
+                "filings were not read."
+            )
+        return _NOT_A_FILER.format(name=name)
+    if reported < period:
+        due = period + timedelta(days=_DUE_DAYS)
+        return (
+            f"{name}'s 13F-HR for {quarter} is due 45 days after the quarter's end, by "
+            f"{due.isoformat()}, and has not been filed. Its latest is {quarter_name(reported)}."
+        )
+    return f"{name} filed no 13F-HR for {quarter}. Its latest is {quarter_name(reported)}."
+
+
+def _no_latest_report(latest: LatestFilings) -> InstitutionalHoldingsResult:
+    name = latest.company.name
+    noticed = any(filing.form.startswith(_NOTICE) for filing in latest.filings)
+    if latest.unread_until is not None:
+        only = ", only 13F-NT notices" if noticed else ""
+        return _empty(
+            latest.company,
+            quarter=None,
+            reason="not_searched",
+            notes=[
+                f"{name}'s filings back to {latest.unread_until.isoformat()} hold no 13F-HR"
+                f"{only}; older ones were not read. Pass a quarter to read that quarter's."
+            ],
+        )
+    note = (
+        f"{name} files 13F-NT notices: its holdings are reported in another manager's 13F-HR."
+        if noticed
+        else _NOT_A_FILER.format(name=name)
+    )
+    return _empty(latest.company, quarter=None, reason="no_matching_filings", notes=[note])
+
+
+def _empty(
+    manager: CompanyRef, *, quarter: str | None, reason: str, notes: list[str]
+) -> InstitutionalHoldingsResult:
     return InstitutionalHoldingsResult(
         manager=manager,
-        quarter=quarter_name(period) if period else None,
+        quarter=quarter,
         filing=None,
         total_value_usd=None,
         positions_count=0,
         positions=[],
         next_cursor=None,
-        reason="no_matching_filings",
-        notes=[note],
+        reason=reason,
+        notes=notes,
     )
+
+
+_NOT_A_FILER = (
+    "{name} has filed no 13F-HR. Only institutional managers with over $100 million in 13(f) "
+    "securities, mostly US-listed stocks, file one; find_company finds a manager by name."
+)
 
 
 class Position(BaseModel):
@@ -242,6 +349,7 @@ class InstitutionalHoldingsResult(BaseModel):
     )
     reason: str | None = Field(
         description="`no_matching_filings` when the manager filed no 13F-HR for the quarter, "
+        "`not_searched` when its filings were too many to read them all (notes give the dates), "
         "`not_structured` for a filing without an XML information table; otherwise null."
     )
     notes: list[str] = Field(description="How to read the result, e.g. amendments not included.")

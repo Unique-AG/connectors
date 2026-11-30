@@ -84,6 +84,11 @@ async def list_filings(
     )
 
 
+def cursor_filed(cursor: str) -> date:
+    """The filing date a `next_cursor` stopped at: filings filed on or before it may be unread."""
+    return _Cursor.decode(cursor).filed
+
+
 async def _submissions(*, upstream: Upstream, cik: int, company: str) -> Fetched[Submissions]:
     try:
         return await upstream.submissions(cik)
