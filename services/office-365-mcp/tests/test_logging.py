@@ -694,10 +694,11 @@ class TestNoPayloadReachesTheLogAtDebug:
     def test_a_tool_call_argument_is_not_logged(self, sink: _Sink) -> None:
         search_term = "honeytoken-search-term"
 
-        _ = _drive_a_tool_call(
+        lines = _drive_a_tool_call(
             _app(LogLevel.DEBUG), sink, "teams_search_messages", {"query": search_term}
         )
 
+        assert any(line.get("tool") == "teams_search_messages" for line in lines), "no tool ran"
         assert search_term not in sink.stream.getvalue()
 
     @pytest.mark.usefixtures("debug_sink")
