@@ -4,11 +4,13 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
+import logging
 from pathlib import Path
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.providers import FileSystemProvider
+from fastmcp.server.providers import Provider
 import httpx2
 from mcp_configs import RateLimitSettings
 from mcp_observability import access_token_subject
@@ -32,6 +34,7 @@ INSTRUCTIONS = (
     "links to the filing on sec.gov."
 )
 _CULL_EVERY_SECONDS = 15 * 60
+_LOGGER = logging.getLogger(__name__)
 TOOLS_FOLDER = Path(__file__).parent / "tools"
 
 
@@ -45,9 +48,12 @@ def create_server(
     rate_limit: RateLimitSettings | None = None,
 ) -> FastMCP:
     """Build the server. The tests pass their own `persistence` and `transport`."""
+    provider = FileSystemProvider(TOOLS_FOLDER)
+    assert not provider.failed_files, f"tool files failed to load: {dict(provider.failed_files)}"
 
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
+        await _warn_of_unknown_tools(provider, tools.tools)
         async with (
             open_persistence(persistence),
             open_upstream(upstream, transport) as upstream_resource,
@@ -80,8 +86,6 @@ def create_server(
         # Outermost: its log lines replace FastMCP's per-call lines, which can quote the input.
         middleware=[ToolCallObservabilityMiddleware(), *rate_limiting],
     )
-    provider = FileSystemProvider(TOOLS_FOLDER)
-    assert not provider.failed_files, f"tool files failed to load: {dict(provider.failed_files)}"
     # A tool MCP_TOOLS leaves out is never listed, so an environment enables a tool only once
     # its checks pass there.
     mcp.add_provider(provider.enable(names=set(tools.tools), components={"tool"}, only=True))
@@ -94,3 +98,11 @@ def create_server(
 
     validate_trace_declarations()
     return mcp
+
+
+async def _warn_of_unknown_tools(provider: Provider, enabled: frozenset[str]) -> None:
+    """A name in MCP_TOOLS that no tool has, such as a typo, would otherwise hide that tool
+    without a word.
+    """
+    if unknown := sorted(enabled - {tool.name for tool in await provider.list_tools()}):
+        _LOGGER.warning("MCP_TOOLS names tools this server does not have", extra={"tools": unknown})

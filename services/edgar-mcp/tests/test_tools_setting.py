@@ -38,6 +38,31 @@ async def test_lists_only_the_tools_mcp_tools_names(
     assert names == ["listed"]
 
 
+async def test_warns_of_a_name_in_mcp_tools_that_no_tool_has(
+    persistence: Persistence,
+    *,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    (tmp_path / "listed.py").write_text(TOOL_FILE.format(name="listed"))
+    monkeypatch.setattr(server_module, "TOOLS_FOLDER", tmp_path)
+    server = build_server(
+        fake_upstream_settings(),
+        persistence,
+        unanswered_upstream(),
+        tools=tools_settings("listed", "lsted"),
+    )
+
+    async with Client(server):
+        pass
+
+    warnings = [record for record in caplog.records if record.levelname == "WARNING"]
+    assert [(record.getMessage(), record.__dict__["tools"]) for record in warnings] == [
+        ("MCP_TOOLS names tools this server does not have", ["lsted"])
+    ]
+
+
 def test_reads_mcp_tools_as_a_comma_separated_list(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MCP_TOOLS", "find_company, list_filings,,get_filing")
 
