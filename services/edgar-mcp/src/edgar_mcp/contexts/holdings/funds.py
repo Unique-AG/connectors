@@ -1,7 +1,6 @@
 import asyncio
 from datetime import date
 from datetime import timedelta
-import re
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -18,10 +17,10 @@ from edgar_mcp.upstream import FundTicker
 from edgar_mcp.upstream import NportHolding
 from edgar_mcp.upstream import NportReport
 from edgar_mcp.upstream import parse_nport
+from edgar_mcp.upstream import SERIES_ID
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
-_SERIES_ID = re.compile(r"S\d{9}")
 _FORM = "NPORT-P"
 # A fund files a quarter's report within 60 days of its last month.
 _FILED_WITHIN = timedelta(days=75)
@@ -54,10 +53,7 @@ async def get_fund_holdings(
     limit: int,
     cursor: str | None,
 ) -> FundHoldingsResult:
-    """A fund's portfolio from its N-PORT-P for `quarter`, the latest when None, largest holdings
-    first, `limit` at a time from `cursor`. `fund` is a share class's ticker or a series id, read
-    through the series' own filings, or the ticker or CIK of a trust that files for one fund.
-    """
+    """A fund's N-PORT-P holdings for `quarter` or the latest, `limit` at a time from `cursor`."""
     period = quarter_end(quarter) if quarter else None
     classes = (await upstream.fund_tickers()).value
     series_id = _series_of(fund, classes=classes)
@@ -94,10 +90,11 @@ async def get_fund_holdings(
             for filing in listed.filings
         ]
         if (funds := _funds_reported(candidates)) > 1:
+            count = f"at least {funds}" if len(candidates) >= _FILINGS_READ else funds
             return _no_report(
                 trust,
                 reason="several_funds",
-                note=f"{trust.name} files N-PORT for {funds} funds. Pass the fund's ticker or "
+                note=f"{trust.name} files N-PORT for {count} funds. Pass the fund's ticker or "
                 "series id instead; find_company gives a fund's ticker.",
             )
     found = await _report_for(upstream, candidates, cik=trust.cik, period=period)
@@ -110,7 +107,9 @@ async def get_fund_holdings(
             "filings. Only registered funds file one; list_filings shows what it files.",
         )
     filing, report = found
-    holdings = sorted((_holding(row) for row in report.holdings), key=lambda row: -row.value_usd)
+    holdings = sorted(
+        (_holding(row) for row in report.holdings), key=lambda row: -(row.value_usd or 0.0)
+    )
     offset = decode_cursor(cursor, accession=filing.accession) if cursor else 0
     page = holdings[offset : offset + limit]
     end = offset + len(page)
@@ -143,7 +142,7 @@ async def get_fund_holdings(
 
 def _series_of(fund: str, *, classes: list[FundTicker]) -> str | None:
     text = fund.strip().upper()
-    if _SERIES_ID.fullmatch(text):
+    if SERIES_ID.fullmatch(text):
         return text
     ticker = normalize_ticker(text)
     return next((entry.series_id for entry in classes if entry.symbol == ticker), None)
@@ -159,9 +158,7 @@ def _funds_reported(candidates: list[_Candidate]) -> int:
 async def _report_for(
     upstream: Upstream, candidates: list[_Candidate], *, cik: int, period: date | None
 ) -> tuple[_Candidate, NportReport] | None:
-    """The newest report, or the newest of the quarter ending `period`. A series' filings don't
-    say their period, so up to `_REPORTS_TRIED` filed in the right months are read to find it.
-    """
+    """The newest original report, or the newest one of the quarter ending `period`."""
     if period is None:
         # An amendment can correct an old report, so the latest is the newest original.
         originals = [candidate for candidate in candidates if not candidate.form.endswith("/A")]
@@ -266,7 +263,9 @@ class FundHolding(BaseModel):
         "`OU` other units."
     )
     currency: str | None = Field(description="The currency the holding is denominated in.")
-    value_usd: float = Field(description="Its value at the period's end, in dollars.")
+    value_usd: float | None = Field(
+        description="Its value at the period's end, in dollars; null when the report gives none."
+    )
     pct_of_net_assets: float | None = Field(
         description="Its value as a percent of the fund's net assets: 8.4 means 8.4%."
     )

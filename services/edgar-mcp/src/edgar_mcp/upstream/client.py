@@ -34,6 +34,7 @@ from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.nport import parse_series_filings
+from edgar_mcp.upstream.nport import SERIES_ID
 from edgar_mcp.upstream.nport import SeriesFilings
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityPage
@@ -60,7 +61,6 @@ _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/com
 _DAY = 24 * 60 * 60
 # A filing never changes: its pages are kept until the cache's size cap evicts them.
 _YEAR = 365 * _DAY
-_SERIES_ID = re.compile(r"S\d{9}")
 _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HALF_HOUR = 30 * 60
 _SEC_ERROR_PAGE = re.compile(
@@ -199,10 +199,8 @@ class Upstream:
         )
 
     async def series_filings(self, series_id: str, *, form: str) -> Fetched[SeriesFilings | None]:
-        """The filings of `form` (and its amendments) a fund series filed, newest first, with
-        the trust that files them; None for a series the SEC doesn't know. Kept half an hour.
-        """
-        assert _SERIES_ID.fullmatch(series_id), series_id
+        """A fund series' filings of `form` and its amendments, newest first; None if unknown."""
+        assert SERIES_ID.fullmatch(series_id), series_id
         url = httpx2.URL(
             "https://www.sec.gov/cgi-bin/browse-edgar",
             params={
@@ -214,9 +212,12 @@ class Upstream:
                 "output": "atom",
             },
         )
-        return await self._get(
-            str(url), _read_series_filings, kind="series_filings", ttl_seconds=_HALF_HOUR
-        )
+        try:
+            return await self._get(
+                str(url), _read_series_filings, kind="series_filings", ttl_seconds=_HALF_HOUR
+            )
+        except _SeriesPageNotFeedError as page:
+            return Fetched(value=None, fetched_at=page.fetched_at)
 
     async def entity_search(self, name: str) -> Fetched[EntityPage]:
         """The 10 filers whose name best matches every word of `name`, kept for a day."""
@@ -471,10 +472,19 @@ def _document(cik: int, accession: str, file: str) -> str:
     return f"{_archive(cik, accession)}/{file}"
 
 
+class _SeriesPageNotFeedError(UpstreamError):
+    """The SEC answered a series with its HTML page, not a feed. Raised so it isn't cached."""
+
+    def __init__(self, fetched_at: datetime) -> None:
+        super().__init__("The SEC answered with a page, not a filing feed")
+        self.fetched_at: datetime = fetched_at
+
+
 def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | None]:
-    # The SEC answers an unknown series with its HTML search page.
+    # The SEC answers an unknown series with its HTML search page, but it sends that page for
+    # other reasons too, so no answer is kept.
     if response.content_type.startswith("text/html"):
-        return Fetched(value=None, fetched_at=response.fetched_at)
+        raise _SeriesPageNotFeedError(response.fetched_at)
     try:
         filings = parse_series_filings(response.body)
     except ValueError as error:

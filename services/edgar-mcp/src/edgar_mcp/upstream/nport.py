@@ -1,9 +1,9 @@
 """Form N-PORT-P as the SEC stores it: `primary_doc.xml` holds the whole report, the fund's
-assets and one `invstOrSec` per holding. And the SEC's feed of one series' filings, which finds a
-fund's report among the dozens its trust files each quarter in one request.
+assets and one `invstOrSec` per holding. And the SEC's feed of one series' filings.
 """
 
 from datetime import date
+import re
 from xml.etree.ElementTree import Element
 
 from pydantic import BaseModel
@@ -12,6 +12,8 @@ from edgar_mcp.upstream.xml_document import child
 from edgar_mcp.upstream.xml_document import local_name
 from edgar_mcp.upstream.xml_document import text_of
 from edgar_mcp.upstream.xml_document import xml_root
+
+SERIES_ID = re.compile(r"S\d{9}")
 
 
 class NportHolding(BaseModel):
@@ -23,7 +25,7 @@ class NportHolding(BaseModel):
     # `NS` shares, `PA` principal amount, `NC` contracts, `OU` other units.
     units: str | None
     currency: str | None
-    value_usd: float
+    value_usd: float | None
     # In percent of net assets: 0.0756 is 0.0756%.
     percent: float | None
     asset_category: str | None
@@ -46,7 +48,6 @@ class SeriesFiling(BaseModel):
     accession: str
     form: str
     filed: date
-    index_url: str
 
 
 class SeriesFilings(BaseModel):
@@ -78,9 +79,7 @@ def parse_nport(raw: bytes) -> NportReport:
 
 
 def parse_series_filings(raw: bytes) -> SeriesFilings:
-    """The Atom feed of `browse-edgar?action=getcompany&CIK={series id}`. Raises ValueError for
-    anything else, such as the HTML page the SEC answers for an unknown series.
-    """
+    """A series' Atom feed of filings. Raises ValueError for anything else, such as HTML."""
     root = xml_root(raw)
     company = child(root, "company-info")
     cik = text_of(company, "cik")
@@ -97,7 +96,6 @@ def parse_series_filings(raw: bytes) -> SeriesFilings:
                     accession=accession,
                     form=text_of(content, "filing-type") or "",
                     filed=date.fromisoformat(filed),
-                    index_url=text_of(content, "filing-href") or "",
                 )
             )
     return SeriesFilings(
@@ -116,7 +114,7 @@ def _holding(row: Element) -> NportHolding:
         balance=_float(text_of(row, "balance")),
         units=text_of(row, "units"),
         currency=text_of(row, "curCd"),
-        value_usd=_float(text_of(row, "valUSD")) or 0.0,
+        value_usd=_float(text_of(row, "valUSD")),
         percent=_float(text_of(row, "pctVal")),
         asset_category=text_of(row, "assetCat"),
         issuer_category=text_of(row, "issuerCat"),

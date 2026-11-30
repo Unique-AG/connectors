@@ -12,7 +12,7 @@ from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.nport import NportHolding
 from edgar_mcp.upstream.nport import NportReport
 from edgar_mcp.upstream.nport import parse_nport
-from edgar_mcp.upstream.nport import SeriesFilings
+from edgar_mcp.upstream.nport import SERIES_ID
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityHit
 from edgar_mcp.upstream.responses import Fetched
@@ -31,6 +31,7 @@ from edgar_mcp.upstream.thirteen_f import ThirteenFHolding
 __all__ = [
     "SEARCH_PAGE_SIZE",
     "SEARCH_WINDOW",
+    "SERIES_ID",
     "CompanyTicker",
     "EntityHit",
     "Fetched",
@@ -44,7 +45,6 @@ __all__ = [
     "SearchPage",
     "SearchSource",
     "SecRetrySettings",
-    "SeriesFilings",
     "Submissions",
     "SubmissionsFile",
     "ThirteenFCover",
@@ -53,4 +53,5 @@ __all__ = [
     "UpstreamError",
     "UpstreamSettings",
     "open_upstream",
+    "parse_nport",
 ]

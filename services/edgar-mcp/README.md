@@ -307,6 +307,25 @@ The server registers it only when `MCP_TOOLS` lists it.
   the same filing. A restatement filed since then replaces that filing as the quarter's report,
   so the cursor is refused, and the call must start again without it.
 
+### How get_fund_holdings picks a report
+
+- `fund` is a share class's ticker or a series id, read through the SEC's feed of that series'
+  own filings (one request instead of one per fund a trust files), or the ticker or CIK of a
+  trust that files for one fund, read through its filing list.
+- Without a quarter, the latest report is the newest original N-PORT-P. An amendment can correct
+  an old report, so it is not the latest.
+- A fund files a quarter's report within 60 days of its last month, and the SEC publishes it up to
+  60 days after the fiscal quarter. The filings from the quarter's start to 75 days after its end
+  are candidates, and at most 3 of them are read to find the quarter's report, because a series'
+  filings don't say their period.
+- A trust whose newest period has more than one original report files for several funds. The
+  answer is `several_funds` and asks for the fund's ticker or series id. The filing list read is
+  capped at 40, and the count says "at least" when it reaches the cap.
+- The series feed is kept 30 minutes, the ticker file a day, a report a year. A page the SEC sends
+  instead of the feed is not kept.
+- `pct_of_net_assets` is in percent. A holding without a value in the report has a null
+  `value_usd`.
+
 ## Routes
 
 | Path | |

@@ -105,7 +105,7 @@ FUND_PAGES: dict[str, bytes] = {
 }
 
 
-def _trust(
+def trust_submissions(
     cik: int, name: str, *, ticker: str | None, rows: list[tuple[str, str, str, str]]
 ) -> dict[str, object]:
     return {
@@ -132,7 +132,7 @@ def _trust(
 
 
 FUND_SUBMISSIONS = {
-    f"https://data.sec.gov/submissions/CIK{SPY_CIK:010}.json": _trust(
+    f"https://data.sec.gov/submissions/CIK{SPY_CIK:010}.json": trust_submissions(
         SPY_CIK,
         "SPDR S&P 500 ETF TRUST",
         ticker="SPY",
@@ -141,7 +141,7 @@ FUND_SUBMISSIONS = {
             (SPY_Q2, "2026-08-28", "2026-06-30", "NPORT-P"),
         ],
     ),
-    f"https://data.sec.gov/submissions/CIK{TWO_FUND_TRUST_CIK:010}.json": _trust(
+    f"https://data.sec.gov/submissions/CIK{TWO_FUND_TRUST_CIK:010}.json": trust_submissions(
         TWO_FUND_TRUST_CIK,
         "EXAMPLE TWO FUND TRUST",
         ticker=None,

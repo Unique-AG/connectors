@@ -11,6 +11,7 @@ from tests.fake_funds import TOTAL_MARKET
 from tests.fake_funds import TOTAL_MARKET_Q1_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q2
 from tests.fake_funds import TOTAL_MARKET_Q3
+from tests.fake_funds import trust_submissions
 from tests.fake_sec import FakeSec
 
 
@@ -116,6 +117,35 @@ async def test_asks_for_the_fund_of_a_trust_that_files_for_several(call_tool: Ca
 
     assert result["reason"] == "several_funds"
     assert "files N-PORT for 2 funds" in str(result["notes"])
+
+
+async def test_says_at_least_when_the_filing_list_read_ends_before_the_funds_do(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.answers["https://data.sec.gov/submissions/CIK0001234700.json"] = lambda: trust_submissions(
+        1234700,
+        "EXAMPLE BIG TRUST",
+        ticker=None,
+        rows=[
+            (f"0001234700-26-{number:06}", "2026-11-25", "2026-09-30", "NPORT-P")
+            for number in range(40)
+        ],
+    )
+
+    result = await call_tool("get_fund_holdings", {"fund": "1234700"})
+
+    assert result["reason"] == "several_funds"
+    assert "files N-PORT for at least 40 funds" in str(result["notes"])
+
+
+async def test_does_not_keep_a_page_the_sec_sends_instead_of_a_feed(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    for _ in range(2):
+        with pytest.raises(ToolError):
+            await call_tool("get_fund_holdings", {"fund": "S000999999"})
+
+    assert sec.urls().count(feed_url("S000999999")) == 2
 
 
 async def test_answers_a_quarter_without_a_report_with_a_reason(call_tool: CallTool) -> None:
