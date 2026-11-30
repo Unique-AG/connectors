@@ -86,7 +86,7 @@
             "toolWaitSeconds": {
               "type": ["number", "null"],
               "exclusiveMinimum": 0,
-              "description": "SEC_TOOL_WAIT_SECONDS. How long a tool call waits for its turn before answering that the SEC is busy. App default: 15."
+              "description": "SEC_TOOL_WAIT_SECONDS. How long a request waits for its turn before the call answers that the SEC is busy. Keep it under the MCP Hub's 30 s per tool call. App default: 20."
             },
             "throttlePauseSeconds": {
               "type": ["number", "null"],

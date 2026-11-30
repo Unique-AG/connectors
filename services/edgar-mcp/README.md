@@ -34,7 +34,7 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 | `SEC_USER_AGENT` | none, required | `Company Name admin@company.com` |
 | `SEC_REQUESTS_PER_SECOND` | `2` | This deployment's share of the SEC's 10 a second |
 | `SEC_MAX_CONCURRENT_REQUESTS` | `4` | SEC requests in flight at once |
-| `SEC_TOOL_WAIT_SECONDS` | `15` | How long a call waits for its turn before answering that the SEC is busy |
+| `SEC_TOOL_WAIT_SECONDS` | `20` | How long a request waits for its turn before the call answers that the SEC is busy. Keep it under the MCP Hub's 30 s per tool call |
 | `SEC_THROTTLE_PAUSE_SECONDS` | `600` | How long every request waits after the SEC answers 403 or 429 |
 | `SEC_LEASE_SECONDS` | `90` | How long after its slot a turn left by a process that died is given back |
 | `RESPONSE_CACHE_MAX_BYTES` | `2000000000` | Size of the Postgres cache of SEC answers, gzipped |

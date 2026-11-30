@@ -65,8 +65,9 @@ class PacerSettings(BaseSettings):
     # outlast one request: 3 times the client's 30 s timeout, which bounds each read, not the
     # whole answer.
     lease_seconds: float = Field(default=90, gt=0)
-    # How long a call waits for its turn before it answers that the SEC is busy.
-    tool_wait_seconds: float = Field(default=15, gt=0)
+    # How long a request waits for its turn before the call answers that the SEC is busy. The
+    # MCP Hub gives a tool call 30 s, so this leaves about 10 s for the request itself.
+    tool_wait_seconds: float = Field(default=20, gt=0)
 
 
 class _Turn(BaseModel):
