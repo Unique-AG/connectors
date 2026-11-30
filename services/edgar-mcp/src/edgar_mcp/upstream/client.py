@@ -40,6 +40,11 @@ class UpstreamError(ToolError):
 class Upstream:
     """The SEC's client. Every answer is read from the cache first; a miss is fetched once per
     URL at a time in this process, inside the deployment's pacer, and cached for `ttl_seconds`.
+
+    Ours rather than edgartools, which sends its requests itself under a limit counted in each
+    process. Its requests would skip the pacer and the cache, so the replicas and processes
+    together could go over the SEC's 10 requests a second for the whole company. It also brings
+    pandas and pyarrow, which nothing here needs.
     """
 
     def __init__(
