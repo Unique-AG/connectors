@@ -1,8 +1,13 @@
+from bisect import bisect_right
+from itertools import accumulate
 import re
+
+from pydantic import BaseModel
 
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.companies import main_tickers
 from edgar_mcp.contexts.companies import resolve_cik
+from edgar_mcp.contexts.documents.cross_reference import refers_elsewhere
 from edgar_mcp.contexts.documents.cursor import decode_cursor
 from edgar_mcp.contexts.documents.cursor import encode_cursor
 from edgar_mcp.contexts.documents.cursor import Position
@@ -12,8 +17,9 @@ from edgar_mcp.contexts.documents.models import Match
 from edgar_mcp.contexts.documents.models import SectionRef
 from edgar_mcp.contexts.documents.models import SectionText
 from edgar_mcp.contexts.documents.parsed import is_readable_file
-from edgar_mcp.contexts.documents.parsed import parsed_sections
+from edgar_mcp.contexts.documents.parsed import parsed_document
 from edgar_mcp.contexts.documents.sections import find_section
+from edgar_mcp.contexts.documents.sections import ParsedDocument
 from edgar_mcp.contexts.documents.sections import Section
 from edgar_mcp.contexts.documents.sections import WHOLE_DOCUMENT
 from edgar_mcp.contexts.filings import EIGHT_K_ITEM_TITLES
@@ -28,13 +34,23 @@ from edgar_mcp.upstream import UpstreamError
 PAGE_CHARACTERS = 20_000
 _MAX_MATCHES = 10
 _EXCERPT_CHARACTERS = 300
-# Shorter than this, an Item usually refers to another part of the filing.
+# Shorter than this, an Item usually refers to another part of the filing; longer than the
+# second, it holds its own content.
 _REFERRING_CHARACTERS = 600
+_POINTER_CHARACTERS = 1_500
 _DATA_TYPES = ("EX-101", "GRAPHIC", "XML", "ZIP", "JSON")
 # A straight or curly quote matches either, and a dash any dash or none, as filings vary.
 _QUOTES = {"'": "['‘’]", "‘": "['‘’]", "’": "['‘’]", '"': '["“”]', "“": '["“”]', "”": '["“”]'}
 _DASHES = frozenset("-‐‑–—")
 _ANY_DASH = "[-‐‑–—]?"
+_ANNUAL_REPORT = re.compile(r"annual\s+report|exhibit\s+13", re.IGNORECASE)
+_PROXY_STATEMENT = re.compile(r"proxy\s+statement", re.IGNORECASE)
+
+
+class _Occurrence(BaseModel):
+    section: Section
+    page_offset: int
+    excerpt: str
 
 
 async def get_filing(
@@ -61,44 +77,43 @@ async def get_filing(
     if filer is None:
         raise FilingNotFoundError(accession)
     position = decode_cursor(cursor, accession=accession) if cursor else None
-    reads_whole = position.section == WHOLE_DOCUMENT if position else document is not None
     main = _main_document(index)
     target = _document(index, position.file if position else document, main=main)
-    sections = await parsed_sections(
+    parsed = await parsed_document(
         upstream=upstream,
         persistence=persistence,
         cik=cik,
         accession=accession,
         document=target,
-        form=index.form if target.file == main.file and not reads_whole else None,
+        form=index.form if target.file == main.file else None,
     )
     ticker = (await main_tickers(upstream=upstream)).get(cik)
     company_ref = CompanyRef(cik=cik, name=filer.name, ticker=ticker)
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     filing = _filing_ref(index, company=company_ref, accession=accession, folder=folder, main=main)
+    page_of = _Pages(
+        parsed=parsed,
+        filing_title=filing.title,
+        url=f"{folder}/{target.file}",
+        target=target,
+        main=main,
+    )
     wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
-    chosen = find_section(sections, wanted) if wanted else None
-    url = f"{folder}/{target.file}"
-
-    def page_title(part: Section, offset: int) -> str:
-        words = _section_words(part, target=target, main=main)
-        pages = max(1, -(-len(part.text) // PAGE_CHARACTERS))
-        number = offset // PAGE_CHARACTERS + 1
-        return f"{filing.title}, {words}" + (f", page {number} of {pages}" if pages > 1 else "")
-
+    chosen = find_section(parsed, wanted) if wanted else None
     pages: list[SectionText] = []
     next_cursor = None
     if chosen is not None:
         offset = position.offset if position else 0
+        text = parsed.text(chosen)
         pages.append(
             SectionText(
-                title=page_title(chosen, offset),
+                title=page_of.title(chosen, offset),
                 section=chosen.section,
-                text=chosen.text[offset : offset + PAGE_CHARACTERS],
-                url=url,
+                text=text[offset : offset + PAGE_CHARACTERS],
+                url=page_of.document_url,
             )
         )
-        if offset + PAGE_CHARACTERS < len(chosen.text):
+        if offset + PAGE_CHARACTERS < len(text):
             next_cursor = encode_cursor(
                 Position(
                     accession=accession,
@@ -108,26 +123,13 @@ async def get_filing(
                 )
             )
     searched = chosen if section and position is None else None
-    within = [searched] if searched else sections
-    occurrences = _occurrences(within, phrase=find) if find else []
-    matches = [
-        Match(
-            title=page_title(part, offset),
-            section=part.section,
-            excerpt=excerpt,
-            url=url,
-            cursor=encode_cursor(
-                Position(accession=accession, file=target.file, section=part.section, offset=offset)
-            ),
-        )
-        for part, offset, excerpt in occurrences[:_MAX_MATCHES]
-    ]
+    occurrences = _occurrences(parsed, phrase=find, within=searched) if find else []
     return GetFilingResult(
         company=company_ref,
         filing=filing,
         sections=[
-            SectionRef(section=part.section, title=part.title, characters=len(part.text))
-            for part in sections
+            SectionRef(section=part.section, title=part.title, characters=page_of.characters(part))
+            for part in parsed.listed()
         ],
         documents=[
             DocumentRef(
@@ -140,12 +142,30 @@ async def get_filing(
             if _readable(doc)
         ],
         pages=pages,
-        matches=matches,
+        matches=[
+            Match(
+                title=page_of.title(found.section, found.page_offset),
+                section=found.section.section,
+                excerpt=found.excerpt,
+                url=page_of.document_url,
+                cursor=encode_cursor(
+                    Position(
+                        accession=accession,
+                        file=target.file,
+                        section=found.section.section,
+                        offset=found.page_offset,
+                    )
+                ),
+            )
+            for found in occurrences[:_MAX_MATCHES]
+        ],
         next_cursor=next_cursor,
         reason="section_not_found" if wanted and chosen is None else None,
         notes=_notes(
             index=index,
-            sections=sections,
+            parsed=parsed,
+            pages=page_of,
+            reads_main=target.file == main.file,
             chosen=chosen,
             wanted=wanted,
             find=find,
@@ -156,8 +176,121 @@ async def get_filing(
     )
 
 
+class _Pages:
+    """Titles and links of a document's pages, a page being `PAGE_CHARACTERS` of a section."""
+
+    def __init__(
+        self,
+        *,
+        parsed: ParsedDocument,
+        filing_title: str,
+        url: str,
+        target: FilingDocument,
+        main: FilingDocument,
+    ) -> None:
+        self._parsed: ParsedDocument = parsed
+        self._filing_title: str = filing_title
+        self.document_url: str = url
+        self._target: FilingDocument = target
+        self._main: FilingDocument = main
+        self._starts: list[int] = _line_starts(parsed.lines)
+
+    def characters(self, section: Section) -> int:
+        lines = sum(self._starts[end] - self._starts[start] for start, end in section.spans)
+        return max(0, lines - 1)
+
+    def title(self, section: Section, offset: int) -> str:
+        count = max(1, -(-self.characters(section) // PAGE_CHARACTERS))
+        words = self._words(section)
+        if count == 1:
+            return f"{self._filing_title}, {words}"
+        return f"{self._filing_title}, {words}, page {offset // PAGE_CHARACTERS + 1} of {count}"
+
+    def _words(self, section: Section) -> str:
+        if self._target.file != self._main.file:
+            return f"{self._target.type or 'document'} {self._target.file}"
+        if section.section == WHOLE_DOCUMENT:
+            return "main document"
+        codes = [code.removeprefix("II-") for code in (section.section, *section.also)]
+        if len(codes) == 1:
+            return f"Item {codes[0]} {section.title}"
+        return f"Items {', '.join(codes[:-1])} and {codes[-1]} {section.title}"
+
+
+def _occurrences(
+    parsed: ParsedDocument, *, phrase: str, within: Section | None
+) -> list[_Occurrence]:
+    """Where `phrase` occurs in `within`, or in the whole document under the Item holding it."""
+    pattern = _phrase_pattern(phrase)
+    if within is not None:
+        text = parsed.text(within)
+        return [
+            _Occurrence(
+                section=within,
+                page_offset=found.start() // PAGE_CHARACTERS * PAGE_CHARACTERS,
+                excerpt=_excerpt(text, found.start()),
+            )
+            for found in pattern.finditer(text)
+        ]
+    text = "\n".join(parsed.lines)
+    starts = _line_starts(parsed.lines)
+    spans = [
+        (part, start, end, before)
+        for part in parsed.sections
+        for start, end, before in _spans_with_offsets(part, starts)
+    ]
+    occurrences: list[_Occurrence] = []
+    for found in pattern.finditer(text):
+        line = bisect_right(starts, found.start()) - 1
+        holder, offset = next(
+            (
+                (part, before + found.start() - starts[start])
+                for part, start, end, before in spans
+                if start <= line < end
+            ),
+            (parsed.whole(), found.start()),
+        )
+        occurrences.append(
+            _Occurrence(
+                section=holder,
+                page_offset=offset // PAGE_CHARACTERS * PAGE_CHARACTERS,
+                excerpt=_excerpt(text, found.start()),
+            )
+        )
+    return occurrences
+
+
+def _phrase_pattern(phrase: str) -> re.Pattern[str]:
+    words = [
+        "".join(
+            _QUOTES.get(character) or (_ANY_DASH if character in _DASHES else re.escape(character))
+            for character in word
+        )
+        for word in phrase.split()
+    ]
+    return re.compile(r"\s+".join(words), re.IGNORECASE)
+
+
+def _spans_with_offsets(section: Section, starts: list[int]) -> list[tuple[int, int, int]]:
+    """Each span of `section`, with where it starts in the section's text."""
+    lengths = [starts[end] - starts[start] for start, end in section.spans]
+    return [
+        (start, end, before)
+        for (start, end), before in zip(section.spans, accumulate(lengths, initial=0), strict=False)
+    ]
+
+
+def _line_starts(lines: list[str]) -> list[int]:
+    """Where each line starts in the lines joined by newlines, then where the text would end."""
+    return list(accumulate((len(line) + 1 for line in lines), initial=0))
+
+
+def _excerpt(text: str, at: int) -> str:
+    start = max(0, at - _EXCERPT_CHARACTERS // 2)
+    return text[start : start + _EXCERPT_CHARACTERS].replace("\n", " ")
+
+
 def _readable(document: FilingDocument) -> bool:
-    """A text file of the filing that is not XBRL data, an image or the full submission."""
     return (
         bool(document.type)
         and not document.type.startswith(_DATA_TYPES)
@@ -208,35 +341,89 @@ def _filing_ref(
     )
 
 
-def _section_words(section: Section, *, target: FilingDocument, main: FilingDocument) -> str:
-    if target.file != main.file:
-        return f"{target.type or 'document'} {target.file}"
-    if section.section == WHOLE_DOCUMENT:
-        return "main document"
-    return f"Item {section.section.removeprefix('II-')} {section.title}"
-
-
-def _occurrences(sections: list[Section], *, phrase: str) -> list[tuple[Section, int, str]]:
-    """Each place `phrase` occurs: its section, the offset of its page and an excerpt."""
-    pattern = _phrase_pattern(phrase)
-    found: list[tuple[Section, int, str]] = []
-    for section in sections:
-        for match in pattern.finditer(section.text):
-            start = max(0, match.start() - _EXCERPT_CHARACTERS // 2)
-            excerpt = section.text[start : start + _EXCERPT_CHARACTERS].replace("\n", " ")
-            found.append((section, match.start() // PAGE_CHARACTERS * PAGE_CHARACTERS, excerpt))
-    return found
-
-
-def _phrase_pattern(phrase: str) -> re.Pattern[str]:
-    words = [
-        "".join(
-            _QUOTES.get(character) or (_ANY_DASH if character in _DASHES else re.escape(character))
-            for character in word
+def _notes(
+    *,
+    index: FilingIndex,
+    parsed: ParsedDocument,
+    pages: _Pages,
+    reads_main: bool,
+    chosen: Section | None,
+    wanted: str | None,
+    find: str | None,
+    searched: Section | None,
+    found: int,
+    listed_only: bool,
+) -> list[str]:
+    notes: list[str] = []
+    releases = [doc.file for doc in index.documents if doc.type.startswith("EX-99")]
+    if index.form.startswith("8-K") and releases:
+        notes.append(
+            f"This 8-K's announcement, such as a press release, is in {', '.join(releases)}: "
+            "pass it as `document` to read it."
         )
-        for word in phrase.split()
+    annual_reports = [doc.file for doc in index.documents if doc.type.startswith("EX-13")]
+    if index.form.startswith("10-K") and annual_reports:
+        notes.append(
+            f"This 10-K's annual report, which its Items may point to, is filed as "
+            f"{', '.join(annual_reports)}: pass it as `document` to read it."
+        )
+    if listed_only:
+        notes.append("Pass a section, such as one listed in `sections`, to read it.")
+    if wanted and chosen is None:
+        notes.append(f"No section '{wanted}' in this document; `sections` lists those it has.")
+    if chosen is not None:
+        notes.extend(_section_notes(parsed, pages, chosen, annual_reports=annual_reports))
+    if reads_main and not parsed.sections and index.form.startswith(("10-K", "10-Q", "8-K")):
+        notes.append("Its Items could not be told apart, so it is read as one document.")
+    left_out = sum(1 for doc in _listed(index) if not _readable(doc))
+    if left_out:
+        notes.append(
+            f"{left_out} XBRL data, image and full-submission files are left out of `documents`."
+        )
+    if find:
+        notes.extend(_find_notes(searched=searched, found=found))
+    return notes
+
+
+def _section_notes(
+    parsed: ParsedDocument, pages: _Pages, chosen: Section, *, annual_reports: list[str]
+) -> list[str]:
+    if chosen.source == "reference":
+        return [
+            f"Item {chosen.section} points to another part of the filing: this section is its "
+            "own text, then that part."
+        ]
+    if chosen.source == "index":
+        return [
+            "This filing gives its Items' pages in a cross-reference index: this section is the "
+            f"pages it gives for Item {chosen.section}, which may also be another Item's."
+        ]
+    if chosen.section == WHOLE_DOCUMENT or pages.characters(chosen) > _POINTER_CHARACTERS:
+        return []
+    text = parsed.text(chosen)
+    if len(text) >= _REFERRING_CHARACTERS and not refers_elsewhere(text):
+        return []
+    if annual_reports and _ANNUAL_REPORT.search(text):
+        return [
+            f"Item {chosen.section} points to the annual report, filed as "
+            f"{', '.join(annual_reports)}: pass it as `document` and `find` the heading this "
+            "Item names."
+        ]
+    if _PROXY_STATEMENT.search(text):
+        return [
+            f"Item {chosen.section} points to the proxy statement, a separate DEF 14A filing: "
+            "list_filings finds it."
+        ]
+    others = [part for part in parsed.sections if part.section != chosen.section]
+    longest = max(others, key=pages.characters, default=None)
+    if longest is None:
+        return []
+    return [
+        "This Item is short: it may point to another part of the filing. "
+        f"Item {longest.section}, the longest section ({pages.characters(longest):,} "
+        f"characters), may hold that part: use `find` with words from this Item, and pass "
+        f"`section` {longest.section} to search only there."
     ]
-    return re.compile(r"\s+".join(words), re.IGNORECASE)
 
 
 def _find_notes(*, searched: Section | None, found: int) -> list[str]:
@@ -258,49 +445,6 @@ def _find_notes(*, searched: Section | None, found: int) -> list[str]:
             f"{narrow}."
         ]
     return []
-
-
-def _notes(
-    *,
-    index: FilingIndex,
-    sections: list[Section],
-    chosen: Section | None,
-    wanted: str | None,
-    find: str | None,
-    searched: Section | None,
-    found: int,
-    listed_only: bool,
-) -> list[str]:
-    notes: list[str] = []
-    releases = [doc.file for doc in index.documents if doc.type.startswith("EX-99")]
-    if index.form.startswith("8-K") and releases:
-        notes.append(
-            f"This 8-K's announcement, such as a press release, is in {', '.join(releases)}: "
-            "pass it as `document` to read it."
-        )
-    if listed_only:
-        notes.append("Pass a section, such as one listed in `sections`, to read it.")
-    if wanted and chosen is None:
-        notes.append(f"No section '{wanted}' in this document; `sections` lists those it has.")
-    if chosen is not None and len(chosen.text) < _REFERRING_CHARACTERS and len(sections) > 1:
-        notes.append(
-            "This Item is short: it may refer to another part of the filing. Use `find` with "
-            "words from its text or title to read that part."
-        )
-    if (
-        len(sections) == 1
-        and sections[0].section == WHOLE_DOCUMENT
-        and index.form.startswith(("10-K", "10-Q", "8-K"))
-    ):
-        notes.append("Its Items could not be told apart, so it is read as one document.")
-    left_out = sum(1 for doc in _listed(index) if not _readable(doc))
-    if left_out:
-        notes.append(
-            f"{left_out} XBRL data, image and full-submission files are left out of `documents`."
-        )
-    if find:
-        notes.extend(_find_notes(searched=searched, found=found))
-    return notes
 
 
 class FilingNotFoundError(Exception):

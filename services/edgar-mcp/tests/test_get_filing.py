@@ -7,6 +7,7 @@ from tests.fake_filings import EIGHT_K
 from tests.fake_filings import RISK_SENTENCE
 from tests.fake_filings import SCHEDULE_13G
 from tests.fake_filings import TEN_K
+from tests.fake_filings import TEN_K_WITH_ANNUAL_REPORT
 from tests.fake_filings import TEN_Q
 from tests.fake_sec import FakeSec
 
@@ -151,6 +152,15 @@ async def test_says_so_when_a_phrase_is_nowhere(call_tool: CallTool) -> None:
     assert filing.notes[-1].startswith("Nothing matched: try other words")
 
 
+async def test_finds_a_phrase_before_the_first_item(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, find="MD&A")
+
+    [match] = filing.matches
+    assert match.section == "document"
+    opened = await read(call_tool, accession=TEN_K, cursor=match.cursor)
+    assert "MD&A" in opened.pages[0].text
+
+
 async def test_continues_the_main_document_opened_by_its_file_name(call_tool: CallTool) -> None:
     first = await read(call_tool, accession=TEN_K, document="aapl-20260926.htm")
     assert first.next_cursor is not None
@@ -179,6 +189,15 @@ async def test_names_the_company_asked_about_when_another_filer_is_listed_first(
 
     assert filing.company.name == "Apple Inc."
     assert filing.filing.title == "Apple Inc. SCHEDULE 13G, 2026-05-14"
+
+
+async def test_points_an_item_to_the_annual_report_it_refers_to(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K_WITH_ANNUAL_REPORT, section="7")
+
+    assert filing.notes[-1] == (
+        "Item 7 points to the annual report, filed as ex13.htm: pass it as `document` and "
+        "`find` the heading this Item names."
+    )
 
 
 async def test_answers_a_missing_section_with_a_reason_not_an_error(call_tool: CallTool) -> None:

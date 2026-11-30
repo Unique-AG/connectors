@@ -1,17 +1,28 @@
-"""Splits a filing's main document into its Items: `1A` in a 10-K, `2` and `II-1A` in a 10-Q,
-`2.02` in an 8-K. A filing names each Item at least twice, in its table of contents and in its
-body, and some repeat it in every page header. An Item's section is the run of its headings with
-the most text after it, which skips the table of contents and keeps the page headers inside.
-"""
+"""Splits a filing's main document into its Items, such as `1A` in a 10-K or `2.02` in an 8-K."""
 
 from itertools import accumulate
 import re
+from typing import Literal
 
 from pydantic import BaseModel
 
+from edgar_mcp.contexts.documents.cross_reference import contents_start
+from edgar_mcp.contexts.documents.cross_reference import cross_reference_index
+from edgar_mcp.contexts.documents.cross_reference import merge_spans
+from edgar_mcp.contexts.documents.cross_reference import PageMap
+from edgar_mcp.contexts.documents.cross_reference import pointed_pages
+from edgar_mcp.contexts.documents.cross_reference import REFERRED_HEADINGS
+from edgar_mcp.contexts.documents.cross_reference import refers_elsewhere
+from edgar_mcp.contexts.documents.cross_reference import Span
+from edgar_mcp.contexts.documents.text import DocumentText
 from edgar_mcp.contexts.filings import EIGHT_K_ITEM_TITLES
 
-_ITEM = re.compile(r"item\s+(\d{1,2}[a-c]?(?:\.\d{2})?)\s*[.:\-–—]?\s*(.{0,150})", re.IGNORECASE)
+_CODE = r"\d{1,2}[a-c]?(?:\.\d{2})?"
+# `Item 1A. Risk Factors`, and a heading for several Items such as `Items 1 and 2. Business`.
+_ITEM = re.compile(
+    rf"items?\s+({_CODE})((?:\s*(?:,|and|&)\s*(?:items?\s+)?{_CODE})*)\s*[.:\-–—]?\s*(.{{0,150}})",
+    re.IGNORECASE,
+)
 _PART = re.compile(r"part\s+(iv|iii|ii|i)\b", re.IGNORECASE)
 _MAX_HEADING_CHARS = 200
 WHOLE_DOCUMENT = "document"
@@ -61,41 +72,87 @@ TEN_Q_ITEMS = {
 class Section(BaseModel):
     section: str
     title: str
-    text: str
+    # The document's lines it holds, as [start, end) ranges in reading order.
+    spans: list[Span]
+    # Other Items its heading also names, such as `2` in `Items 1 and 2`.
+    also: list[str] = []
+    # `reference`: its own short text, then the part of the filing it points to. `index`: the
+    # pages the filing's cross-reference index gives for it.
+    source: Literal["heading", "reference", "index"] = "heading"
 
 
-def split_sections(lines: list[str], *, form: str) -> list[Section]:
-    """The document's Items in order, or one `document` section when it has none."""
-    headings = _headings(lines, form=form)
-    chosen = _longest_runs(headings, lines=lines)
-    if not chosen:
-        return [Section(section=WHOLE_DOCUMENT, title="Whole document", text="\n".join(lines))]
-    sections: list[Section] = []
-    for index, heading in enumerate(chosen):
-        end = chosen[index + 1].line if index + 1 < len(chosen) else len(lines)
-        sections.append(
-            Section(
-                section=heading.key,
-                title=_title(heading, form=form),
-                text="\n".join(lines[heading.line : end]),
-            )
+class ParsedDocument(BaseModel):
+    lines: list[str]
+    # Its Items in order; empty when it has none.
+    sections: list[Section]
+
+    def whole(self) -> Section:
+        return Section(section=WHOLE_DOCUMENT, title="Whole document", spans=[(0, len(self.lines))])
+
+    def listed(self) -> list[Section]:
+        return self.sections or [self.whole()]
+
+    def text(self, section: Section) -> str:
+        return "\n".join(line for start, end in section.spans for line in self.lines[start:end])
+
+    def offset_of(self, section: Section, line: int) -> int | None:
+        """Where `line` starts in `section`'s text, or None when the section does not hold it."""
+        before = 0
+        for start, end in section.spans:
+            if start <= line < end:
+                return before + sum(len(text) + 1 for text in self.lines[start:line])
+            before += sum(len(text) + 1 for text in self.lines[start:end])
+        return None
+
+
+def split_document(document: DocumentText, *, form: str) -> ParsedDocument:
+    """The document's Items in order, each where its text really is."""
+    lines = document.lines
+    annual = form.removesuffix("/A") == "10-K"
+    headings = _longest_runs(_headings(lines, form=form), lines=lines)
+    if not headings and annual:
+        headings = _contents_headings(document)
+    # A page header such as `Item 2, 3, 4` names Items that have their own headings.
+    own = {heading.key for heading in headings}
+    headings = [
+        heading.model_copy(update={"also": [code for code in heading.also if code not in own]})
+        for heading in headings
+    ]
+    sections = [
+        Section(
+            section=heading.key,
+            title=_title(heading, form=form),
+            spans=[
+                (
+                    heading.line,
+                    headings[index + 1].line if index + 1 < len(headings) else len(lines),
+                )
+            ],
+            also=heading.also,
         )
-    return sections
+        for index, heading in enumerate(headings)
+    ]
+    if annual:
+        sections = _where_items_point(sections, document)
+    return ParsedDocument(lines=lines, sections=sections)
 
 
-def find_section(sections: list[Section], requested: str) -> Section | None:
+def find_section(document: ParsedDocument, requested: str) -> Section | None:
     """The section named `requested`, any case; in a 10-Q, `1A` also finds `II-1A`."""
     wanted = requested.strip().upper().removeprefix("ITEM").strip().rstrip(".")
-    for section in sections:
-        if section.section.upper() == wanted:
+    if wanted == WHOLE_DOCUMENT.upper():
+        return document.whole()
+    for section in document.sections:
+        if wanted in (section.section.upper(), *section.also):
             return section
-    matches = [section for section in sections if section.section.upper() == f"II-{wanted}"]
+    matches = [part for part in document.sections if part.section.upper() == f"II-{wanted}"]
     return matches[0] if len(matches) == 1 else None
 
 
 class _Heading(BaseModel):
     line: int
     key: str
+    also: list[str]
     words: str
 
 
@@ -109,10 +166,31 @@ def _headings(lines: list[str], *, form: str) -> list[_Heading]:
         if part_match := _PART.match(line):
             part = part_match.group(1).upper()
         if item := _ITEM.fullmatch(line):
-            code = item.group(1).upper()
-            key = f"II-{code}" if quarterly and part == "II" else code
-            headings.append(_Heading(line=number, key=key, words=item.group(2).strip()))
+            prefix = "II-" if quarterly and part == "II" else ""
+            others: list[str] = re.findall(_CODE, item.group(2), re.IGNORECASE)
+            headings.append(
+                _Heading(
+                    line=number,
+                    key=f"{prefix}{item.group(1).upper()}",
+                    also=[f"{prefix}{code.upper()}" for code in others],
+                    words=item.group(3).strip(),
+                )
+            )
     return headings
+
+
+def _contents_headings(document: DocumentText) -> list[_Heading]:
+    """Where the table of contents links each Item, for a filing whose body never says `Item`."""
+    lines_by_anchor = {anchor.id: anchor.line for anchor in document.anchors}
+    starts: dict[str, int] = {}
+    for entry in document.contents:
+        line = lines_by_anchor.get(entry.anchor)
+        if line is not None and entry.item in TEN_K_ITEMS and line not in starts.values():
+            starts.setdefault(entry.item, line)
+    return sorted(
+        (_Heading(line=line, key=item, also=[], words="") for item, line in starts.items()),
+        key=lambda heading: heading.line,
+    )
 
 
 def _longest_runs(headings: list[_Heading], *, lines: list[str]) -> list[_Heading]:
@@ -141,8 +219,79 @@ def _longest_runs(headings: list[_Heading], *, lines: list[str]) -> list[_Headin
     return sorted((heading for heading, _ in best.values()), key=lambda heading: heading.line)
 
 
+def _where_items_point(sections: list[Section], document: DocumentText) -> list[Section]:
+    """A 10-K's Items with the parts of the filing they point to, rather than only the pointer."""
+    pages = PageMap(document)
+    if index := cross_reference_index(document, pages):
+        return [
+            Section(
+                section=row.item,
+                title=TEN_K_ITEMS.get(row.item) or row.title,
+                spans=row.spans,
+                source="index",
+            )
+            for row in index
+        ]
+    lines = document.lines
+    pointed: dict[str, Span] = {}
+    for section in sections:
+        [(own_start, own_end)] = section.spans
+        text = "\n".join(lines[own_start:own_end])
+        if not refers_elsewhere(text):
+            continue
+        span, start = pointed_pages(text, pages)
+        if span is None and start is None and section.section in REFERRED_HEADINGS:
+            start = contents_start(
+                lines, pages, item=section.section, avoid_page=pages.page_of(own_start)
+            )
+        if span is None and start is not None:
+            span = (start, _end_of_part_holding(sections, start))
+        if span is not None and span[0] < span[1] and (span[1] <= own_start or span[0] >= own_end):
+            pointed[section.section] = span
+    # Item 7's part runs on to the end of the financial section unless Item 8 starts inside it.
+    mdna, statements = pointed.get("7"), pointed.get("8")
+    if mdna and statements and mdna[0] < statements[0] < mdna[1]:
+        pointed["7"] = (mdna[0], statements[0])
+    taken = merge_spans(list(pointed.values()))
+    resolved: list[Section] = []
+    for section in sections:
+        if span := pointed.get(section.section):
+            resolved.append(
+                section.model_copy(update={"spans": [*section.spans, span], "source": "reference"})
+            )
+        elif spans := _without(section.spans, taken):
+            resolved.append(section.model_copy(update={"spans": spans}))
+    return resolved
+
+
+def _end_of_part_holding(sections: list[Section], line: int) -> int:
+    return next(
+        (end for section in sections for start, end in section.spans if start <= line < end),
+        line,
+    )
+
+
+def _without(spans: list[Span], taken: list[Span]) -> list[Span]:
+    """`spans` less every line in `taken`."""
+    left: list[Span] = []
+    for start, end in spans:
+        cursor = start
+        for taken_start, taken_end in taken:
+            if taken_end <= cursor or taken_start >= end:
+                continue
+            if taken_start > cursor:
+                left.append((cursor, taken_start))
+            cursor = max(cursor, taken_end)
+        if cursor < end:
+            left.append((cursor, end))
+    return left
+
+
 def _title(heading: _Heading, *, form: str) -> str:
     base = form.removesuffix("/A")
     table = {"10-K": TEN_K_ITEMS, "10-Q": TEN_Q_ITEMS, "8-K": EIGHT_K_ITEM_TITLES}.get(base, {})
     words = heading.words.rstrip(".").strip()
+    if heading.also:
+        named = [table.get(code) for code in (heading.key, *heading.also)]
+        return words or " and ".join(title for title in named if title) or f"Item {heading.key}"
     return table.get(heading.key) or words or f"Item {heading.key}"

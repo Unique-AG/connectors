@@ -1,4 +1,4 @@
-"""A document split into sections, cached in Postgres; a new parser version gets new keys."""
+"""A document split into its Items, cached in Postgres; a new parser version gets new keys."""
 
 import asyncio
 from datetime import datetime
@@ -6,8 +6,8 @@ from datetime import UTC
 
 from pydantic import TypeAdapter
 
-from edgar_mcp.contexts.documents.sections import Section
-from edgar_mcp.contexts.documents.sections import split_sections
+from edgar_mcp.contexts.documents.sections import ParsedDocument
+from edgar_mcp.contexts.documents.sections import split_document
 from edgar_mcp.contexts.documents.sections import WHOLE_DOCUMENT
 from edgar_mcp.contexts.documents.text import html_lines
 from edgar_mcp.contexts.documents.text import text_lines
@@ -16,8 +16,8 @@ from edgar_mcp.shared import CachedResponse
 from edgar_mcp.upstream import FilingDocument
 from edgar_mcp.upstream import Upstream
 
-PARSER_VERSION = 1
-_SECTIONS = TypeAdapter(list[Section])
+PARSER_VERSION = 2
+_PARSED = TypeAdapter(ParsedDocument)
 _YEAR = 365 * 24 * 60 * 60
 _HTML = (".htm", ".html")
 _TEXT = (".txt", ".xml")
@@ -35,7 +35,7 @@ class NotReadableError(Exception):
         )
 
 
-async def parsed_sections(
+async def parsed_document(
     *,
     upstream: Upstream,
     persistence: Persistence,
@@ -43,32 +43,32 @@ async def parsed_sections(
     accession: str,
     document: FilingDocument,
     form: str | None,
-) -> list[Section]:
-    """The document's Items when `form` is given and it has them, else one whole section."""
+) -> ParsedDocument:
+    """The document's lines, and its Items when `form` is given and it has them."""
     file = document.file
     if not is_readable_file(file):
         raise NotReadableError(file)
     key = f"parsed:{accession}:{file}:{form or WHOLE_DOCUMENT}:v{PARSER_VERSION}"
     cached = await persistence.response_cache.get(key)
     if cached is not None:
-        return _SECTIONS.validate_json(cached.body)
+        return _PARSED.validate_json(cached.body)
     raw = await upstream.document(cik, accession, file)
-    sections = await asyncio.to_thread(_parse, raw.body, file=file, form=form)
+    parsed = await asyncio.to_thread(_parse, raw.body, file=file, form=form)
     await persistence.response_cache.put(
         key,
         CachedResponse(
-            body=_SECTIONS.dump_json(sections),
+            body=_PARSED.dump_json(parsed),
             content_type="application/json",
             fetched_at=datetime.now(UTC),
         ),
         kind="parsed_filing",
         ttl_seconds=_YEAR,
     )
-    return sections
+    return parsed
 
 
-def _parse(raw: bytes, *, file: str, form: str | None) -> list[Section]:
-    lines = html_lines(raw) if file.lower().endswith(_HTML) else text_lines(raw)
+def _parse(raw: bytes, *, file: str, form: str | None) -> ParsedDocument:
+    document = html_lines(raw) if file.lower().endswith(_HTML) else text_lines(raw)
     if form is None:
-        return [Section(section=WHOLE_DOCUMENT, title="Whole document", text="\n".join(lines))]
-    return split_sections(lines, form=form)
+        return ParsedDocument(lines=document.lines, sections=[])
+    return split_document(document, form=form)

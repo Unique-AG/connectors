@@ -7,6 +7,7 @@ TEN_K = "0000320193-26-000026"
 EIGHT_K = "0000320193-26-000024"
 TEN_Q = "0000320193-26-000020"
 SCHEDULE_13G = "0001999999-26-000003"
+TEN_K_WITH_ANNUAL_REPORT = "0000320193-26-000030"
 RISK_SENTENCE = "Supply chain disruptions in Asia could affect the Company's results. "
 
 
@@ -51,7 +52,8 @@ def _item(code: str, title: str, body: str) -> str:
 TEN_K_DOCUMENT = (
     "<html><body>"
     '<div style="display:none"><ix:header>hidden XBRL header</ix:header></div>'
-    "<p>PART I</p><p>Item 1.</p><p>Business</p><p>Item 1A.</p><p>Risk Factors</p>"
+    "<p>PART I</p><p>Item 1.</p><p>Business</p>"
+    "<p>Item 1A.</p><p>Risk Factors</p>"
     "<p>Item 1B.</p><p>Unresolved Staff Comments</p><p>PART II</p><p>Item 7.</p><p>MD&amp;A</p>"
     "<p>PART I</p>"
     + _item("1", "Business", "The Company designs smartphones. " * 20)
@@ -123,6 +125,24 @@ FILING_PAGES: dict[str, bytes] = {
         rows=[("aapl-20260627.htm", "10-Q", "10-Q")],
     ),
     f"{ARCHIVE}/000032019326000020/aapl-20260627.htm": TEN_Q_DOCUMENT,
+    f"{ARCHIVE}/000032019326000030/{TEN_K_WITH_ANNUAL_REPORT}-index.htm": index_page(
+        form="10-K",
+        filed="2026-02-20",
+        period="2025-12-31",
+        items="",
+        rows=[("bank-10k.htm", "10-K", "10-K"), ("ex13.htm", "EX-13", "Annual Report")],
+    ),
+    f"{ARCHIVE}/000032019326000030/bank-10k.htm": (
+        "<html><body>"
+        + _item("1", "Business", "The Company takes deposits and makes loans. " * 20)
+        + _item(
+            "7",
+            "Management's Discussion and Analysis",
+            "Information in response to this Item 7 can be found in the 2025 Annual Report on "
+            "pages 22 to 59. That information is incorporated into this report by reference.",
+        )
+        + "</body></html>"
+    ).encode(),
     f"{ARCHIVE}/000199999926000003/{SCHEDULE_13G}-index.htm": index_page(
         form="SCHEDULE 13G",
         filed="2026-05-14",
