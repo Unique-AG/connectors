@@ -53,6 +53,9 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 - **Throttled means stop.** A 403 or 429 pauses every request of the deployment for
   `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error. A call already waiting for its turn
   checks for a pause before it sends.
+- **A crashed process blocks briefly.** A process that dies mid-request leaves its leases
+  behind. The next request reclaims them after `SEC_LEASE_SECONDS` (90), 3 times the 30 s
+  timeout, since that timeout bounds each read rather than the whole answer.
 - **One fetch per URL.** Calls in a process that want the same URL share one request.
 
 ## Routes

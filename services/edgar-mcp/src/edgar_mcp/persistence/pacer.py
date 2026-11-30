@@ -47,8 +47,10 @@ class PacerSettings(BaseSettings):
 
     requests_per_second: float = Field(default=2, gt=0, le=10)
     max_concurrent_requests: int = Field(default=4, ge=1, le=20)
-    # A lease older than this belongs to a process that died mid-request, and is reclaimed.
-    lease_seconds: float = Field(default=300, gt=0)
+    # A lease older than this belongs to a process that died mid-request, and is reclaimed. It
+    # counts from the request's slot, so it only has to outlast the request: 3 times the client's
+    # 30 s timeout, which bounds each connect and read rather than the whole answer.
+    lease_seconds: float = Field(default=90, gt=0)
     # How long a request waits for its turn before the call answers that the SEC is busy.
     tool_wait_seconds: float = Field(default=15, gt=0)
 
