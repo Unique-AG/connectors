@@ -1,9 +1,8 @@
-import asyncio
-from collections.abc import Coroutine, Iterable
 from datetime import date
 
 from pydantic import BaseModel
 
+from edgar_mcp.contexts.concurrently import gather
 from edgar_mcp.contexts.filings import FilingRef
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.contexts.holders.models import BeneficialOwner
@@ -55,7 +54,7 @@ async def get_beneficial_owners(
         filing for filing in listed.filings if not filing.accession.startswith(own_prefix)
     ]
     chosen = candidates[:_MAX_FILINGS]
-    reads = await _gather(_read(upstream=upstream, cik=cik, filing=filing) for filing in chosen)
+    reads = await gather(_read(upstream=upstream, cik=cik, filing=filing) for filing in chosen)
     latest: dict[str, BeneficialOwner] = {}
     for owner in (read.owner for read in reads if read.owner is not None):
         latest.setdefault(str(owner.holder_cik or owner.holder.lower()), owner)
@@ -83,18 +82,6 @@ async def get_beneficial_owners(
             else None,
         ),
     )
-
-
-async def _gather[T](calls: Iterable[Coroutine[object, object, T]]) -> list[T]:
-    """Runs `calls` at once, the pacer spacing their requests, and raises the first failure as
-    it is, such as the SEC being busy, rather than as a group.
-    """
-    try:
-        async with asyncio.TaskGroup() as group:
-            tasks = [group.create_task(call) for call in calls]
-    except ExceptionGroup as failed:
-        raise failed.exceptions[0] from failed
-    return [task.result() for task in tasks]
 
 
 async def _read(*, upstream: Upstream, cik: int, filing: FilingRef) -> _Read:
