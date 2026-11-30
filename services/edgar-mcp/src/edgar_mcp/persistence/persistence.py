@@ -4,7 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 import logging
-from typing import ClassVar
+from typing import ClassVar, Protocol, runtime_checkable
 
 from mcp_configs import from_environment
 from pydantic import BaseModel
@@ -16,8 +16,14 @@ from edgar_mcp.persistence.database import create_database
 from edgar_mcp.persistence.database import Database
 from edgar_mcp.persistence.database import DatabaseSettings
 from edgar_mcp.persistence.database import open_database
+from edgar_mcp.persistence.pacer import PacerSettings
+from edgar_mcp.persistence.pacer import PostgresPacer
+from edgar_mcp.persistence.response_cache import PostgresResponseCache
+from edgar_mcp.persistence.response_cache import ResponseCacheSettings
 from edgar_mcp.persistence.store import PostgresSignInStateTable
 from edgar_mcp.persistence.store import SignInStateTable
+from edgar_mcp.shared import RequestPacer
+from edgar_mcp.shared import ResponseCache
 
 _logger = logging.getLogger(__name__)
 
@@ -26,23 +32,40 @@ class PersistenceSettings(BaseModel):
     """Each store reads its own settings from the environment."""
 
     database: DatabaseSettings = Field(default_factory=lambda: from_environment(DatabaseSettings))
+    response_cache: ResponseCacheSettings = Field(default_factory=ResponseCacheSettings)
+    pacer: PacerSettings = Field(default_factory=PacerSettings)
+
+
+@runtime_checkable
+class ResponseCacheStore(ResponseCache, Protocol):
+    async def cull(self) -> None:
+        """Deletes the expired answers, then the least recently used past the cache's size."""
+        ...
 
 
 class Persistence(BaseModel):
-    """Every store the MCP owns, over one `database`. It exists before the server, so `/ready`
-    can check it; the server lifespan opens and closes it. `sign_in_state` is the key-value table
-    the auth provider's own store writes, kept here so its expired rows are culled.
+    """Every store the MCP owns, over one `database`. It exists before the server, since the SEC
+    client caches in it and paces by it; the server lifespan opens and closes it.
+    `sign_in_state` is the key-value table the auth provider's own store writes, kept here so its
+    expired rows are culled.
     """
 
     model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True, frozen=True)
 
     database: Database
     sign_in_state: SignInStateTable
+    response_cache: ResponseCacheStore
+    pacer: RequestPacer
 
 
 def create_persistence(settings: PersistenceSettings) -> Persistence:
     database = create_database(settings.database)
-    return Persistence(database=database, sign_in_state=PostgresSignInStateTable(database))
+    return Persistence(
+        database=database,
+        sign_in_state=PostgresSignInStateTable(database),
+        response_cache=PostgresResponseCache(database, settings.response_cache),
+        pacer=PostgresPacer(database, settings.pacer),
+    )
 
 
 @asynccontextmanager
@@ -72,4 +95,8 @@ async def cull_expired_entries_periodically(persistence: Persistence, *, every: 
             await persistence.sign_in_state.cull()
         except Exception:
             _logger.warning("Could not delete the expired sign-in state", exc_info=True)
+        try:
+            await persistence.response_cache.cull()
+        except Exception:
+            _logger.warning("Could not cull the cache of SEC answers", exc_info=True)
         await asyncio.sleep(every)

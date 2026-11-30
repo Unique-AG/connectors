@@ -32,7 +32,12 @@ other value when not null, so 0 and false still render.
 {{- end }}
 {{- end }}
 {{- $values := list
+  (list $config.sec.requestsPerSecond "SEC_REQUESTS_PER_SECOND")
+  (list $config.sec.maxConcurrentRequests "SEC_MAX_CONCURRENT_REQUESTS")
+  (list $config.sec.toolWaitSeconds "SEC_TOOL_WAIT_SECONDS")
+  (list $config.sec.throttlePauseSeconds "SEC_THROTTLE_PAUSE_SECONDS")
   (list $config.sec.timeoutSeconds "SEC_TIMEOUT_SECONDS")
+  (list $config.responseCache.maxBytes "RESPONSE_CACHE_MAX_BYTES")
   (list $config.rateLimit.toolCallsPerWindow "MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW")
   (list $config.rateLimit.windowSeconds "MCP_RATE_LIMIT_WINDOW_SECONDS")
 }}

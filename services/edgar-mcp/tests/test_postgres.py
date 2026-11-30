@@ -1,7 +1,9 @@
 """Against a real Postgres: a container, or the server `TEST_DB_URL` names."""
 
 import asyncio
-from collections.abc import AsyncGenerator, Generator
+from collections.abc import AsyncGenerator, Callable, Generator
+from contextlib import AbstractAsyncContextManager
+from contextlib import asynccontextmanager
 from contextlib import contextmanager
 from datetime import datetime
 from datetime import timedelta
@@ -25,9 +27,15 @@ from edgar_mcp.persistence import create_persistence
 from edgar_mcp.persistence import database_answers
 from edgar_mcp.persistence import DatabaseSettings
 from edgar_mcp.persistence import open_persistence
+from edgar_mcp.persistence import PacerSettings
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PersistenceSettings
+from edgar_mcp.persistence import ResponseCacheSettings
 from edgar_mcp.persistence.models import KeyValueRow
+from edgar_mcp.persistence.models import SecRequestLeaseRow
+from edgar_mcp.persistence.models import SecResponseRow
+from edgar_mcp.shared import CachedResponse
+from edgar_mcp.shared import SecBusyError
 
 _SERVICE_ROOT = Path(__file__).parent.parent
 
@@ -86,16 +94,53 @@ def database_url(server_url: str) -> Generator[str]:
         asyncio.run(_run_outside_a_transaction(server_url, f'DROP DATABASE "{name}" WITH (FORCE)'))
 
 
+type OpenPersistence = Callable[..., AbstractAsyncContextManager[Persistence]]
+
+
 @pytest.fixture
-async def persistence(database_url: str) -> AsyncGenerator[Persistence]:
-    settings = DatabaseSettings(
-        url=SecretStr(database_url),
-        _env_file=None,  # pyright: ignore[reportCallIssue]
-    )
-    persistence = create_persistence(PersistenceSettings(database=settings))
-    async with open_persistence(persistence):
+def open_one(database_url: str) -> OpenPersistence:
+    """Opens a `Persistence` with an engine of its own, as another process would."""
+
+    @asynccontextmanager
+    async def open_persistence_with(
+        *,
+        cache_max_bytes: int = 4_000_000_000,
+        requests_per_second: float = 10,
+        max_concurrent_requests: int = 4,
+        tool_wait_seconds: float = 15,
+    ) -> AsyncGenerator[Persistence]:
+        settings = PersistenceSettings(
+            database=DatabaseSettings(
+                url=SecretStr(database_url),
+                _env_file=None,  # pyright: ignore[reportCallIssue]
+            ),
+            response_cache=ResponseCacheSettings(
+                max_bytes=cache_max_bytes,
+                _env_file=None,  # pyright: ignore[reportCallIssue]
+            ),
+            # Constructed, not validated: the rate test runs above the SEC's 10 a second.
+            pacer=PacerSettings.model_construct(
+                requests_per_second=requests_per_second,
+                max_concurrent_requests=max_concurrent_requests,
+                lease_seconds=300,
+                tool_wait_seconds=tool_wait_seconds,
+            ),
+        )
+        persistence = create_persistence(settings)
+        async with open_persistence(persistence):
+            yield persistence
+
+    return open_persistence_with
+
+
+@pytest.fixture
+async def persistence(open_one: OpenPersistence) -> AsyncGenerator[Persistence]:
+    async with open_one() as persistence:
         async with persistence.database.begin() as session:
-            await session.execute(text("TRUNCATE kv_store"))
+            await session.execute(text("TRUNCATE kv_store, sec_response_cache, sec_request_leases"))
+            await session.execute(
+                text("UPDATE sec_pacer SET next_slot = now(), paused_until = NULL")
+            )
         yield persistence
 
 
@@ -130,3 +175,129 @@ async def test_the_cull_deletes_only_the_expired_sign_in_state(persistence: Pers
     async with persistence.database() as session:
         keys = set(await session.scalars(select(KeyValueRow.key)))
     assert keys == {"current", "forever"}
+
+
+@pytest.mark.usefixtures("persistence")
+async def test_two_processes_keep_to_the_rate_and_the_in_flight_cap_together(
+    open_one: OpenPersistence,
+) -> None:
+    rate, cap = 50, 4
+    starts: list[float] = []
+    in_flight = 0
+    most_in_flight = 0
+    loop = asyncio.get_running_loop()
+
+    async def send(other: Persistence) -> None:
+        nonlocal in_flight, most_in_flight
+        async with other.pacer.hold("document"):
+            starts.append(loop.time())
+            in_flight += 1
+            most_in_flight = max(most_in_flight, in_flight)
+            await asyncio.sleep(0.02)
+            in_flight -= 1
+
+    async with (
+        open_one(requests_per_second=rate, max_concurrent_requests=cap, tool_wait_seconds=60) as a,
+        open_one(requests_per_second=rate, max_concurrent_requests=cap, tool_wait_seconds=60) as b,
+    ):
+        await asyncio.gather(*(send(process) for process in (a, b) for _ in range(100)))
+
+    starts.sort()
+    busiest_second = max(
+        sum(1 for later in starts if start <= later < start + 1) for start in starts
+    )
+    assert len(starts) == 200
+    assert (len(starts) - 1) / (starts[-1] - starts[0]) <= rate
+    # The database spaces the slots exactly; the event loop's wake-ups can bunch two of them.
+    assert busiest_second <= rate * 1.1
+    assert most_in_flight <= cap
+
+
+async def test_reclaims_the_lease_of_a_process_that_died(persistence: Persistence) -> None:
+    now = datetime.now(UTC)
+    async with persistence.database.begin() as session:
+        await session.execute(
+            insert(SecRequestLeaseRow),
+            [
+                {
+                    "id": uuid.uuid4(),
+                    "holder": "a-pod-that-died",
+                    "kind": "document",
+                    "started_at": now - timedelta(minutes=6),
+                    "expires_at": now - timedelta(minutes=1),
+                }
+                for _ in range(4)
+            ],
+        )
+
+    async with persistence.pacer.hold("document"), persistence.database() as session:
+        holders = list(await session.scalars(select(SecRequestLeaseRow.holder)))
+
+    assert holders != [] and "a-pod-that-died" not in holders
+
+
+async def test_answers_busy_while_every_lease_is_held(open_one: OpenPersistence) -> None:
+    async with (
+        open_one(max_concurrent_requests=1, tool_wait_seconds=0.3) as persistence,
+        persistence.pacer.hold("document"),
+    ):
+        with pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+
+
+async def test_a_pause_holds_back_every_process(
+    persistence: Persistence, open_one: OpenPersistence
+) -> None:
+    await persistence.pacer.pause(60)
+
+    async with open_one(tool_wait_seconds=1) as other:
+        with pytest.raises(SecBusyError) as busy:
+            async with other.pacer.hold("submissions"):
+                pass
+
+    assert 55 < busy.value.retry_after_seconds <= 60
+
+
+async def test_caches_an_answer_gzipped_until_it_expires(persistence: Persistence) -> None:
+    body = b'{"name": "Apple Inc."}' * 100
+    fetched = datetime.now(UTC)
+    answer = CachedResponse(body=body, content_type="application/json", fetched_at=fetched)
+
+    await persistence.response_cache.put("https://a", answer, kind="submissions", ttl_seconds=60)
+    await persistence.response_cache.put("https://b", answer, kind="submissions", ttl_seconds=-1)
+
+    assert await persistence.response_cache.get("https://a") == answer
+    assert await persistence.response_cache.get("https://b") is None
+    async with persistence.database() as session:
+        stored = await session.scalar(
+            select(SecResponseRow.size_bytes).where(SecResponseRow.key == "https://a")
+        )
+    assert stored is not None and stored < len(body) / 10
+
+
+async def test_the_cull_keeps_the_most_recently_used_answers_within_the_size(
+    open_one: OpenPersistence, persistence: Persistence
+) -> None:
+    now = datetime.now(UTC)
+    answer = CachedResponse(body=bytes(range(256)) * 4, content_type="text/html", fetched_at=now)
+    for key in ("https://old", "https://new", "https://expired"):
+        await persistence.response_cache.put(
+            key, answer, kind="document", ttl_seconds=-1 if key.endswith("expired") else 60
+        )
+    async with persistence.database.begin() as session:
+        await session.execute(
+            text(
+                "UPDATE sec_response_cache SET last_used_at = now() - interval '1 hour' "
+                "WHERE key = 'https://old'"
+            )
+        )
+        one_body = await session.scalar(select(SecResponseRow.size_bytes).limit(1))
+    assert one_body is not None
+
+    async with open_one(cache_max_bytes=one_body) as small:
+        await small.response_cache.cull()
+
+    async with persistence.database() as session:
+        keys = set(await session.scalars(select(SecResponseRow.key)))
+    assert keys == {"https://new"}
