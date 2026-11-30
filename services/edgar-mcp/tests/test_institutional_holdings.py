@@ -9,6 +9,7 @@ from tests.fake_holdings import Q1_2026_RESTATED
 from tests.fake_holdings import Q2_2026
 from tests.fake_holdings import Q2_2026_NEW_HOLDINGS
 from tests.fake_holdings import Q3_2026
+from tests.fake_holdings import Q4_2025_ONLY_AMENDMENT
 from tests.fake_sec import FakeSec
 
 MANAGER = str(MANAGER_CIK)
@@ -89,6 +90,15 @@ async def test_names_an_amendment_that_only_adds_holdings(call_tool: CallTool) -
     assert f"The amendment {Q2_2026_NEW_HOLDINGS}, filed 2026-09-01, adds holdings" in str(
         result["notes"]
     )
+
+
+async def test_reads_the_amendment_of_a_quarter_without_its_report(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2025-Q4"}
+    )
+
+    assert filing(result)["accession"] == Q4_2025_ONLY_AMENDMENT
+    assert Q4_2025_ONLY_AMENDMENT not in str(result["notes"])
 
 
 async def test_shows_values_reported_in_thousands_in_dollars(call_tool: CallTool) -> None:

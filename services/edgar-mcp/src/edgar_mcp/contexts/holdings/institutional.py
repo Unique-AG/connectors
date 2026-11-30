@@ -121,28 +121,35 @@ async def get_institutional_holdings(
 async def _report_for_quarter(
     upstream: Upstream, candidates: list[FilingRef], *, cik: int
 ) -> tuple[FilingRef, list[str]]:
-    """The newest restatement of the quarter, else its original report; and notes naming each
-    later amendment that only added holdings. `candidates` are newest first.
+    """The newest restatement of the quarter, else its original report, else its newest
+    amendment; and notes naming each later amendment that only added holdings. `candidates` are
+    newest first.
     """
-    notes: list[str] = []
+    adding: list[FilingRef] = []
     for filing in candidates:
-        if not filing.form.endswith("/A"):
-            return filing, notes
-        index = (await upstream.filing_index(cik, filing.accession)).value
-        cover = None
-        if primary := _primary_document(index):
-            body = (await upstream.document(cik, filing.accession, primary)).body
-            try:
-                cover = parse_cover(body)
-            except ValueError:
-                cover = None
-        if cover is not None and cover.amendment_type == _RESTATEMENT:
-            return filing, notes
-        notes.append(
-            f"The amendment {filing.accession}, filed {filing.filed.isoformat()}, adds holdings "
-            "to this quarter's report and is not included: read it with get_filing."
-        )
-    return candidates[0], notes
+        if not filing.form.endswith("/A") or await _restates(upstream, filing, cik=cik):
+            break
+        adding.append(filing)
+    else:
+        filing, adding = adding[0], adding[1:]
+    notes = [
+        f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, adds "
+        "holdings to this quarter's report and is not included: read it with get_filing."
+        for amendment in adding
+    ]
+    return filing, notes
+
+
+async def _restates(upstream: Upstream, amendment: FilingRef, *, cik: int) -> bool:
+    index = (await upstream.filing_index(cik, amendment.accession)).value
+    primary = _primary_document(index)
+    if primary is None:
+        return False
+    body = (await upstream.document(cik, amendment.accession, primary)).body
+    try:
+        return parse_cover(body).amendment_type == _RESTATEMENT
+    except ValueError:
+        return False
 
 
 def _primary_document(index: FilingIndex) -> str | None:

@@ -13,6 +13,7 @@ Q2_2026 = "0001234500-26-000020"
 Q2_2026_NEW_HOLDINGS = "0001234500-26-000025"
 Q1_2026 = "0001234500-26-000010"
 Q1_2026_RESTATED = "0001234500-26-000015"
+Q4_2025_ONLY_AMENDMENT = "0001234500-26-000002"
 Q3_2022 = "0001234500-22-000003"
 Q3_2012 = "0001234500-12-000003"
 
@@ -23,6 +24,7 @@ _FILINGS = [
     (Q2_2026, "2026-08-14", "2026-06-30", "13F-HR"),
     (Q1_2026_RESTATED, "2026-06-01", "2026-03-31", "13F-HR/A"),
     (Q1_2026, "2026-05-15", "2026-03-31", "13F-HR"),
+    (Q4_2025_ONLY_AMENDMENT, "2026-02-20", "2025-12-31", "13F-HR/A"),
     (Q3_2022, "2022-11-14", "2022-09-30", "13F-HR"),
     (Q3_2012, "2012-11-14", "2012-09-30", "13F-HR"),
 ]
@@ -136,6 +138,12 @@ HOLDINGS_PAGES: dict[str, bytes] = {
         Q1_2026_RESTATED,
         _cover("03-31-2026", amendment="RESTATEMENT"),
         _table(_row("CONTOSO LTD", "987654321", value=3_500_000, shares=10_000)),
+    ),
+    **_filing(Q4_2025_ONLY_AMENDMENT, form="13F-HR/A", filed="2026-02-20", period="2025-12-31"),
+    **_documents(
+        Q4_2025_ONLY_AMENDMENT,
+        _cover("12-31-2025", amendment="NEW HOLDINGS"),
+        _table(_row("FABRIKAM INC", "111111111", value=700_000, shares=1_000)),
     ),
     **_filing(Q3_2022, form="13F-HR", filed="2022-11-14", period="2022-09-30"),
     **_documents(
