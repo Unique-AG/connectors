@@ -67,4 +67,4 @@ async def list_filings(
             limit=limit,
         )
     except (contexts.CompanyNotFoundError, contexts.InvalidCursorError) as error:
-        raise ToolError(str(error)) from error
+        raise ToolError(str(error)) from None
