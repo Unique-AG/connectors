@@ -9,7 +9,9 @@ written in one transaction:
   measures them, and never before `paused_until`, which is set after the SEC throttled us.
 - A **lease** in `sec_request_leases`: proof the turn is out. At most `max_concurrent_requests`
   exist, and a turn still waiting for its slot counts. A process that dies keeps its leases until
-  they expire, `lease_seconds` after their slot; the next turn taken deletes them.
+  they expire, `lease_seconds` after their slot; the next turn taken deletes them. A download
+  that streams for minutes takes a longer lease and renews it while data arrives, so a live
+  download never expires and a dead one does.
 
 Every turn locks the one `sec_pacer` row (`FOR UPDATE`) for the millisecond it takes to read and
 move `next_slot`, so two processes never get the same slot. Every time is the database's, so pods
@@ -44,6 +46,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from edgar_mcp.persistence.database import Database
 from edgar_mcp.persistence.models import SecPacerRow
 from edgar_mcp.persistence.models import SecRequestLeaseRow
+from edgar_mcp.shared import Lease
 from edgar_mcp.shared import SecBusyError
 
 _logger = logging.getLogger(__name__)
@@ -76,7 +79,25 @@ class _Turn(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
     lease_id: uuid.UUID
+    lease_seconds: float
     starts_in_seconds: float
+
+
+class _PostgresLease:
+    """The `Lease` of a turn: its row in `sec_request_leases`."""
+
+    def __init__(self, database: Database, turn: _Turn) -> None:
+        self._database: Database = database
+        self._turn: _Turn = turn
+
+    async def renew(self) -> None:
+        expires_at = _DATABASE_NOW + timedelta(seconds=self._turn.lease_seconds)
+        async with self._database.begin() as session:
+            await session.execute(
+                update(SecRequestLeaseRow)
+                .where(SecRequestLeaseRow.id == self._turn.lease_id)
+                .values(expires_at=expires_at)
+            )
 
 
 class _LockedPacer(BaseModel):
@@ -105,7 +126,7 @@ class PostgresPacer:
     @asynccontextmanager
     async def hold(
         self, kind: str, /, *, lease_seconds: float | None = None
-    ) -> AsyncGenerator[None]:
+    ) -> AsyncGenerator[Lease]:
         give_up_at = asyncio.get_running_loop().time() + self._settings.tool_wait_seconds
         turn = await self._take_turn(
             kind,
@@ -114,7 +135,7 @@ class PostgresPacer:
         )
         try:
             await self._wait_for_slot(turn)
-            yield
+            yield _PostgresLease(self._database, turn)
         finally:
             await self._give_back(turn)
 
@@ -170,7 +191,9 @@ class PostgresPacer:
                     expires_at=slot + timedelta(seconds=lease_seconds),
                 )
             )
-        return _Turn(lease_id=lease_id, starts_in_seconds=starts_in_seconds)
+        return _Turn(
+            lease_id=lease_id, lease_seconds=lease_seconds, starts_in_seconds=starts_in_seconds
+        )
 
     async def _wait_for_slot(self, turn: _Turn) -> None:
         """Sleeps until the turn's slot. If another request was throttled meanwhile, the call

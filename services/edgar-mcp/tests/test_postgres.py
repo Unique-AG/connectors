@@ -17,6 +17,7 @@ from alembic.config import Config
 import httpx2
 from pydantic import SecretStr
 import pytest
+from sqlalchemy import func
 from sqlalchemy import insert
 from sqlalchemy import select
 from sqlalchemy import text
@@ -28,6 +29,8 @@ from edgar_mcp.persistence import CompanyFactsEntry
 from edgar_mcp.persistence import create_persistence
 from edgar_mcp.persistence import database_answers
 from edgar_mcp.persistence import DatabaseSettings
+from edgar_mcp.persistence import LoadDue
+from edgar_mcp.persistence import LoadResult
 from edgar_mcp.persistence import open_persistence
 from edgar_mcp.persistence import PacerSettings
 from edgar_mcp.persistence import Persistence
@@ -351,29 +354,86 @@ async def test_stores_company_facts_and_their_entry_dates(persistence: Persisten
     assert await store.entry_dates() == {320193: second, 1: first}
 
 
-async def test_keeps_the_state_of_the_last_load(persistence: Persistence) -> None:
+DUE = LoadDue(
+    last_success_before=datetime(2026, 11, 30, 8, 30, tzinfo=UTC),
+    last_start_before=datetime(2026, 11, 30, 8, 0, tzinfo=UTC),
+)
+STARTED = datetime(2026, 11, 30, 9, 0, tzinfo=UTC)
+RESULT = LoadResult(
+    last_modified=datetime(2026, 11, 29, 6, 12, tzinfo=UTC),
+    companies_seen=20629,
+    companies_written=312,
+)
+
+
+async def test_records_a_claimed_load_and_its_success(persistence: Persistence) -> None:
     store = persistence.company_facts
-    state = BulkLoadState(
-        last_modified=datetime(2026, 11, 29, 6, 12, tzinfo=UTC),
-        started_at=datetime(2026, 11, 30, 8, 30, tzinfo=UTC),
-        companies_seen=20629,
-    )
 
     assert await store.load_state() == BulkLoadState()
-    await store.record_load(state)
-    await store.record_load(state.model_copy(update={"companies_written": 312}))
+    assert await store.claim_load(DUE, started_at=STARTED)
+    await store.record_success(RESULT, started_at=STARTED)
 
-    assert await store.load_state() == state.model_copy(update={"companies_written": 312})
+    state = await store.load_state()
+    assert state.model_dump(exclude={"finished_at"}) == {
+        "last_modified": RESULT.last_modified,
+        "started_at": STARTED,
+        "succeeded_at": STARTED,
+        "companies_seen": 20629,
+        "companies_written": 312,
+        "error": None,
+    }
+    assert state.finished_at is not None
 
 
-async def test_one_process_at_a_time_holds_the_load(
+async def test_one_process_claims_a_due_load(
     persistence: Persistence, open_one: OpenPersistence
 ) -> None:
     async with open_one() as other:
-        async with (
-            persistence.company_facts.hold_load_lock() as first,
-            other.company_facts.hold_load_lock() as second,
-        ):
-            assert (first, second) == (True, False)
-        async with other.company_facts.hold_load_lock() as after_release:
-            assert after_release
+        claims = await asyncio.gather(
+            persistence.company_facts.claim_load(DUE, started_at=STARTED),
+            other.company_facts.claim_load(DUE, started_at=STARTED + timedelta(seconds=1)),
+        )
+
+    assert sorted(claims) == [False, True]
+
+
+async def test_claims_no_load_once_one_succeeded_since_the_recompile(
+    persistence: Persistence,
+) -> None:
+    store = persistence.company_facts
+    assert await store.claim_load(DUE, started_at=STARTED)
+    await store.record_success(RESULT, started_at=STARTED)
+    next_hour = DUE.model_copy(update={"last_start_before": STARTED + timedelta(hours=1)})
+
+    assert not await store.claim_load(next_hour, started_at=STARTED + timedelta(hours=1))
+
+
+async def test_records_the_end_of_a_load_only_under_its_own_claim(
+    persistence: Persistence,
+) -> None:
+    store = persistence.company_facts
+    later = STARTED + timedelta(hours=1)
+    assert await store.claim_load(DUE, started_at=STARTED)
+    taken_over = DUE.model_copy(update={"last_start_before": later})
+    assert await store.claim_load(taken_over, started_at=later)
+
+    await store.record_failure("TimeoutError", started_at=STARTED)
+
+    state = await store.load_state()
+    assert (state.started_at, state.finished_at, state.error) == (later, None, None)
+
+
+async def test_renewing_a_lease_moves_its_expiry_a_full_lease_from_now(
+    persistence: Persistence,
+) -> None:
+    async with persistence.pacer.hold("bulk_zip", lease_seconds=1800) as lease:
+        async with persistence.database() as session:
+            before = await session.scalar(select(SecRequestLeaseRow.expires_at))
+        await lease.renew()
+        async with persistence.database() as session:
+            after = await session.scalar(select(SecRequestLeaseRow.expires_at))
+            now = await session.scalar(select(func.now()))
+
+    assert before is not None and after is not None and now is not None
+    assert after >= before
+    assert timedelta(minutes=29) < after - now <= timedelta(minutes=30)

@@ -149,7 +149,8 @@ volumes:
   - name: tmp
     emptyDir:
       sizeLimit: 64Mi
-  # The nightly download of the SEC's companyfacts.zip, about 1.3 GB, deleted once loaded.
+  # The nightly download of the SEC's companyfacts.zip, about 1.4 GB, deleted once loaded.
+  # The default volumeMounts mount it, so an overlay that sets volumes repeats it.
   - name: data
     emptyDir:
       sizeLimit: 2Gi

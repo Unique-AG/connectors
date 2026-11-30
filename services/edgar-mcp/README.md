@@ -62,16 +62,17 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 ## Financials: the nightly companyfacts load
 
 Financial figures are served from Postgres, never fetched per question. The SEC recompiles
-`companyfacts.zip` (about 1.3 GB, every company's XBRL facts) nightly. After 03:30 New York
-time, and at startup when the last load is older, one process downloads it to
-`COMPANY_FACTS_DOWNLOAD_DIR`, writes each company whose entry changed into `company_facts`, and
-deletes the file. A Postgres advisory lock keeps it to one process at a time. A failed load is
-tried again an hour later. `bulk_load_state` records each load, and the
-`edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last succeeded.
+`companyfacts.zip` (about 1.4 GB, every company's XBRL facts) nightly. After 03:30 New York
+time, and at startup when the last load is older, one process claims the load in
+`bulk_load_state`, downloads the file to `COMPANY_FACTS_DOWNLOAD_DIR`, writes each company whose
+entry changed into `company_facts`, and deletes the file. A failed load is tried again an hour
+later. The `edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last
+succeeded.
 
-Each company's JSON is stored gzipped, copied from the ZIP's own deflate stream rather than
-decompressed and compressed again: the first load of all 20,629 companies takes seconds, and the
-table is about the ZIP's size.
+Companies are read and written a chunk of about 8 MB at a time, so memory never holds the file.
+Each company's JSON is stored gzipped, copied from the ZIP's own deflate stream once its CRC-32
+checks out, rather than compressed again: the first load of all 20,629 companies takes seconds,
+and the table is about the ZIP's size.
 
 Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
 it.

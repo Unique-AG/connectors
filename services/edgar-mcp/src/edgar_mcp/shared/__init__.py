@@ -13,8 +13,9 @@ imports fastmcp, MCP or a layer above. Expose each name here, never the module i
 """
 
 from edgar_mcp.shared.contracts import CachedResponse
+from edgar_mcp.shared.contracts import Lease
 from edgar_mcp.shared.contracts import RequestPacer
 from edgar_mcp.shared.contracts import ResponseCache
 from edgar_mcp.shared.contracts import SecBusyError
 
-__all__ = ["CachedResponse", "RequestPacer", "ResponseCache", "SecBusyError"]
+__all__ = ["CachedResponse", "Lease", "RequestPacer", "ResponseCache", "SecBusyError"]

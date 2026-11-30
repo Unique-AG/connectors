@@ -32,6 +32,19 @@ class ResponseCache(Protocol):
 
 
 @runtime_checkable
+class Lease(Protocol):
+    """A turn held while its request is in flight. Unless renewed, it counts as abandoned by a
+    process that died a fixed time after its slot.
+    """
+
+    async def renew(self) -> None:
+        """Moves the time it counts as abandoned to a full lease from now, for a long download
+        that is still receiving data.
+        """
+        ...
+
+
+@runtime_checkable
 class RequestPacer(Protocol):
     """Every SEC request is sent inside `hold`, so the deployment's processes together keep to
     the SEC budget: at most so many requests a second, and so many in flight.
@@ -39,11 +52,11 @@ class RequestPacer(Protocol):
 
     def hold(
         self, kind: str, /, *, lease_seconds: float | None = None
-    ) -> AbstractAsyncContextManager[None]:
+    ) -> AbstractAsyncContextManager[Lease]:
         """Waits for a turn to send a request of `kind`, such as `submissions`, and holds it
         while the request is in flight. Raises `SecBusyError` rather than wait past the
         deployment's time budget, and keeps no turn it did not use. `lease_seconds` replaces the
-        usual time after which a turn counts as abandoned, for a long download.
+        usual lease, for a long download.
         """
         ...
 

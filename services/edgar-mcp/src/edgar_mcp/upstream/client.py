@@ -20,6 +20,7 @@ from pydantic import TypeAdapter
 from pydantic import ValidationError
 
 from edgar_mcp.shared import CachedResponse
+from edgar_mcp.shared import Lease
 from edgar_mcp.shared import RequestPacer
 from edgar_mcp.shared import ResponseCache
 from edgar_mcp.shared import SecBusyError
@@ -31,12 +32,14 @@ from edgar_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
 _THROTTLED = frozenset({403, 429})
+# The download's lease, renewed while data arrives. A stalled download ends at the read timeout.
 _DOWNLOAD_LEASE_SECONDS = 30 * 60
+_RENEW_DOWNLOAD_LEASE_EVERY_SECONDS = 60
 _DOWNLOAD_CHUNK_BYTES = 1 << 20
-# A 1.3 GB file: no limit on the whole read, only on each wait for bytes.
+# A 1.4 GB file: no limit on the whole read, only on each wait for bytes.
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
-COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
+_COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
 
 
 class UpstreamError(ToolError):
@@ -112,33 +115,26 @@ class Upstream:
             return response
 
     async def download_companyfacts(self, destination: Path) -> datetime:
-        """The SEC's nightly companyfacts.zip, about 1.3 GB: every company's XBRL facts."""
-        return await self.download(COMPANYFACTS_ZIP_URL, destination, kind="bulk_zip")
-
-    async def download(self, url: str, destination: Path, *, kind: str) -> datetime:
-        """Streams `url` to `destination`, uncached, in one turn of the pacer held for up to 30
-        minutes, and returns the file's Last-Modified. An error status or a transport error is
-        an UpstreamError; a partial file is deleted.
+        """Streams the SEC's nightly companyfacts.zip, about 1.4 GB of every company's XBRL
+        facts, to `destination`, uncached, and returns its Last-Modified. It is one request: one
+        turn of the pacer, whose lease is renewed while data arrives. An error status or a
+        transport error is an UpstreamError, and what was written stays for the caller to delete.
         """
-        request = self._http.build_request("GET", _sec_url(url), timeout=_DOWNLOAD_TIMEOUT)
+        kind = "bulk_zip"
+        request = self._http.build_request("GET", _COMPANYFACTS_ZIP_URL, timeout=_DOWNLOAD_TIMEOUT)
         try:
-            async with self._turn(kind, lease_seconds=_DOWNLOAD_LEASE_SECONDS):
+            async with self._turn(kind, lease_seconds=_DOWNLOAD_LEASE_SECONDS) as lease:
                 response = await self._http.send(request, stream=True)
                 try:
                     SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
                     if response.status_code in _THROTTLED:
                         await self._throttled(kind, response.status_code)
                     response.raise_for_status()
-                    with destination.open("wb") as file:
-                        async for chunk in response.aiter_bytes(_DOWNLOAD_CHUNK_BYTES):
-                            await asyncio.to_thread(file.write, chunk)
+                    await _stream_to(response, destination, lease=lease)
                 finally:
                     await response.aclose()
-        except BaseException as error:
-            destination.unlink(missing_ok=True)
-            if isinstance(error, (SecBusyError, httpx2.HTTPError)):
-                raise _upstream_error(error) from error
-            raise
+        except (SecBusyError, httpx2.HTTPError) as error:
+            raise _upstream_error(error) from error
         modified = response.headers.get("last-modified")
         return parsedate_to_datetime(modified) if modified else datetime.now(UTC)
 
@@ -173,16 +169,20 @@ class Upstream:
         )
 
     @asynccontextmanager
-    async def _turn(self, kind: str, *, lease_seconds: float | None = None) -> AsyncGenerator[None]:
+    async def _turn(
+        self, kind: str, *, lease_seconds: float | None = None
+    ) -> AsyncGenerator[Lease]:
         """The pacer's turn, with how long it took to get it, or to be refused it."""
         loop = asyncio.get_running_loop()
         waiting_since = loop.time()
         async with AsyncExitStack() as turn:
             try:
-                await turn.enter_async_context(self._pacer.hold(kind, lease_seconds=lease_seconds))
+                lease = await turn.enter_async_context(
+                    self._pacer.hold(kind, lease_seconds=lease_seconds)
+                )
             finally:
                 SEC_PACER_WAIT.labels(kind).observe(loop.time() - waiting_since)
-            yield
+            yield lease
 
     async def _throttled(self, kind: str, status: int) -> None:
         """Pauses every request of the deployment, then raises `SecBusyError`."""
@@ -193,6 +193,20 @@ class Upstream:
             extra={"kind": kind, "status": status, "pause_seconds": self._throttle_pause_seconds},
         )
         raise SecBusyError(self._throttle_pause_seconds)
+
+
+async def _stream_to(response: httpx2.Response, destination: Path, *, lease: Lease) -> None:
+    """Writes the body to `destination` a chunk at a time, renewing `lease` at most once every
+    `_RENEW_DOWNLOAD_LEASE_EVERY_SECONDS` while chunks keep arriving.
+    """
+    loop = asyncio.get_running_loop()
+    renewed_at = loop.time()
+    with destination.open("wb") as file:
+        async for chunk in response.aiter_bytes(_DOWNLOAD_CHUNK_BYTES):
+            await asyncio.to_thread(file.write, chunk)
+            if loop.time() - renewed_at >= _RENEW_DOWNLOAD_LEASE_EVERY_SECONDS:
+                await lease.renew()
+                renewed_at = loop.time()
 
 
 def _sec_url(url: str) -> httpx2.URL:
@@ -210,8 +224,14 @@ def _upstream_error(error: SecBusyError | httpx2.HTTPError) -> UpstreamError:
         status = f"{error.response.status_code} {error.response.reason_phrase}"
         message = f"The SEC answered {status} for GET {url}"
         # Not the body: a full-text search error can repeat the query, which may name a client.
+        headers = error.response.headers
         _LOGGER.warning(
-            "%s", message, extra={"content_type": error.response.headers.get("content-type", "")}
+            "%s",
+            message,
+            extra={
+                "content_type": headers.get("content-type", ""),
+                "body_bytes": headers.get("content-length"),
+            },
         )
         return UpstreamError(message)
     return UpstreamError(f"The SEC did not answer: {type(error).__name__}. Try again shortly.")

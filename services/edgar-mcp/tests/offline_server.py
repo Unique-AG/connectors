@@ -4,9 +4,10 @@
 does `uv run poe architecture`, which lists its tools.
 """
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from datetime import datetime
+from datetime import UTC
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -21,9 +22,12 @@ from edgar_mcp.mcp import ToolsSettings
 from edgar_mcp.persistence import Base
 from edgar_mcp.persistence import BulkLoadState
 from edgar_mcp.persistence import CompanyFactsEntry
+from edgar_mcp.persistence import LoadDue
+from edgar_mcp.persistence import LoadResult
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PostgresSignInStateTable
 from edgar_mcp.shared import CachedResponse
+from edgar_mcp.shared import Lease
 from edgar_mcp.shared import SecBusyError
 from edgar_mcp.upstream import SecRetrySettings
 from edgar_mcp.upstream import UpstreamSettings
@@ -106,46 +110,66 @@ class FakePacer:
         self.held: list[str] = []
         self.pauses: list[float] = []
         self.busy_for: float | None = None
+        self.renewals: int = 0
 
     @asynccontextmanager
     async def hold(
         self, kind: str, /, *, lease_seconds: float | None = None
-    ) -> AsyncGenerator[None]:
+    ) -> AsyncGenerator[Lease]:
         del lease_seconds
         if self.busy_for is not None:
             raise SecBusyError(self.busy_for)
         self.held.append(kind)
-        yield
+        yield _FakeLease(self)
 
     async def pause(self, seconds: float, /) -> None:
         self.pauses.append(seconds)
 
 
+class _FakeLease:
+    def __init__(self, pacer: FakePacer) -> None:
+        self._pacer: FakePacer = pacer
+
+    async def renew(self) -> None:
+        self._pacer.renewals += 1
+
+
 class FakeCompanyFactsStore:
-    """An in-memory `CompanyFactsStore`. `locked_elsewhere` stands for another process's load."""
+    """An in-memory `CompanyFactsStore`. `claimed_elsewhere` stands for another process that
+    claims each due load first.
+    """
 
     def __init__(self) -> None:
         self.entries: dict[int, CompanyFactsEntry] = {}
         self.state: BulkLoadState = BulkLoadState()
-        self.writes: list[list[int]] = []
-        self.locked_elsewhere: bool = False
+        self.claimed_elsewhere: bool = False
 
     async def entry_dates(self) -> dict[int, datetime]:
         return {cik: entry.zip_entry_date for cik, entry in self.entries.items()}
 
     async def upsert(self, entries: list[CompanyFactsEntry], /) -> None:
-        self.writes.append([entry.cik for entry in entries])
         self.entries |= {entry.cik: entry for entry in entries}
 
     async def load_state(self) -> BulkLoadState:
         return self.state
 
-    async def record_load(self, state: BulkLoadState, /) -> None:
-        self.state = state
+    async def claim_load(self, due: LoadDue, /, *, started_at: datetime) -> bool:
+        if self.claimed_elsewhere or not due.holds_for(self.state):
+            return False
+        self.state = self.state.model_copy(
+            update={"started_at": started_at, "finished_at": None, "error": None}
+        )
+        return True
 
-    @asynccontextmanager
-    async def hold_load_lock(self) -> AsyncGenerator[bool]:
-        yield not self.locked_elsewhere
+    async def record_success(self, result: LoadResult, /, *, started_at: datetime) -> None:
+        self._record_end(started_at, result.model_dump() | {"succeeded_at": started_at})
+
+    async def record_failure(self, error: str, /, *, started_at: datetime) -> None:
+        self._record_end(started_at, {"error": error})
+
+    def _record_end(self, started_at: datetime, values: Mapping[str, object]) -> None:
+        if self.state.started_at == started_at:
+            self.state = self.state.model_copy(update={**values, "finished_at": datetime.now(UTC)})
 
 
 @asynccontextmanager
