@@ -39,6 +39,8 @@ from edgar_mcp.upstream.nport import parse_nport
 from edgar_mcp.upstream.nport import parse_series_filings
 from edgar_mcp.upstream.nport import SERIES_ID
 from edgar_mcp.upstream.nport import SeriesFilings
+from edgar_mcp.upstream.ownership import OwnershipDocument
+from edgar_mcp.upstream.ownership import parse_ownership
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityPage
 from edgar_mcp.upstream.responses import Fetched
@@ -231,6 +233,17 @@ class Upstream:
             kind="entity_search",
             ttl_seconds=_DAY,
         )
+
+    async def ownership(self, cik: int, accession: str, file: str) -> Fetched[OwnershipDocument]:
+        """A Form 3, 4 or 5's ownership XML: its issuer, insiders and transactions. `file` is
+        the XML's name, such as `form4.xml`.
+        """
+        response = await self.document(cik, accession, file)
+        try:
+            ownership = parse_ownership(response.body)
+        except ValueError as error:
+            raise UpstreamError("Unexpected answer from the SEC: not an ownership XML") from error
+        return Fetched(value=ownership, fetched_at=response.fetched_at)
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
