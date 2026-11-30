@@ -1,0 +1,24 @@
+scenario: outlook_read_mail-shared-mailbox
+fixture: rec-tool-outlook_read_mail-shared-mailbox
+source: recorded
+target: graph
+recorded_at: '2026-11-30T10:19:22+00:00'
+scrub_version: 1.0.0
+replacements:
+  ids mapped: 23
+  keys dropped: 5
+  persona addresses: 16
+  persona names: 6
+  response headers dropped: 35
+  text kept: 12
+  text replaced: 2
+literals:
+- env:SEED_SHARED_UPN
+- inbox
+- seed-v1
+sdk_versions:
+  msgraph-sdk: 1.65.0
+  msgraph-core: 1.5.2
+  microsoft-kiota-http: 1.18.0
+  httpx: 0.28.1
+  fastmcp: 4.1.6

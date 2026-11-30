@@ -1,0 +1,80 @@
+[
+  {
+    "method": "GET",
+    "path": "/v1.0/users/shared@example.test/messages",
+    "query": {
+      "$search": "\"subject:\\\"Shared mailbox invoice request\\\"\"",
+      "$select": "id,subject,bodyPreview,from,toRecipients,receivedDateTime,isRead,hasAttachments,parentFolderId,webLink,importance,flag,categories,isDraft,sender,replyTo",
+      "$top": "5"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8"
+    },
+    "response_json": {
+      "value": [
+        {
+          "@odata.etag": "W/\"ITYESZVMHAMRymbvhdwGBxl/tdvk8uCcRMOUDXB1\"",
+          "bodyPreview": "Hello team, please send the invoice of the relaunch to the finance desk.",
+          "categories": ["seed-v1"],
+          "flag": {
+            "flagStatus": "notFlagged"
+          },
+          "from": {
+            "emailAddress": {
+              "address": "anna@example.test",
+              "name": "Anna Meier"
+            }
+          },
+          "hasAttachments": false,
+          "id": "AAMkAGAkVHt8QHLiJONvQOLqUVTjHx1cZTq1TEF3WFRmVkIzUeVtOCKXKNIJHTXWVYcJBshmMAv-5Pn8Tf66IwTBktngpoiWNef-nlpk5jLfDFZPXZRVYZNFgeysjvuRTvp-loxu3rIoKIWAEP4FBOB=",
+          "importance": "normal",
+          "isDraft": false,
+          "isRead": false,
+          "parentFolderId": "AQMkZYFgUImYMfAbJC0fObk9MFOzMbNbSnU1ZH8rHvZpBSBpZCZgDWEWWqWBWeNSB8IDym3ThZ-TmiQKndYTDGQW_6xCXGaJx--PcPb00jZAYGHJSEQFEE==",
+          "receivedDateTime": "2026-11-28T09:30:00Z",
+          "replyTo": [],
+          "sender": {
+            "emailAddress": {
+              "address": "anna@example.test",
+              "name": "Anna Meier"
+            }
+          },
+          "subject": "Shared mailbox invoice request",
+          "toRecipients": [
+            {
+              "emailAddress": {
+                "address": "shared@example.test",
+                "name": "seed-v1 shared"
+              }
+            }
+          ],
+          "webLink": "https://outlook.office365.com/owa/?ItemID=AAMkAGWsPFb0CFZpRNNmQXBtMAUyRk9fRRq9KCM5NMTkVuZkBkTsCEWTWMYDZHSNRSzPLppqRAj%2F7Rc6Un06BjISwowwbplUEov%2Ftvem7dKkTVLEXTVKGQVYkmourgzOTdp%2Fuekp1oWqRTVQCB4RDOF%3D&exvsurl=1&viewmodel=ReadMessageItem"
+        }
+      ]
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/v1.0/users/shared@example.test/translateExchangeIds",
+    "json": {
+      "InputIds": [
+        "AAMkAGAkVHt8QHLiJONvQOLqUVTjHx1cZTq1TEF3WFRmVkIzUeVtOCKXKNIJHTXWVYcJBshmMAv-5Pn8Tf66IwTBktngpoiWNef-nlpk5jLfDFZPXZRVYZNFgeysjvuRTvp-loxu3rIoKIWAEP4FBOB="
+      ],
+      "SourceIdType": "restId",
+      "TargetIdType": "restImmutableEntryId"
+    },
+    "status": 200,
+    "response_headers": {
+      "content-type": "application/json; odata.metadata=minimal; odata.streaming=true; IEEE754Compatible=false; charset=utf-8"
+    },
+    "response_json": {
+      "value": [
+        {
+          "sourceId": "AAMkAGAkVHt8QHLiJONvQOLqUVTjHx1cZTq1TEF3WFRmVkIzUeVtOCKXKNIJHTXWVYcJBshmMAv-5Pn8Tf66IwTBktngpoiWNef-nlpk5jLfDFZPXZRVYZNFgeysjvuRTvp-loxu3rIoKIWAEP4FBOB=",
+          "targetId": "RWnBUpDBRAVZEOFOSfmiMb5xjECfEE-IOs3HMQT16NL0u23Z-5N7iQVJsXNNXPQ-AVKH"
+        }
+      ]
+    }
+  }
+]

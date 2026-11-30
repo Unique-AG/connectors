@@ -15,7 +15,9 @@ if TYPE_CHECKING:
 
 TAG = "seed-v1"
 CASE = f"{TAG} case-"
-PHASES: tuple[str, ...] = ("mail-attach", "mail-people", "mail-prefs")
+PHASES: tuple[str, ...] = ("mail-attach", "mail-people", "mail-prefs", "mail-shared")
+SHARED_ENV = "SEED_SHARED_UPN"
+SHARED_OWNER = "mia"
 SPEC: Mapping[str, Any] = yaml.safe_load(
     (Path(__file__).resolve().parents[1] / "corpus" / "mail-extra.yaml").read_text(encoding="utf-8")
 )
@@ -210,11 +212,38 @@ def _reply(ctx: Context, owner: str) -> list[Step]:
     ]
 
 
+def _shared_inbox(ctx: Context, owner: str) -> str | None:
+    if owner != SHARED_OWNER or SHARED_ENV not in ctx.extras:
+        return None
+    return f"/users/{ctx.extra(SHARED_ENV)}/mailFolders/inbox/messages"
+
+
+def _shared(ctx: Context, owner: str) -> list[Step]:
+    inbox = _shared_inbox(ctx, owner)
+    if inbox is None:
+        return []
+    return [
+        Step("mail-shared", "lookup", "GET", inbox, tuple(TAGGED.items()), lookup="tagged"),
+        *(
+            Step(
+                "mail-shared",
+                "create",
+                "POST",
+                inbox,
+                body=_message(ctx, {**message, "to": [f"env:{SHARED_ENV}"]}, []),
+                key=f"mail:{message['id']}",
+            )
+            for message in SPEC["shared"]
+        ),
+    ]
+
+
 def steps(ctx: Context, owner: str, phases: set[str]) -> list[Step]:
     return [
         *(_attachments(ctx, owner) if "mail-attach" in phases else []),
         *(_sends(ctx, owner) if "mail-people" in phases else []),
         *(_reply(ctx, owner) if "mail-prefs" in phases else []),
+        *(_shared(ctx, owner) if "mail-shared" in phases else []),
     ]
 
 
@@ -257,6 +286,12 @@ def cleanup(
                     yield "POST", f"/me/messages/{item['id']}/permanentDelete", None
     if "mail-prefs" in phases and SPEC["reply"]["owner"] == owner:
         yield "PATCH", "/me/mailboxSettings", {"automaticRepliesSetting": {"status": "disabled"}}
+    inbox = _shared_inbox(ctx, owner)
+    if "mail-shared" in phases and inbox is not None:
+        keys = {f"mail:{one['id']}" for one in SPEC["shared"]}
+        for item in list(graph.get_all(inbox, TAGGED)):
+            if _seed_key(item) in keys:
+                yield "POST", f"{inbox}/{item['id']}/permanentDelete", None
 
 
 def _named(graph: Graph, path: str, params: Mapping[str, str]) -> list[str]:

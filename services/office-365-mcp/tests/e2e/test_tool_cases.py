@@ -15,7 +15,7 @@ from tests.conftest import RecordedSleeps
 from tests.e2e import test_scenarios
 from tests.e2e.recording import stand_in
 from tests.e2e.recording.cases import case_entries
-from tests.e2e.recording.record import persona_values, with_personas
+from tests.e2e.recording.record import persona_values, synthetic_extras, with_personas
 from tests.e2e.test_scenarios import HERE, build_server, items, mapping, patch_obo, run_chain
 
 _IDS = {
@@ -23,7 +23,7 @@ _IDS = {
     "anna": "00000000-a6b4-4b6e-8a2b-9e1c3f1e88e1",
     "tom": "00000000-e469-40d3-8f5b-9a7c5dac541e",
 }
-_PERSONAS = persona_values(stand_in.UPNS, {}, synthetic=True) | {
+_PERSONAS = persona_values(stand_in.UPNS, {}, synthetic=True, extras=synthetic_extras()) | {
     f"persona:{key}.id": one for key, one in _IDS.items()
 }
 _NEEDS_RE_RECORDING = frozenset(

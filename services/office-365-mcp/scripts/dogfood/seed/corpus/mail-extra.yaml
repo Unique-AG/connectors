@@ -97,3 +97,17 @@ reply:
 delivered:
   - "Offsite: budget for the dinner"
   - "Automatic reply: Offsite: budget for the dinner"
+
+shared:
+  - id: s1
+    from: anna
+    subject: Shared mailbox invoice request
+    body: {type: text, content: "Hello team, please send the invoice of the relaunch to the finance desk."}
+    received: "-2d 09:30"
+    read: false
+  - id: s2
+    from: tom
+    subject: Shared mailbox printer order
+    body: {type: text, content: "Hello team, the new printer for the second floor is on order."}
+    received: "-1d 14:00"
+    read: true

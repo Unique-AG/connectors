@@ -789,3 +789,23 @@ outlook_update_contact-add-home:
         result:
           home_phones: ["+41 44 555 01 04"]
           mobile_phone: "+41 79 555 01 05"
+
+outlook_list_mail-shared-mailbox:
+  chain:
+    - tool: outlook_list_mail
+      args: {mailbox: "env:SEED_SHARED_UPN", folder: inbox, category: seed-v1, limit: 5}
+
+outlook_read_mail-shared-mailbox:
+  chain:
+    - tool: outlook_list_mail
+      args: {mailbox: "env:SEED_SHARED_UPN", folder: inbox, category: seed-v1, limit: 1}
+    - tool: outlook_read_mail
+      args: {mailbox: "env:SEED_SHARED_UPN"}
+      bind: {uri: "$1.messages[0].uri"}
+
+outlook_search_mail-shared-mailbox:
+  needs: [mail-search-index]
+  chain:
+    - tool: outlook_search_mail
+      args: {mailbox: "env:SEED_SHARED_UPN", subject: Shared mailbox invoice request, limit: 5}
+      expect: {result: {"messages[*].subject": [Shared mailbox invoice request]}}
