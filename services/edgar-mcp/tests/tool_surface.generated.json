@@ -1134,8 +1134,15 @@
           "description": "The fund whose report this is.",
           "properties": {
             "name": {
-              "description": "The fund, e.g. `VANGUARD 500 INDEX FUND`.",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The fund, e.g. `VANGUARD 500 INDEX FUND`; null when it has no N-PORT-P to read its name from."
             },
             "series_id": {
               "anyOf": [
@@ -1197,7 +1204,7 @@
         "holdings": {
           "description": "This page of holdings, largest value first.",
           "items": {
-            "description": "One holding of the N-PORT report.",
+            "description": "One holding of the N-PORT report, a citation record.",
             "properties": {
               "asset_category": {
                 "anyOf": [
@@ -1208,7 +1215,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "`EC` equity, `DBT` debt, `STIV` short-term investment vehicle, `DE` derivative, and other N-PORT codes."
+                "description": "`EC` equity, `DBT` debt, `STIV` short-term investment vehicle, `DE` derivative, other N-PORT codes, or `OTHER: ` and the fund's own description."
               },
               "balance": {
                 "anyOf": [
@@ -1230,7 +1237,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The issuer's country, as an ISO code."
+                "description": "The issuer's country, as an ISO code; null when the report gives none."
               },
               "currency": {
                 "anyOf": [
@@ -1241,7 +1248,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "The currency the holding is denominated in."
+                "description": "The currency it is denominated in, which a `PA` balance is in, e.g. `JPY`."
               },
               "cusip": {
                 "anyOf": [
@@ -1253,6 +1260,17 @@
                   }
                 ],
                 "description": "Its CUSIP, when it has one."
+              },
+              "exchange_rate": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Units of `currency` per dollar that the report used; null for dollars."
               },
               "isin": {
                 "anyOf": [
@@ -1274,11 +1292,18 @@
                     "type": "null"
                   }
                 ],
-                "description": "`CORP` corporate, `UST` US Treasury, `USGA` US agency, `RF` registered fund, and other N-PORT codes."
+                "description": "`CORP` corporate, `UST` US Treasury, `USGA` US agency, `RF` registered fund, other N-PORT codes, or `OTHER: ` and the fund's own description, e.g. `OTHER: REIT`."
               },
               "name": {
-                "description": "The issuer, e.g. `NVIDIA Corp`.",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The issuer, e.g. `NVIDIA Corp`; for a derivative without one, its title."
               },
               "pct_of_net_assets": {
                 "anyOf": [
@@ -1291,7 +1316,7 @@
                 ],
                 "description": "Its value as a percent of the fund's net assets: 8.4 means 8.4%."
               },
-              "title": {
+              "security": {
                 "anyOf": [
                   {
                     "type": "string"
@@ -1301,6 +1326,10 @@
                   }
                 ],
                 "description": "The security, as the fund names it."
+              },
+              "title": {
+                "description": "The fund, form, period and holding, unique within the report, e.g. `VANGUARD 500 INDEX FUND NPORT-P 2026-09-30: NVIDIA Corp (67066G104)`.",
+                "type": "string"
               },
               "units": {
                 "anyOf": [
@@ -1313,6 +1342,10 @@
                 ],
                 "description": "What `balance` counts: `NS` shares, `PA` principal amount, `NC` contracts, `OU` other units."
               },
+              "url": {
+                "description": "The filing's index page on sec.gov.",
+                "type": "string"
+              },
               "value_usd": {
                 "anyOf": [
                   {
@@ -1322,22 +1355,25 @@
                     "type": "null"
                   }
                 ],
-                "description": "Its value at the period's end, in dollars; null when the report gives none."
+                "description": "Its value at the period's end, in dollars, which for a future or a swap is its unrealized gain or loss; null when the report gives none."
               }
             },
             "required": [
-              "name",
               "title",
+              "name",
+              "security",
               "cusip",
               "isin",
               "balance",
               "units",
               "currency",
+              "exchange_rate",
               "value_usd",
               "pct_of_net_assets",
               "asset_category",
               "issuer_category",
-              "country"
+              "country",
+              "url"
             ],
             "type": "object"
           },
@@ -1385,7 +1421,7 @@
               "type": "null"
             }
           ],
-          "description": "The calendar quarter the report falls in."
+          "description": "The calendar quarter the report falls in, or the quarter asked for."
         },
         "reason": {
           "anyOf": [
@@ -1396,7 +1432,7 @@
               "type": "null"
             }
           ],
-          "description": "`no_matching_filings` when there is no N-PORT-P for the quarter, `several_funds` for a trust that files for several funds; otherwise null."
+          "description": "`no_matching_filings` when there is no N-PORT-P for the quarter, `not_searched` when the filings read end before the quarter's (notes give the dates), `several_funds` for a trust that files for several funds; otherwise null."
         },
         "total_assets_usd": {
           "anyOf": [
