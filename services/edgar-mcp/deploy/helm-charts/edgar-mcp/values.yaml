@@ -51,7 +51,7 @@ mcpConfig:
     timeoutSeconds: null
   responseCache:
     # RESPONSE_CACHE_MAX_BYTES. Size of the Postgres cache of SEC answers, gzipped, past which
-    # each cull deletes the least recently read. App default: 4000000000.
+    # each cull deletes the least recently read. App default: 2000000000.
     maxBytes: null
   # MCP_TOOLS. The tools the server registers; one left out is never listed to a client. Empty
   # keeps the app default: find_company, list_filings, find_metrics, get_financials, get_filing.

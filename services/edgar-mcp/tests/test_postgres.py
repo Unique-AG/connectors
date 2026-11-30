@@ -104,7 +104,7 @@ def open_one(database_url: str) -> OpenPersistence:
     @asynccontextmanager
     async def open_persistence_with(
         *,
-        cache_max_bytes: int = 4_000_000_000,
+        cache_max_bytes: int = 2_000_000_000,
         requests_per_second: float = 10,
         max_concurrent_requests: int = 4,
         tool_wait_seconds: float = 15,

@@ -36,7 +36,7 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 | `SEC_MAX_CONCURRENT_REQUESTS` | `4` | SEC requests in flight at once |
 | `SEC_TOOL_WAIT_SECONDS` | `15` | How long a call waits for its turn before answering that the SEC is busy |
 | `SEC_THROTTLE_PAUSE_SECONDS` | `600` | How long every request waits after the SEC answers 403 or 429 |
-| `RESPONSE_CACHE_MAX_BYTES` | `4000000000` | Size of the Postgres cache of SEC answers, gzipped |
+| `RESPONSE_CACHE_MAX_BYTES` | `2000000000` | Size of the Postgres cache of SEC answers, gzipped |
 | `MCP_TOOLS` | the five core tools | The tools to register, comma-separated |
 | `MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW` | `30` | Tool calls per user per window |
 

@@ -35,7 +35,7 @@ class ResponseCacheSettings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = shared_config("RESPONSE_CACHE_")
 
     # Past this size of gzipped bodies, each cull deletes the least recently read answers.
-    max_bytes: int = Field(default=4_000_000_000, ge=1)
+    max_bytes: int = Field(default=2_000_000_000, ge=1)
 
 
 class PostgresResponseCache:

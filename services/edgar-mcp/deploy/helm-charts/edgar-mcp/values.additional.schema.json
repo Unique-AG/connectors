@@ -109,7 +109,7 @@
             "maxBytes": {
               "type": ["integer", "null"],
               "minimum": 1,
-              "description": "RESPONSE_CACHE_MAX_BYTES. Size of the cached bodies, gzipped, past which each cull deletes the least recently read. App default: 4000000000."
+              "description": "RESPONSE_CACHE_MAX_BYTES. Size of the cached bodies, gzipped, past which each cull deletes the least recently read. App default: 2000000000."
             }
           },
           "additionalProperties": false
