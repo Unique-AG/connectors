@@ -1,4 +1,3 @@
-import asyncio
 from datetime import date
 
 from pydantic import BaseModel
@@ -12,11 +11,8 @@ from edgar_mcp.contexts.holdings.paging import encode_cursor
 from edgar_mcp.contexts.holdings.paging import quarter_end
 from edgar_mcp.contexts.holdings.paging import quarter_name
 from edgar_mcp.upstream import FilingIndex
-from edgar_mcp.upstream import parse_cover
-from edgar_mcp.upstream import parse_information_table
 from edgar_mcp.upstream import ThirteenFHolding
 from edgar_mcp.upstream import Upstream
-from edgar_mcp.upstream import UpstreamError
 
 # 13F filings since this day give values in dollars; earlier ones in thousands.
 _DOLLARS_SINCE = date(2023, 1, 3)
@@ -82,13 +78,7 @@ async def get_institutional_holdings(
                 "Read it with get_filing.",
             ],
         )
-    raw = await upstream.document(listed.company.cik, chosen.accession, table)
-    try:
-        rows = await asyncio.to_thread(parse_information_table, raw.body)
-    except ValueError as error:
-        raise UpstreamError(
-            "Unexpected answer from the SEC: not a 13F information table"
-        ) from error
+    rows = await upstream.thirteen_f_table(listed.company.cik, chosen.accession, table)
     scale = 1 if chosen.filed >= _DOLLARS_SINCE else 1000
     if scale != 1:
         notes.append("This 13F reported values in thousands of dollars; they are shown in dollars.")
@@ -139,11 +129,8 @@ async def _restates(upstream: Upstream, amendment: FilingRef, *, cik: int) -> bo
     primary = _primary_document(index)
     if primary is None:
         return False
-    body = (await upstream.document(cik, amendment.accession, primary)).body
-    try:
-        return parse_cover(body).amendment_type == _RESTATEMENT
-    except ValueError:
-        return False
+    cover = await upstream.thirteen_f_cover(cik, amendment.accession, primary)
+    return cover.amendment_type == _RESTATEMENT
 
 
 def _primary_document(index: FilingIndex) -> str | None:

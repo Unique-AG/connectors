@@ -5,11 +5,16 @@ since filers write the same schema with and without namespace prefixes.
 
 from datetime import date
 from datetime import datetime
+import re
 from xml.etree.ElementTree import Element
 from xml.etree.ElementTree import fromstring
 from xml.etree.ElementTree import ParseError
 
 from pydantic import BaseModel
+
+# The information table's root element, near the start of the document.
+_TABLE_ROOT = re.compile(rb"<(?:[\w.-]+:)?informationTable[\s>]")
+_TABLE_ROOT_WITHIN = 64 * 1024
 
 
 class ThirteenFCover(BaseModel):
@@ -57,6 +62,11 @@ def parse_cover(raw: bytes) -> ThirteenFCover:
         entries=_int(_text(summary, "tableEntryTotal")),
         total_value=_int(_text(summary, "tableValueTotal")),
     )
+
+
+def looks_like_information_table(raw: bytes) -> bool:
+    """A cheap check, for a body too large to parse on the event loop."""
+    return _TABLE_ROOT.search(raw, 0, _TABLE_ROOT_WITHIN) is not None
 
 
 def parse_information_table(raw: bytes) -> list[ThirteenFHolding]:

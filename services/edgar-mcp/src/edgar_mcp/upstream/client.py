@@ -42,6 +42,11 @@ from edgar_mcp.upstream.responses import FundTickersFile
 from edgar_mcp.upstream.responses import SearchPage
 from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.settings import UpstreamSettings
+from edgar_mcp.upstream.thirteen_f import looks_like_information_table
+from edgar_mcp.upstream.thirteen_f import parse_cover
+from edgar_mcp.upstream.thirteen_f import parse_information_table
+from edgar_mcp.upstream.thirteen_f import ThirteenFCover
+from edgar_mcp.upstream.thirteen_f import ThirteenFHolding
 
 _LOGGER = logging.getLogger(__name__)
 _THROTTLED = frozenset({403, 429})
@@ -69,6 +74,7 @@ _SEARCH_URL = "https://efts.sec.gov/LATEST/search-index"
 # Full-text search pages 100 documents at a time, and none past the 10,000th.
 SEARCH_PAGE_SIZE = 100
 SEARCH_WINDOW = 10_000
+_NOT_A_TABLE = "Unexpected answer from the SEC: not a 13F information table"
 
 
 class UpstreamError(ToolError):
@@ -200,11 +206,31 @@ class Upstream:
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
-        if not _FILE_NAME.fullmatch(file):
-            raise ValueError(f"{file} is not a document name")
         return await self._get(
-            f"{_archive(cik, accession)}/{file}", _read_document, kind="document", ttl_seconds=_YEAR
+            _document(cik, accession, file), _read_document, kind="document", ttl_seconds=_YEAR
         )
+
+    async def thirteen_f_cover(self, cik: int, accession: str, file: str) -> ThirteenFCover:
+        """A 13F's cover and summary page, its XML primary document."""
+        return await self._get(
+            _document(cik, accession, file),
+            _read_thirteen_f_cover,
+            kind="thirteen_f_cover",
+            ttl_seconds=_YEAR,
+        )
+
+    async def thirteen_f_table(self, cik: int, accession: str, file: str) -> list[ThirteenFHolding]:
+        """Every row of a 13F's information table, in the filer's order."""
+        body = await self._get(
+            _document(cik, accession, file),
+            _check_thirteen_f_table,
+            kind="thirteen_f_table",
+            ttl_seconds=_YEAR,
+        )
+        try:
+            return await asyncio.to_thread(parse_information_table, body)
+        except ValueError as error:
+            raise UpstreamError(_NOT_A_TABLE) from error
 
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
@@ -386,6 +412,26 @@ def _read_filing_index(response: CachedResponse) -> Fetched[FilingIndex]:
     except ValueError as error:
         raise UpstreamError("Unexpected answer from the SEC: not a filing index") from error
     return Fetched(value=index, fetched_at=response.fetched_at)
+
+
+def _read_thirteen_f_cover(response: CachedResponse) -> ThirteenFCover:
+    try:
+        return parse_cover(response.body)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a 13F cover page") from error
+
+
+def _check_thirteen_f_table(response: CachedResponse) -> bytes:
+    # Up to about 9 MB: parsed in a worker thread once this cheap check passes.
+    if not looks_like_information_table(response.body):
+        raise UpstreamError(_NOT_A_TABLE)
+    return response.body
+
+
+def _document(cik: int, accession: str, file: str) -> str:
+    if not _FILE_NAME.fullmatch(file):
+        raise ValueError(f"{file} is not a document name")
+    return f"{_archive(cik, accession)}/{file}"
 
 
 def _archive(cik: int, accession: str) -> str:

@@ -30,6 +30,10 @@ _FILINGS = [
 ]
 
 
+def document_url(accession: str, file: str) -> str:
+    return f"{_ARCHIVE}/{accession.replace('-', '')}/{file}"
+
+
 def manager_submissions() -> dict[str, object]:
     rows = [
         (accession, filed, period, form, "", "primary_doc.xml", form)

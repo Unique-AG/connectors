@@ -4,6 +4,7 @@ from fastmcp.exceptions import ToolError
 import pytest
 
 from tests.conftest import CallTool
+from tests.fake_holdings import document_url
 from tests.fake_holdings import HOLDINGS_PAGES
 from tests.fake_holdings import MANAGER_CIK
 from tests.fake_holdings import manager_submissions
@@ -15,6 +16,7 @@ from tests.fake_holdings import Q4_2025_ONLY_AMENDMENT
 from tests.fake_sec import FakeSec
 
 MANAGER = str(MANAGER_CIK)
+SEC_ERROR_PAGE = b"<html><body>Your request originates from an undeclared tool.</body></html>"
 
 
 @pytest.fixture(autouse=True)
@@ -175,3 +177,33 @@ async def test_refuses_a_cursor_whose_offset_is_not_ascii_digits(call_tool: Call
 
     with pytest.raises(ToolError, match="Invalid cursor"):
         await call_tool("get_institutional_holdings", {"manager": MANAGER, "cursor": forged})
+
+
+async def test_fails_on_an_error_page_in_place_of_the_table_and_reads_it_next_time(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    table = document_url(Q3_2026, "table.xml")
+    sec.pages = {**HOLDINGS_PAGES, table: SEC_ERROR_PAGE}
+
+    with pytest.raises(ToolError, match="not a 13F information table"):
+        await call_tool("get_institutional_holdings", {"manager": MANAGER})
+    sec.pages = HOLDINGS_PAGES
+    result = await call_tool("get_institutional_holdings", {"manager": MANAGER})
+
+    assert result["positions_count"] == 3
+
+
+async def test_fails_on_an_error_page_in_place_of_an_amendment_s_cover_and_reads_it_next_time(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    cover = document_url(Q1_2026_RESTATED, "primary_doc.xml")
+    sec.pages = {**HOLDINGS_PAGES, cover: SEC_ERROR_PAGE}
+
+    with pytest.raises(ToolError, match="not a 13F cover page"):
+        await call_tool("get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q1"})
+    sec.pages = HOLDINGS_PAGES
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q1"}
+    )
+
+    assert filing(result)["accession"] == Q1_2026_RESTATED
