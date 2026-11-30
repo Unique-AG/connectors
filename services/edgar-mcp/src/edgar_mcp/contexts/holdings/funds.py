@@ -150,9 +150,10 @@ def _series_of(fund: str, *, classes: list[FundTicker]) -> str | None:
 
 
 def _funds_reported(candidates: list[_Candidate]) -> int:
-    """How many funds a trust files for: its reports for the latest period."""
-    latest = candidates[0].period if candidates else None
-    return sum(1 for candidate in candidates if candidate.period == latest) if latest else 0
+    """How many funds a trust files for: its original reports for the latest period."""
+    originals = [candidate for candidate in candidates if not candidate.form.endswith("/A")]
+    latest = originals[0].period if originals else None
+    return sum(1 for candidate in originals if candidate.period == latest) if latest else 0
 
 
 async def _report_for(
@@ -162,9 +163,10 @@ async def _report_for(
     say their period, so up to `_REPORTS_TRIED` filed in the right months are read to find it.
     """
     if period is None:
-        return (
-            (candidates[0], await _read(upstream, candidates[0], cik=cik)) if candidates else None
-        )
+        # An amendment can correct an old report, so the latest is the newest original.
+        originals = [candidate for candidate in candidates if not candidate.form.endswith("/A")]
+        latest = (originals or candidates or [None])[0]
+        return (latest, await _read(upstream, latest, cik=cik)) if latest else None
     first_day = date(period.year, period.month - 2, 1)
 
     def in_quarter(day: date) -> bool:

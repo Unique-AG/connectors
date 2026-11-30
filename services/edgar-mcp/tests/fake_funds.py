@@ -8,6 +8,7 @@ VANGUARD_CIK = 36405
 TOTAL_MARKET = "S000002848"
 TOTAL_MARKET_Q3 = "0000036405-26-000700"
 TOTAL_MARKET_Q2 = "0000036405-26-000500"
+TOTAL_MARKET_Q1_AMENDED = "0000036405-26-000710"
 SPY_CIK = 884394
 SPY_Q3 = "0001410368-26-123764"
 SPY_Q2 = "0001410368-26-089410"
@@ -21,13 +22,14 @@ def feed_url(series_id: str) -> str:
     )
 
 
-def _feed(cik: int, name: str, filings: list[tuple[str, str]]) -> bytes:
+def _feed(cik: int, name: str, filings: list[tuple[str, str, str]]) -> bytes:
+    """`filings`: accession, filing date and form, newest first."""
     entries = "".join(
         f'<entry><content type="text/xml"><accession-number>{accession}</accession-number>'
         f"<filing-date>{filed}</filing-date><filing-href>https://www.sec.gov/Archives/edgar/data/"
         f"{cik}/{accession.replace('-', '')}/{accession}-index.htm</filing-href>"
-        "<filing-type>NPORT-P</filing-type></content></entry>"
-        for accession, filed in filings
+        f"<filing-type>{form}</filing-type></content></entry>"
+        for accession, filed, form in filings
     )
     return (
         '<?xml version="1.0" encoding="ISO-8859-1" ?><feed xmlns="http://www.w3.org/2005/Atom">'
@@ -78,11 +80,18 @@ FUND_PAGES: dict[str, bytes] = {
     feed_url(TOTAL_MARKET): _feed(
         VANGUARD_CIK,
         "VANGUARD INDEX FUNDS",
-        [(TOTAL_MARKET_Q3, "2026-11-27"), (TOTAL_MARKET_Q2, "2026-08-28")],
+        [
+            (TOTAL_MARKET_Q1_AMENDED, "2026-11-30", "NPORT-P/A"),
+            (TOTAL_MARKET_Q3, "2026-11-27", "NPORT-P"),
+            (TOTAL_MARKET_Q2, "2026-08-28", "NPORT-P"),
+        ],
     ),
     feed_url("S000999999"): b"<!DOCTYPE HTML><html><title>Company Information:</title></html>",
     _document(VANGUARD_CIK, TOTAL_MARKET_Q3): nport(
         series=TOTAL_MARKET_NAME, period="2026-09-30", net_assets=1000.0, holdings=HOLDINGS
+    ),
+    _document(VANGUARD_CIK, TOTAL_MARKET_Q1_AMENDED): nport(
+        series=TOTAL_MARKET_NAME, period="2026-03-31", net_assets=850.0, holdings=HOLDINGS[:1]
     ),
     _document(VANGUARD_CIK, TOTAL_MARKET_Q2): nport(
         series=TOTAL_MARKET_NAME, period="2026-06-30", net_assets=900.0, holdings=HOLDINGS[:1]
@@ -97,7 +106,7 @@ FUND_PAGES: dict[str, bytes] = {
 
 
 def _trust(
-    cik: int, name: str, *, ticker: str | None, rows: list[tuple[str, str, str]]
+    cik: int, name: str, *, ticker: str | None, rows: list[tuple[str, str, str, str]]
 ) -> dict[str, object]:
     return {
         "cik": f"{cik:010}",
@@ -110,12 +119,12 @@ def _trust(
                         accession,
                         filed,
                         period,
-                        "NPORT-P",
+                        form,
                         "",
                         "xslFormNPORT-P_X01/primary_doc.xml",
                         "",
                     )
-                    for accession, filed, period in rows
+                    for accession, filed, period, form in rows
                 ]
             )
         },
@@ -127,15 +136,19 @@ FUND_SUBMISSIONS = {
         SPY_CIK,
         "SPDR S&P 500 ETF TRUST",
         ticker="SPY",
-        rows=[(SPY_Q3, "2026-11-25", "2026-09-30"), (SPY_Q2, "2026-08-28", "2026-06-30")],
+        rows=[
+            (SPY_Q3, "2026-11-25", "2026-09-30", "NPORT-P"),
+            (SPY_Q2, "2026-08-28", "2026-06-30", "NPORT-P"),
+        ],
     ),
     f"https://data.sec.gov/submissions/CIK{TWO_FUND_TRUST_CIK:010}.json": _trust(
         TWO_FUND_TRUST_CIK,
         "EXAMPLE TWO FUND TRUST",
         ticker=None,
         rows=[
-            ("0001234600-26-000002", "2026-11-25", "2026-09-30"),
-            ("0001234600-26-000001", "2026-11-25", "2026-09-30"),
+            ("0001234600-26-000003", "2026-11-28", "2026-09-30", "NPORT-P/A"),
+            ("0001234600-26-000002", "2026-11-25", "2026-09-30", "NPORT-P"),
+            ("0001234600-26-000001", "2026-11-25", "2026-09-30", "NPORT-P"),
         ],
     ),
 }

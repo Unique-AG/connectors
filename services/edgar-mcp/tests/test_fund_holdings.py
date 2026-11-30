@@ -8,6 +8,7 @@ from tests.fake_funds import FUND_SUBMISSIONS
 from tests.fake_funds import SPY_Q2
 from tests.fake_funds import SPY_Q3
 from tests.fake_funds import TOTAL_MARKET
+from tests.fake_funds import TOTAL_MARKET_Q1_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q2
 from tests.fake_funds import TOTAL_MARKET_Q3
 from tests.fake_sec import FakeSec
@@ -85,6 +86,15 @@ async def test_reads_a_series_report_for_an_earlier_quarter(call_tool: CallTool)
 
     assert filing(result)["accession"] == TOTAL_MARKET_Q2
     assert result["net_assets_usd"] == 900.0
+
+
+async def test_takes_the_newest_original_report_as_the_latest_not_a_later_amendment(
+    call_tool: CallTool,
+) -> None:
+    latest = await call_tool("get_fund_holdings", {"fund": "VTI"})
+
+    assert latest["quarter"] == "2026-Q3"
+    assert filing(latest)["accession"] != TOTAL_MARKET_Q1_AMENDED
 
 
 async def test_reads_a_trust_that_is_one_fund_by_its_ticker(call_tool: CallTool) -> None:
