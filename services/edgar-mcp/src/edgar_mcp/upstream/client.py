@@ -235,9 +235,7 @@ class Upstream:
         )
 
     async def ownership(self, cik: int, accession: str, file: str) -> Fetched[OwnershipDocument]:
-        """A Form 3, 4 or 5's ownership XML: its issuer, insiders and transactions. `file` is
-        the XML's name, such as `form4.xml`.
-        """
+        """A Form 3, 4 or 5's ownership XML; `file` is its name, such as `form4.xml`."""
         response = await self.document(cik, accession, file)
         try:
             ownership = parse_ownership(response.body)

@@ -48,7 +48,7 @@ class OwnershipDocument(BaseModel):
 
 
 def parse_ownership(raw: bytes) -> OwnershipDocument:
-    """Raises ValueError for a document that is not an ownership XML."""
+    """The ownership document in `raw`; ValueError when it is not one."""
     try:
         root = fromstring(raw)
     except ParseError as error:
