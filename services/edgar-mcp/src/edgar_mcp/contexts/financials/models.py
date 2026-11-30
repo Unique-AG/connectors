@@ -36,7 +36,8 @@ class FinancialValue(BaseModel):
 class Missing(BaseModel):
     metric: str | None = Field(description="The metric; null when the whole company is missing.")
     reason: str = Field(
-        description="`no_financial_data`: the company files no XBRL financials; "
+        description="`not_loaded`: the nightly company facts are not loaded yet; "
+        "`no_financial_data`: the company files no XBRL financials; "
         "`metric_not_reported`: it reports none of the metric's concepts; "
         "`no_data_for_periods`: it reports the metric, but not for this kind of period."
     )

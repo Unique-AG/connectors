@@ -12,6 +12,7 @@ METRIC_ALIASES: dict[str, list[str]] = {
         # A bank's total; it may report contract revenue too, for its fees alone.
         "us-gaap:RevenuesNetOfInterestExpense",
         "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+        "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
         "us-gaap:SalesRevenueNet",
         "ifrs-full:Revenue",
     ],
@@ -60,6 +61,29 @@ METRIC_ALIASES: dict[str, list[str]] = {
         "ifrs-full:ResearchAndDevelopmentExpense",
     ],
     "shares_outstanding": ["dei:EntityCommonStockSharesOutstanding"],
+}
+
+# At a bank, contract revenue is its fees alone: its revenue is mostly net interest income.
+BANK_FEES_ONLY = frozenset(
+    {
+        "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
+        "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
+    }
+)
+NET_INTEREST_INCOME = "us-gaap:InterestIncomeExpenseNet"
+
+# Concepts an alias falls back to that measure something else, and what.
+FALLBACK_CAVEATS = {
+    "us-gaap:NetIncomeLossAvailableToCommonStockholdersBasic": "is after preferred dividends",
+    "ifrs-full:ProfitLoss": "includes the share of non-controlling interests",
+    "us-gaap:StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": (
+        "includes non-controlling interests"
+    ),
+    "us-gaap:CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents": (
+        "includes restricted cash"
+    ),
+    "us-gaap:PaymentsToAcquireProductiveAssets": "includes intangible and other productive assets",
+    "us-gaap:EarningsPerShareBasicAndDiluted": "is one figure for basic and diluted",
 }
 
 _CONCEPT = re.compile(r"[a-z][a-z0-9-]*:[A-Za-z][A-Za-z0-9_]*")

@@ -9,9 +9,12 @@ from edgar_mcp.contexts import GetFinancialsResult
 from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
-from tests.fake_facts import APPLE_FACTS
+from tests.fake_facts import apple_facts
+from tests.fake_facts import concept
 from tests.fake_facts import EMPTY_FACTS
 from tests.fake_facts import entry
+from tests.fake_facts import fact
+from tests.fake_facts import TEN_KS
 from tests.fake_sec import FakeSec
 from tests.offline_server import FakeCompanyFactsStore
 
@@ -20,7 +23,7 @@ from tests.offline_server import FakeCompanyFactsStore
 def loaded(persistence: Persistence) -> FakeCompanyFactsStore:
     store = persistence.company_facts
     assert isinstance(store, FakeCompanyFactsStore)
-    store.entries = {320193: entry(320193, APPLE_FACTS), 884394: entry(884394, EMPTY_FACTS)}
+    store.entries = {320193: entry(320193, apple_facts()), 884394: entry(884394, EMPTY_FACTS)}
     store.load = CompanyFactsLoad(loaded_file_modified_at=datetime(2026, 11, 28, 6, 12, tzinfo=UTC))
     return store
 
@@ -61,14 +64,15 @@ async def test_resolves_an_alias_period_by_period(call_tool: CallTool) -> None:
         "get_financials", {"companies": ["AAPL"], "metrics": ["revenue"], "periods": 10}
     )
 
-    assert [(end, value) for _, end, value, _ in figures(result)][3:] == [
+    assert [(end, value) for _, end, value, _ in figures(result)][4:] == [
         ("2018-09-29", 265_595_000_000),
         ("2017-09-30", 229_234_000_000),
         ("2016-09-24", 215_639_000_000),
         ("2015-09-26", 233_715_000_000),
+        ("2014-09-27", 182_795_000_000),
     ]
     assert any(
-        "us-gaap:Revenues for the periods ending 2018-09-29" in note
+        "us-gaap:Revenues for the periods ending 2016-09-24, 2017-09-30, 2018-09-29" in note
         for note in financials(result).notes
     )
 
@@ -107,14 +111,15 @@ async def test_takes_shares_outstanding_at_the_cover_date(call_tool: CallTool) -
     )
 
     assert [(end, value) for _, end, value, _ in figures(result)] == [
-        ("2026-10-17", 14_700_000_000)
+        ("2026-10-17", 14_700_000_000),
+        ("2025-10-17", 14_840_000_000),
     ]
 
 
 async def test_takes_an_xbrl_concept_as_a_metric(call_tool: CallTool) -> None:
     result = await call_tool(
         "get_financials",
-        {"companies": ["320193"], "metrics": ["us-gaap:Revenues"], "periods": 4},
+        {"companies": ["320193"], "metrics": ["us-gaap:Revenues"], "periods": 5},
     )
 
     assert figures(result) == [
@@ -197,3 +202,107 @@ async def test_says_when_a_company_files_no_financial_data(call_tool: CallTool) 
     result = await call_tool("find_metrics", {"company": "SPY"})
 
     assert result["reason"] == "no_financial_data"
+
+
+def load(persistence: Persistence, facts: dict[str, object]) -> None:
+    store = persistence.company_facts
+    assert isinstance(store, FakeCompanyFactsStore)
+    store.entries[320193] = entry(320193, facts)
+
+
+async def test_keeps_a_stray_fact_of_another_concept_from_replacing_one_year(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2025-09-27"]
+    stray = fact("2025-09-27", 2_040_000_000, accession, start="2024-09-29", filed=filed)
+    load(persistence, apple_facts(Revenues=concept("Revenues", "USD", [stray])))
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [value for _, _, value, _ in figures(result)] == [
+        478_834_000_000,
+        416_161_000_000,
+        391_035_000_000,
+    ]
+
+
+async def test_ignores_a_period_ending_after_its_filing(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    declared_ahead = fact("2027-03-31", 0.26, accession, start="2026-04-01", filed=filed)
+    load(
+        persistence,
+        apple_facts(
+            CommonStockDividendsPerShareDeclared=concept(
+                "Dividends declared", "USD/shares", [declared_ahead]
+            )
+        ),
+    )
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [end for _, end, _, _ in figures(result)] == ["2026-09-26", "2025-09-27", "2024-09-28"]
+    assert financials(result).results[0].missing == []
+
+
+async def test_answers_no_revenue_for_a_bank_whose_contract_revenue_is_its_fees(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    interest = fact("2026-09-26", 6_950_000_000, accession, start="2025-09-28", filed=filed)
+    fees = fact("2026-09-26", 1_660_000_000, accession, start="2025-09-28", filed=filed)
+    load(
+        persistence,
+        apple_facts(
+            Revenues=concept("Revenues", "USD", []),
+            SalesRevenueNet=concept("Sales", "USD", []),
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept("Fees", "USD", [fees]),
+            InterestIncomeExpenseNet=concept("Net interest income", "USD", [interest]),
+        ),
+    )
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert figures(result) == []
+    missing = financials(result).results[0].missing
+    assert [(m.reason, "contract revenue covers fees alone" in m.message) for m in missing] == [
+        ("metric_not_reported", True)
+    ]
+
+
+async def test_counts_a_16_week_quarter(call_tool: CallTool, persistence: Persistence) -> None:
+    first_quarter = fact(
+        "2026-05-23",
+        45_000_000_000,
+        "0000320193-26-000012",
+        start="2026-02-01",
+        form="10-Q",
+        filed="2026-06-20",
+    )
+    load(persistence, apple_facts(Revenues=concept("Revenues", "USD", [first_quarter])))
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 2},
+    )
+
+    assert [end for _, end, _, _ in figures(result)] == ["2026-06-27", "2026-05-23"]
+
+
+async def test_warns_that_a_split_makes_per_share_figures_incomparable(call_tool: CallTool) -> None:
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["eps_diluted"]})
+
+    assert [value for _, _, value, _ in figures(result)] == [8.95, 7.46, 6.08]
+    assert any("stock split" in note for note in financials(result).notes)
+
+
+async def test_says_the_company_facts_are_not_loaded_yet(
+    call_tool: CallTool, loaded: FakeCompanyFactsStore
+) -> None:
+    loaded.load = CompanyFactsLoad()
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert result["as_of"] is None
+    assert [m.reason for m in financials(result).results[0].missing] == ["not_loaded"]

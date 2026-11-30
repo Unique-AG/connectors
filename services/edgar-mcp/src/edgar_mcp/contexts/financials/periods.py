@@ -9,6 +9,7 @@ latest filed: a restatement replaces the original, and a 10-K's repeat of earlie
 that 10-K's link.
 """
 
+from collections import Counter
 from collections import defaultdict
 from datetime import date
 from enum import StrEnum
@@ -33,7 +34,11 @@ _FORMS = {
     PeriodType.QUARTERLY: frozenset({"10-Q", "10-Q/A"}),
 }
 # 52- and 53-week years and quarters included.
-_DAYS = {PeriodType.ANNUAL: range(350, 381), PeriodType.QUARTERLY: range(80, 101)}
+# Some retailers' first quarter is 16 weeks.
+_DAYS = {PeriodType.ANNUAL: range(350, 381), PeriodType.QUARTERLY: range(80, 121)}
+# An end with fewer of a filing's facts than this share of its most reported end is a stray
+# fact rather than the filing's period.
+_SHARE_FOR_PERIOD = 0.2
 # Its instants are as of a filing's cover date, not a period's end.
 _COVER_TAXONOMY = "dei"
 
@@ -43,6 +48,8 @@ class FiscalPeriod(BaseModel):
 
     end: date
     accession: str
+    # The filing reports it as its own period, not as an earlier year it repeats.
+    own: bool
 
 
 class Reported(BaseModel):
@@ -57,12 +64,16 @@ class Reported(BaseModel):
 
 
 def fiscal_periods(facts: CompanyFactsJson, *, period_type: PeriodType) -> list[FiscalPeriod]:
-    """The company's fiscal years or quarters, newest first. A period is one when it is some
-    filing's latest period of that kind, or when at least two filings report it, as later 10-Ks
-    repeat earlier years. A one-off period in a single filing, such as a pro forma year, is not.
+    """The company's fiscal years or quarters, newest first.
+
+    Each filing's own period is its latest end, never after it was filed, among those that carry
+    a real share of its facts: a stray fact, such as a dividend declared for a later quarter or a
+    calendar-year benefit cost, does not make a period. Before the first filing with its own
+    period, which is where XBRL starts, a period that at least two filings repeat counts too.
     Each period's filing is the latest that has it as its own, or else the latest to report it.
     """
-    latest_in_filing: dict[str, Fact] = {}
+    ends_in_filing: dict[str, Counter[date]] = defaultdict(Counter)
+    filed: dict[str, date] = {}
     reporters: dict[date, list[Fact]] = defaultdict(list)
     for taxonomy, concepts in facts.facts.items():
         if taxonomy == _COVER_TAXONOMY:
@@ -73,18 +84,23 @@ def fiscal_periods(facts: CompanyFactsJson, *, period_type: PeriodType) -> list[
                     if not _is_duration_of(fact, period_type):
                         continue
                     reporters[fact.end].append(fact)
-                    known = latest_in_filing.get(fact.accn)
-                    if known is None or fact.end > known.end:
-                        latest_in_filing[fact.accn] = fact
-    own: dict[date, list[Fact]] = defaultdict(list)
-    for fact in latest_in_filing.values():
-        own[fact.end].append(fact)
-    periods: list[FiscalPeriod] = []
+                    if fact.end <= fact.filed:
+                        ends_in_filing[fact.accn][fact.end] += 1
+                        filed[fact.accn] = fact.filed
+    own: dict[date, tuple[date, str]] = {}
+    for accession, ends in ends_in_filing.items():
+        floor = max(ends.values()) * _SHARE_FOR_PERIOD
+        end = max(candidate for candidate, count in ends.items() if count >= floor)
+        if end not in own or (filed[accession], accession) > own[end]:
+            own[end] = (filed[accession], accession)
+    first_own = min(own, default=date.max)
+    periods = [
+        FiscalPeriod(end=end, accession=accession, own=True) for end, (_, accession) in own.items()
+    ]
     for end, reports in reporters.items():
-        if end not in own and len({fact.accn for fact in reports}) < 2:
-            continue
-        filing = max(own.get(end) or reports, key=lambda fact: (fact.filed, fact.accn))
-        periods.append(FiscalPeriod(end=end, accession=filing.accn))
+        if end < first_own and len({fact.accn for fact in reports}) >= 2:
+            latest = max(reports, key=lambda fact: (fact.filed, fact.accn))
+            periods.append(FiscalPeriod(end=end, accession=latest.accn, own=False))
     return sorted(periods, key=lambda period: period.end, reverse=True)
 
 
@@ -95,39 +111,70 @@ def reported_values(
     period_type: PeriodType,
     periods: list[FiscalPeriod],
 ) -> dict[date, Reported]:
-    """Each of `periods`' figure, by the period's end, from the first of `concepts` that
-    reports it. Resolving per period matters: a company that moved to another concept would
-    otherwise stop at the year it moved.
+    """Each of `periods`' figure, by the period's end. The concept that answers the latest
+    period is the company's own for this metric and answers every period it has; the others,
+    in order, fill only the periods it lacks. So a company that moved to another concept is
+    answered across the move, and a stray fact under an earlier concept in the list does not
+    replace one year's figure.
     """
     ends = {period.end for period in periods}
-    period_of_filing = {period.accession: period.end for period in periods}
-    values: dict[date, Reported] = {}
-    for name in concepts:
-        concept = find_concept(facts, name)
-        if concept is None or not concept.units:
-            continue
-        unit, rows = _main_unit(concept)
-        by_period: dict[date, list[Fact]] = defaultdict(list)
-        for fact in rows:
-            period = _period_of(
-                fact,
-                period_type=period_type,
-                ends=ends,
-                period_of_filing=period_of_filing,
-                cover=name.startswith(f"{_COVER_TAXONOMY}:"),
-            )
-            if period is not None:
-                by_period[period].append(fact)
-        for period, reports in by_period.items():
-            if period not in values:
-                values[period] = Reported(
-                    concept=name,
-                    label=concept.label or name,
-                    unit=unit,
-                    fact=max(reports, key=lambda fact: (fact.filed, fact.accn)),
-                    reporters=len({fact.accn for fact in reports}),
-                )
+    period_of_filing = {period.accession: period.end for period in periods if period.own}
+    by_concept = {
+        name: _concept_values(
+            facts,
+            name=name,
+            period_type=period_type,
+            ends=ends,
+            period_of_filing=period_of_filing,
+        )
+        for name in concepts
+    }
+    answering = [name for name in concepts if by_concept[name]]
+    if not answering:
+        return {}
+    latest = max(end for name in answering for end in by_concept[name])
+    primary = next(name for name in answering if latest in by_concept[name])
+    values = dict(by_concept[primary])
+    for name in answering:
+        for end, figure in by_concept[name].items():
+            values.setdefault(end, figure)
     return values
+
+
+def _concept_values(
+    facts: CompanyFactsJson,
+    *,
+    name: str,
+    period_type: PeriodType,
+    ends: set[date],
+    period_of_filing: dict[str, date],
+) -> dict[date, Reported]:
+    """The periods `name` reports, each with its latest filing's figure."""
+    concept = find_concept(facts, name)
+    if concept is None or not concept.units:
+        return {}
+    unit, rows = _main_unit(concept)
+    by_period: dict[date, list[Fact]] = defaultdict(list)
+    for fact in rows:
+        period = _period_of(
+            fact,
+            period_type=period_type,
+            ends=ends,
+            period_of_filing=period_of_filing,
+            cover=name.startswith(f"{_COVER_TAXONOMY}:"),
+        )
+        if period is not None:
+            by_period[period].append(fact)
+    return {
+        period: Reported(
+            concept=name,
+            label=concept.label or name,
+            unit=unit,
+            fact=max(reports, key=lambda fact: (fact.filed, fact.accn)),
+            reporters=len({fact.accn for fact in reports}),
+        )
+        for period, reports in by_period.items()
+    }
 
 
 def reports_any(facts: CompanyFactsJson, concepts: list[str]) -> bool:
