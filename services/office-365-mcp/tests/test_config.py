@@ -18,7 +18,6 @@ from office_365_mcp.config import (
     AppEnv,
     DatabaseConfig,
     EntraConfig,
-    LogLevel,
     asyncpg_dsn,
 )
 from office_365_mcp.graph_client import GraphSettings, create_graph_transport
@@ -467,13 +466,8 @@ class TestTheSessionIdleTimeout:
 
 
 class TestCaseInsensitiveEnumFields:
-    """Pydantic's `StrEnum` coercion is case-sensitive, but `LOG_LEVEL=INFO` and
-    `APP_ENV=Production` are what operators reach for."""
-
-    def test_log_level_accepts_the_canonical_uppercase_spelling(self) -> None:
-        config = AppConfig.model_validate({"app_env": AppEnv.DEVELOPMENT, "log_level": "INFO"})
-
-        assert config.log_level == LogLevel.INFO
+    """Pydantic's `StrEnum` coercion is case-sensitive, but `APP_ENV=Production` is what operators
+    reach for."""
 
     def test_app_env_accepts_mixed_case(self) -> None:
         config = AppConfig.model_validate(

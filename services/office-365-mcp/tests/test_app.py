@@ -939,11 +939,9 @@ class TestThePathAndMethodLabelsAreBoundedByTheRouter:
         assert answered.status_code == 404
         assert answered.text == "Not Found", "Starlette's own 404, not one this middleware wrote"
 
-    def test_it_is_mounted_inside_the_request_id_line_and_outside_everything_else(self) -> None:
+    def test_it_is_mounted_outside_every_reader_of_the_path(self) -> None:
         """Starlette applies `user_middleware` outside-in, so earlier in the list is further out.
-        Outside the metrics middleware, or the label has already been read; inside the request-id
-        one, so a flood of 404s still logs its real paths.
-        """
+        Outside the metrics middleware, or the label has already been read."""
         # `Middleware.cls` is typed as a factory protocol, so the name comes off it through
         # `type[object]`. Names not identities: three of the readers belong to other packages.
         installed = [
@@ -957,9 +955,6 @@ class TestThePathAndMethodLabelsAreBoundedByTheRouter:
 
         ours = position("BoundedRequestMiddleware")
 
-        assert position("HttpRequestIdMiddleware") < ours, (
-            "the request-id line has to see the real path, or a 404 flood is unreadable in the logs"
-        )
         for reader in ("OpenTelemetryMiddleware", "MetricsMiddleware"):
             assert ours < position(reader), (
                 f"{reader} turns the path into a label or a span attribute, so the bounding has to "

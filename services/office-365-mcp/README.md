@@ -207,21 +207,11 @@ Every log line is one pino-json object, on **stderr**. An operator sets the leve
 `LOG_LEVEL` variable (default `info`). This matches what the chart's pod label,
 `logging.unique.app/format: pino-json`, promises the log pipeline.
 
-Nothing goes to stdout. By default, three other sources write outside this contract: uvicorn's
-access lines, FastMCP's own lines, and Python warnings. This service routes all three through the
-same handler instead, onto stderr as pino-json. The file `src/office_365_mcp/logging.py` states how
-and why, for each of the three.
-
-Every line carries a `correlation_id` field, so a reader can always group a line with its related
-lines. The value comes from the first of these that exists:
-
-1. the trace id of the active span
-2. else, the MCP request id of the message this line is about
-3. else, the id of the HTTP request
-4. else, the id of this process's own boot
-
-When the service knows `trace_id`, `request_id`, `session_id`, or `http_request_id`, these fields
-appear beside `correlation_id`. This service uses an `x-request-id` header from a gateway as-is.
+Nothing goes to stdout. This service uses `mcp_observability.configure_logging`, like the other
+Python MCP servers. `LOG_LEVEL` sets the level of the `office_365_mcp` and `mcp_observability`
+loggers only. Other loggers write at `info` unless a default below or `LIBRARY_LOG_LEVELS` gives a
+different level. Thus `LOG_LEVEL=debug` does not enable the debug lines of a library. When a span
+is active, a line has `trace_id` and `span_id`.
 
 Each failed Microsoft Graph call writes one `graph call failed` line. The line has these fields:
 `graph_operation`, `graph_step`, `graph_remedy`, `graph_status`, `graph_code`, `graph_inner_code`,
@@ -235,31 +225,34 @@ does not carry these values, because `graph_code` and `graph_reason` have no fix
 `outlook_search_mail` also sets the span attribute `search_mail.arguments`. It lists the names of
 the arguments of the call that have a value, and never the values. It does not list `mailbox`.
 
-No secret reaches a log line. Two independent nets remove secrets, because a credential with an
-innocent-sounding field name, and an innocent-looking credential value, are two different failures:
+This service replaces the values below with `[Redacted]` in every line. Other sensitive values are
+not replaced, so do not log them:
 
-- **By field name.** A field can have a name similar to a credential name. Examples are
-  `Authorization`, `x-api-key`, and `client_secret`, in any spelling. This service replaces that
-  field's value with `[Redacted]`. This also applies inside an `extra=` mapping.
-- **By value shape.** A value can have the shape of a credential. Examples are a bearer token, a
-  JWT, a password in a URL, and a credential in a query string. This service replaces that value
-  with `[Redacted]` wherever it appears, including inside an exception's stack trace.
+- The Entra client secret and the database password, in every line. A value shorter than 8
+  characters is replaced only where it is not part of a longer word.
+- The access token of the caller, in the lines of that request or tool call.
+- A value with the shape of a credential, for example a bearer token, a JWT, or a password in a URL
+  (`DEFAULT_SECRET_PATTERNS` of `mcp_observability`).
+- A query value whose name contains `token`, `key`, `secret`, `password` or `auth`, or whose name
+  is `code`, `state` or `login_hint`. A letter of the name can be percent-encoded, and the query
+  can itself be percent-encoded inside another value.
 
-A configuration error at startup occurs before logging starts, so neither net sees it. For this
+A query value after a different name stays in the line.
+
+An exception's message can contain tool arguments or Graph data. A line below `error` with an
+exception gives only `error_type`. A line at `error` or higher also gives the stack frames and
+exception types, without the messages. `ERROR_DETAILS_POLICY=disclose` adds the messages at `error`
+or higher only.
+
+A configuration error at startup occurs before logging starts, so the redaction does not see it. For this
 reason, the error gives the field and the problem, but it does not print the input that the
 configuration class read. Only a validator message can show a value, for example the tenant id.
 
 A Microsoft Graph URL can contain user data, for example, search words, mailbox addresses, and chat
-ids. Three loggers write the URL of each outbound request: `httpx`, `httpx2`, and
-`azure.core.pipeline.policies.http_logging_policy`. Three other loggers write customer data at
-`debug`. `sse_starlette` writes each SSE event, which is the full tool result. `hpack` and
-`httpcore` write request headers and paths. The headers can include the `Authorization` header.
-This service sets these six loggers to `warning` at every `LOG_LEVEL`. As a result, these loggers
-write only warnings and errors.
-
-The text of an exception can contain a tool argument. For this reason, the line for a failed tool
-call keeps only the exception types, the stack frames, and the names of the fields that failed
-validation. It does not keep the exception messages.
+ids. By default, `httpx`, `httpx2`, and `azure.core.pipeline.policies.http_logging_policy` write the
+URL of each outbound request at `info`. This service keeps these loggers at `warning`. An entry for
+one of these loggers in `LIBRARY_LOG_LEVELS` replaces that level. Thus, a lower level can put
+outbound URLs in the log.
 
 ## Run locally
 

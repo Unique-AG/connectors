@@ -3,9 +3,11 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
-from mcp_configs import RateLimitSettings
+from mcp_configs import LoggingSettings, RateLimitSettings
 from mcp_observability import (
     RateLimitMiddleware,
+    RedactRequestSecretsMiddleware,
+    RedactToolCallSecretsMiddleware,
     ToolCallObservabilityMiddleware,
     access_token_subject,
 )
@@ -28,11 +30,7 @@ from office_365_mcp.graph_client import (
     start_operation_series,
 )
 from office_365_mcp.graph_operations import GraphOperationMiddleware, start_tool_outcomes
-from office_365_mcp.logging import (
-    HttpRequestIdMiddleware,
-    MessageLogMiddleware,
-    configure_logging,
-)
+from office_365_mcp.logging import configure_logging
 from office_365_mcp.metrics import LATENCY_BUCKETS, configure_metrics
 from office_365_mcp.server import (
     SpendAnsweredState,
@@ -57,6 +55,7 @@ def create_app(
     entra_config: EntraConfig | None = None,
     surface_config: SurfaceConfig | None = None,
     rate_limit: RateLimitSettings | None = None,
+    logging_settings: LoggingSettings | None = None,
 ) -> Starlette:
     """Compose the app. Every long-lived object is built once and injected."""
     config = config or AppConfig()
@@ -64,7 +63,11 @@ def create_app(
     entra_config = entra_config or EntraConfig()  # pyright: ignore[reportCallIssue]
     surface_config = surface_config or SurfaceConfig()
 
-    configure_logging(config)
+    configure_logging(
+        logging_settings or LoggingSettings(),
+        entra_config=entra_config,
+        database_config=database_config,
+    )
     configure_metrics(config)
     # Here rather than in `main.py`: everything below depends on a tracer provider, and tests call
     # `create_app()` too. The version is passed rather than left to `TracingSettings`, which
@@ -122,14 +125,12 @@ def create_app(
         # Then the advice one, so a client reads the polished refusal. The tool-call line logs that
         # refusal, and the Graph error stays in its cause chain.
         middleware=[
-            # Outermost FastMCP middleware: logs one line per tool call (start, complete/fail).
+            RedactToolCallSecretsMiddleware(),
             ToolCallObservabilityMiddleware(),
             BoundedNameMiddleware(),
             GraphAdviceMiddleware(graph_advice(selection)),
             SpendAnsweredState(),
             TraceContextRestoreMiddleware(),
-            # Inside the restore middleware, or its line carries the session task's stale trace.
-            MessageLogMiddleware(),
             *(
                 [RateLimitMiddleware(rate_limit, get_request_key=access_token_subject)]
                 if rate_limit is not None
@@ -175,11 +176,9 @@ def create_app(
     # parented to the request's parent instead of the request. See `tracing.py`.
     return mcp.http_app(
         middleware=[
-            # Outermost, so a request that never reaches the app is still identifiable in the
-            # logs. See `logging.py`.
-            Middleware(HttpRequestIdMiddleware),
-            # Second, so the log line above keeps the path the client really asked for while nothing
-            # below can turn one into a metric label or a span attribute. See `cardinality.py`.
+            Middleware(RedactRequestSecretsMiddleware),
+            # Nothing below can turn the path the client asked for into a metric label or a span
+            # attribute. See `cardinality.py`.
             Middleware(BoundedRequestMiddleware),
             # A no-op meter provider on purpose: left to the global one that `metrics.py` aims at
             # the toolkit registry, `/metrics` serves two histograms for one latency,

@@ -59,14 +59,6 @@ class AppEnv(StrEnum):
 _NON_PUBLIC_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "[::]"})
 
 
-class LogLevel(StrEnum):
-    DEBUG = "debug"
-    INFO = "info"
-    WARNING = "warning"
-    ERROR = "error"
-    CRITICAL = "critical"
-
-
 class ToolsPreset(StrEnum):
     TEAMS = "teams"
     TEAMS_CHAT = "teams-chat"
@@ -119,7 +111,6 @@ class AppConfig(BaseSettings):
     app_env: AppEnv = AppEnv.PRODUCTION
     version: str = PKG_VERSION
     port: int = Field(default=9544, ge=0, le=65535)
-    log_level: LogLevel = LogLevel.INFO
 
     public_base_url: HttpUrl = HttpUrl("http://localhost:9544")
 
@@ -133,7 +124,7 @@ class AppConfig(BaseSettings):
     graph_connect_timeout_seconds: float = Field(default=10.0, gt=0)
     graph_max_retries: int = Field(default=3, ge=0, le=RetryHandlerOption.MAX_MAX_RETRIES)
 
-    @field_validator("log_level", "app_env", mode="before")
+    @field_validator("app_env", mode="before")
     @classmethod
     def _lowercase(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value

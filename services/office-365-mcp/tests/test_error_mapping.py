@@ -156,22 +156,20 @@ _NOTEBOOK = {"id": "NB1", "displayName": "Work", "isShared": False, "userRole": 
 # before `_McpMetrics` reads it. `tests/test_app.py` holds the rule that pins the two relative to
 # each other.
 _CHAIN = (
+    "RedactToolCallSecretsMiddleware",
     "ToolCallObservabilityMiddleware",
     "BoundedNameMiddleware",
     "GraphAdviceMiddleware",
     "SpendAnsweredState",
     "TraceContextRestoreMiddleware",
-    "MessageLogMiddleware",
     "RateLimitMiddleware",
     "GraphOperationMiddleware",
     "DereferenceRefsMiddleware",
     "_McpMetrics",
 )
 
-# The members of that chain that record what happened to a call — one log line, two sets of
-# counters — and so the ones the advice has to stay outside of. This, rather than the whole tuple
-# above, is the ordering the class below is named for.
-_RECORDS_THE_OUTCOME = ("MessageLogMiddleware", "GraphOperationMiddleware", "_McpMetrics")
+# The members that record the outcome of a call, which the advice must stay outside of.
+_RECORDS_THE_OUTCOME = ("GraphOperationMiddleware", "_McpMetrics")
 
 _ORACLE = "worded_alone"
 

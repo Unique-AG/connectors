@@ -121,9 +121,8 @@ class BoundedRequestMiddleware:
     forgot to register still 404s instead of becoming an outage. A hand-written set of known paths
     in front of the router is what both failures look like.
 
-    Mounted second: inside the request-id middleware, because the log line and uvicorn's access line
-    are where the real path must survive. Also outside everything else, because
-    `OpenTelemetryMiddleware` names its span and sets `url.full` from that same `scope["path"]`.
+    Mounted outside `OpenTelemetryMiddleware` and the metrics middleware, because they name the
+    span, set `url.full` and label the metric from that same `scope["path"]`.
 
     The real fix belongs upstream, in `unique_toolkit`: label with `scope["path"]` only when routing
     matched (Starlette leaves `endpoint` in the scope when it does), and clamp the method there.
