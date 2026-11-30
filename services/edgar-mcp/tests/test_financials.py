@@ -487,3 +487,45 @@ async def test_answers_no_revenue_for_a_bank_whose_contract_revenue_is_zero(
     result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
 
     assert figures(result) == []
+
+
+async def test_tells_a_bank_from_a_stray_fee_figure_when_one_period_is_asked_for(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    stray_fees = fact("2026-09-26", 10_000_000, accession, start="2025-09-28", filed=filed)
+    interest = fact("2026-09-26", 100_000_000, accession, start="2025-09-28", filed=filed)
+    with_tax = annual(
+        {"2024-09-28": 900_000_000, "2025-09-27": 950_000_000, "2026-09-26": 1_000_000_000},
+        reported_in=["2024-09-28", "2025-09-27", "2026-09-26"],
+    )
+    load(
+        persistence,
+        apple_facts(
+            Revenues=concept("Revenues", "USD", []),
+            SalesRevenueNet=concept("Sales", "USD", []),
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept(
+                "Contract revenue", "USD", [stray_fees]
+            ),
+            RevenueFromContractWithCustomerIncludingAssessedTax=concept(
+                "Contract revenue with tax", "USD", with_tax
+            ),
+            InterestIncomeExpenseNet=concept("Net interest income", "USD", [interest]),
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials", {"companies": ["AAPL"], "metrics": ["revenue"], "periods": 1}
+    )
+
+    assert [value for _, _, value, _ in figures(result)] == [1_000_000_000]
+
+
+async def test_keeps_a_zero_revenue_when_interest_income_is_zero_too(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    with_fees_and(persistence, 0, InterestIncomeExpenseNet=0)
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [(end, value) for _, end, value, _ in figures(result)] == [("2026-09-26", 0)]

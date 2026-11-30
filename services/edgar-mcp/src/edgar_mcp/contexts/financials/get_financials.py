@@ -134,7 +134,9 @@ def _company_financials(request: _Request) -> _Answer:
     history = fiscal_periods(facts, period_type=request.period_type)
     targets = history[: request.periods]
     answer = _Answer(company=company)
-    fees_only = _contract_revenue_is_fees(facts, targets=targets, period_type=request.period_type)
+    fees_only = _contract_revenue_is_fees(
+        facts, history=history, targets=targets, period_type=request.period_type
+    )
     for metric, asked_concepts in request.metrics.items():
         concepts = asked_concepts
         if fees_only and len(asked_concepts) > 1:
@@ -206,13 +208,18 @@ def _value(figure: Reported, *, metric: str, company: str, cik: int) -> Financia
 
 
 def _contract_revenue_is_fees(
-    facts: CompanyFactsJson, *, targets: list[FiscalPeriod], period_type: PeriodType
+    facts: CompanyFactsJson,
+    *,
+    history: list[FiscalPeriod],
+    targets: list[FiscalPeriod],
+    period_type: PeriodType,
 ) -> bool:
     """Whether contract revenue leaves out a lender's interest income in one of `targets`."""
+    asked = {period.end for period in targets}
 
     def by_end(concepts: list[str]) -> dict[date, float]:
-        values = reported_values(facts, concepts=concepts, period_type=period_type, periods=targets)
-        return {end: figure.fact.val for end, figure in values.items()}
+        values = reported_values(facts, concepts=concepts, period_type=period_type, periods=history)
+        return {end: figure.fact.val for end, figure in values.items() if end in asked}
 
     contract = by_end(sorted(BANK_FEES_ONLY))
     noninterest = by_end([NONINTEREST_INCOME])
@@ -221,7 +228,7 @@ def _contract_revenue_is_fees(
         interest = max(
             (values[end] for values in interest_by_concept if end in values), default=None
         )
-        if interest is None:
+        if interest is None or interest <= 0:
             continue
         if interest >= fees or (end in noninterest and interest >= _BANK_INTEREST_SHARE * fees):
             return True

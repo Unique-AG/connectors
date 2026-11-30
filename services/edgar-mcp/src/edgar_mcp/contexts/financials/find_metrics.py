@@ -112,7 +112,9 @@ def _matches(words: list[str], *texts: str) -> bool:
 class MetricAlias(BaseModel):
     alias: str = Field(description="The name get_financials takes, e.g. `revenue`.")
     concepts: list[str] = Field(
-        description="The XBRL concepts that answer it, tried in this order for each period."
+        description="The XBRL concepts that can answer it, most exact first. The first that "
+        "answers the company's latest period, unless it is a stray fact, answers every period it "
+        "has; the others fill only the periods it lacks."
     )
 
 
