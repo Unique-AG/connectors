@@ -25,7 +25,7 @@ _DISPLAY_NAME = re.compile(r"(?P<name>.*?)\s*(?:\((?P<tickers>[^()]*)\)\s*)?\(CI
 
 
 class SearchUnavailableError(Exception):
-    """The SEC's full-text search failed. Never to be read as "nothing matched"."""
+    """The SEC's full-text search failed, which is never "nothing matched"."""
 
     def __init__(self, error: UpstreamError) -> None:
         super().__init__(
@@ -45,9 +45,7 @@ async def search_filings(
     limit: int,
     cursor: str | None,
 ) -> SearchFilingsResult:
-    """The documents of SEC filings whose text matches `query`, most relevant first, `limit` at
-    a time from `cursor`. Reads one or two of the SEC's pages of 100.
-    """
+    """Documents of SEC filings whose text matches `query`, most relevant first, from `cursor`."""
     ciks = sorted({await resolve_cik(upstream=upstream, company=company) for company in companies})
     spec = SearchSpec(
         query=query,
@@ -108,6 +106,7 @@ def _hit(hit: SearchHit) -> FilingHit:
         cik=cik, name=name, ticker=tickers.split(",")[0].strip() if tickers else None
     )
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
+    page = f"{folder}/{source.xsl}/{file}" if source.xsl else f"{folder}/{file}"
     document_type = source.file_type or source.form
     return FilingHit(
         title=f"{name} {source.form}, {source.file_date.isoformat()}"
@@ -117,13 +116,11 @@ def _hit(hit: SearchHit) -> FilingHit:
         form=source.form,
         filed=source.file_date,
         period=source.period_ending,
-        items=[
-            EightKItem(code=code, title=EIGHT_K_ITEM_TITLES.get(code, "")) for code in source.items
-        ],
+        items=[EightKItem(code=code, title=EIGHT_K_ITEM_TITLES.get(code)) for code in source.items],
         document=file,
         document_type=document_type,
         description=source.file_description,
-        url=f"{folder}/{file}",
+        url=page,
         filing_url=f"{folder}/{accession}-index.htm",
     )
 

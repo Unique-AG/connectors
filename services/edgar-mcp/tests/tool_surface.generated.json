@@ -1246,7 +1246,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Search the full text of SEC filings since 2001, documents and exhibits alike, as the\nSEC's own full-text search does, most relevant first.\n\nCall it for questions such as \"10-Ks since 2025 that mention a material weakness\" or \"8-Ks\nthat mention a cyber incident\". A hit names the filing and the document that matched; read\nthe passage with get_filing, passing the hit's `document` and the phrase as `find`. Cite a\nhit by its title and url.",
+    "description": "Search the full text of SEC filings since 2001, most relevant first; cite a hit by title.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1306,7 +1306,7 @@
           "type": "integer"
         },
         "query": {
-          "description": "Words to find. Put a phrase in double quotes (\"material weakness\"), write OR between alternatives, and -word to leave a word out. Every other word must occur.",
+          "description": "Words to find: \"a phrase\" in quotes, OR between alternatives, -word to leave one out; every other word must occur.",
           "maxLength": 200,
           "minLength": 2,
           "type": "string"

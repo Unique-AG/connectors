@@ -1,3 +1,4 @@
+import base64
 import logging
 
 from fastmcp.exceptions import ToolError
@@ -91,6 +92,48 @@ async def test_refuses_a_cursor_of_another_search(call_tool: CallTool, sec: Fake
         await call_tool(
             "search_filings", {"query": "cash flow", "limit": 10, "cursor": first["next_cursor"]}
         )
+
+
+async def test_cites_an_xml_hit_by_the_sec_rendered_page(call_tool: CallTool, sec: FakeSec) -> None:
+    form_four = search_hit(0, file="primary_doc.xml", form="4")
+    source = form_four["_source"]
+    assert isinstance(source, dict)
+    sec.search.hits = [form_four | {"_source": source | {"xsl": "xslF345X06"}}]
+
+    found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
+
+    assert found["url"] == (
+        "https://www.sec.gov/Archives/edgar/data/1234567/000123456726000000/"
+        "xslF345X06/primary_doc.xml"
+    )
+    assert found["document"] == "primary_doc.xml"
+
+
+async def test_leaves_the_title_of_an_8k_item_not_in_the_table_null(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    old_eight_k = search_hit(0, form="8-K")
+    source = old_eight_k["_source"]
+    assert isinstance(source, dict)
+    sec.search.hits = [old_eight_k | {"_source": source | {"items": ["12"]}}]
+
+    found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
+
+    assert found["items"] == [{"code": "12", "title": None}]
+
+
+async def test_refuses_a_cursor_whose_offset_is_not_ascii_digits(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.hits = [search_hit(number) for number in range(30)]
+    first = await call_tool("search_filings", {"query": "revenue", "limit": 10})
+    cursor = first["next_cursor"]
+    assert isinstance(cursor, str)
+    fingerprint = base64.urlsafe_b64decode(cursor).decode().split("|")[0]
+    forged = base64.urlsafe_b64encode(f"{fingerprint}|\u00b2".encode()).decode()
+
+    with pytest.raises(ToolError, match="Invalid cursor"):
+        await call_tool("search_filings", {"query": "revenue", "limit": 10, "cursor": forged})
 
 
 async def test_leaves_out_a_document_listed_without_a_filer(

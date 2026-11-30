@@ -106,6 +106,7 @@ class SearchSource(BaseModel):
     form: str
     file_type: str | None = None
     file_description: str | None = None
+    xsl: str | None = None
     file_date: date
     period_ending: OptionalDate = None
     items: list[str] = []
