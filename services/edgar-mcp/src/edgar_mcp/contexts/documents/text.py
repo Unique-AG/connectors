@@ -16,7 +16,9 @@ _HIDDEN = '[style*="display:none"], [style*="display: none"], script, style, hea
 
 
 def html_lines(raw: bytes) -> list[str]:
-    tree = LexborHTMLParser(raw)
+    text = raw.decode("utf-8", errors="replace")
+    html_start = text.lower().find("<html")
+    tree = LexborHTMLParser(text[html_start:] if html_start > 0 else text)
     for hidden in tree.css(_HIDDEN):
         hidden.decompose()
     root = tree.body or tree.root

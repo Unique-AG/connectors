@@ -1,7 +1,4 @@
-"""A filing's index page on sec.gov, `{accession}-index.htm`: its form, dates and 8-K items, and
-every document with the SEC's type for it, such as `EX-99.1`. `index.json` lists the files
-without their types, so this page is the one request that has both.
-"""
+"""A filing index page on sec.gov: its form, dates, 8-K items and each document with its type."""
 
 from datetime import date
 import re
@@ -10,7 +7,7 @@ from pydantic import BaseModel
 from selectolax.lexbor import LexborHTMLParser
 from selectolax.lexbor import LexborNode
 
-_FORM = re.compile(r"Form\s+(\S+)")
+_FORM = re.compile(r"Form\s+(.+?)\s*(?:-\s|$)")
 _ITEM = re.compile(r"Item\s+(\d+\.\d+)")
 _CIK = re.compile(r"CIK:\s*(\d{1,10})")
 

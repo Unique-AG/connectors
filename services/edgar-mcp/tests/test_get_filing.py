@@ -39,8 +39,11 @@ async def test_lists_the_readable_documents_and_says_what_it_left_out(
 ) -> None:
     filing = await read(call_tool, accession=TEN_K)
 
-    assert [document.type for document in filing.documents] == ["10-K", "EX-21.1"]
-    assert "2 XBRL data, image and full-submission files are left out of `documents`." in (
+    assert [document.file for document in filing.documents] == [
+        "aapl-20260926.htm",
+        "a10-kexhibit21109262026.htm",
+    ]
+    assert "3 XBRL data, image and full-submission files are left out of `documents`." in (
         filing.notes
     )
 

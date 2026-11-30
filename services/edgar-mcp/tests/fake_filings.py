@@ -74,6 +74,8 @@ FILING_PAGES: dict[str, bytes] = {
         rows=[
             ("aapl-20260926.htm", "10-K", "10-K"),
             ("a10-kexhibit21109262026.htm", "EX-21.1", "EX-21.1"),
+            ("a10-kexhibit21109262026.htm", "EX-21.1", "EX-21.1"),
+            ("a10-kexhibit99.pdf", "EX-99.2", "EX-99.2"),
             ("aapl-20260926_g1.jpg", "GRAPHIC", ""),
             ("aapl-20260926_lab.xml", "EX-101.LAB", "XBRL LABEL LINKBASE"),
         ],

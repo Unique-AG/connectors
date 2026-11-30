@@ -11,6 +11,7 @@ from edgar_mcp.contexts.documents.models import GetFilingResult
 from edgar_mcp.contexts.documents.models import Match
 from edgar_mcp.contexts.documents.models import SectionRef
 from edgar_mcp.contexts.documents.models import SectionText
+from edgar_mcp.contexts.documents.parsed import is_readable_file
 from edgar_mcp.contexts.documents.parsed import parsed_sections
 from edgar_mcp.contexts.documents.sections import find_section
 from edgar_mcp.contexts.documents.sections import Section
@@ -43,10 +44,7 @@ async def get_filing(
     find: str | None,
     cursor: str | None,
 ) -> GetFilingResult:
-    """A filing's sections and documents, and one page of a section or document, or where a
-    phrase occurs. The main document is split into Items; any other document, such as an
-    exhibit, is read whole. Each page holds up to 20,000 characters.
-    """
+    """A filing's sections and documents, and a page of one, or where a phrase occurs."""
     cik = await resolve_cik(upstream=upstream, company=company)
     try:
         index = (await upstream.filing_index(cik, accession)).value
@@ -106,7 +104,7 @@ async def get_filing(
                 description=doc.description,
                 size_bytes=doc.size_bytes,
             )
-            for doc in index.documents
+            for doc in _listed(index)
             if _readable(doc)
         ],
         page=page,
@@ -125,10 +123,22 @@ async def get_filing(
 
 
 def _readable(document: FilingDocument) -> bool:
-    """A document worth reading as text: not an XBRL data file, an image or the whole submission
-    in one file.
-    """
-    return bool(document.type) and not document.type.startswith(_DATA_TYPES)
+    """A text file of the filing that is not XBRL data, an image or the full submission."""
+    return (
+        bool(document.type)
+        and not document.type.startswith(_DATA_TYPES)
+        and is_readable_file(document.file)
+    )
+
+
+def _listed(index: FilingIndex) -> list[FilingDocument]:
+    """The index's documents, once per file name, keeping the row that has a size."""
+    by_file: dict[str, FilingDocument] = {}
+    for document in index.documents:
+        kept = by_file.get(document.file)
+        if kept is None or (kept.size_bytes is None and document.size_bytes is not None):
+            by_file[document.file] = document
+    return list(by_file.values())
 
 
 def _main_document(index: FilingIndex) -> FilingDocument:
@@ -162,9 +172,7 @@ def _filing_ref(
         form=index.form,
         filed=index.filed,
         period=index.period,
-        items=[
-            EightKItem(code=code, title=EIGHT_K_ITEM_TITLES.get(code, "")) for code in index.items
-        ],
+        items=[EightKItem(code=code, title=EIGHT_K_ITEM_TITLES.get(code)) for code in index.items],
         description=main.description,
         url=f"{folder}/{accession}-index.htm",
         document_url=f"{folder}/{main.file}",
@@ -235,7 +243,7 @@ def _notes(
         and index.form.startswith(("10-K", "10-Q", "8-K"))
     ):
         notes.append("Its Items could not be told apart, so it is read as one document.")
-    left_out = sum(1 for doc in index.documents if not _readable(doc))
+    left_out = sum(1 for doc in _listed(index) if not _readable(doc))
     if left_out:
         notes.append(
             f"{left_out} XBRL data, image and full-submission files are left out of `documents`."

@@ -1,6 +1,4 @@
-"""A document split into sections, cached in Postgres beside the raw document, so a 10-K is
-parsed once rather than once per page. A new parser version gets new keys.
-"""
+"""A document split into sections, cached in Postgres; a new parser version gets new keys."""
 
 import asyncio
 from datetime import datetime
@@ -25,6 +23,10 @@ _HTML = (".htm", ".html")
 _TEXT = (".txt", ".xml")
 
 
+def is_readable_file(file: str) -> bool:
+    return file.lower().endswith(_HTML + _TEXT)
+
+
 class NotReadableError(Exception):
     def __init__(self, file: str) -> None:
         super().__init__(
@@ -42,11 +44,9 @@ async def parsed_sections(
     document: FilingDocument,
     form: str | None,
 ) -> list[Section]:
-    """The document's sections: its Items when `form` is given and it has them, else the whole
-    document as one section.
-    """
+    """The document's Items when `form` is given and it has them, else one whole section."""
     file = document.file
-    if not file.lower().endswith(_HTML + _TEXT):
+    if not is_readable_file(file):
         raise NotReadableError(file)
     key = f"parsed:{accession}:{file}:{form or WHOLE_DOCUMENT}:v{PARSER_VERSION}"
     cached = await persistence.response_cache.get(key)

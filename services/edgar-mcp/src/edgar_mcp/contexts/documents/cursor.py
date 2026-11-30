@@ -1,6 +1,4 @@
-"""A position in a filing: the document, the section and where the page starts. Stateless, since
-a filing never changes: the same cursor always opens the same page.
-"""
+"""A position in a filing: document, section and page offset, as an opaque cursor."""
 
 import base64
 import binascii
@@ -27,6 +25,10 @@ def decode_cursor(cursor: str, *, accession: str) -> Position:
         parts = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
     except (binascii.Error, UnicodeDecodeError) as error:
         raise InvalidCursorError from error
-    if len(parts) != 4 or parts[0] != accession or not parts[3].isdigit():
+    if (
+        len(parts) != 4
+        or parts[0] != accession
+        or not (parts[3].isascii() and parts[3].isdecimal())
+    ):
         raise InvalidCursorError
     return Position(accession=parts[0], file=parts[1], section=parts[2], offset=int(parts[3]))
