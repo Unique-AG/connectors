@@ -41,7 +41,10 @@ async def get_insider_transactions(
     ] = 10,
     cursor: Annotated[
         str | None,
-        Field(description="A `next_cursor` from a previous call, unchanged.", max_length=200),
+        Field(
+            description="A `next_cursor` from a previous call, unchanged, with the same `since`.",
+            max_length=200,
+        ),
     ] = None,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.GetInsiderTransactionsResult:

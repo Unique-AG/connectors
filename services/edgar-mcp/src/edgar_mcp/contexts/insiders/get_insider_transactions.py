@@ -13,6 +13,7 @@ from edgar_mcp.contexts.insiders.models import InsiderTransaction
 from edgar_mcp.upstream import OwnershipDocument
 from edgar_mcp.upstream import ReportingOwner
 from edgar_mcp.upstream import Upstream
+from edgar_mcp.upstream import UpstreamError
 
 _FORMS = ["3", "4", "5"]
 
@@ -90,10 +91,19 @@ async def _ownership_documents(
         file = filing.document_url.rsplit("/", 1)[-1]
         if not file.lower().endswith(".xml"):
             return None
-        return (await upstream.ownership(cik, filing.accession, file)).value
+        try:
+            return (await upstream.ownership(cik, filing.accession, file)).value
+        except UpstreamError as error:
+            if error.status == 404:
+                return None
+            raise
 
-    async with asyncio.TaskGroup() as reading:
-        tasks = [reading.create_task(read(filing)) for filing in filings]
+    try:
+        async with asyncio.TaskGroup() as reading:
+            tasks = [reading.create_task(read(filing)) for filing in filings]
+    except ExceptionGroup as failed:
+        # The first failure, such as the SEC being busy, as the caller would see it alone.
+        raise failed.exceptions[0] from failed
     return [task.result() for task in tasks]
 
 
@@ -159,7 +169,8 @@ def _notes(
             f"{unread} of the filings read have no ownership XML, such as forms filed on paper; "
             "read them with get_filing."
         )
-    if read and not any(doc is not None and doc.transactions for doc in documents):
+    parsed = [doc for doc in documents if doc is not None]
+    if parsed and not any(doc.transactions for doc in parsed):
         notes.append(
             "The filings read report holdings only, no transactions: a Form 3 states what an "
             "insider owns on taking the role."

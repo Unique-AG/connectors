@@ -2,11 +2,13 @@ from fastmcp.exceptions import ToolError
 import pytest
 
 from edgar_mcp.contexts import GetInsiderTransactionsResult
+from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
 from tests.fake_ownership import APPLE_WITH_INSIDERS
 from tests.fake_ownership import OWNERSHIP_PAGES
 from tests.fake_sec import apple_submissions
 from tests.fake_sec import FakeSec
+from tests.offline_server import FakePacer
 
 
 @pytest.fixture(autouse=True)
@@ -86,6 +88,27 @@ async def test_answers_dates_without_forms_with_a_reason(call_tool: CallTool) ->
 
     assert result.transactions == []
     assert result.reason == "no_matching_filings"
+
+
+async def test_counts_a_form_without_its_xml_as_unread(call_tool: CallTool, sec: FakeSec) -> None:
+    del sec.pages["https://www.sec.gov/Archives/edgar/data/320193/000114036126045775/form4.xml"]
+
+    result = await read(call_tool, filings=2)
+
+    assert {row.accession for row in result.transactions} == {"0001140361-26-045700"}
+    assert "1 of the filings read have no ownership XML" in str(result.notes)
+
+
+async def test_says_the_sec_is_busy_when_a_form_cannot_be_read(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    await read(call_tool, filings=1)
+    pacer = persistence.pacer
+    assert isinstance(pacer, FakePacer)
+    pacer.busy_for = 5
+
+    with pytest.raises(ToolError, match="busy"):
+        await read(call_tool, filings=2)
 
 
 @pytest.mark.parametrize(
