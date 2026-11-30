@@ -15,6 +15,7 @@ from edgar_mcp.contexts.holdings.paging import encode_cursor
 from edgar_mcp.contexts.holdings.paging import quarter_end
 from edgar_mcp.contexts.holdings.paging import quarter_name
 from edgar_mcp.upstream import FilingIndex
+from edgar_mcp.upstream import ThirteenFCover
 from edgar_mcp.upstream import ThirteenFHolding
 from edgar_mcp.upstream import Upstream
 
@@ -24,6 +25,10 @@ _REPORT = "13F-HR"
 _NOTICE = "13F-NT"
 _FORMS = [_REPORT, _NOTICE]
 _RESTATEMENT = "RESTATEMENT"
+_COMBINATION = "13F COMBINATION REPORT"
+# Thousands written as dollars, by edgartools' rule: most share rows imply a price under $1, and
+# outside its 0.35-0.65 band, where the share is a coin flip.
+_SUB_DOLLAR_SHARE = 0.65
 _DUE_DAYS = 45
 # The days after a quarter's end searched first: its due date, plus weekends and late filers.
 _DUE_WITHIN = timedelta(days=50)
@@ -82,6 +87,11 @@ async def get_institutional_holdings(
     scale = 1 if chosen.filed >= _DOLLARS_SINCE else 1000
     if scale != 1:
         notes.append("This 13F reported values in thousands of dollars; they are shown in dollars.")
+    notes.extend(_unit_evidence(rows) if scale == 1 else [])
+    primary = _primary_document(index)
+    if primary is not None:
+        cover = await upstream.thirteen_f_cover(found.company.cik, chosen.accession, primary)
+        notes.extend(_cover_notes(cover, rows, manager=found.company.name, scale=scale))
     positions = sorted(
         (_position(row, scale=scale) for row in rows), key=lambda row: -row.value_usd
     )
@@ -103,6 +113,56 @@ async def get_institutional_holdings(
         reason=None,
         notes=notes,
     )
+
+
+def _unit_evidence(rows: list[ThirteenFHolding]) -> list[str]:
+    """A note when share prices say a filing read as dollars was written in thousands."""
+    prices = [
+        row.value / row.amount
+        for row in rows
+        if row.amount_type == "SH" and row.put_call is None and row.amount > 0 and row.value > 0
+    ]
+    below = sum(price < 1 for price in prices)
+    if not prices or below / len(prices) < _SUB_DOLLAR_SHARE:
+        return []
+    return [
+        f"{below} of the {len(prices)} share rows imply a price under $1 a share, as values in "
+        "thousands of dollars would: this filer may have written thousands, and the values may "
+        "be 1,000 times too small."
+    ]
+
+
+def _cover_notes(
+    cover: ThirteenFCover, rows: list[ThirteenFHolding], *, manager: str, scale: int
+) -> list[str]:
+    notes: list[str] = []
+    if cover.confidential_omitted:
+        notes.append(
+            f"{manager} left out of this 13F positions it asked the SEC to keep confidential, so "
+            "it is not the whole portfolio. They come later in an amendment that adds holdings, "
+            "once confidential treatment ends."
+        )
+    if cover.report_type == _COMBINATION:
+        others = cover.reporting_managers
+        named = f": {', '.join(others[:5])}{' and others' if len(others) > 5 else ''}"
+        notes.append(
+            f"This is a combination report: other managers report part of {manager}'s holdings "
+            f"in their own 13F-HR{named if others else ''}, so total_value_usd is not all it "
+            "manages."
+        )
+    total = sum(row.value for row in rows)
+    stated = (cover.entries, cover.total_value)
+    if None not in stated and stated != (len(rows), total):
+        notes.append(
+            f"The 13F's summary page gives {_rows(cover.entries or 0)} worth "
+            f"{(cover.total_value or 0) * scale:,} dollars; its information table, read here, has "
+            f"{_rows(len(rows))} worth {total * scale:,} dollars."
+        )
+    return notes
+
+
+def _rows(count: int) -> str:
+    return f"{count:,} row{'' if count == 1 else 's'}"
 
 
 def _latest_reported(latest: LatestFilings) -> date | None:

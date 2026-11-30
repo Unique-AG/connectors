@@ -22,6 +22,7 @@ Q1_2026 = "0001234500-26-000010"
 Q1_2026_RESTATED = "0001234500-26-000015"
 Q4_2025_ONLY_AMENDMENT = "0001234500-26-000002"
 Q3_2025 = "0001234500-25-000030"
+Q2_2025_IN_THOUSANDS = "0001234500-25-000020"
 Q3_2025_UNSTRUCTURED_AMENDMENT = "0001234500-25-000035"
 Q3_2022 = "0001234500-22-000003"
 Q3_2012 = "0001234500-12-000003"
@@ -36,6 +37,7 @@ _FILINGS = [
     (Q4_2025_ONLY_AMENDMENT, "2026-02-20", "2025-12-31", "13F-HR/A"),
     (Q3_2025_UNSTRUCTURED_AMENDMENT, "2025-12-01", "2025-09-30", "13F-HR/A"),
     (Q3_2025, "2025-11-14", "2025-09-30", "13F-HR"),
+    (Q2_2025_IN_THOUSANDS, "2025-08-14", "2025-06-30", "13F-HR"),
     (Q3_2022, "2022-11-14", "2022-09-30", "13F-HR"),
     (Q3_2012, "2012-11-14", "2012-09-30", "13F-HR"),
 ]
@@ -58,19 +60,43 @@ def manager_submissions() -> dict[str, object]:
     }
 
 
-def _cover(period: str, *, amendment: str | None = None) -> bytes:
+def _cover(
+    period: str,
+    *,
+    amendment: str | None = None,
+    combination_with: tuple[str, ...] = (),
+    summary: tuple[int, int] | None = None,
+    confidential: bool = False,
+) -> bytes:
+    """`summary`: the summary page's row count and total value."""
     amended = (
         f"<isAmendment>true</isAmendment><amendmentInfo><amendmentType>{amendment}"
         "</amendmentType></amendmentInfo>"
         if amendment
         else "<isAmendment>false</isAmendment>"
     )
+    report = "13F COMBINATION REPORT" if combination_with else "13F HOLDINGS REPORT"
+    others = "".join(
+        f"<otherManager><form13FFileNumber>028-0000{number}</form13FFileNumber><name>{name}</name>"
+        "</otherManager>"
+        for number, name in enumerate(combination_with, start=1)
+    )
+    entries, total = summary or (None, None)
+    summary_page = (
+        f"<summaryPage><tableEntryTotal>{entries}</tableEntryTotal><tableValueTotal>{total}"
+        f"</tableValueTotal><isConfidentialOmitted>{str(confidential).lower()}"
+        "</isConfidentialOmitted></summaryPage>"
+        if summary
+        else ""
+    )
     return (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<edgarSubmission xmlns="http://www.sec.gov/edgar/thirteenffiler">'
         f"<formData><coverPage><reportCalendarOrQuarter>{period}</reportCalendarOrQuarter>"
         f"{amended}<filingManager><name>Example Capital Management LLC</name></filingManager>"
-        "</coverPage></formData></edgarSubmission>"
+        f"<reportType>{report}</reportType>"
+        f"{f'<otherManagersInfo>{others}</otherManagersInfo>' if others else ''}"
+        f"</coverPage>{summary_page}</formData></edgarSubmission>"
     ).encode()
 
 
@@ -128,7 +154,7 @@ HOLDINGS_PAGES: dict[str, bytes] = {
     **_filing(Q3_2026, form="13F-HR", filed="2026-11-14", period="2026-09-30"),
     **_documents(
         Q3_2026,
-        _cover("09-30-2026"),
+        _cover("09-30-2026", summary=(3, 9_000_000)),
         _table(
             _row("NORTHWIND TRADERS", "123456789", value=3_000_000, shares=30_000),
             _row("CONTOSO LTD", "987654321", value=5_000_000, shares=10_000),
@@ -138,7 +164,12 @@ HOLDINGS_PAGES: dict[str, bytes] = {
     **_filing(Q2_2026, form="13F-HR", filed="2026-08-14", period="2026-06-30"),
     **_documents(
         Q2_2026,
-        _cover("06-30-2026"),
+        _cover(
+            "06-30-2026",
+            summary=(1, 4_000_000),
+            confidential=True,
+            combination_with=("Northwind Advisors LLC",),
+        ),
         _table(_row("CONTOSO LTD", "987654321", value=4_000_000, shares=10_000)),
     ),
     **_filing(Q2_2026_NEW_HOLDINGS, form="13F-HR/A", filed="2026-09-01", period="2026-06-30"),
@@ -156,7 +187,7 @@ HOLDINGS_PAGES: dict[str, bytes] = {
     **_filing(Q1_2026_RESTATED, form="13F-HR/A", filed="2026-06-01", period="2026-03-31"),
     **_documents(
         Q1_2026_RESTATED,
-        _cover("03-31-2026", amendment="RESTATEMENT"),
+        _cover("03-31-2026", amendment="RESTATEMENT", summary=(2, 7_000_000)),
         _table(_row("CONTOSO LTD", "987654321", value=3_500_000, shares=10_000)),
     ),
     **_filing(Q4_2025_ONLY_AMENDMENT, form="13F-HR/A", filed="2026-02-20", period="2025-12-31"),
@@ -176,6 +207,16 @@ HOLDINGS_PAGES: dict[str, bytes] = {
         Q3_2025,
         _cover("09-30-2025"),
         _table(_row("CONTOSO LTD", "987654321", value=3_000_000, shares=10_000)),
+    ),
+    **_filing(Q2_2025_IN_THOUSANDS, form="13F-HR", filed="2025-08-14", period="2025-06-30"),
+    **_documents(
+        Q2_2025_IN_THOUSANDS,
+        _cover("06-30-2025"),
+        _table(
+            _row("CONTOSO LTD", "987654321", value=400, shares=10_000),
+            _row("NORTHWIND TRADERS", "123456789", value=300, shares=10_000),
+            _row("FABRIKAM INC", "111111111", value=500_000, shares=1_000),
+        ),
     ),
     document_url(Q3_2025_UNSTRUCTURED_AMENDMENT, f"{Q3_2025_UNSTRUCTURED_AMENDMENT}-index.htm"): (
         index_page(

@@ -139,7 +139,68 @@ async def test_shows_values_reported_in_thousands_in_dollars(call_tool: CallTool
     )
 
     assert positions(result)[0]["value_usd"] == 2_500_000
-    assert "in thousands of dollars" in str(result["notes"])
+    assert "This 13F reported values in thousands of dollars" in str(result["notes"])
+    assert "may have written thousands" not in str(result["notes"])
+
+
+async def test_warns_without_rescaling_when_share_prices_say_dollars_are_thousands(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2025-Q2"}
+    )
+
+    assert [row["value_usd"] for row in positions(result)] == [500_000, 400, 300]
+    assert (
+        "2 of the 3 share rows imply a price under $1 a share, as values in thousands of dollars "
+        "would: this filer may have written thousands, and the values may be 1,000 times too small."
+    ) in str(result["notes"])
+
+
+async def test_says_a_report_leaves_out_confidential_positions_and_is_a_combination_report(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q2"}
+    )
+
+    notes = str(result["notes"])
+    assert (
+        "Example Capital Management LLC left out of this 13F positions it asked the SEC to keep "
+        "confidential, so it is not the whole portfolio."
+    ) in notes
+    assert (
+        "This is a combination report: other managers report part of Example Capital Management "
+        "LLC's holdings in their own 13F-HR: Northwind Advisors LLC, so total_value_usd is not all "
+        "it manages."
+    ) in notes
+
+
+async def test_says_when_the_summary_page_disagrees_with_the_information_table(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q1"}
+    )
+
+    assert result["total_value_usd"] == 3_500_000
+    assert (
+        "The 13F's summary page gives 2 rows worth 7,000,000 dollars; its information table, read "
+        "here, has 1 row worth 3,500,000 dollars."
+    ) in str(result["notes"])
+
+
+async def test_adds_no_cover_note_to_a_complete_report_that_matches_its_summary(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q3"}
+    )
+
+    assert result["notes"] == [
+        "Each position is a row of the filing: the same security can appear in several rows, "
+        "split by investment discretion or by the other managers it is reported for."
+    ]
 
 
 async def test_answers_a_filing_without_an_information_table_with_a_reason(

@@ -21,10 +21,17 @@ class ThirteenFCover(BaseModel):
     manager: str
     # The quarter's last day.
     period: date
+    # `13F HOLDINGS REPORT`, `13F COMBINATION REPORT` or `13F NOTICE`.
+    report_type: str | None
     # `RESTATEMENT` or `NEW HOLDINGS` for an amendment, else None.
     amendment_type: str | None
+    # The managers that report part of this manager's holdings, for a combination report.
+    reporting_managers: list[str]
+    # The summary page's row count and total value, in the table's units.
     entries: int | None
     total_value: int | None
+    # The manager left out holdings it asked the SEC to keep confidential.
+    confidential_omitted: bool
 
 
 class ThirteenFHolding(BaseModel):
@@ -53,14 +60,23 @@ def parse_cover(raw: bytes) -> ThirteenFCover:
         raise ValueError("not a 13F cover page")
     summary = _child(root, "summaryPage", "formData")
     is_amendment = (_text(cover, "isAmendment") or "").lower() == "true"
+    others = _child(cover, "otherManagersInfo")
+    reporting: list[Element] = list(others) if others is not None else []
     return ThirteenFCover(
         manager=_text(_child(cover, "filingManager"), "name") or "",
         period=datetime.strptime(period, "%m-%d-%Y").date(),
+        report_type=_text(cover, "reportType"),
         amendment_type=_text(_child(cover, "amendmentInfo"), "amendmentType")
         if is_amendment
         else None,
+        reporting_managers=[
+            name
+            for manager in reporting
+            if _local(manager.tag) == "otherManager" and (name := _text(manager, "name"))
+        ],
         entries=_int(_text(summary, "tableEntryTotal")),
         total_value=_int(_text(summary, "tableValueTotal")),
+        confidential_omitted=(_text(summary, "isConfidentialOmitted") or "").lower() == "true",
     )
 
 

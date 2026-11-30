@@ -282,7 +282,14 @@ The server registers it only when `MCP_TOOLS` lists it.
   the latest own report is read and a note says the notices began; for a quarter with only a
   notice, the answer is `no_matching_filings` with a note.
 - Values are shown in dollars. A filing made before 2023-01-03 reported thousands and is
-  multiplied by 1000, with a note.
+  multiplied by 1000, with a note. Some later filers still write thousands: when at least 65% of
+  the share rows (no options) imply a price under $1, a note says the values may be 1,000 times
+  too small. Nothing is rescaled on that evidence. Below 65% the share proves nothing, as
+  edgartools found on the SEC's data sets.
+- The chosen filing's cover page is read too. A note says when the manager left out positions it
+  asked the SEC to keep confidential, when it is a combination report (other managers, named,
+  report part of its holdings), and when the summary page's row count or total value differs
+  from the information table, which the answer is read from.
 - A position is a row of the information table, not a security: the same security can repeat,
   split by investment discretion or by the other managers it is reported for.
 - A filing without a structured information table (before 2013, or on paper) answers
