@@ -43,9 +43,15 @@ other value when not null, so 0 and false still render.
   (list $config.rateLimit.windowSeconds "MCP_RATE_LIMIT_WINDOW_SECONDS")
 }}
 {{- range $pair := $values }}
-{{- if not (kindIs "invalid" (first $pair)) }}
+{{- $value := first $pair }}
+{{- if not (kindIs "invalid" $value) }}
 - name: {{ last $pair }}
-  value: {{ first $pair | toString | quote }}
+{{- /* YAML numbers arrive as floats, which toString writes as 2e+09 from a million up. */}}
+{{- if eq (float64 $value) (float64 (int64 $value)) }}
+  value: {{ int64 $value | toString | quote }}
+{{- else }}
+  value: {{ $value | toString | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if $config.logging.libraryLevels }}
