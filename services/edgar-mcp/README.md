@@ -375,7 +375,8 @@ cursor, so filings filed on the same day are neither repeated nor skipped.
   request.
 - A form in which the company is the insider, not the issuer, is left out and counted in the notes.
 - A form with no ownership XML, such as one filed on paper, or one whose XML does not parse, is
-  counted in the notes. A body that is not an ownership XML is not cached.
+  counted in the notes. A body without an `<ownershipDocument>` element is not cached. One that
+  has it but does not parse stays cached for a year and is counted on every call that reads it.
 - An amendment has `amends_filed`, the filing date of the form it amends. It replaces the rows it
   restates in that form of the same insiders; rows it does not restate still stand.
 - `owned_after` is what one ownership line holds after the row, not the insider's total.
