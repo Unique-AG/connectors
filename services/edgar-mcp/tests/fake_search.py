@@ -10,9 +10,16 @@ SEARCH_URL = "https://efts.sec.gov/LATEST/search-index"
 
 
 def search_hit(
-    number: int, *, file: str = "main.htm", form: str = "10-K", file_type: str | None = None
+    number: int,
+    *,
+    file: str = "main.htm",
+    form: str = "10-K",
+    file_type: str | None = None,
+    **source: object,
 ) -> dict[str, object]:
-    """A document of a fictional filer's filing; `number` keeps each accession apart."""
+    """A document of a fictional filer's filing; `number` keeps each accession apart, and
+    `source` replaces fields of its `_source`.
+    """
     accession = f"0001234567-26-{number:06}"
     return {
         "_index": "edgar_file",
@@ -29,7 +36,8 @@ def search_hit(
             "period_ending": "2025-12-31",
             "items": [],
             "adsh": accession,
-        },
+        }
+        | source,
     }
 
 
@@ -62,7 +70,7 @@ APPLE_HITS: list[dict[str, object]] = [
     },
 ]
 
-ENTITIES = {
+ENTITIES: dict[str, list[dict[str, object]]] = {
     "bridgewater associates": [
         {"_id": "1350694", "_source": {"entity": "Bridgewater Associates, LP"}},
         {"_id": "1856996", "_source": {"entity": "Bridgewater Associates Holdings, LLC"}},

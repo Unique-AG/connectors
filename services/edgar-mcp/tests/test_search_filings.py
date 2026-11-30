@@ -3,6 +3,7 @@ from datetime import datetime
 from datetime import tzinfo
 from importlib import import_module
 import logging
+from typing import override
 
 from fastmcp.exceptions import ToolError
 import httpx2
@@ -23,14 +24,10 @@ def hits(result: dict[str, object]) -> list[dict[str, object]]:
 SEARCH_MODULE = "edgar_mcp.contexts.search.search_filings"
 
 
-def with_source(hit: dict[str, object], **changes: object) -> dict[str, object]:
-    source = hit["_source"]
-    assert isinstance(source, dict)
-    return hit | {"_source": source | changes}
-
-
-INSIDER_FORM_FOUR = with_source(
-    search_hit(0, file="form4.xml", form="4"),
+INSIDER_FORM_FOUR = search_hit(
+    0,
+    file="form4.xml",
+    form="4",
     ciks=["0001999999", "0000320193"],
     display_names=["Doe Jane  (CIK 0001999999)", "Apple Inc.  (CIK 0000320193)"],
     xsl="xslF345X06",
@@ -135,6 +132,7 @@ async def test_continues_an_open_ended_search_to_the_day_its_first_page_ended(
     call_tool: CallTool, sec: FakeSec, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     class FirstDay(datetime):
+        @override
         @classmethod
         def now(cls, tz: tzinfo | None = None) -> FirstDay:
             return cls(2026, 6, 30, 23, 59, tzinfo=tz)
@@ -191,9 +189,7 @@ async def test_names_the_first_listed_entity_without_a_companies_filter(
 async def test_keeps_brackets_in_a_name_without_taking_them_for_a_ticker(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
-    sec.search.hits = [
-        with_source(search_hit(0), display_names=["Northwind Trust (DE)  (CIK 0001234567)"])
-    ]
+    sec.search.hits = [search_hit(0, display_names=["Northwind Trust (DE)  (CIK 0001234567)"])]
 
     found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
 
@@ -204,8 +200,8 @@ async def test_takes_the_ticker_from_the_ticker_file_not_the_listed_name(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
     sec.search.hits = [
-        with_source(
-            search_hit(0),
+        search_hit(
+            0,
             ciks=["0000320193"],
             display_names=["APPLE COMPUTER INC  (AAPL-OLD)  (CIK 0000320193)"],
         )
@@ -217,9 +213,7 @@ async def test_takes_the_ticker_from_the_ticker_file_not_the_listed_name(
 
 
 async def test_cites_an_xml_hit_by_the_sec_rendered_page(call_tool: CallTool, sec: FakeSec) -> None:
-    sec.search.hits = [
-        with_source(search_hit(0, file="primary_doc.xml", form="4"), xsl="xslF345X06")
-    ]
+    sec.search.hits = [search_hit(0, file="primary_doc.xml", form="4", xsl="xslF345X06")]
 
     found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
 
@@ -233,7 +227,7 @@ async def test_cites_an_xml_hit_by_the_sec_rendered_page(call_tool: CallTool, se
 async def test_leaves_the_title_of_an_8k_item_not_in_the_table_null(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
-    sec.search.hits = [with_source(search_hit(0, form="8-K"), items=["12"])]
+    sec.search.hits = [search_hit(0, form="8-K", items=["12"])]
 
     found = hits(await call_tool("search_filings", {"query": "revenue"}))[0]
 
@@ -257,7 +251,7 @@ async def test_refuses_a_cursor_whose_offset_is_not_ascii_digits(
 async def test_leaves_out_a_document_listed_without_a_filer(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
-    sec.search.hits = [search_hit(0), with_source(search_hit(1), ciks=[])]
+    sec.search.hits = [search_hit(0), search_hit(1, ciks=[])]
 
     result = await call_tool("search_filings", {"query": "revenue"})
 
