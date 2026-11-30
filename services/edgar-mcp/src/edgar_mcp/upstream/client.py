@@ -35,6 +35,8 @@ from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
+from edgar_mcp.upstream.filing_summary import FilingReport
+from edgar_mcp.upstream.filing_summary import parse_filing_summary
 from edgar_mcp.upstream.nport import looks_like_nport
 from edgar_mcp.upstream.nport import NportReport
 from edgar_mcp.upstream.nport import parse_nport
@@ -186,6 +188,17 @@ class Upstream:
             kind="filing_index",
             ttl_seconds=_YEAR,
         )
+
+    async def filing_summary(self, cik: int, accession: str) -> Fetched[list[FilingReport]]:
+        """The pages the SEC renders from a filing's XBRL: its statements and notes. A filing
+        without XBRL financial statements has none, a 404 UpstreamError.
+        """
+        response = await self.document(cik, accession, "FilingSummary.xml")
+        try:
+            reports = parse_filing_summary(response.body)
+        except ValueError as error:
+            raise UpstreamError("Unexpected answer from the SEC: not a filing summary") from error
+        return Fetched(value=reports, fetched_at=response.fetched_at)
 
     async def full_text_search(
         self,

@@ -31,7 +31,7 @@ async def test_lists_the_items_from_the_body_not_the_table_of_contents(
             "Management's Discussion and Analysis of Financial Condition and Results of Operations",
         ),
     ]
-    assert filing.sections[1].characters > len(RISK_SENTENCE) * 400
+    assert (filing.sections[1].characters or 0) > len(RISK_SENTENCE) * 400
     assert filing.filing.title == "Apple Inc. 10-K, 2026-11-03"
     assert filing.pages == []
 

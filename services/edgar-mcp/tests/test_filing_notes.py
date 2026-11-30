@@ -1,0 +1,73 @@
+import pytest
+
+from edgar_mcp.contexts import GetFilingResult
+from tests.conftest import CallTool
+from tests.fake_filings import EIGHT_K
+from tests.fake_filings import TEN_K
+from tests.fake_notes import FOLDER
+from tests.fake_notes import LEASE_SENTENCE
+from tests.fake_notes import NOTE_PAGES
+from tests.fake_sec import FakeSec
+
+
+@pytest.fixture(autouse=True)
+def notes(sec: FakeSec) -> None:
+    sec.pages |= NOTE_PAGES
+
+
+async def read(call_tool: CallTool, **arguments: object) -> GetFilingResult:
+    result = await call_tool("get_filing", {"company": "AAPL", **arguments})
+    return GetFilingResult.model_validate(result)
+
+
+async def test_lists_the_notes_after_the_items(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K)
+
+    assert [(part.section, part.title, part.characters) for part in filing.sections[4:]] == [
+        ("note:1", "Summary of Significant Accounting Policies", None),
+        ("note:2", "Revenue", None),
+        ("note:3", "Leases", None),
+    ]
+    assert "The `note:` sections are the notes to the financial statements" in str(filing.notes)
+
+
+async def test_reads_a_note_in_pages_without_the_sec_wrapper(call_tool: CallTool) -> None:
+    first = await read(call_tool, accession=TEN_K, section="Note:3")
+    assert first.next_cursor is not None
+    second = await read(call_tool, accession=TEN_K, cursor=first.next_cursor)
+
+    [page] = first.pages
+    assert page.title == "Apple Inc. 10-K, 2026-11-03, Note 3 Leases, page 1 of 2"
+    assert page.text.startswith("Leases 12 Months Ended\nLeases The Company leases")
+    assert "XBRL DOCUMENT" not in page.text
+    assert page.url == f"{FOLDER}/R5.htm"
+    [following] = second.pages
+    assert following.section == "note:3"
+    assert following.title == "Apple Inc. 10-K, 2026-11-03, Note 3 Leases, page 2 of 2"
+    assert len(page.text) + len(following.text) > len(LEASE_SENTENCE) * 400
+
+
+async def test_answers_a_missing_note_with_a_reason(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, section="note:9")
+
+    assert filing.reason == "section_not_found"
+    assert filing.pages == []
+
+
+async def test_lists_no_notes_for_a_form_without_financial_statements(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    filing = await read(call_tool, accession=EIGHT_K)
+
+    assert not any(part.section.startswith("note:") for part in filing.sections)
+    assert not any(url.endswith("FilingSummary.xml") for url in sec.urls())
+
+
+async def test_asks_for_the_notes_of_a_filing_once(call_tool: CallTool, sec: FakeSec) -> None:
+    del sec.pages[f"{FOLDER}/FilingSummary.xml"]
+
+    await read(call_tool, accession=TEN_K)
+    filing = await read(call_tool, accession=TEN_K, section="1A")
+
+    assert not any(part.section.startswith("note:") for part in filing.sections)
+    assert sec.urls().count(f"{FOLDER}/FilingSummary.xml") == 1

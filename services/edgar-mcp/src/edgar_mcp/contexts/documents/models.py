@@ -8,10 +8,13 @@ from edgar_mcp.contexts.filings import FilingRef
 class SectionRef(BaseModel):
     section: str = Field(
         description="What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a "
-        "10-Q's Part II, or `document` for a document without Items."
+        "10-Q's Part II, `document` for a document without Items, or a note to the financial "
+        "statements such as `note:3`."
     )
-    title: str = Field(description="The Item's title, e.g. `Risk Factors`.")
-    characters: int = Field(description="The length of its text.")
+    title: str = Field(description="The Item's or note's title, e.g. `Risk Factors`, `Leases`.")
+    characters: int | None = Field(
+        description="The length of its text; null for a note, until it is read."
+    )
 
 
 class SectionText(BaseModel):
@@ -48,7 +51,8 @@ class GetFilingResult(BaseModel):
     company: CompanyRef = Field(description="The filer.")
     filing: FilingRef = Field(description="The filing.")
     sections: list[SectionRef] = Field(
-        description="The parts of the document read: its Items in order, or `document`."
+        description="The parts of the document read: its Items in order, or `document`, then "
+        "for a 10-K or 10-Q with XBRL its notes to the financial statements, `note:1` on."
     )
     documents: list[DocumentRef] = Field(
         description="The readable files: XBRL data, images and the full submission are left out."
