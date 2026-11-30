@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from edgar_mcp.contexts.companies.models import CompanyRef
+from edgar_mcp.contexts.companies.resolve_company import fund_with_ticker
 from edgar_mcp.contexts.companies.resolve_company import normalize_ticker
 from edgar_mcp.upstream import CompanyTicker
 from edgar_mcp.upstream import Upstream
@@ -22,7 +23,7 @@ async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
     """
     ranked = _rank_companies((await upstream.company_tickers()).value, query=query)
     if not ranked or ranked[0][0] is not _Rank.TICKER:
-        fund = await _fund_with_ticker(upstream=upstream, ticker=normalize_ticker(query))
+        fund = await _fund_match(upstream=upstream, ticker=normalize_ticker(query))
         if fund is not None:
             ranked.insert(0, (_Rank.TICKER, fund))
     matches = [match for _, match in ranked]
@@ -73,17 +74,17 @@ def _rank(entry: CompanyTicker, *, ticker: str, name: str, cik: int | None) -> _
     return None
 
 
-async def _fund_with_ticker(*, upstream: Upstream, ticker: str) -> CompanyMatch | None:
-    for fund in (await upstream.fund_tickers()).value:
-        if fund.symbol == ticker:
-            trust = (await upstream.submissions(fund.cik)).value
-            return CompanyMatch(
-                company=CompanyRef(cik=fund.cik, name=trust.name, ticker=fund.symbol),
-                kind=FilerKind.FUND,
-                series_id=fund.series_id,
-                share_class=fund.class_id,
-            )
-    return None
+async def _fund_match(*, upstream: Upstream, ticker: str) -> CompanyMatch | None:
+    fund = await fund_with_ticker(upstream=upstream, ticker=ticker)
+    if fund is None:
+        return None
+    trust = (await upstream.submissions(fund.cik)).value
+    return CompanyMatch(
+        company=CompanyRef(cik=fund.cik, name=trust.name, ticker=fund.symbol.upper()),
+        kind=FilerKind.FUND,
+        series_id=fund.series_id,
+        share_class=fund.class_id,
+    )
 
 
 def _plain(text: str) -> str:

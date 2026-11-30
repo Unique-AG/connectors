@@ -84,6 +84,19 @@ def apple_submissions(recent: list[tuple[str, ...]] = APPLE_RECENT) -> dict[str,
     }
 
 
+def older_pages(pages: list[list[tuple[str, ...]]]) -> list[dict[str, object]]:
+    """The `files` entries of a company's older pages, newest first, named `page-<n>.json`."""
+    return [
+        {
+            "name": f"page-{number}.json",
+            "filingCount": len(rows),
+            "filingFrom": rows[-1][1],
+            "filingTo": rows[0][1],
+        }
+        for number, rows in enumerate(pages, start=1)
+    ]
+
+
 COMPANY_TICKERS = {
     str(index): {"cik_str": cik, "ticker": ticker, "title": title}
     for index, (cik, ticker, title) in enumerate(
@@ -104,6 +117,7 @@ FUND_TICKERS = {
     "data": [
         [36405, "S000002848", "C000007806", "VTSAX"],
         [36405, "S000002848", "C000007808", "VTI"],
+        [36405, "S000002839", "C000007760", "vfiax"],
     ],
 }
 VANGUARD_TRUST: dict[str, object] = {
@@ -135,6 +149,20 @@ class FakeSec:
         if answer is None:
             return httpx2.Response(404)
         return httpx2.Response(200, content=json.dumps(answer()).encode())
+
+    def serve_apple(
+        self, recent: list[tuple[str, ...]], older: list[list[tuple[str, ...]]] | None = None
+    ) -> None:
+        """Answers for Apple with these filings instead: `recent`, then `older` in pages."""
+        pages = older or []
+        submissions = apple_submissions(recent)
+        submissions["filings"] = {"recent": filing_columns(recent), "files": older_pages(pages)}
+        self.answers["https://data.sec.gov/submissions/CIK0000320193.json"] = lambda: submissions
+        for number, rows in enumerate(pages, start=1):
+            columns = filing_columns(rows)
+            self.answers[f"https://data.sec.gov/submissions/page-{number}.json"] = (
+                lambda columns=columns: columns
+            )
 
     def urls(self) -> list[str]:
         return [str(request.url) for request in self.requests]

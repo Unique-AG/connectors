@@ -6,6 +6,7 @@ from edgar_mcp.contexts.companies import FindCompanyResult
 from edgar_mcp.contexts.company_facts import CompanyFactsSettings
 from edgar_mcp.contexts.company_facts import keep_company_facts_loaded
 from edgar_mcp.contexts.company_facts import load_company_facts_when_due
+from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.contexts.filings import ListFilingsResult
 
@@ -13,6 +14,7 @@ __all__ = [
     "CompanyFactsSettings",
     "CompanyNotFoundError",
     "FindCompanyResult",
+    "InvalidCursorError",
     "ListFilingsResult",
     "find_company",
     "keep_company_facts_loaded",

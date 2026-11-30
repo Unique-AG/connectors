@@ -10,6 +10,7 @@ from edgar_mcp.upstream.responses import Fetched
 from edgar_mcp.upstream.responses import FilingColumns
 from edgar_mcp.upstream.responses import FundTicker
 from edgar_mcp.upstream.responses import Submissions
+from edgar_mcp.upstream.responses import SubmissionsFile
 from edgar_mcp.upstream.settings import SecRetrySettings
 from edgar_mcp.upstream.settings import UpstreamSettings
 
@@ -20,6 +21,7 @@ __all__ = [
     "FundTicker",
     "SecRetrySettings",
     "Submissions",
+    "SubmissionsFile",
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",

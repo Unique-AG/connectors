@@ -61,6 +61,20 @@ async def test_finds_a_fund_share_class_named_after_its_trust(call_tool: CallToo
     ]
 
 
+async def test_finds_a_fund_whose_symbol_the_sec_writes_in_lower_case(call_tool: CallTool) -> None:
+    result = await call_tool("find_company", {"query": "VFIAX"})
+
+    assert names(result) == [("VANGUARD INDEX FUNDS", "VFIAX", "fund")]
+
+
+async def test_reads_the_fund_file_only_for_a_query_shaped_like_a_ticker(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    await call_tool("find_company", {"query": "Bridgewater Associates"})
+
+    assert "https://www.sec.gov/files/company_tickers_mf.json" not in sec.urls()
+
+
 async def test_reads_the_ticker_files_once_a_day(call_tool: CallTool, sec: FakeSec) -> None:
     await call_tool("find_company", {"query": "Apple"})
     await call_tool("find_company", {"query": "Microsoft"})

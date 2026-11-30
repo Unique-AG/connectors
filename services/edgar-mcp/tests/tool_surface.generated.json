@@ -121,15 +121,28 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List a company's SEC filings, newest first, each with its form, dates, 8-K items and\nlinks on sec.gov.\n\nCall it for questions such as \"Apple's 8-Ks this year\" or \"Tesla's latest 10-K\", and to find\nthe accession number get_filing takes. `form_counts` shows every form the company files.",
+    "description": "List a company's SEC filings, newest first, each with its form, dates, 8-K items and\nlinks on sec.gov.\n\nCall it for questions such as \"Apple's 8-Ks this year\" or \"Tesla's latest 10-K\", and to find\nthe accession number get_filing takes. `form_counts` counts every form in the filings read.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "company": {
-          "description": "A ticker such as `AAPL` or `BRK.B`, or a CIK such as `320193`. find_company gives both for a name.",
+          "description": "A ticker such as `AAPL`, `BRK.B` or the fund `VTSAX`, or a CIK such as `320193`. find_company gives both for a name.",
           "maxLength": 20,
           "minLength": 1,
           "type": "string"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The previous result's `next_cursor`, unchanged, to list the filings after it. Pass the same other arguments."
         },
         "forms": {
           "anyOf": [
@@ -145,7 +158,7 @@
             }
           ],
           "default": null,
-          "description": "Forms to list, e.g. `10-K` and `8-K`; a form matches its amendments too (`10-K` also lists `10-K/A`). Common ones: 10-K and 10-Q (annual and quarterly reports), 8-K (material events), DEF 14A (proxy), 4 (insider trades), SC 13D and SC 13G (5% holders), S-1 (registration), 20-F (foreign annual report). Leave it out for every form."
+          "description": "Forms to list, e.g. `10-K` and `8-K`; a form matches its amendments too (`10-K` also lists `10-K/A`). Common ones: 10-K and 10-Q (annual and quarterly reports), 8-K (material events), DEF 14A (proxy), 4 (insider trades), SC 13D and SC 13G (5% holders, named SCHEDULE 13D and SCHEDULE 13G since 2025; either name lists both), S-1 (registration), 20-F (foreign annual report). Leave it out for every form."
         },
         "limit": {
           "default": 20,
@@ -178,7 +191,7 @@
             }
           ],
           "default": null,
-          "description": "Only filings filed on or before this day. To page back, pass the result's `more_before`."
+          "description": "Only filings filed on or before this day, `YYYY-MM-DD`."
         }
       },
       "required": [
@@ -266,8 +279,15 @@
                       "type": "string"
                     },
                     "title": {
-                      "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; empty for a code the form does not list.",
-                      "type": "string"
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; null for a code today's form does not list, such as the numbered items 8-Ks used before August 2004."
                     }
                   },
                   "required": [
@@ -321,17 +341,16 @@
           "description": "Every form in the filings read, with how many, whatever the filters, most frequent first.",
           "type": "object"
         },
-        "more_before": {
+        "next_cursor": {
           "anyOf": [
             {
-              "format": "date",
               "type": "string"
             },
             {
               "type": "null"
             }
           ],
-          "description": "Set when more matching filings may exist before the oldest listed: pass it as `until` to list them."
+          "description": "Set when more matching filings may exist: pass it as `cursor`, with the same other arguments, to list them."
         },
         "notes": {
           "description": "How to read the result.",
@@ -355,7 +374,7 @@
       "required": [
         "company",
         "filings",
-        "more_before",
+        "next_cursor",
         "form_counts",
         "reason",
         "as_of",

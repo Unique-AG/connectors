@@ -6,9 +6,10 @@ from pydantic import Field
 
 class EightKItem(BaseModel):
     code: str = Field(description="The 8-K item, e.g. `2.02`.")
-    title: str = Field(
+    title: str | None = Field(
         description="What the item reports, e.g. `Results of Operations and Financial "
-        "Condition`; empty for a code the form does not list."
+        "Condition`; null for a code today's form does not list, such as the numbered items "
+        "8-Ks used before August 2004."
     )
 
 

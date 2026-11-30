@@ -18,7 +18,7 @@ from edgar_mcp.upstream import Upstream
     title="List Filings",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("forms", "since", "until", "limit")
+@trace_arguments("forms", "since", "until", "cursor", "limit")
 async def list_filings(
     *,
     company: Company,
@@ -28,8 +28,9 @@ async def list_filings(
             description="Forms to list, e.g. `10-K` and `8-K`; a form matches its "
             "amendments too (`10-K` also lists `10-K/A`). Common ones: 10-K and 10-Q (annual "
             "and quarterly reports), 8-K (material events), DEF 14A (proxy), 4 (insider "
-            "trades), SC 13D and SC 13G (5% holders), S-1 (registration), 20-F (foreign "
-            "annual report). Leave it out for every form.",
+            "trades), SC 13D and SC 13G (5% holders, named SCHEDULE 13D and SCHEDULE 13G "
+            "since 2025; either name lists both), S-1 (registration), 20-F (foreign annual "
+            "report). Leave it out for every form.",
             max_length=20,
         ),
     ] = None,
@@ -38,9 +39,14 @@ async def list_filings(
     ] = None,
     until: Annotated[
         date | None,
+        Field(description="Only filings filed on or before this day, `YYYY-MM-DD`."),
+    ] = None,
+    cursor: Annotated[
+        str | None,
         Field(
-            description="Only filings filed on or before this day. To page back, pass the "
-            "result's `more_before`."
+            description="The previous result's `next_cursor`, unchanged, to list the filings "
+            "after it. Pass the same other arguments.",
+            max_length=100,
         ),
     ] = None,
     limit: Annotated[int, Field(ge=1, le=50, description="How many filings to list.")] = 20,
@@ -50,11 +56,17 @@ async def list_filings(
     links on sec.gov.
 
     Call it for questions such as "Apple's 8-Ks this year" or "Tesla's latest 10-K", and to find
-    the accession number get_filing takes. `form_counts` shows every form the company files.
+    the accession number get_filing takes. `form_counts` counts every form in the filings read.
     """
     try:
         return await contexts.list_filings(
-            upstream=upstream, company=company, forms=forms, since=since, until=until, limit=limit
+            upstream=upstream,
+            company=company,
+            forms=forms,
+            since=since,
+            until=until,
+            cursor=cursor,
+            limit=limit,
         )
-    except contexts.CompanyNotFoundError as error:
+    except (contexts.CompanyNotFoundError, contexts.InvalidCursorError) as error:
         raise ToolError(str(error)) from error
