@@ -10,6 +10,8 @@ import re
 from edgar_mcp.contexts.filings import InvalidCursorError
 
 _QUARTER = re.compile(r"(\d{4})-Q([1-4])")
+_FIRST_YEAR = 1993
+_LAST_YEAR = 9996
 _QUARTER_END = {1: (3, 31), 2: (6, 30), 3: (9, 30), 4: (12, 31)}
 
 
@@ -22,8 +24,11 @@ def quarter_end(quarter: str) -> date:
     match = _QUARTER.fullmatch(quarter.strip().upper())
     if match is None:
         raise InvalidPeriodError(quarter)
+    year = int(match.group(1))
+    if not _FIRST_YEAR <= year <= _LAST_YEAR:
+        raise InvalidPeriodError(quarter)
     month, day = _QUARTER_END[int(match.group(2))]
-    return date(int(match.group(1)), month, day)
+    return date(year, month, day)
 
 
 def quarter_name(day: date) -> str:
@@ -35,13 +40,10 @@ def encode_cursor(accession: str, *, offset: int) -> str:
 
 
 def decode_cursor(cursor: str, *, accession: str) -> int:
-    """The offset `cursor` continues from in `accession`; a cursor of another filing is an
-    InvalidCursorError.
-    """
     try:
         cursor_accession, offset = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
     except (binascii.Error, UnicodeDecodeError, ValueError) as error:
         raise InvalidCursorError from error
-    if cursor_accession != accession or not offset.isdigit():
+    if cursor_accession != accession or not (offset.isascii() and offset.isdecimal()):
         raise InvalidCursorError
     return int(offset)

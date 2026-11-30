@@ -1,3 +1,5 @@
+import base64
+
 from fastmcp.exceptions import ToolError
 import pytest
 
@@ -156,3 +158,20 @@ async def test_refuses_a_cursor_of_another_quarter(call_tool: CallTool) -> None:
             "get_institutional_holdings",
             {"manager": MANAGER, "quarter": "2026-Q2", "cursor": first["next_cursor"]},
         )
+
+
+@pytest.mark.parametrize("quarter", ["0000-Q1", "1992-Q4", "9997-Q1"])
+async def test_refuses_a_year_outside_the_supported_range(
+    call_tool: CallTool, quarter: str
+) -> None:
+    with pytest.raises(ToolError, match="is not a quarter"):
+        await call_tool("get_institutional_holdings", {"manager": MANAGER, "quarter": quarter})
+
+
+async def test_refuses_a_cursor_whose_offset_is_not_ascii_digits(call_tool: CallTool) -> None:
+    first = await call_tool("get_institutional_holdings", {"manager": MANAGER, "limit": 1})
+    accession = base64.urlsafe_b64decode(str(first["next_cursor"])).decode().split("|")[0]
+    forged = base64.urlsafe_b64encode(f"{accession}|\u00b2".encode()).decode()
+
+    with pytest.raises(ToolError, match="Invalid cursor"):
+        await call_tool("get_institutional_holdings", {"manager": MANAGER, "cursor": forged})
