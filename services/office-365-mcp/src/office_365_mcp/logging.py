@@ -504,10 +504,13 @@ def _reclaim(name: str) -> None:
     reclaimed.propagate = True
 
 
-_REQUEST_URL_LOGGERS: tuple[str, ...] = (
+_WARNING_ONLY_LOGGERS: tuple[str, ...] = (
     "azure.core.pipeline.policies.http_logging_policy",
+    "hpack",
+    "httpcore",
     "httpx",
     "httpx2",
+    "sse_starlette",
 )
 
 
@@ -542,7 +545,7 @@ def configure_logging(config: AppConfig) -> None:
     logging.captureWarnings(True)
     for name in _RECLAIMED_LOGGERS:
         _reclaim(name)
-    for name in _REQUEST_URL_LOGGERS:
+    for name in _WARNING_ONLY_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
     unique_mcp = logging.getLogger("unique_mcp")
     if not any(isinstance(existing, _UniqueMcpToolCallLines) for existing in unique_mcp.filters):
