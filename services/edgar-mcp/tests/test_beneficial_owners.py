@@ -120,7 +120,7 @@ async def test_lists_a_free_text_filing_by_its_filer_without_a_stake(
         9100004,
         False,
     )
-    assert free_text.percent_of_class is None
+    assert (free_text.percent_of_class, free_text.stake_basis) == (None, None)
     assert "may report a stake under 5% or an exit" in str(result.notes)
 
 
@@ -134,6 +134,82 @@ async def test_reads_the_newest_filings_whatever_their_age_unless_given_a_date(
     assert not any("are not listed: leave out `since`" in note for note in every.notes)
     assert "EXAMPLE HOLDINGS INC" not in [owner.holder for owner in recent.holders]
     assert "Holders whose latest filing is before 2025-01-01 are not listed" in str(recent.notes)
+
+
+async def test_keeps_the_persons_of_a_joint_filing_and_flags_when_their_amounts_differ(
+    call_tool: CallTool,
+) -> None:
+    result = await read(call_tool, since="2026-02-01")
+
+    activist = next(owner for owner in result.holders if owner.holder == "Example Activist LP")
+    assert (activist.stake_basis, activist.percent_of_class, activist.shares) == (
+        "largest_person",
+        5.2,
+        80000000,
+    )
+    assert [
+        (person.name, person.cik, person.shares, person.percent_of_class)
+        for person in activist.reporting_persons
+    ] == [
+        ("Example Activist LP", 9100003, 80000000, 5.2),
+        ("Example Activist GP LLC", 9100007, 1000, 0.1),
+    ]
+    assert "1 joint filings give no total as a number" in str(result.notes)
+    single = next(owner for owner in result.holders if owner.holder == "Example Group")
+    assert (single.stake_basis, single.reporting_persons) == ("one_person", [])
+
+
+async def test_gives_a_joint_filing_its_own_total_or_the_one_position_its_persons_share(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(
+        sec,
+        [
+            holder_13g(
+                1,
+                "2026-06-02",
+                persons=[("Example Fund A", "300", "3"), ("Example Fund B", "500", "5")],
+                total=("800", "8"),
+            ),
+            holder_13g(
+                2,
+                "2026-06-01",
+                persons=[("Example Parent", "600", "6"), ("Example Subsidiary", "600", "6")],
+            ),
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert [
+        (owner.holder, owner.stake_basis, owner.percent_of_class, owner.shares)
+        for owner in result.holders
+    ] == [
+        ("Example Fund B", "filing_total", 8, 800),
+        ("Example Parent", "same_for_all", 6, 600),
+    ]
+    assert not any("joint filings give no total" in note for note in result.notes)
+
+
+async def test_keeps_a_holders_latest_filing_per_class_and_says_the_classes_differ(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(
+        sec,
+        [
+            holder_13g(1, "2026-06-03", security="Class A Common Stock"),
+            holder_13g(1, "2026-06-02", security="Class B Common Stock"),
+            holder_13g(1, "2026-06-01", security="Class A Common Stock, $1 par value"),
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert [(owner.filed.isoformat(), owner.security) for owner in result.holders] == [
+        ("2026-06-03", "Class A Common Stock"),
+        ("2026-06-02", "Class B Common Stock"),
+    ]
+    assert "percents are of different classes" in str(result.notes)
 
 
 async def test_says_when_a_holder_is_listed_under_two_ciks(

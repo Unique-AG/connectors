@@ -10,6 +10,8 @@ from edgar_mcp.contexts.filings import FilingRef
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.contexts.holders.models import BeneficialOwner
 from edgar_mcp.contexts.holders.models import GetBeneficialOwnersResult
+from edgar_mcp.contexts.holders.models import ReportingPerson
+from edgar_mcp.contexts.holders.models import StakeBasis
 from edgar_mcp.upstream import BeneficialOwnershipReport
 from edgar_mcp.upstream import FilingIndex
 from edgar_mcp.upstream import Upstream
@@ -23,6 +25,8 @@ _MAX_FILINGS = 25
 # can be read last.
 _LISTED = 1000
 _UNDER_THRESHOLD = 5
+# What a class title says after its name, such as `, $0.0001 par value per share`.
+_CLASS_DETAIL = re.compile(r"[,(;$]|\bpar value\b")
 _NAME_SUFFIXES = {"co", "corp", "corporation", "inc", "llc", "lp", "ltd", "plc"}
 
 
@@ -78,13 +82,21 @@ async def get_beneficial_owners(
 
 
 def _latest(owners: Iterable[BeneficialOwner]) -> list[BeneficialOwner]:
-    """Each holder's newest filing, largest stake first."""
+    """Each holder's newest filing per class, largest stake first."""
     newest_first = sorted(owners, key=lambda owner: (owner.filed, owner.accession), reverse=True)
-    latest: dict[str, BeneficialOwner] = {}
+    classes: dict[str, set[str | None]] = {}
+    latest: list[BeneficialOwner] = []
     for owner in newest_first:
-        latest.setdefault(str(owner.holder_cik or owner.holder.lower()), owner)
+        holder = str(owner.holder_cik) if owner.holder_cik else _name_key(owner.holder)
+        seen = classes.setdefault(holder, set())
+        stock = _class_key(owner.security)
+        # A filing that names no class, such as a free-text one, is older than one that does.
+        if stock in seen or None in seen or (stock is None and seen):
+            continue
+        seen.add(stock)
+        latest.append(owner)
     return sorted(
-        latest.values(),
+        latest,
         key=lambda owner: (
             owner.percent_of_class is None,
             -(owner.percent_of_class or 0),
@@ -113,26 +125,54 @@ def _structured(
 ) -> _Read:
     if report.issuer_cik is not None and report.issuer_cik != cik:
         return _Read(status="elsewhere")
-    # A joint filing names each person in a group; the largest stake is the group's.
-    person = max(report.persons, key=lambda person: person.percent_of_class or 0, default=None)
-    holder = person.name if person else "Unknown"
+    persons = [
+        ReportingPerson(
+            name=person.name,
+            cik=person.cik,
+            shares=_whole(person.shares),
+            percent_of_class=person.percent_of_class,
+        )
+        for person in report.persons
+    ]
+    largest = max(persons, key=lambda person: person.percent_of_class or 0, default=None)
+    basis = _basis(report, persons)
+    shares, percent = (
+        (report.total_shares, report.total_percent)
+        if basis == "filing_total"
+        else (largest.shares, largest.percent_of_class)
+        if largest
+        else (None, None)
+    )
+    holder = largest.name if largest else "Unknown"
     return _Read(
         status="holder",
         owner=BeneficialOwner(
             title=f"{holder} in {company}, {filing.form} filed {filing.filed.isoformat()}",
             holder=holder,
-            holder_cik=report.filer_cik or (person.cik if person else None),
+            holder_cik=report.filer_cik or (largest.cik if largest else None),
             form=filing.form,
             filed=filing.filed,
             event_date=report.event_date,
-            percent_of_class=person.percent_of_class if person else None,
-            shares=_whole(person.shares) if person else None,
+            percent_of_class=percent,
+            shares=_whole(shares),
+            stake_basis=basis,
+            reporting_persons=persons if len(persons) > 1 else [],
             security=report.security,
             structured=True,
             accession=filing.accession,
             url=filing.document_url,
         ),
     )
+
+
+def _basis(report: BeneficialOwnershipReport, persons: list[ReportingPerson]) -> StakeBasis:
+    if len(persons) <= 1:
+        return "one_person"
+    if len({(person.shares, person.percent_of_class) for person in persons}) == 1:
+        return "same_for_all"
+    if report.total_percent is not None:
+        return "filing_total"
+    return "largest_person"
 
 
 def _whole(shares: float | None) -> int | float | None:
@@ -158,12 +198,20 @@ def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef)
             event_date=None,
             percent_of_class=None,
             shares=None,
+            stake_basis=None,
+            reporting_persons=[],
             security=None,
             structured=False,
             accession=filing.accession,
             url=filing.document_url,
         ),
     )
+
+
+def _class_key(security: str | None) -> str | None:
+    if security is None:
+        return None
+    return " ".join(_CLASS_DETAIL.split(security.lower(), maxsplit=1)[0].split()) or None
 
 
 def _name_key(name: str) -> str:
@@ -202,6 +250,17 @@ def _notes(
             f"{free_text} holders' latest filing is free text, from before the SEC's "
             "structured format of 2024-12-18: it has no percent here and may report a stake "
             "under 5% or an exit. Read its stake with get_filing."
+        )
+    if joint := sum(1 for owner in holders if owner.stake_basis == "largest_person"):
+        notes.append(
+            f"{joint} joint filings give no total as a number: their stake is the largest "
+            "reporting person's, and the group may hold more, since persons' amounts can "
+            "overlap or add up. get_filing reads the filing's own total."
+        )
+    if len({_class_key(owner.security) for owner in holders if owner.structured}) > 1:
+        notes.append(
+            "The holders report on different classes of stock (see `security`): their "
+            "percents are of different classes and do not add up."
         )
     ciks: dict[str, set[int | None]] = {}
     for owner in holders:

@@ -407,9 +407,14 @@ and lists each holder's latest, largest stake first.
   filing reports under 5% no longer reports.
 - A filing before 2024-12-18 is free text: it is listed with `structured: false` and no percent,
   and `get_filing` reads its stake. It may report an exit.
-- A holder whose name appears under two CIKs, such as after a reorganisation, is listed under
-  both, with a note.
-- A joint filing names each person in a group; the largest person's stake is the group's.
+- A holder keeps its newest filing per class of stock (the class title up to its par value). A
+  note says when the listed holders report on different classes. A holder whose name appears
+  under two CIKs, such as after a reorganisation, is listed under both, with a note.
+- A joint filing is one record. `reporting_persons` lists each person with its own amount, and
+  `stake_basis` says where the record's stake comes from: one person, one position all persons
+  report, the 13G's own total in Item 4, or, when persons differ and no total is a number, the
+  largest person's. Persons' amounts can overlap (a parent counts its funds' shares), so the
+  group may hold more than the largest.
 - A body without a Schedule 13D or 13G namespace is not cached and counts as unread. One that has
   it but does not parse stays cached for a year and counts as unread on every call that reads it.
 - A title names the holder, the company, the form and the filing date, and is unique in the

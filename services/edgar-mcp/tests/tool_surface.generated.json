@@ -389,7 +389,7 @@
           "type": "integer"
         },
         "holders": {
-          "description": "Each holder's latest filing, largest stake first; free-text filings last, newest first.",
+          "description": "Each holder's latest filing per class of stock, largest stake first; free-text filings last, newest first.",
           "items": {
             "description": "A holder's latest Schedule 13D or 13G about the company.",
             "properties": {
@@ -419,7 +419,7 @@
                 "type": "string"
               },
               "holder": {
-                "description": "The holder's name as filed.",
+                "description": "The holder's name as filed; for a joint filing, its person with the largest stake.",
                 "type": "string"
               },
               "holder_cik": {
@@ -443,6 +443,62 @@
                   }
                 ],
                 "description": "The percent of the class held, e.g. `7.48`; null for a free-text filing."
+              },
+              "reporting_persons": {
+                "description": "Each person of a joint filing with its own amount; empty when one person files or the filing is free text.",
+                "items": {
+                  "description": "One of the persons that file a Schedule 13D or 13G jointly.",
+                  "properties": {
+                    "cik": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The person's CIK; a Schedule 13D gives it, a 13G does not."
+                    },
+                    "name": {
+                      "description": "The person's name as filed.",
+                      "type": "string"
+                    },
+                    "percent_of_class": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The percent of the class this person reports."
+                    },
+                    "shares": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The shares this person reports."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "cik",
+                    "shares",
+                    "percent_of_class"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "security": {
                 "anyOf": [
@@ -469,6 +525,23 @@
                 ],
                 "description": "The shares held; null for a free-text filing."
               },
+              "stake_basis": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "one_person",
+                      "same_for_all",
+                      "filing_total",
+                      "largest_person"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where `percent_of_class` and `shares` come from: `one_person` filed; `same_for_all` the joint filers report one position; `filing_total` the joint filers differ and this is the filing's own total; `largest_person` they differ, the filing states no total as a number, and this is the largest person's, so the group may hold more. Null for a free-text filing."
+              },
               "structured": {
                 "description": "True when read from the SEC's structured format; false for a free-text filing before 2024-12-18, whose stake get_filing reads.",
                 "type": "boolean"
@@ -491,6 +564,8 @@
               "event_date",
               "percent_of_class",
               "shares",
+              "stake_basis",
+              "reporting_persons",
               "security",
               "structured",
               "accession",

@@ -45,6 +45,9 @@ class BeneficialOwnershipReport(BaseModel):
     security: str | None
     event_date: date | None
     persons: list[ReportingPerson]
+    # A Schedule 13G's Item 4, the group's total, when it is a number rather than text.
+    total_shares: float | None
+    total_percent: float | None
 
 
 def parse_beneficial_ownership(raw: bytes) -> BeneficialOwnershipReport:
@@ -79,6 +82,8 @@ def parse_beneficial_ownership(raw: bytes) -> BeneficialOwnershipReport:
             )
             for row in root.iterfind(rows)
         ],
+        total_shares=_number(_text(root, ".//{*}item4/{*}amountBeneficiallyOwned")),
+        total_percent=_number(_text(root, ".//{*}item4/{*}classPercent")),
     )
 
 
