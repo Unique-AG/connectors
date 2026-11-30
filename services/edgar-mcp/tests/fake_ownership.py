@@ -105,14 +105,18 @@ INSIDER_FILINGS: list[tuple[str, str, str, bytes]] = [
 ]
 
 
-def _row(accession: str, filed: str, form: str) -> tuple[str, ...]:
+def insider_filing_row(accession: str, filed: str, form: str) -> tuple[str, ...]:
+    """A filing list row for a Form 3, 4 or 5 whose ownership XML is `form4.xml`."""
     return (accession, filed, filed, form, "", "xslF345X06/form4.xml", f"FORM {form}")
 
 
 # Apple's filing list with these forms in place of its one Form 4.
 APPLE_WITH_INSIDERS = sorted(
     [
-        *(_row(accession, filed, form) for accession, filed, form, _ in INSIDER_FILINGS),
+        *(
+            insider_filing_row(accession, filed, form)
+            for accession, filed, form, _ in INSIDER_FILINGS
+        ),
         *APPLE_RECENT[1:],
     ],
     key=lambda row: row[1],

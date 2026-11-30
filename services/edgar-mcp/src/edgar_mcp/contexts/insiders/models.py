@@ -57,6 +57,10 @@ class GetInsiderTransactionsResult(BaseModel):
         description="The transactions in the filings read, newest filing first."
     )
     filings_read: int = Field(description="How many Form 3, 4 and 5 filings this call read.")
+    filings_matching: int = Field(
+        description="How many Form 3, 4 and 5 filings in the dates asked the SEC's filing list "
+        "holds; a lower bound when notes say older pages of it were not read."
+    )
     next_cursor: str | None = Field(
         description="Set when older matching filings exist: pass it as `cursor` to read them."
     )

@@ -5,6 +5,7 @@ from edgar_mcp.contexts import GetInsiderTransactionsResult
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
 from tests.fake_ownership import APPLE_WITH_INSIDERS
+from tests.fake_ownership import insider_filing_row
 from tests.fake_ownership import OWNERSHIP_PAGES
 from tests.fake_sec import apple_submissions
 from tests.fake_sec import FakeSec
@@ -60,22 +61,60 @@ async def test_leaves_out_forms_where_the_company_is_the_insider(call_tool: Call
 async def test_pages_through_filings_that_share_a_date_without_repeating_one(
     call_tool: CallTool,
 ) -> None:
-    first = await read(call_tool, filings=2)
-    assert first.next_cursor is not None
-    second = await read(call_tool, filings=2, cursor=first.next_cursor)
-    assert second.next_cursor is not None
-    third = await read(call_tool, filings=2, cursor=second.next_cursor)
+    pages: list[GetInsiderTransactionsResult] = []
+    cursor = None
+    for _ in range(4):
+        pages.append(page := await read(call_tool, filings=2, cursor=cursor))
+        if (cursor := page.next_cursor) is None:
+            break
 
-    accessions = [row.accession for page in (first, second, third) for row in page.transactions]
-    assert list(dict.fromkeys(accessions)) == [
+    assert cursor is None
+    assert list(dict.fromkeys(row.accession for page in pages for row in page.transactions)) == [
         "0001140361-26-045775",
         "0001140361-26-045700",
         "0001140361-26-045701",
     ]
-    assert "The list is partial" in first.notes[0]
-    assert third.filings_read == 1
-    assert third.next_cursor is None
-    assert "report holdings only" in str(third.notes)
+    assert [page.filings_read for page in pages] == [2, 2, 1]
+    assert "The list is partial" in pages[0].notes[0]
+    assert "report holdings only" in str(pages[-1].notes)
+
+
+async def test_counts_the_matching_filings_as_a_lower_bound_when_pages_were_not_read(
+    call_tool: CallTool,
+) -> None:
+    result = await read(call_tool, filings=2)
+
+    assert result.filings_matching == 5
+    assert "At least 5 Form 3, 4 and 5 filings match" in str(result.notes)
+
+
+async def test_counts_the_matching_filings_in_the_dates_asked(call_tool: CallTool) -> None:
+    result = await read(call_tool, since="2026-11-20", until="2026-11-20", filings=1)
+
+    assert result.filings_matching == 2
+    assert result.next_cursor is not None
+    assert "At least" not in str(result.notes)
+
+
+async def test_gives_a_cursor_past_the_pages_read_when_none_of_them_hold_a_form(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.serve_apple(
+        [("0000320193-26-000001", "2026-11-02", "2026-09-26", "10-Q", "", "q.htm", "")],
+        [
+            [("0000320193-25-000004", "2025-11-02", "2025-09-26", "10-Q", "", "q.htm", "")],
+            [("0000320193-24-000003", "2024-11-02", "2024-09-26", "10-Q", "", "q.htm", "")],
+            [("0000320193-23-000002", "2023-11-02", "2023-09-26", "10-Q", "", "q.htm", "")],
+            [insider_filing_row("0001140361-26-045775", "2022-11-02", "4")],
+        ],
+    )
+
+    first = await read(call_tool)
+    second = await read(call_tool, cursor=first.next_cursor)
+
+    assert (first.transactions, first.reason) == ([], None)
+    assert "Older ones were not read" in str(first.notes)
+    assert {row.accession for row in second.transactions} == {"0001140361-26-045775"}
 
 
 async def test_reads_each_form_once(call_tool: CallTool, sec: FakeSec) -> None:
@@ -138,15 +177,6 @@ async def test_says_the_sec_is_busy_when_a_form_cannot_be_read(
         await read(call_tool, filings=2)
 
 
-@pytest.mark.parametrize(
-    ("company", "cursor"),
-    [
-        ("AAPL", "not-a-cursor"),
-        ("MSFT", "MzIwMTkzfDIwMjYtMTEtMjB8MQ=="),
-    ],
-)
-async def test_refuses_a_cursor_it_did_not_give_for_the_company(
-    call_tool: CallTool, company: str, cursor: str
-) -> None:
-    with pytest.raises(ToolError, match="cursor"):
-        await call_tool("get_insider_transactions", {"company": company, "cursor": cursor})
+async def test_refuses_a_cursor_it_did_not_give(call_tool: CallTool) -> None:
+    with pytest.raises(ToolError, match="Invalid cursor"):
+        await read(call_tool, cursor="not-a-cursor")

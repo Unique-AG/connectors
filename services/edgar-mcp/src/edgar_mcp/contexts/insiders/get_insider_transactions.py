@@ -1,13 +1,9 @@
 import asyncio
 from datetime import date
 
-from edgar_mcp.contexts.companies import resolve_cik
 from edgar_mcp.contexts.filings import FilingRef
-from edgar_mcp.contexts.filings import list_filings
+from edgar_mcp.contexts.filings import read_filings
 from edgar_mcp.contexts.insiders.codes import TRANSACTION_CODES
-from edgar_mcp.contexts.insiders.cursor import decode_cursor
-from edgar_mcp.contexts.insiders.cursor import encode_cursor
-from edgar_mcp.contexts.insiders.cursor import Position
 from edgar_mcp.contexts.insiders.models import GetInsiderTransactionsResult
 from edgar_mcp.contexts.insiders.models import InsiderTransaction
 from edgar_mcp.upstream import OwnershipDocument
@@ -28,51 +24,39 @@ async def get_insider_transactions(
     cursor: str | None,
 ) -> GetInsiderTransactionsResult:
     """The transactions on the company's newest `filings` Forms 3, 4 and 5, and a cursor on."""
-    position = None
-    if cursor:
-        position = decode_cursor(cursor, cik=await resolve_cik(upstream=upstream, company=company))
-    skip = position.skip if position else 0
-    listed = await list_filings(
+    read = await read_filings(
         upstream=upstream,
         company=company,
         forms=_FORMS,
         since=since,
-        until=position.until if position else until,
-        cursor=None,
-        limit=filings + skip,
+        until=until,
+        cursor=cursor,
+        limit=filings,
     )
+    listed = read.listing
     cik = listed.company.cik
-    chosen = listed.filings[skip:]
-    documents = await _ownership_documents(upstream=upstream, cik=cik, filings=chosen)
+    documents = await _ownership_documents(upstream=upstream, cik=cik, filings=listed.filings)
     transactions = [
         transaction
-        for filing, document in zip(chosen, documents, strict=True)
+        for filing, document in zip(listed.filings, documents, strict=True)
         if document is not None and document.issuer_cik == cik
         for transaction in _transactions(filing, document)
     ]
-    next_cursor = None
-    if listed.next_cursor is not None and listed.filings:
-        last = listed.filings[-1].filed
-        next_cursor = encode_cursor(
-            Position(
-                cik=cik,
-                until=last,
-                skip=sum(1 for filing in listed.filings if filing.filed == last),
-            )
-        )
     return GetInsiderTransactionsResult(
         company=listed.company,
         transactions=transactions,
-        filings_read=len(chosen),
-        next_cursor=next_cursor,
-        reason="no_matching_filings" if not chosen else None,
+        filings_read=len(listed.filings),
+        filings_matching=read.matching,
+        next_cursor=listed.next_cursor,
+        reason=listed.reason,
         as_of=listed.as_of,
         notes=_notes(
             company=listed.company.name,
             documents=documents,
             cik=cik,
-            partial=next_cursor is not None,
-            read=len(chosen),
+            next_cursor=listed.next_cursor,
+            matching=read.matching,
+            every_page_read=read.every_page_read,
         ),
     )
 
@@ -145,14 +129,25 @@ def _notes(
     company: str,
     documents: list[OwnershipDocument | None],
     cik: int,
-    partial: bool,
-    read: int,
+    next_cursor: str | None,
+    matching: int,
+    every_page_read: bool,
 ) -> list[str]:
     notes: list[str] = []
-    if partial:
+    if next_cursor is not None and documents:
         notes.append(
-            f"The list is partial: it holds the newest {read} Form 3, 4 and 5 filings in the "
-            "dates asked. Pass `next_cursor` as `cursor` for older ones."
+            f"The list is partial: it holds the newest {len(documents)} Form 3, 4 and 5 filings "
+            "in the dates asked. Pass `next_cursor` as `cursor` for older ones."
+        )
+    elif next_cursor is not None:
+        notes.append(
+            "None of the filings read are a Form 3, 4 or 5 in the dates asked. Older ones were "
+            "not read: pass `next_cursor` as `cursor` to read them."
+        )
+    if not every_page_read:
+        notes.append(
+            f"At least {matching} Form 3, 4 and 5 filings match: older pages of the SEC's "
+            "filing list were not read."
         )
     if elsewhere := sum(1 for doc in documents if doc is not None and doc.issuer_cik != cik):
         notes.append(

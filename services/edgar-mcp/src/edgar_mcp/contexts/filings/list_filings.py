@@ -41,6 +41,34 @@ async def list_filings(
     limit: int,
 ) -> ListFilingsResult:
     """A company's filings, newest first, filtered by form (with its amendments) and filing date."""
+    read = await read_filings(
+        upstream=upstream,
+        company=company,
+        forms=forms,
+        since=since,
+        until=until,
+        cursor=cursor,
+        limit=limit,
+    )
+    return read.listing
+
+
+def cursor_after(filing: FilingRef) -> str:
+    """The cursor that continues a listing after `filing`."""
+    return _Cursor(filed=filing.filed, accession=filing.accession).encode()
+
+
+async def read_filings(
+    *,
+    upstream: Upstream,
+    company: str,
+    forms: list[str] | None,
+    since: date | None,
+    until: date | None,
+    cursor: str | None,
+    limit: int,
+) -> FilingsRead:
+    """list_filings, with how many filings in the pages it read match."""
     cik = await resolve_cik(upstream=upstream, company=company)
     answer = await _submissions(upstream=upstream, cik=cik, company=company)
     submissions = answer.value
@@ -53,7 +81,7 @@ async def list_filings(
     cut_short = False
     async with aclosing(reader.rows()) as rows:
         async for row in rows:
-            if not _wanted(row, forms=requested, since=since, until=until):
+            if not _wanted(row.form, row.filed, forms=requested, since=since, until=until):
                 continue
             if len(listed) == limit:
                 cut_short = True
@@ -66,7 +94,7 @@ async def list_filings(
     )
     next_cursor = _next_cursor(listed=listed, cut_short=cut_short, reader=reader)
     form_counts = Counter(form for columns in reader.pages_read for form in columns.form)
-    return ListFilingsResult(
+    listing = ListFilingsResult(
         company=company_ref,
         filings=[_filing_ref(row, company=company_ref) for row in listed],
         next_cursor=next_cursor,
@@ -80,6 +108,19 @@ async def list_filings(
             form_counts=form_counts,
             reader=reader,
             unread_matches=not listed and next_cursor is not None,
+        ),
+    )
+    return FilingsRead(
+        listing=listing,
+        matching=sum(
+            _wanted(form, filed, forms=requested, since=since, until=until)
+            for columns in reader.pages_read
+            for form, filed in zip(columns.form, columns.filing_date, strict=True)
+        ),
+        every_page_read=not any(
+            (since is None or page.filing_to >= since)
+            and (until is None or page.filing_from <= until)
+            for page in reader.unread_pages
         ),
     )
 
@@ -99,11 +140,16 @@ async def _submissions(*, upstream: Upstream, cik: int, company: str) -> Fetched
 
 
 def _wanted(
-    row: _Row, *, forms: list[_RequestedForm] | None, since: date | None, until: date | None
+    form: str,
+    filed: date,
+    *,
+    forms: list[_RequestedForm] | None,
+    since: date | None,
+    until: date | None,
 ) -> bool:
-    if forms is not None and not any(form.matches(row.form) for form in forms):
+    if forms is not None and not any(requested.matches(form) for requested in forms):
         return False
-    return (since is None or row.filed >= since) and (until is None or row.filed <= until)
+    return (since is None or filed >= since) and (until is None or filed <= until)
 
 
 def _next_cursor(*, listed: list[_Row], cut_short: bool, reader: _FilingReader) -> str | None:
@@ -351,3 +397,11 @@ class ListFilingsResult(BaseModel):
         description="When the list was fetched from the SEC; it is reused for up to 30 minutes."
     )
     notes: list[str] = Field(description="How to read the result.")
+
+
+class FilingsRead(BaseModel):
+    listing: ListFilingsResult
+    # Filings that match, before the cursor and past `limit` too, in the pages read.
+    matching: int
+    # False when pages of the dates asked were left unread, so more filings may match.
+    every_page_read: bool

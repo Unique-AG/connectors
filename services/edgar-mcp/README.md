@@ -364,11 +364,14 @@ The server registers it only when `MCP_TOOLS` lists it.
 ## get_insider_transactions: insider trades
 
 `get_insider_transactions` reads the Forms 3, 4 and 5 that `list_filings` finds for a company, one
-request each, newest first. A call reads up to `filings` forms; `next_cursor` reads older ones.
+request each, newest first. A call reads up to `filings` forms. `next_cursor` is `list_filings'`
+cursor, so filings filed on the same day are neither repeated nor skipped.
 
 - A form in which the company is the insider, not the issuer, is left out and counted in the notes.
 - A form with no ownership XML, such as one filed on paper, is counted in the notes.
 - A `4/A` amendment is listed next to the form it corrects; it does not replace that form's rows.
+- `filings_matching` counts the Forms 3, 4 and 5 in the dates asked in the filing list pages read.
+  It is a lower bound when older pages were not read, and a note says so.
 - Codes: `S` sale, `P` purchase, `A` grant, `M` exercise, `F` shares withheld to pay an exercise
   price or tax, `G` gift. `code_meaning` spells out every code.
 - `as_of` is when the filing list was fetched; it is reused for up to 30 minutes.

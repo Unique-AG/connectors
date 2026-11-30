@@ -40,7 +40,8 @@ async def get_insider_transactions(
     cursor: Annotated[
         str | None,
         Field(
-            description="A `next_cursor` from a previous call, unchanged, with the same `since`.",
+            description="A `next_cursor` from a previous call, unchanged, with the same other "
+            "arguments.",
             max_length=200,
         ),
     ] = None,
@@ -58,5 +59,5 @@ async def get_insider_transactions(
             filings=filings,
             cursor=cursor,
         )
-    except (contexts.CompanyNotFoundError, contexts.InvalidInsiderCursorError) as error:
+    except (contexts.CompanyNotFoundError, contexts.InvalidCursorError) as error:
         raise ToolError(str(error)) from None

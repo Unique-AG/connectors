@@ -30,7 +30,6 @@ from edgar_mcp.contexts.holdings import InstitutionalHoldingsResult
 from edgar_mcp.contexts.holdings import InvalidPeriodError
 from edgar_mcp.contexts.insiders import get_insider_transactions
 from edgar_mcp.contexts.insiders import GetInsiderTransactionsResult
-from edgar_mcp.contexts.insiders import InvalidInsiderCursorError
 from edgar_mcp.contexts.search import MixedFormsError
 from edgar_mcp.contexts.search import search_filings
 from edgar_mcp.contexts.search import SearchFilingsResult
@@ -50,7 +49,6 @@ __all__ = [
     "GetInsiderTransactionsResult",
     "InstitutionalHoldingsResult",
     "InvalidCursorError",
-    "InvalidInsiderCursorError",
     "InvalidPeriodError",
     "ListFilingsResult",
     "MixedFormsError",
