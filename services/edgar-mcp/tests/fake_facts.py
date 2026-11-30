@@ -1,5 +1,5 @@
-"""Company facts in the SEC's companyfacts format: each 10-K reports its own fiscal year and
-repeats the two before, as Apple's do, with Apple's real figures.
+"""Apple's real figures in the SEC's companyfacts format: each 10-K reports its own fiscal year
+and repeats the two before.
 """
 
 from collections.abc import Mapping
@@ -53,8 +53,8 @@ def fact(
 
 
 def annual(values: Mapping[str, float], *, reported_in: list[str]) -> list[dict[str, object]]:
-    """`values` by fiscal year end, reported by the 10-K of each year in `reported_in` for its
-    own year and the two before it.
+    """`values` by fiscal year end, reported by each 10-K in `reported_in` for its year and the two
+    before it.
     """
     rows: list[dict[str, object]] = []
     for own in reported_in:

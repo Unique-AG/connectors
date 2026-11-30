@@ -44,9 +44,8 @@ async def get_financials(
     period_type: PeriodType,
     periods: int,
 ) -> GetFinancialsResult:
-    """The `periods` most recent annual or quarterly figures of each metric for each company,
-    from the company facts loaded nightly: no SEC request but the daily ticker file. A metric is
-    an alias, resolved per period, or an XBRL concept.
+    """The `periods` most recent annual or quarterly figures of each metric for each company, from
+    the company facts loaded nightly. A metric is an alias, resolved per period, or a concept.
     """
     if (asked := len(companies) * len(metrics) * periods) > _MOST_VALUES:
         raise TooManyValuesError(asked, _MOST_VALUES)
@@ -207,9 +206,8 @@ def _value(figure: Reported, *, metric: str, company: str, cik: int) -> Financia
 def _contract_revenue_is_fees(
     facts: CompanyFactsJson, *, targets: list[FiscalPeriod], period_type: PeriodType
 ) -> bool:
-    """Whether the company is a bank: in one of `targets`, its net interest income is larger
-    than its contract revenue, which then covers its fees alone. A bank that reports no
-    contract revenue for its latest period may still for an earlier one.
+    """Whether net interest income beats contract revenue in one of `targets`: a bank, whose
+    contract revenue is its fees alone.
     """
     interest = reported_values(
         facts, concepts=[NET_INTEREST_INCOME], period_type=period_type, periods=targets
@@ -225,9 +223,7 @@ def _contract_revenue_is_fees(
 def _period_notes(
     *, company: str, targets: list[FiscalPeriod], period_type: PeriodType
 ) -> list[str]:
-    """A fiscal year or quarter that is not one apart from the next: the company changed its
-    fiscal year, or skipped a transition period.
-    """
+    """Notes on fiscal periods that are not one apart: a changed fiscal year or a skipped period."""
     usual = [PERIOD_DAYS[period_type]]
     if period_type is PeriodType.QUARTERLY:
         usual.append(_TWO_QUARTERS_DAYS)
@@ -245,11 +241,7 @@ def _period_notes(
 
 
 def _metric_notes(*, company: str, metric: str, chosen: list[Reported]) -> list[str]:
-    """Which concept answered which periods, when it was more than one, what a fallback concept
-    measures differently, which unit each period is in when they differ, which figures come from
-    a later filing than their period's own, and that a split makes per-share figures
-    incomparable.
-    """
+    """Notes on the concepts, units and later filings behind `chosen`, and on splits."""
     notes: list[str] = []
     for concept in dict.fromkeys(figure.concept for figure in chosen):
         if caveat := FALLBACK_CAVEATS.get(concept):

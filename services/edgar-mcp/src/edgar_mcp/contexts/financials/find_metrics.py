@@ -24,9 +24,8 @@ async def find_metrics(
     query: str | None,
     limit: int,
 ) -> FindMetricsResult:
-    """The metric aliases get_financials takes and, for a company, the XBRL concepts it reports,
-    the most recently reported first. Every word of `query` must appear in an alias or concept
-    name or label.
+    """The metric aliases and, for a company, the concepts it reports, most recent first. Every
+    word of `query` must appear in a name or label.
     """
     words = query.lower().split() if query else []
     aliases = [

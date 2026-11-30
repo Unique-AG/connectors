@@ -1,7 +1,5 @@
-"""Names for the figures asked for most, each answered by the first of its concepts that has a
-value for a period. Companies and years differ in which concept they use: Apple's annual revenue
-is `SalesRevenueNet` to 2017, `Revenues` for 2016 to 2018, and
-`RevenueFromContractWithCustomerExcludingAssessedTax` since 2017.
+"""Names for the figures asked for most, each answered per period by the first of its concepts
+that has a value. The README's "Aliases" says why each list is in its order.
 """
 
 import re

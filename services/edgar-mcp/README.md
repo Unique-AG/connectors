@@ -61,8 +61,10 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 
 ## Financials: the nightly companyfacts load
 
-Financial figures will be answered from Postgres, never fetched from the SEC per question; the
-tools that read them come in a later change. This section covers the load that fills the tables.
+`get_financials` and `find_metrics` answer financial figures from Postgres, never from the SEC per
+question: the only SEC file they read is the daily ticker file, to turn a ticker into a CIK. A
+deployment serves them only when `MCP_TOOLS` lists them. This section covers the load that fills
+the tables, then how `get_financials` picks a figure.
 
 The SEC recompiles `companyfacts.zip` (about 1.4 GB, every company's XBRL facts) nightly. After
 03:30 New York time, and at startup when no load has succeeded since, one process claims the load
@@ -82,6 +84,56 @@ compressing it again, and the few stored (uncompressed) entries are gzipped. The
 
 Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
 it.
+
+### How get_financials picks a figure
+
+A company's companyfacts JSON holds every figure once for each filing that reported it: Apple's
+FY2024 revenue is in its FY2024 10-K and again in the next two. `get_financials` turns that into
+one figure per fiscal period, each linked to the filing it comes from.
+
+#### Fiscal periods
+
+"The last 3 years" means the company's own last 3 fiscal years, found from its filings, not from
+one concept. A duration of about a year from a 10-K, 20-F or 40-F, or about a quarter from a 10-Q,
+counts; 52- and 53-week years and 16-week quarters included.
+
+- **A filing's own period** is its latest end, never after it was filed, among the ends that carry
+  at least a fifth of its facts. A stray fact, such as a dividend declared for the next quarter
+  or a calendar-year benefit cost at a June year-end, makes no period.
+- **A period no filing has as its own** counts when two filings or more report it, it ends one
+  period before a period that counts, and one period or more after the own period before it: a
+  year before XBRL began, or one a company reported only in later filings, as after a bankruptcy.
+- **Each period takes the latest filing that reports it**, so a restatement replaces the original
+  and a figure a later 10-K repeats links to that 10-K. The notes say so.
+
+A metric without a figure for one of the periods shows as a gap in `missing`; an older year never
+stands in for it.
+
+#### Which concept answers
+
+A metric is an alias or one XBRL concept. For an alias, the concept that answers the company's
+latest period is its own: the first in the alias's order, passing over one that answers no other
+of the company's last five periods while another does, since that one is a stray fact. Its
+figures answer every period it has, and the alias's other concepts, in order, fill only the
+periods it lacks. So a company that moved to another concept is answered across the move, and
+the notes say which concept answered which periods.
+
+A concept reported in more than one unit is read in its main unit, the one with the latest
+figure, and a period that only has another unit, as when a foreign filer changed currency, is
+answered in that one, with a note.
+
+#### Aliases
+
+Each alias lists its concepts from the most to the least exact. A fallback that measures
+something else, such as net income after preferred dividends or cash including restricted cash,
+adds a note. Banks: at a bank, contract revenue covers fees alone, so when net interest income
+beats contract revenue in any period asked for, `revenue` leaves the contract concepts out and,
+with nothing left, says to ask for net interest income and non-interest income.
+
+#### Limits
+
+One call gives at most 150 figures, companies × metrics × periods, which keeps an answer near
+80 kB. Each company's JSON is parsed in a worker thread: the 25 largest take about a second.
 
 ## find_company: finding a filer
 

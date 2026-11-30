@@ -54,9 +54,7 @@ class Missing(BaseModel):
 
     @classmethod
     def no_financial_data(cls, *, cik: int, name: str) -> Missing:
-        """For a company the loaded file has no facts for. The file covers every company that
-        files XBRL financials, so its absence says the company files none.
-        """
+        """For a company the loaded file lacks, which has every company that files XBRL data."""
         return cls(
             cik=cik,
             metric=None,

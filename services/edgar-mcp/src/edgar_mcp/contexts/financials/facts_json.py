@@ -1,5 +1,5 @@
-"""A company's facts as the SEC's companyfacts JSON holds them: per taxonomy and concept, one
-list of facts per unit. The same figure appears once for every filing that reported it.
+"""A company's facts as the SEC's companyfacts JSON holds them. The same figure appears once
+for every filing that reported it.
 """
 
 from datetime import date

@@ -1,12 +1,5 @@
-"""Which reported facts make a company's annual or quarterly figures.
-
-A company's fiscal periods are the ones its own filings cover: each 10-K's latest annual period,
-each 10-Q's latest quarter. Figures are aligned to those, so a metric the company stopped
-reporting under a concept shows as a gap, not as an old year standing in for a recent one.
-
-A figure is reported once by every filing that covers its period, so each period keeps the
-latest filed: a restatement replaces the original, and a 10-K's repeat of earlier years carries
-that 10-K's link.
+"""Which reported facts make a company's annual or quarterly figures. The README's "How
+get_financials picks a figure" explains the rules.
 """
 
 from collections import Counter
@@ -66,18 +59,8 @@ class Reported(BaseModel):
 
 
 def fiscal_periods(facts: CompanyFactsJson, *, period_type: PeriodType) -> list[FiscalPeriod]:
-    """The company's fiscal years or quarters, newest first.
-
-    Each filing's own period is its latest end, never after it was filed, among those that carry
-    a real share of its facts: a stray fact, such as a dividend declared for a later quarter or a
-    calendar-year benefit cost, does not make a period. Its filing is the latest that has it as
-    its own.
-
-    A period no filing has as its own counts when at least two filings report it, it ends one
-    period before a period that counts, and one period or more after the one before it: a year
-    before XBRL began, or one a company reported only in a later filing, as after a bankruptcy.
-    Its filing is the latest to report it. A stray end a calendar quarter away from a period
-    does not count.
+    """The company's fiscal years or quarters, newest first. The README's "Fiscal periods" gives
+    the rule.
     """
     ends_in_filing: dict[str, Counter[date]] = defaultdict(Counter)
     filed: dict[str, date] = {}
@@ -127,13 +110,8 @@ def reported_values(
     period_type: PeriodType,
     periods: list[FiscalPeriod],
 ) -> dict[date, Reported]:
-    """Each of `periods`' figure, by the period's end, `periods` newest first. The company's own
-    concept for this metric is the first in order that answers the latest period, passing over
-    one that answers no other of the last five while another does: that one is a stray fact.
-    The own concept answers every period it has; the others, in order, fill only the periods it
-    lacks. So a company that moved to another concept is answered across the move, and a stray
-    fact under another concept replaces no figure, even the latest. Pass every fiscal period,
-    not only those asked for, so a stray is told apart even when one period is asked for.
+    """Each of `periods`' figure by its end, `periods` being every fiscal period, newest first.
+    The README's "Which concept answers" gives the rule.
     """
     ends = {period.end for period in periods}
     period_of_filing = {period.accession: period.end for period in periods if period.own}
@@ -172,8 +150,8 @@ def _concept_values(
     ends: set[date],
     period_of_filing: dict[str, date],
 ) -> dict[date, Reported]:
-    """The periods `name` reports, each with its latest filing's figure, in the concept's main
-    unit where the period has it and in another where it doesn't.
+    """The periods `name` reports, each with its latest filing's figure, in the concept's main unit
+    where the period has it.
     """
     concept = find_concept(facts, name)
     if concept is None or not concept.units:
@@ -217,9 +195,7 @@ def _period_of(
     period_of_filing: dict[str, date],
     cover: bool,
 ) -> date | None:
-    """The fiscal period `fact` reports, or None for one of another kind or outside `ends`. A
-    cover-page figure, such as shares outstanding, belongs to its filing's period.
-    """
+    """The fiscal period `fact` reports, or None. A cover-page figure is its filing's period's."""
     if cover:
         return period_of_filing.get(fact.accn) if fact.form in _FORMS[period_type] else None
     if fact.end not in ends:
@@ -230,9 +206,7 @@ def _period_of(
 
 
 def _main_unit(units: Mapping[str, list[Fact]]) -> str:
-    """The unit with the latest figure, then the most. A foreign filer may report a concept in
-    its own currency and, for a while, in dollars too, or move to another currency.
-    """
+    """The unit with the latest figure, then the most: a foreign filer may use two currencies."""
     return max(
         units,
         key=lambda unit: (
