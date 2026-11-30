@@ -7,7 +7,8 @@ most `_MAX_OLDER_PAGES` of them. It stops at the first matching filing past `lim
 
 Paging: `next_cursor` names the last filing a call looked at, by filing date and accession
 number. The next call skips every filing up to and including it, so filings filed on the same
-day are neither listed twice nor skipped.
+day are neither listed twice nor skipped. An older page it skips whole does not count against
+`_MAX_OLDER_PAGES`, so each call moves on.
 """
 
 import base64
@@ -59,13 +60,13 @@ async def list_filings(
     resume = _ResumePoint(_Cursor.decode(cursor) if cursor else None)
     requested = [_RequestedForm.parse(form) for form in forms] if forms else None
     reader = _FilingReader(
-        upstream=upstream, cik=cik, submissions=submissions, since=since, until=resume.until(until)
+        upstream=upstream, cik=cik, submissions=submissions, resume=resume, since=since, until=until
     )
     listed: list[_Row] = []
     cut_short = False
     async with aclosing(reader.rows()) as rows:
         async for row in rows:
-            if resume.skips(row) or not _wanted(row, forms=requested, since=since, until=until):
+            if not _wanted(row, forms=requested, since=since, until=until):
                 continue
             if len(listed) == limit:
                 cut_short = True
@@ -88,6 +89,7 @@ async def list_filings(
         notes=_notes(
             submissions=submissions,
             requested=requested,
+            since=since,
             form_counts=form_counts,
             reader=reader,
             unread_matches=not listed and next_cursor is not None,
@@ -152,6 +154,7 @@ def _notes(
     *,
     submissions: Submissions,
     requested: list[_RequestedForm] | None,
+    since: date | None,
     form_counts: Counter[str],
     reader: _FilingReader,
     unread_matches: bool,
@@ -159,9 +162,10 @@ def _notes(
     notes: list[str] = []
     covered_from = min(min(page.filing_date, default=date.max) for page in reader.pages_read)
     if reader.unread_pages:
+        earlier = "an `until`" if since is None else "a `since` and an `until`"
         notes.append(
             f"form_counts covers the filings since {covered_from.isoformat()}; the company has "
-            "older ones. Pass `until` to read further back."
+            f"older ones. Pass {earlier} before that day to read further back."
         )
     if unread_matches:
         notes.append(
@@ -261,8 +265,9 @@ class _ResumePoint:
 
 
 class _FilingReader:
-    """Reads a company's filings newest first: the newest from its submissions, then the older
-    pages whose dates overlap `since` and `until`, at most `_MAX_OLDER_PAGES` of them.
+    """Reads a company's filings newest first, after `resume`: the newest from its submissions,
+    then the older pages whose dates overlap `since` and `until`. At most `_MAX_OLDER_PAGES` of
+    them may hold a filing after `resume`.
     """
 
     def __init__(
@@ -271,13 +276,16 @@ class _FilingReader:
         upstream: Upstream,
         cik: int,
         submissions: Submissions,
+        resume: _ResumePoint,
         since: date | None,
         until: date | None,
     ) -> None:
         self._upstream: Upstream = upstream
         self._cik: int = cik
+        self._resume: _ResumePoint = resume
         self._since: date | None = since
-        self._until: date | None = until
+        self._until: date | None = resume.until(until)
+        self._older_pages_used: int = 0
         self.pages_read: list[FilingColumns] = [submissions.filings.recent]
         self.unread_pages: list[SubmissionsFile] = sorted(
             submissions.filings.files, key=lambda page: page.filing_to, reverse=True
@@ -285,19 +293,27 @@ class _FilingReader:
         self.last_read: _Row | None = None
 
     async def rows(self) -> AsyncGenerator[_Row]:
-        for row in _rows(self.pages_read[0], cik=self._cik):
-            self.last_read = row
+        for row in self._after_resume(self.pages_read[0]):
             yield row
-        while len(self.pages_read) <= _MAX_OLDER_PAGES and (page := self._next_page()) is not None:
+        while self._older_pages_used < _MAX_OLDER_PAGES and (page := self._next_page()) is not None:
             self.unread_pages.remove(page)
             columns = (await self._upstream.submissions_page(page.name)).value
             self.pages_read.append(columns)
-            for row in _rows(columns, cik=self._cik):
-                self.last_read = row
+            used = False
+            for row in self._after_resume(columns):
+                if not used:
+                    used = True
+                    self._older_pages_used += 1
                 yield row
 
     def unread_pages_in_range(self) -> bool:
         return self._next_page() is not None
+
+    def _after_resume(self, columns: FilingColumns) -> Iterator[_Row]:
+        for row in _rows(columns, cik=self._cik):
+            self.last_read = row
+            if not self._resume.skips(row):
+                yield row
 
     def _next_page(self) -> SubmissionsFile | None:
         return next(

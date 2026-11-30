@@ -18,11 +18,13 @@ from mcp_openapi.retry import RetryAfterPolicy
 from mcp_openapi.retry import RetryPolicy
 from pydantic import TypeAdapter
 from pydantic import ValidationError
+import tenacity
 
 from edgar_mcp.shared import CachedResponse
 from edgar_mcp.shared import RequestPacer
 from edgar_mcp.shared import ResponseCache
 from edgar_mcp.shared import SecBusyError
+from edgar_mcp.shared import seconds_left
 from edgar_mcp.telemetry import SEC_CACHE_LOOKUPS
 from edgar_mcp.telemetry import SEC_PACER_WAIT
 from edgar_mcp.telemetry import SEC_REQUESTS
@@ -185,7 +187,7 @@ class Upstream:
             finally:
                 await response.aclose()
         except (SecBusyError, httpx2.HTTPError) as error:
-            raise _upstream_error(error) from error
+            raise _upstream_error(error, kind=kind) from error
         modified = response.headers.get("last-modified")
         return parsedate_to_datetime(modified) if modified else datetime.now(UTC)
 
@@ -196,16 +198,20 @@ class Upstream:
         return cached
 
     async def _send(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
+        retrying = self._retry_policy.retrying()
+        stop = retrying.stop
+        retrying = retrying.copy(stop=lambda state: stop(state) or _sleep_outlasts_the_call(state))
         try:
-            return await self._retry_policy.retrying()(partial(self._attempt, kind=kind), request)
-        except (SecBusyError, httpx2.HTTPError) as error:
-            raise _upstream_error(error) from error
+            return await retrying(partial(self._attempt, kind=kind), request)
+        except (SecBusyError, httpx2.HTTPError, TimeoutError) as error:
+            raise _upstream_error(error, kind=kind) from error
 
     async def _attempt(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
         async with self._turn(kind):
             try:
-                response = await self._http.send(request)
-            except httpx2.HTTPError:
+                async with asyncio.timeout(seconds_left()):
+                    response = await self._http.send(request)
+            except httpx2.HTTPError, TimeoutError:
                 SEC_REQUESTS.labels(kind, "0").inc()
                 raise
             SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
@@ -276,24 +282,37 @@ def _sec_url(url: str) -> httpx2.URL:
     return parsed
 
 
-def _upstream_error(error: SecBusyError | httpx2.HTTPError) -> UpstreamError:
+def _sleep_outlasts_the_call(state: tenacity.RetryCallState) -> bool:
+    """Stops retrying when the wait before the next attempt would use up the call's time."""
+    call_left = seconds_left()
+    return call_left is not None and state.upcoming_sleep >= call_left
+
+
+def _upstream_error(
+    error: SecBusyError | httpx2.HTTPError | TimeoutError, *, kind: str
+) -> UpstreamError:
     if isinstance(error, SecBusyError):
         return UpstreamError(str(error))
+    if isinstance(error, TimeoutError):
+        return UpstreamError("The SEC did not answer in the time this call has. Try again shortly.")
     if isinstance(error, httpx2.HTTPStatusError):
         url = error.request.url.copy_with(query=None)
-        status = f"{error.response.status_code} {error.response.reason_phrase}"
-        message = f"The SEC answered {status} for GET {url}"
-        # Not the body: a full-text search error can repeat the query, which may name a client.
+        status = error.response.status_code
+        # Neither the URL's path, which names the company asked about, nor the body: a full-text
+        # search error can repeat the query, which may name a client.
         headers = error.response.headers
         _LOGGER.warning(
-            "%s",
-            message,
+            "The SEC answered with an error status",
             extra={
+                "kind": kind,
+                "status": status,
+                "host": url.host,
                 "content_type": headers.get("content-type", ""),
                 "body_bytes": headers.get("content-length"),
             },
         )
-        return UpstreamError(message, status=error.response.status_code)
+        reason = error.response.reason_phrase
+        return UpstreamError(f"The SEC answered {status} {reason} for GET {url}", status=status)
     return UpstreamError(f"The SEC did not answer: {type(error).__name__}. Try again shortly.")
 
 

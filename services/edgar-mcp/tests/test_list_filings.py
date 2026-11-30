@@ -148,6 +148,35 @@ async def test_gives_a_cursor_past_the_pages_read_when_none_of_them_matched(
     assert [listed["accession"] for listed in filings(second)] == ["0000320193-22-000001"]
 
 
+async def test_moves_past_older_pages_the_cursor_skips_whole(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.serve_apple(
+        [filing("0000320193-26-000001", "2026-11-02", "10-Q")],
+        [
+            [
+                filing("0000320193-20-000009", "2020-06-01", "8-K"),
+                filing("0000320193-20-000008", "2020-06-01", "8-K"),
+            ],
+            [filing("0000320193-20-000007", "2020-06-01", "4")],
+            [filing("0000320193-20-000006", "2020-06-01", "4")],
+            [filing("0000320193-19-000005", "2019-06-01", "8-K")],
+        ],
+    )
+    arguments = {"company": "AAPL", "forms": ["8-K"], "limit": 1}
+
+    listed: list[object] = []
+    cursor = None
+    for _ in range(4):
+        result = await call_tool("list_filings", {**arguments, "cursor": cursor})
+        listed += [filing["accession"] for filing in filings(result)]
+        if (cursor := result["next_cursor"]) is None:
+            break
+
+    assert cursor is None
+    assert listed == ["0000320193-20-000009", "0000320193-20-000008", "0000320193-19-000005"]
+
+
 async def test_refuses_a_cursor_it_did_not_make(call_tool: CallTool) -> None:
     with pytest.raises(ToolError, match="Invalid cursor"):
         await call_tool("list_filings", {"company": "AAPL", "cursor": "not-a-cursor"})
@@ -201,8 +230,8 @@ async def test_keeps_an_absence_to_the_filings_read_when_older_ones_were_left_ou
     )
 
     assert result["notes"] == [
-        "form_counts covers the filings since 2025-10-31; the company has older ones. Pass "
-        "`until` to read further back.",
+        "form_counts covers the filings since 2025-10-31; the company has older ones. Pass a "
+        "`since` and an `until` before that day to read further back.",
         "Apple Inc. has filed no 20-F in the filings read. form_counts lists the forms it has "
         "filed.",
     ]
@@ -212,3 +241,13 @@ async def test_lists_a_fund_s_filings_by_its_ticker(call_tool: CallTool) -> None
     result = await call_tool("list_filings", {"company": "VTSAX"})
 
     assert result["company"] == {"cik": 36405, "name": "VANGUARD INDEX FUNDS", "ticker": None}
+
+
+async def test_answers_before_the_hub_gives_up_when_the_sec_is_slow(
+    call_tool: CallTool, sec: FakeSec, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("edgar_mcp.mcp.middleware._TOOL_CALL_SECONDS", 0.2)
+    sec.delay_seconds = 5
+
+    with pytest.raises(ToolError, match="did not answer in the time this call has"):
+        await call_tool("list_filings", {"company": "AAPL"})

@@ -45,6 +45,7 @@ from edgar_mcp.persistence.database import Database
 from edgar_mcp.persistence.models import SecPacerRow
 from edgar_mcp.persistence.models import SecRequestLeaseRow
 from edgar_mcp.shared import SecBusyError
+from edgar_mcp.shared import seconds_left
 
 _logger = logging.getLogger(__name__)
 _POLL_WHILE_FULL_SECONDS = 0.1
@@ -65,8 +66,8 @@ class PacerSettings(BaseSettings):
     # outlast one request: 3 times the client's 30 s timeout, which bounds each read, not the
     # whole answer.
     lease_seconds: float = Field(default=90, gt=0)
-    # How long a request waits for its turn before the call answers that the SEC is busy. The
-    # MCP Hub gives a tool call 30 s, so this leaves about 10 s for the request itself.
+    # How long a request waits for its turn before the call answers that the SEC is busy. A tool
+    # call waits only as long as its deadline leaves, if that is shorter.
     tool_wait_seconds: float = Field(default=20, gt=0)
 
 
@@ -104,7 +105,10 @@ class PostgresPacer:
 
     @asynccontextmanager
     async def hold(self, kind: str, /) -> AsyncGenerator[None]:
-        give_up_at = asyncio.get_running_loop().time() + self._settings.tool_wait_seconds
+        wait_seconds = self._settings.tool_wait_seconds
+        if (call_left := seconds_left()) is not None:
+            wait_seconds = min(wait_seconds, call_left)
+        give_up_at = asyncio.get_running_loop().time() + wait_seconds
         turn = await self._take_turn(kind, give_up_at=give_up_at)
         try:
             await self._wait_for_slot(turn)

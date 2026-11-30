@@ -21,6 +21,7 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
 from edgar_mcp import contexts
+from edgar_mcp.mcp.middleware import CallDeadlineMiddleware
 from edgar_mcp.mcp.settings import ToolsSettings
 from edgar_mcp.persistence import cull_expired_entries_periodically
 from edgar_mcp.persistence import database_answers
@@ -96,7 +97,7 @@ def create_server(
         lifespan=lifespan,
         auth=auth,
         # Outermost: its log lines replace FastMCP's per-call lines, which can quote the input.
-        middleware=[ToolCallObservabilityMiddleware(), *rate_limiting],
+        middleware=[ToolCallObservabilityMiddleware(), *rate_limiting, CallDeadlineMiddleware()],
     )
     # A tool MCP_TOOLS leaves out is never listed, so an environment enables a tool only once
     # its checks pass there.

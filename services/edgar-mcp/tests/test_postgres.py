@@ -10,6 +10,7 @@ from datetime import timedelta
 from datetime import UTC
 import os
 from pathlib import Path
+import time
 import uuid
 
 from alembic import command
@@ -39,6 +40,7 @@ from edgar_mcp.persistence.models import KeyValueRow
 from edgar_mcp.persistence.models import SecRequestLeaseRow
 from edgar_mcp.persistence.models import SecResponseRow
 from edgar_mcp.shared import CachedResponse
+from edgar_mcp.shared import call_deadline
 from edgar_mcp.shared import SecBusyError
 from edgar_mcp.upstream import open_upstream
 from edgar_mcp.upstream import UpstreamSettings
@@ -262,6 +264,20 @@ async def test_answers_busy_while_every_lease_is_held(open_one: OpenPersistence)
         with pytest.raises(SecBusyError):
             async with persistence.pacer.hold("document"):
                 pass
+
+
+@pytest.mark.usefixtures("persistence")
+async def test_waits_for_a_turn_no_longer_than_the_call_has_left(open_one: OpenPersistence) -> None:
+    async with (
+        open_one(max_concurrent_requests=1, tool_wait_seconds=15) as persistence,
+        persistence.pacer.hold("document"),
+    ):
+        started = time.monotonic()
+        with call_deadline(0.3), pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+
+    assert time.monotonic() - started < 2
 
 
 @pytest.mark.usefixtures("persistence")

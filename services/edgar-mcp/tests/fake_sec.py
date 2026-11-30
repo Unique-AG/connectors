@@ -2,6 +2,7 @@
 format. It keeps every request, so a test can count what reached the SEC.
 """
 
+import asyncio
 from collections.abc import Callable
 import json
 
@@ -129,10 +130,13 @@ VANGUARD_TRUST: dict[str, object] = {
 
 
 class FakeSec:
-    """Answers each known URL with its JSON, anything else with a 404, and keeps every request."""
+    """Answers each known URL with its JSON, anything else with a 404, after `delay_seconds`, and
+    keeps every request.
+    """
 
     def __init__(self) -> None:
         self.requests: list[httpx2.Request] = []
+        self.delay_seconds: float = 0
         self.answers: dict[str, Callable[[], object]] = {
             "https://www.sec.gov/files/company_tickers.json": lambda: COMPANY_TICKERS,
             "https://www.sec.gov/files/company_tickers_mf.json": lambda: FUND_TICKERS,
@@ -143,8 +147,9 @@ class FakeSec:
             "https://data.sec.gov/submissions/CIK0000036405.json": lambda: VANGUARD_TRUST,
         }
 
-    def __call__(self, request: httpx2.Request) -> httpx2.Response:
+    async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         self.requests.append(request)
+        await asyncio.sleep(self.delay_seconds)
         answer = self.answers.get(str(request.url))
         if answer is None:
             return httpx2.Response(404)
