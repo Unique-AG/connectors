@@ -1,4 +1,5 @@
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -22,10 +23,8 @@ _UNDER_THRESHOLD = 5
 
 
 class _Read(BaseModel):
-    """What one filing says about its holder."""
-
-    owner: BeneficialOwner | None
-    elsewhere: bool = False
+    status: Literal["holder", "elsewhere", "missing"]
+    owner: BeneficialOwner | None = None
 
 
 async def get_beneficial_owners(
@@ -83,13 +82,15 @@ async def get_beneficial_owners(
 async def _read(*, upstream: Upstream, cik: int, company: str, filing: FilingRef) -> _Read:
     try:
         if filing.form.startswith("SCHEDULE"):
-            report = (await upstream.beneficial_ownership(cik, filing.accession)).value
+            report = await upstream.beneficial_ownership(cik, filing.accession)
+            if report is None:
+                return _Read(status="missing")
             return _structured(report, cik=cik, company=company, filing=filing)
         index = (await upstream.filing_index(cik, filing.accession)).value
         return _free_text(index, cik=cik, company=company, filing=filing)
     except UpstreamError as error:
         if error.status == 404:
-            return _Read(owner=None)
+            return _Read(status="missing")
         raise
 
 
@@ -97,11 +98,12 @@ def _structured(
     report: BeneficialOwnershipReport, *, cik: int, company: str, filing: FilingRef
 ) -> _Read:
     if report.issuer_cik is not None and report.issuer_cik != cik:
-        return _Read(owner=None, elsewhere=True)
+        return _Read(status="elsewhere")
     # A joint filing names each person in a group; the largest stake is the group's.
     person = max(report.persons, key=lambda person: person.percent_of_class or 0, default=None)
     holder = person.name if person else "Unknown"
     return _Read(
+        status="holder",
         owner=BeneficialOwner(
             title=f"{holder} in {company}, {filing.form} filed {filing.filed.isoformat()}",
             holder=holder,
@@ -115,7 +117,7 @@ def _structured(
             structured=True,
             accession=filing.accession,
             url=filing.document_url,
-        )
+        ),
     )
 
 
@@ -126,12 +128,13 @@ def _whole(shares: float | None) -> int | float | None:
 def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef) -> _Read:
     subject = next((filer for filer in index.filers if filer.role == "Subject"), None)
     if subject is not None and subject.cik != cik:
-        return _Read(owner=None, elsewhere=True)
+        return _Read(status="elsewhere")
     holder = next(
         (filer for filer in index.filers if filer.role != "Subject" and filer.cik != cik), None
     )
     name = holder.name if holder else "Unknown"
     return _Read(
+        status="holder",
         owner=BeneficialOwner(
             title=f"{name} in {company}, {filing.form} filed {filing.filed.isoformat()}",
             holder=name,
@@ -145,7 +148,7 @@ def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef)
             structured=False,
             accession=filing.accession,
             url=filing.document_url,
-        )
+        ),
     )
 
 
@@ -175,13 +178,13 @@ def _notes(
             f"{free_text} holders' latest filing is free text, from before the SEC's "
             "structured format of 2024-12-18: read its stake with get_filing."
         )
-    if (elsewhere := own + sum(1 for read in reads if read.elsewhere)) > 0:
+    if (elsewhere := own + sum(1 for read in reads if read.status == "elsewhere")) > 0:
         notes.append(
             f"{elsewhere} filings report {company} as the holder of another company's stock; "
             "they are left out."
         )
-    if unread := sum(1 for read in reads if read.owner is None and not read.elsewhere):
-        notes.append(f"{unread} of the filings read could not be found on sec.gov.")
+    if missing := sum(1 for read in reads if read.status == "missing"):
+        notes.append(f"{missing} of the filings read could not be read on sec.gov.")
     if more > 0:
         notes.append(f"{more} more holders are not listed: raise `limit` to list them.")
     if oldest is not None:

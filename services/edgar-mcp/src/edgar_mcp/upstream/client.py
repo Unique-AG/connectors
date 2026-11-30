@@ -33,6 +33,7 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
+from edgar_mcp.upstream.beneficial_ownership import SCHEDULE_NAMESPACE
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.nport import looks_like_nport
@@ -102,6 +103,11 @@ class UpstreamError(ToolError):
 class _NotOwnershipXmlError(UpstreamError):
     def __init__(self) -> None:
         super().__init__("Unexpected answer from the SEC: not an ownership XML")
+
+
+class _NotScheduleXmlError(UpstreamError):
+    def __init__(self) -> None:
+        super().__init__("Unexpected answer from the SEC: not a Schedule 13D or 13G")
 
 
 class Upstream:
@@ -262,16 +268,21 @@ class Upstream:
 
     async def beneficial_ownership(
         self, cik: int, accession: str
-    ) -> Fetched[BeneficialOwnershipReport]:
-        """A structured Schedule 13D or 13G, `primary_doc.xml`; one before 2024-12-18 has none."""
-        response = await self.document(cik, accession, "primary_doc.xml")
+    ) -> BeneficialOwnershipReport | None:
+        """A Schedule 13D or 13G's `primary_doc.xml`; None when the body is not one."""
         try:
-            report = parse_beneficial_ownership(response.body)
-        except ValueError as error:
-            raise UpstreamError(
-                "Unexpected answer from the SEC: not a Schedule 13D or 13G"
-            ) from error
-        return Fetched(value=report, fetched_at=response.fetched_at)
+            response = await self._get(
+                self._document_url(cik, accession, "primary_doc.xml"),
+                _read_schedule_xml,
+                kind="beneficial_ownership",
+                ttl_seconds=_YEAR,
+            )
+        except _NotScheduleXmlError:
+            return None
+        try:
+            return await asyncio.to_thread(parse_beneficial_ownership, response.body)
+        except ValueError:
+            return None
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
@@ -560,6 +571,12 @@ def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | No
 def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
     if ROOT_TAG not in response.body:
         raise _NotOwnershipXmlError
+    return response
+
+
+def _read_schedule_xml(response: CachedResponse) -> CachedResponse:
+    if SCHEDULE_NAMESPACE not in response.body:
+        raise _NotScheduleXmlError
     return response
 
 

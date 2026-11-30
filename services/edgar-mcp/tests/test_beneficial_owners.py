@@ -94,6 +94,23 @@ async def test_reads_the_last_two_years_unless_told_otherwise(
     assert "2 more holders are not listed" in str(result.notes)
 
 
+async def test_counts_a_body_that_is_not_a_schedule_as_unread_without_keeping_it(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    url, schedule = next(
+        (url, body) for url, body in HOLDER_PAGES.items() if "000910000126000010" in url
+    )
+    sec.pages[url] = b"<html>Try again later</html>"
+
+    busy = await read(call_tool, since="2026-04-01")
+    sec.pages[url] = schedule
+    fixed = await read(call_tool, since="2026-04-01")
+
+    assert busy.holders == []
+    assert "1 of the filings read could not be read on sec.gov" in str(busy.notes)
+    assert [owner.holder for owner in fixed.holders] == ["Example Capital Management"]
+
+
 async def test_answers_a_company_without_holders_with_a_reason(call_tool: CallTool) -> None:
     result = await read(call_tool, since="2026-05-01")
 

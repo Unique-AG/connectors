@@ -404,6 +404,8 @@ and lists each holder's latest, largest stake first.
 - A filing before 2024-12-18 is free text: it is listed with `structured: false` and no percent,
   and `get_filing` reads its stake.
 - A joint filing names each person in a group; the largest person's stake is the group's.
+- A body without a Schedule 13D or 13G namespace is not cached and counts as unread. One that has
+  it but does not parse stays cached for a year and counts as unread on every call that reads it.
 - A title names the holder, the company, the form and the filing date, and is unique in the
   result.
 
