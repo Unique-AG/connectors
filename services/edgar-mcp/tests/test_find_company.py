@@ -118,7 +118,7 @@ async def test_lists_filers_without_a_ticker_after_listed_companies(call_tool: C
 async def test_skips_the_name_lookup_for_an_exact_ticker(call_tool: CallTool, sec: FakeSec) -> None:
     await call_tool("find_company", {"query": "AAPL"})
 
-    assert not [url for url in sec.urls() if "efts.sec.gov" in url]
+    assert not [request for request in sec.requests if request.url.host == "efts.sec.gov"]
 
 
 async def test_answers_listed_companies_when_the_name_lookup_fails(
