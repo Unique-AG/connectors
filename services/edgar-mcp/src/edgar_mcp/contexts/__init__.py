@@ -14,6 +14,7 @@ from edgar_mcp.contexts.financials import FindMetricsResult
 from edgar_mcp.contexts.financials import get_financials
 from edgar_mcp.contexts.financials import GetFinancialsResult
 from edgar_mcp.contexts.financials import PeriodType
+from edgar_mcp.contexts.financials import TooManyValuesError
 from edgar_mcp.contexts.financials import UnknownMetricError
 
 __all__ = [
@@ -25,6 +26,7 @@ __all__ = [
     "InvalidCursorError",
     "ListFilingsResult",
     "PeriodType",
+    "TooManyValuesError",
     "UnknownMetricError",
     "find_company",
     "find_metrics",

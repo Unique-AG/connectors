@@ -3,7 +3,6 @@ from typing import Annotated
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -19,7 +18,6 @@ from edgar_mcp.upstream import Upstream
     title="Get Financials",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("metrics", "period_type", "periods")
 async def get_financials(
     *,
     companies: Annotated[
@@ -55,6 +53,7 @@ async def get_financials(
     Call it for questions such as "Apple's revenue for the last 3 years" or to compare R&D across
     companies. Figures are as the companies reported them, unscaled and in their own fiscal
     periods, and as of the SEC's nightly file in `as_of`. Cite each figure by its own link.
+    One call gives at most 150 figures: companies × metrics × periods.
     """
     try:
         return await contexts.get_financials(
@@ -65,5 +64,6 @@ async def get_financials(
             period_type=period_type,
             periods=periods,
         )
-    except contexts.UnknownMetricError as error:
-        raise ToolError(str(error)) from error
+    except (contexts.UnknownMetricError, contexts.TooManyValuesError) as error:
+        # Without its cause, a mistake in the arguments is logged as a warning, not an error.
+        raise ToolError(str(error)) from None

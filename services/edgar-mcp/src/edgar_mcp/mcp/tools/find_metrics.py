@@ -2,7 +2,6 @@ from typing import Annotated
 
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
 from pydantic import StringConstraints
@@ -19,7 +18,6 @@ from edgar_mcp.upstream import Upstream
     title="Find Metrics",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("limit")
 async def find_metrics(
     *,
     company: Annotated[

@@ -245,7 +245,7 @@
               "type": "null"
             }
           ],
-          "description": "`company_not_found` or `no_financial_data` when the company's concepts can't be listed; otherwise null."
+          "description": "`company_not_found`, `not_loaded` (the nightly company facts are not loaded yet) or `no_financial_data` when the company's concepts can't be listed; otherwise null."
         },
         "reported": {
           "description": "The concepts the company reports matching `query`, most recent first.",
@@ -314,7 +314,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Get figures companies reported to the SEC in their XBRL financial statements, by fiscal\nyear or quarter, each linked to the filing that reported it.\n\nCall it for questions such as \"Apple's revenue for the last 3 years\" or to compare R&D across\ncompanies. Figures are as the companies reported them, unscaled and in their own fiscal\nperiods, and as of the SEC's nightly file in `as_of`. Cite each figure by its own link.",
+    "description": "Get figures companies reported to the SEC in their XBRL financial statements, by fiscal\nyear or quarter, each linked to the filing that reported it.\n\nCall it for questions such as \"Apple's revenue for the last 3 years\" or to compare R&D across\ncompanies. Figures are as the companies reported them, unscaled and in their own fiscal\nperiods, and as of the SEC's nightly file in `as_of`. Cite each figure by its own link.\nOne call gives at most 150 figures: companies \u00d7 metrics \u00d7 periods.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -377,6 +377,78 @@
           ],
           "description": "The date of the SEC's nightly companyfacts file the figures come from: a filing made since is not in them. Null before the first load."
         },
+        "companies": {
+          "description": "The companies found, as asked.",
+          "items": {
+            "description": "A company, fund or other filer in EDGAR.",
+            "properties": {
+              "cik": {
+                "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                "type": "string"
+              },
+              "ticker": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+              }
+            },
+            "required": [
+              "cik",
+              "name",
+              "ticker"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "description": "What could not be answered, and why.",
+          "items": {
+            "properties": {
+              "cik": {
+                "description": "The company's CIK.",
+                "type": "integer"
+              },
+              "message": {
+                "description": "One sentence for the reader.",
+                "type": "string"
+              },
+              "metric": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The metric; null when the whole company is missing."
+              },
+              "reason": {
+                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for this kind of period.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cik",
+              "metric",
+              "reason",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
         "not_found": {
           "description": "The companies not found.",
           "items": {
@@ -405,177 +477,88 @@
           },
           "type": "array"
         },
-        "results": {
-          "description": "One entry per company found.",
+        "values": {
+          "description": "The figures: per company and metric, the most recent period first.",
           "items": {
+            "description": "One figure a company reported, with the filing that reported it.",
             "properties": {
-              "company": {
-                "description": "The company.",
-                "properties": {
-                  "cik": {
-                    "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
-                    "type": "integer"
-                  },
-                  "name": {
-                    "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "accession": {
+                "description": "That filing's accession number.",
+                "type": "string"
+              },
+              "cik": {
+                "description": "The company's CIK; `companies` has its name and ticker.",
+                "type": "integer"
+              },
+              "concept": {
+                "description": "The XBRL concept that answered it, e.g. `us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`.",
+                "type": "string"
+              },
+              "filed": {
+                "description": "When that filing was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "form": {
+                "description": "The form of the filing that reported it, e.g. `10-K`.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The SEC's label for that concept.",
+                "type": "string"
+              },
+              "metric": {
+                "description": "The metric as asked for, e.g. `revenue`.",
+                "type": "string"
+              },
+              "period_end": {
+                "description": "The period's last day, or the figure's date.",
+                "format": "date",
+                "type": "string"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
                     "type": "string"
                   },
-                  "ticker": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ],
-                    "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+                  {
+                    "type": "null"
                   }
-                },
-                "required": [
-                  "cik",
-                  "name",
-                  "ticker"
                 ],
-                "type": "object"
+                "description": "The period's first day; null for a figure at one date, such as a balance-sheet figure."
               },
-              "missing": {
-                "description": "What could not be answered, and why.",
-                "items": {
-                  "properties": {
-                    "message": {
-                      "description": "One sentence for the reader.",
-                      "type": "string"
-                    },
-                    "metric": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The metric; null when the whole company is missing."
-                    },
-                    "reason": {
-                      "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for this kind of period.",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "metric",
-                    "reason",
-                    "message"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
+              "title": {
+                "description": "What the figure is, e.g. `Apple Inc. revenue, 2025-09-28 to 2026-09-26`.",
+                "type": "string"
               },
-              "values": {
-                "description": "Per metric, the most recent periods first.",
-                "items": {
-                  "description": "One figure a company reported, with the filing that reported it.",
-                  "properties": {
-                    "accession": {
-                      "description": "That filing's accession number.",
-                      "type": "string"
-                    },
-                    "concept": {
-                      "description": "The XBRL concept that answered it, e.g. `us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`.",
-                      "type": "string"
-                    },
-                    "derivation": {
-                      "anyOf": [
-                        {
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "How it was computed, when `derived`."
-                    },
-                    "derived": {
-                      "description": "Computed by this server rather than reported as such.",
-                      "type": "boolean"
-                    },
-                    "filed": {
-                      "description": "When that filing was filed.",
-                      "format": "date",
-                      "type": "string"
-                    },
-                    "form": {
-                      "description": "The form of the filing that reported it, e.g. `10-K`.",
-                      "type": "string"
-                    },
-                    "label": {
-                      "description": "The SEC's label for that concept.",
-                      "type": "string"
-                    },
-                    "metric": {
-                      "description": "The metric as asked for, e.g. `revenue`.",
-                      "type": "string"
-                    },
-                    "period_end": {
-                      "description": "The period's last day, or the figure's date.",
-                      "format": "date",
-                      "type": "string"
-                    },
-                    "period_start": {
-                      "anyOf": [
-                        {
-                          "format": "date",
-                          "type": "string"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ],
-                      "description": "The period's first day; null for a figure at one date, such as a balance-sheet figure."
-                    },
-                    "title": {
-                      "description": "What the figure is, e.g. `Apple Inc. revenue, year to 2026-09-26`.",
-                      "type": "string"
-                    },
-                    "unit": {
-                      "description": "The unit, e.g. `USD`, `USD/shares`, `shares`, `EUR`.",
-                      "type": "string"
-                    },
-                    "url": {
-                      "description": "That filing's index page on sec.gov.",
-                      "type": "string"
-                    },
-                    "value": {
-                      "description": "The figure, in `unit`, unscaled: 478834000000 is $478.8B.",
-                      "type": "number"
-                    }
-                  },
-                  "required": [
-                    "title",
-                    "metric",
-                    "concept",
-                    "label",
-                    "unit",
-                    "period_start",
-                    "period_end",
-                    "value",
-                    "form",
-                    "filed",
-                    "accession",
-                    "url",
-                    "derived",
-                    "derivation"
-                  ],
-                  "type": "object"
-                },
-                "type": "array"
+              "unit": {
+                "description": "The unit, e.g. `USD`, `USD/shares`, `shares`, `EUR`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "That filing's index page on sec.gov.",
+                "type": "string"
+              },
+              "value": {
+                "description": "The figure, in `unit`, unscaled: 478834000000 is $478.8B.",
+                "type": "number"
               }
             },
             "required": [
-              "company",
-              "values",
-              "missing"
+              "title",
+              "cik",
+              "metric",
+              "concept",
+              "label",
+              "unit",
+              "period_start",
+              "period_end",
+              "value",
+              "form",
+              "filed",
+              "accession",
+              "url"
             ],
             "type": "object"
           },
@@ -583,7 +566,9 @@
         }
       },
       "required": [
-        "results",
+        "values",
+        "companies",
+        "missing",
         "not_found",
         "as_of",
         "notes"

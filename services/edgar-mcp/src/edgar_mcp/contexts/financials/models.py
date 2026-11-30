@@ -10,8 +10,9 @@ class FinancialValue(BaseModel):
     """One figure a company reported, with the filing that reported it."""
 
     title: str = Field(
-        description="What the figure is, e.g. `Apple Inc. revenue, year to 2026-09-26`."
+        description="What the figure is, e.g. `Apple Inc. revenue, 2025-09-28 to 2026-09-26`."
     )
+    cik: int = Field(description="The company's CIK; `companies` has its name and ticker.")
     metric: str = Field(description="The metric as asked for, e.g. `revenue`.")
     concept: str = Field(
         description="The XBRL concept that answered it, e.g. "
@@ -29,11 +30,10 @@ class FinancialValue(BaseModel):
     filed: date = Field(description="When that filing was filed.")
     accession: str = Field(description="That filing's accession number.")
     url: str = Field(description="That filing's index page on sec.gov.")
-    derived: bool = Field(description="Computed by this server rather than reported as such.")
-    derivation: str | None = Field(description="How it was computed, when `derived`.")
 
 
 class Missing(BaseModel):
+    cik: int = Field(description="The company's CIK.")
     metric: str | None = Field(description="The metric; null when the whole company is missing.")
     reason: str = Field(
         description="`not_loaded`: the nightly company facts are not loaded yet; "
@@ -43,11 +43,27 @@ class Missing(BaseModel):
     )
     message: str = Field(description="One sentence for the reader.")
 
+    @classmethod
+    def not_loaded(cls, *, cik: int) -> Missing:
+        return cls(
+            cik=cik,
+            metric=None,
+            reason="not_loaded",
+            message="The SEC's company facts are not loaded yet; try again later.",
+        )
 
-class CompanyFinancials(BaseModel):
-    company: CompanyRef = Field(description="The company.")
-    values: list[FinancialValue] = Field(description="Per metric, the most recent periods first.")
-    missing: list[Missing] = Field(description="What could not be answered, and why.")
+    @classmethod
+    def no_financial_data(cls, *, cik: int, name: str) -> Missing:
+        """For a company the loaded file has no facts for. The file covers every company that
+        files XBRL financials, so its absence says the company files none.
+        """
+        return cls(
+            cik=cik,
+            metric=None,
+            reason="no_financial_data",
+            message=f"{name} files no XBRL financial data with the SEC, as many funds, shells "
+            "and foreign issuers do, or no filer has this CIK. list_filings shows what it files.",
+        )
 
 
 class NotFound(BaseModel):
@@ -56,13 +72,25 @@ class NotFound(BaseModel):
 
 
 class GetFinancialsResult(BaseModel):
-    results: list[CompanyFinancials] = Field(description="One entry per company found.")
+    values: list[FinancialValue] = Field(
+        description="The figures: per company and metric, the most recent period first."
+    )
+    companies: list[CompanyRef] = Field(description="The companies found, as asked.")
+    missing: list[Missing] = Field(description="What could not be answered, and why.")
     not_found: list[NotFound] = Field(description="The companies not found.")
     as_of: date | None = Field(
         description="The date of the SEC's nightly companyfacts file the figures come from: a "
         "filing made since is not in them. Null before the first load."
     )
     notes: list[str] = Field(description="How to read the figures.")
+
+
+class TooManyValuesError(Exception):
+    def __init__(self, asked: int, most: int) -> None:
+        super().__init__(
+            f"That asks for up to {asked} figures (companies × metrics × periods); one call gives "
+            f"at most {most}. Ask for fewer, or split the question into several calls."
+        )
 
 
 class UnknownMetricError(Exception):

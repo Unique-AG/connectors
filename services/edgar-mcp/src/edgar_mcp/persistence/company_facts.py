@@ -157,7 +157,7 @@ class PostgresCompanyFactsStore:
                     CompanyFactsRow.cik.in_(ciks)
                 )
             )
-            return {cik: body for cik, body in rows.tuples()}
+            return {cik: body for cik, body in rows}
 
     async def last_load(self) -> CompanyFactsLoad:
         async with self._database() as session:

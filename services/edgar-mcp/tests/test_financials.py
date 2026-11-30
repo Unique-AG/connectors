@@ -9,6 +9,7 @@ from edgar_mcp.contexts import GetFinancialsResult
 from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
+from tests.fake_facts import annual
 from tests.fake_facts import apple_facts
 from tests.fake_facts import concept
 from tests.fake_facts import EMPTY_FACTS
@@ -35,7 +36,7 @@ def financials(result: dict[str, object]) -> GetFinancialsResult:
 def figures(result: dict[str, object]) -> list[tuple[str, str, float, str]]:
     return [
         (value.metric, value.period_end.isoformat(), value.value, value.accession)
-        for value in financials(result).results[0].values
+        for value in financials(result).values
     ]
 
 
@@ -49,7 +50,7 @@ async def test_gives_apples_revenue_for_its_last_three_fiscal_years(
         ("revenue", "2025-09-27", 416_161_000_000, "0000320193-26-000026"),
         ("revenue", "2024-09-28", 391_035_000_000, "0000320193-26-000026"),
     ]
-    first = financials(result).results[0].values[0]
+    first = financials(result).values[0]
     assert first.title == "Apple Inc. revenue, 2025-09-28 to 2026-09-26"
     assert first.url == (
         "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/"
@@ -65,6 +66,7 @@ async def test_resolves_an_alias_period_by_period(call_tool: CallTool) -> None:
     )
 
     assert [(end, value) for _, end, value, _ in figures(result)][4:] == [
+        ("2022-09-24", 394_328_000_000),
         ("2018-09-29", 265_595_000_000),
         ("2017-09-30", 229_234_000_000),
         ("2016-09-24", 215_639_000_000),
@@ -82,7 +84,7 @@ async def test_says_a_figure_is_as_last_reported(call_tool: CallTool) -> None:
 
     assert (
         "Apple Inc. revenue for the periods ending 2024-09-28, 2025-09-27 is as last reported, "
-        "in the 10-K filed 2026-11-03, which repeats it; its link is to that filing."
+        "in a later filing that repeats it; each figure links to the filing it comes from."
     ) in financials(result).notes
 
 
@@ -102,7 +104,7 @@ async def test_takes_balance_sheet_figures_at_the_fiscal_year_ends(call_tool: Ca
         ("2026-09-26", 404_548_000_000),
         ("2025-09-27", 359_241_000_000),
     ]
-    assert financials(result).results[0].values[0].period_start is None
+    assert financials(result).values[0].period_start is None
 
 
 async def test_takes_shares_outstanding_at_the_cover_date(call_tool: CallTool) -> None:
@@ -119,11 +121,13 @@ async def test_takes_shares_outstanding_at_the_cover_date(call_tool: CallTool) -
 async def test_takes_an_xbrl_concept_as_a_metric(call_tool: CallTool) -> None:
     result = await call_tool(
         "get_financials",
-        {"companies": ["320193"], "metrics": ["us-gaap:Revenues"], "periods": 5},
+        {"companies": ["320193"], "metrics": ["us-gaap:Revenues"], "periods": 10},
     )
 
     assert figures(result) == [
-        ("us-gaap:Revenues", "2018-09-29", 265_595_000_000, "0000320193-18-000145")
+        ("us-gaap:Revenues", "2018-09-29", 265_595_000_000, "0000320193-18-000145"),
+        ("us-gaap:Revenues", "2017-09-30", 229_234_000_000, "0000320193-18-000145"),
+        ("us-gaap:Revenues", "2016-09-24", 215_639_000_000, "0000320193-18-000145"),
     ]
 
 
@@ -135,7 +139,7 @@ async def test_shows_a_gap_rather_than_an_older_year_for_a_metric_no_longer_repo
     )
 
     assert figures(result) == []
-    assert [(m.reason, m.message) for m in financials(result).results[0].missing] == [
+    assert [(m.reason, m.message) for m in financials(result).missing] == [
         (
             "no_data_for_periods",
             "Apple Inc. reported no us-gaap:Revenues for the annual periods ending "
@@ -152,9 +156,10 @@ async def test_reports_unknown_companies_and_companies_without_data_apart(
     )
 
     assert result["not_found"] == [{"company": "XYZQ", "reason": "company_not_found"}]
-    spy = financials(result).results[1]
-    assert spy.company.ticker == "SPY"
-    assert [missing.reason for missing in spy.missing] == ["no_financial_data"]
+    answer = financials(result)
+    spy = answer.companies[1]
+    assert spy.ticker == "SPY"
+    assert [(m.cik, m.reason) for m in answer.missing] == [(spy.cik, "no_financial_data")]
 
 
 async def test_tells_a_metric_never_reported_from_one_without_those_periods(
@@ -169,7 +174,7 @@ async def test_tells_a_metric_never_reported_from_one_without_those_periods(
         },
     )
 
-    assert [(m.metric, m.reason) for m in financials(result).results[0].missing] == [
+    assert [(m.metric, m.reason) for m in financials(result).missing] == [
         ("r_and_d", "metric_not_reported"),
         ("us-gaap:SalesRevenueNet", "no_data_for_periods"),
     ]
@@ -243,7 +248,7 @@ async def test_ignores_a_period_ending_after_its_filing(
     result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
 
     assert [end for _, end, _, _ in figures(result)] == ["2026-09-26", "2025-09-27", "2024-09-28"]
-    assert financials(result).results[0].missing == []
+    assert financials(result).missing == []
 
 
 async def test_answers_no_revenue_for_a_bank_whose_contract_revenue_is_its_fees(
@@ -265,7 +270,7 @@ async def test_answers_no_revenue_for_a_bank_whose_contract_revenue_is_its_fees(
     result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
 
     assert figures(result) == []
-    missing = financials(result).results[0].missing
+    missing = financials(result).missing
     assert [(m.reason, "contract revenue covers fees alone" in m.message) for m in missing] == [
         ("metric_not_reported", True)
     ]
@@ -305,4 +310,113 @@ async def test_says_the_company_facts_are_not_loaded_yet(
     result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
 
     assert result["as_of"] is None
-    assert [m.reason for m in financials(result).results[0].missing] == ["not_loaded"]
+    assert [m.reason for m in financials(result).missing] == ["not_loaded"]
+
+
+async def test_refuses_a_call_for_more_than_150_figures(call_tool: CallTool) -> None:
+    with pytest.raises(ToolError, match="up to 160 figures"):
+        await call_tool(
+            "get_financials",
+            {
+                "companies": ["AAPL", "SPY"],
+                "metrics": ["revenue", "net_income", "total_assets", "cash"],
+                "periods": 20,
+            },
+        )
+
+
+async def test_answers_no_revenue_for_a_bank_whose_fees_show_only_in_an_earlier_year(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    latest, latest_filed = TEN_KS["2026-09-26"]
+    earlier, earlier_filed = TEN_KS["2025-09-27"]
+    interest = [
+        fact("2026-09-26", 6_950_000_000, latest, start="2025-09-28", filed=latest_filed),
+        fact("2025-09-27", 5_800_000_000, earlier, start="2024-09-29", filed=earlier_filed),
+    ]
+    fees = fact("2025-09-27", 577_000_000, earlier, start="2024-09-29", filed=earlier_filed)
+    load(
+        persistence,
+        apple_facts(
+            Revenues=concept("Revenues", "USD", []),
+            SalesRevenueNet=concept("Sales", "USD", []),
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept("Fees", "USD", [fees]),
+            InterestIncomeExpenseNet=concept("Net interest income", "USD", interest),
+        ),
+    )
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert figures(result) == []
+    assert [m.reason for m in financials(result).missing] == ["metric_not_reported"]
+
+
+async def test_keeps_a_stray_fact_of_another_concept_from_replacing_the_latest_year(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    stray = fact("2026-09-26", 0, accession, start="2025-09-28", filed=filed)
+    load(persistence, apple_facts(Revenues=concept("Revenues", "USD", [stray])))
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [value for _, _, value, _ in figures(result)] == [
+        478_834_000_000,
+        416_161_000_000,
+        391_035_000_000,
+    ]
+
+
+async def test_counts_a_year_that_only_later_filings_report(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_financials", {"companies": ["AAPL"], "metrics": ["revenue"], "periods": 5}
+    )
+
+    assert figures(result)[4] == (
+        "revenue",
+        "2022-09-24",
+        394_328_000_000,
+        "0000320193-24-000123",
+    )
+
+
+async def test_gives_a_year_in_the_currency_the_company_then_reported_in(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    in_dollars = annual(
+        {"2025-09-27": 416_161_000_000, "2026-09-26": 478_834_000_000},
+        reported_in=["2025-09-27", "2026-09-26"],
+    )
+    in_pounds = annual({"2024-09-28": 308_000_000_000}, reported_in=["2024-09-28"])
+    load(
+        persistence,
+        apple_facts(
+            RevenueFromContractWithCustomerExcludingAssessedTax={
+                "label": "Revenue",
+                "units": {"USD": in_dollars, "GBP": in_pounds},
+            }
+        ),
+    )
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    answer = financials(result)
+    assert [(v.period_end.isoformat(), v.unit) for v in answer.values] == [
+        ("2026-09-26", "USD"),
+        ("2025-09-27", "USD"),
+        ("2024-09-28", "GBP"),
+    ]
+    assert (
+        "Apple Inc. revenue is in USD for the periods ending 2025-09-27, 2026-09-26; GBP for the "
+        "periods ending 2024-09-28: convert before comparing them."
+    ) in answer.notes
+
+
+async def test_says_find_metrics_has_nothing_before_the_first_load(
+    call_tool: CallTool, loaded: FakeCompanyFactsStore
+) -> None:
+    loaded.load = CompanyFactsLoad()
+
+    result = await call_tool("find_metrics", {"company": "AAPL"})
+
+    assert result["reason"] == "not_loaded"
