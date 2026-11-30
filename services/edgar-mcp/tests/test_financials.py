@@ -110,7 +110,11 @@ async def test_gives_quarters_with_the_fourth_derived_from_the_fiscal_year(
     )
 
     assert derivations(result) == [
-        ("2026-09-26", 114_477_000_000, "fiscal year to 2026-09-26 − 9 months to 2026-06-27"),
+        (
+            "2026-09-26",
+            114_477_000_000,
+            "fiscal year to 2026-09-26 − 9 months to 2026-06-27 from 0000320193-26-000020",
+        ),
         ("2026-06-27", 109_417_000_000, None),
         ("2026-03-28", 111_184_000_000, None),
         ("2025-12-27", 143_756_000_000, None),
@@ -118,6 +122,7 @@ async def test_gives_quarters_with_the_fourth_derived_from_the_fiscal_year(
     fourth = financials(result).values[0]
     assert (fourth.period_start.isoformat() if fourth.period_start else None) == "2026-06-28"
     assert fourth.accession == "0000320193-26-000026"
+    assert fourth.title == "Apple Inc. revenue, 2026-06-28 to 2026-09-26 (derived)"
     assert any("marked `derived`" in note for note in financials(result).notes)
 
 
@@ -135,9 +140,21 @@ async def test_derives_quarterly_cash_flows_from_the_year_to_date_figures(
     )
 
     assert derivations(result) == [
-        ("2026-09-26", 28_101_000_000, "fiscal year to 2026-09-26 − 9 months to 2026-06-27"),
-        ("2026-06-27", 34_369_000_000, "9 months to 2026-06-27 − 6 months to 2026-03-28"),
-        ("2026-03-28", 28_702_000_000, "6 months to 2026-03-28 − 3 months to 2025-12-27"),
+        (
+            "2026-09-26",
+            28_101_000_000,
+            "fiscal year to 2026-09-26 − 9 months to 2026-06-27 from 0000320193-26-000020",
+        ),
+        (
+            "2026-06-27",
+            34_369_000_000,
+            "9 months to 2026-06-27 − 6 months to 2026-03-28 from 0000320193-26-000013",
+        ),
+        (
+            "2026-03-28",
+            28_702_000_000,
+            "6 months to 2026-03-28 − 3 months to 2025-12-27 from 0000320193-26-000006",
+        ),
         ("2025-12-27", 53_925_000_000, None),
     ]
 
@@ -155,7 +172,9 @@ async def test_gives_the_trailing_twelve_months_as_four_quarters_or_the_fiscal_y
         (
             "2026-06-27",
             466_823_000_000,
-            "sum of the 4 quarters ending 2025-09-27, 2025-12-27, 2026-03-28, 2026-06-27",
+            "sum of the 4 quarters ending 2025-09-27, 2025-12-27, 2026-03-28, 2026-06-27, from "
+            "the filings 0000320193-25-000073, 0000320193-26-000006, 0000320193-26-000013, "
+            "0000320193-26-000020, 0000320193-26-000026",
         ),
     ]
     trailing = financials(result).values[1]

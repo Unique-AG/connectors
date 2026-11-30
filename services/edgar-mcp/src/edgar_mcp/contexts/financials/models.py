@@ -36,7 +36,8 @@ class FinancialValue(BaseModel):
     )
     derivation: str | None = Field(
         description="How a derived figure was computed, e.g. `fiscal year to 2026-09-26 − 9 "
-        "months to 2026-06-27`; null for a reported one."
+        "months to 2026-06-27 from 0000320193-26-000020`, the subtracted figure's filing; null "
+        "for a reported one."
     )
 
 

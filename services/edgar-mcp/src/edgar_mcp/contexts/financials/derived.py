@@ -103,15 +103,17 @@ def _twelve_months(
     if first.start is None or (end - first.start).days not in YEAR_DAYS:
         return None
     ends = ", ".join(figure.fact.end.isoformat() for figure in reversed(four))
+    parts = [part for figure in four for part in figure.parts or [figure.fact]]
+    filings = ", ".join(dict.fromkeys(part.accn for part in sorted(parts, key=_filing)))
     return latest.model_copy(
         update={
             "fact": latest.fact.model_copy(
                 update={"start": first.start, "val": sum(figure.fact.val for figure in four)}
             ),
             "reporters": 1,
-            "derivation": f"sum of the 4 quarters ending {ends}"
+            "derivation": f"sum of the 4 quarters ending {ends}, from the filings {filings}"
             + (_APPROXIMATE if "/shares" in latest.unit else ""),
-            "parts": [part for figure in four for part in figure.parts or [figure.fact]],
+            "parts": parts,
             "restated": any(figure.restated for figure in four),
         }
     )
@@ -154,8 +156,8 @@ def _quarters(
                 update={"start": part.end + timedelta(days=1), "val": whole.val - part.val}
             ),
             reporters=1,
-            derivation=f"{_span(whole)} to {whole.end} − {_span(part)} to {part.end}"
-            + (_APPROXIMATE if "/shares" in unit else ""),
+            derivation=f"{_span(whole)} to {whole.end} − {_span(part)} to {part.end} from "
+            f"{part.accn}" + (_APPROXIMATE if "/shares" in unit else ""),
             parts=[whole, part],
             restated=_differs_as_of(durations, latest=whole, day=part.filed)
             or _differs_as_of(durations, latest=part, day=whole.filed),

@@ -161,7 +161,9 @@ computed here, carries `derived: true`, and says how in `derivation`:
 - **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
   `not_derived`. Per-share figures add up only roughly, and their `derivation` says so.
 
-A derived figure links to the filing of the longer period, or of the latest quarter it sums.
+A derived figure links to the filing of the longer period, or of the latest quarter it sums,
+which shows a different figure than the one served. So its title ends in "(derived)", and its
+`derivation` names the filing of the figure subtracted, or every filing the sum draws on.
 
 A derived figure whose parts disagree is left out, as `not_derived` in `missing`, and so is a
 trailing twelve months that sums one:

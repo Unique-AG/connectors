@@ -335,7 +335,8 @@ def _figures(
 def _value(figure: Reported, *, metric: str, company: str, cik: int) -> FinancialValue:
     fact = figure.fact
     return FinancialValue(
-        title=f"{company} {metric}, {_period_words(fact.start, fact.end)}",
+        title=f"{company} {metric}, {_period_words(fact.start, fact.end)}"
+        + (" (derived)" if figure.derivation is not None else ""),
         cik=cik,
         metric=metric,
         concept=figure.concept,
