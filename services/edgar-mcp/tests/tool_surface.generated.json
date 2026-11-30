@@ -977,6 +977,461 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "A mutual fund's or ETF's portfolio from its Form N-PORT-P, largest holdings first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The previous result's `next_cursor`, unchanged, with the same fund and quarter."
+        },
+        "fund": {
+          "description": "The fund: a share class's ticker such as `VOO` or `SPY`, the SEC's series id such as `S000002839`, or the CIK of a trust that is one fund. find_company gives a fund's ticker and series id.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 25,
+          "description": "How many holdings to return.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "quarter": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-[Qq][1-4]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The calendar quarter, e.g. `2026-Q3`. Leave it out for the latest report."
+        }
+      },
+      "required": [
+        "fund"
+      ],
+      "type": "object"
+    },
+    "name": "get_fund_holdings",
+    "outputSchema": {
+      "properties": {
+        "filing": {
+          "anyOf": [
+            {
+              "description": "One filing, with its links on sec.gov.",
+              "properties": {
+                "accession": {
+                  "description": "The filing's accession number, e.g. `0000320193-26-000026`, which get_filing takes.",
+                  "type": "string"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The SEC's description of its main document, when it gives one."
+                },
+                "document_url": {
+                  "description": "Its main document on sec.gov.",
+                  "type": "string"
+                },
+                "filed": {
+                  "description": "When it was filed.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "form": {
+                  "description": "The form, e.g. `10-K`, `10-K/A`, `8-K`, `4`.",
+                  "type": "string"
+                },
+                "items": {
+                  "description": "For an 8-K, the items it reports; else empty.",
+                  "items": {
+                    "properties": {
+                      "code": {
+                        "description": "The 8-K item, e.g. `2.02`.",
+                        "type": "string"
+                      },
+                      "title": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; null for a code today's form does not list, such as the numbered items 8-Ks used before August 2004."
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "title"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "period": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The period it reports on, e.g. the fiscal year's end for a 10-K; null when the SEC gives none."
+                },
+                "title": {
+                  "description": "The filer, form and date, e.g. `Apple Inc. 10-K, 2026-11-03`.",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The filing's index page on sec.gov, listing every document.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "accession",
+                "form",
+                "filed",
+                "period",
+                "items",
+                "description",
+                "url",
+                "document_url"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The N-PORT-P read, with its link; null when there is none."
+        },
+        "fund": {
+          "description": "The fund whose report this is.",
+          "properties": {
+            "name": {
+              "description": "The fund, e.g. `VANGUARD 500 INDEX FUND`.",
+              "type": "string"
+            },
+            "series_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The SEC's id of the fund, e.g. `S000002839`; null for a trust that is one fund, such as SPY's."
+            },
+            "tickers": {
+              "description": "The fund's share classes' tickers, e.g. `VOO`.",
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "trust": {
+              "description": "The registered trust that files for the fund.",
+              "properties": {
+                "cik": {
+                  "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                  "type": "string"
+                },
+                "ticker": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+                }
+              },
+              "required": [
+                "cik",
+                "name",
+                "ticker"
+              ],
+              "type": "object"
+            }
+          },
+          "required": [
+            "name",
+            "series_id",
+            "trust",
+            "tickers"
+          ],
+          "type": "object"
+        },
+        "holdings": {
+          "description": "This page of holdings, largest value first.",
+          "items": {
+            "description": "One holding of the N-PORT report.",
+            "properties": {
+              "asset_category": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`EC` equity, `DBT` debt, `STIV` short-term investment vehicle, `DE` derivative, and other N-PORT codes."
+              },
+              "balance": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How many shares, units or principal amount."
+              },
+              "country": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The issuer's country, as an ISO code."
+              },
+              "currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The currency the holding is denominated in."
+              },
+              "cusip": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its CUSIP, when it has one."
+              },
+              "isin": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its ISIN, when the fund gives one."
+              },
+              "issuer_category": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`CORP` corporate, `UST` US Treasury, `USGA` US agency, `RF` registered fund, and other N-PORT codes."
+              },
+              "name": {
+                "description": "The issuer, e.g. `NVIDIA Corp`.",
+                "type": "string"
+              },
+              "pct_of_net_assets": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value as a percent of the fund's net assets: 8.4 means 8.4%."
+              },
+              "title": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The security, as the fund names it."
+              },
+              "units": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What `balance` counts: `NS` shares, `PA` principal amount, `NC` contracts, `OU` other units."
+              },
+              "value_usd": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its value at the period's end, in dollars; null when the report gives none."
+              }
+            },
+            "required": [
+              "name",
+              "title",
+              "cusip",
+              "isin",
+              "balance",
+              "units",
+              "currency",
+              "value_usd",
+              "pct_of_net_assets",
+              "asset_category",
+              "issuer_category",
+              "country"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "holdings_count": {
+          "description": "How many holdings the report lists.",
+          "type": "integer"
+        },
+        "net_assets_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The fund's net assets, in dollars."
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as `cursor`, with the same fund and quarter, for the next holdings; null after the last."
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "quarter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The calendar quarter the report falls in."
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matching_filings` when there is no N-PORT-P for the quarter, `several_funds` for a trust that files for several funds; otherwise null."
+        },
+        "total_assets_usd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its total assets, in dollars."
+        }
+      },
+      "required": [
+        "fund",
+        "quarter",
+        "filing",
+        "net_assets_usd",
+        "total_assets_usd",
+        "holdings_count",
+        "holdings",
+        "next_cursor",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Fund Holdings"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "What a manager reported holding on Form 13F-HR for one quarter, largest positions first.",
     "inputSchema": {
       "additionalProperties": false,
