@@ -110,9 +110,10 @@ class Upstream:
         try:
             return await self._retry_policy.retrying()(partial(self._attempt, kind=kind), request)
         except SecBusyError as error:
+            seconds = max(1, round(error.retry_after_seconds))
             raise UpstreamError(
                 "The SEC is busy: this server has used its share of the SEC's request limit. "
-                f"Try again in about {max(1, round(error.retry_after_seconds))} seconds."
+                f"Try again in about {seconds} second{'' if seconds == 1 else 's'}."
             ) from error
         except httpx2.HTTPStatusError as error:
             url = error.request.url.copy_with(query=None)
