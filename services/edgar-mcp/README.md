@@ -259,6 +259,27 @@ The server registers it only when `MCP_TOOLS` lists it.
   failed search answers a `ToolError` raised `from None`, so the SEC error under it, whose URL
   holds the query, is in no exception chain a log line or span could carry.
 
+### How get_institutional_holdings picks a 13F
+
+- A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the manager's latest
+  13F-HR is read. A 13F is filed up to 45 days after the quarter.
+- The filings come from the manager's submission list, 13F-HR and 13F-NT, from the quarter's end
+  to three years later, 50 at most.
+- A restatement amendment replaces the quarter's report: the newest one is read. An amendment that
+  only adds holdings does not; it is named in `notes` and the original is read. A quarter with only
+  such an amendment reads the newest amendment.
+- A 13F-NT notice means the manager's holdings are in another manager's 13F-HR. Without a quarter,
+  the latest own report is read and a note says the notices began; for a quarter with only a
+  notice, the answer is `no_matching_filings` with a note.
+- Values are shown in dollars. A filing made before 2023-01-03 reported thousands and is
+  multiplied by 1000, with a note.
+- A position is a row of the information table, not a security: the same security can repeat,
+  split by investment discretion or by the other managers it is reported for.
+- A filing without a structured information table (before 2013, or on paper) answers
+  `not_structured`; `get_filing` reads it.
+- The cursor holds the filing's accession number and the next offset. It opens the same page of
+  the same filing.
+
 ## Routes
 
 | Path | |

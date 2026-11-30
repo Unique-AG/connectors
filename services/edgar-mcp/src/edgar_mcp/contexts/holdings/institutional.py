@@ -33,10 +33,7 @@ async def get_institutional_holdings(
     limit: int,
     cursor: str | None,
 ) -> InstitutionalHoldingsResult:
-    """What `manager` reported holding on Form 13F-HR for `quarter`, the latest when None, largest
-    positions first, `limit` at a time from `cursor`. A restatement replaces the quarter's
-    report; an amendment that only adds holdings is named in `notes`.
-    """
+    """What `manager` reported holding on Form 13F-HR for `quarter`, the latest when None."""
     period = quarter_end(quarter) if quarter else None
     listed = await list_filings(
         upstream=upstream,
@@ -121,10 +118,7 @@ async def get_institutional_holdings(
 async def _report_for_quarter(
     upstream: Upstream, candidates: list[FilingRef], *, cik: int
 ) -> tuple[FilingRef, list[str]]:
-    """The newest restatement of the quarter, else its original report, else its newest
-    amendment; and notes naming each later amendment that only added holdings. `candidates` are
-    newest first.
-    """
+    """The filing a quarter's answer reads, and notes naming the amendments it leaves out."""
     adding: list[FilingRef] = []
     for filing in candidates:
         if not filing.form.endswith("/A") or await _restates(upstream, filing, cik=cik):
@@ -234,7 +228,7 @@ class Position(BaseModel):
     )
     put_call: str | None = Field(description="`PUT` or `CALL` for an option; else null.")
     discretion: str = Field(
-        description="Investment discretion: `SOLE`, `DFND` (shared-defined) or `OTR` (other)."
+        description="Investment discretion: `SOLE`, `DFND` (shared-defined), `OTR` (shared-other)."
     )
     other_managers: str | None = Field(
         description="The numbers of the other managers the row is reported for, e.g. `2,4`."
