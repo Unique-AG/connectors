@@ -1,6 +1,4 @@
-"""A company's facts as the SEC's companyfacts JSON holds them. The same figure appears once
-for every filing that reported it.
-"""
+"""The SEC's companyfacts JSON, which repeats a figure for every filing that reported it."""
 
 from datetime import date
 import gzip

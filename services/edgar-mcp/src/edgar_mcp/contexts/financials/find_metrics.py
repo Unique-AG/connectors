@@ -24,9 +24,7 @@ async def find_metrics(
     query: str | None,
     limit: int,
 ) -> FindMetricsResult:
-    """The metric aliases and, for a company, the concepts it reports, most recent first. Every
-    word of `query` must appear in a name or label.
-    """
+    """Aliases and, for a company, the concepts it reports, newest first, that match every word."""
     words = query.lower().split() if query else []
     aliases = [
         MetricAlias(alias=alias, concepts=concepts)

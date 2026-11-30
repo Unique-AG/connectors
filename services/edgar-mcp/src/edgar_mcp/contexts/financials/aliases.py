@@ -1,6 +1,4 @@
-"""Names for the figures asked for most, each answered per period by the first of its concepts
-that has a value. The README's "Aliases" says why each list is in its order.
-"""
+"""Aliases and their concepts, most exact first. Which answers: README, "Which concept answers"."""
 
 import re
 
@@ -88,9 +86,7 @@ _CONCEPT = re.compile(r"[a-z][a-z0-9-]*:[A-Za-z][A-Za-z0-9_]*")
 
 
 def concepts_for(metric: str) -> list[str] | None:
-    """The concepts that answer `metric`, an alias or a concept such as `us-gaap:Revenues`;
-    None for neither.
-    """
+    """The concepts that answer `metric`, an alias or a concept such as `us-gaap:Revenues`."""
     name = metric.strip()
     if name.lower() in METRIC_ALIASES:
         return METRIC_ALIASES[name.lower()]

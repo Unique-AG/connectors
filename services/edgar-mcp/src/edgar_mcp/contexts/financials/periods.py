@@ -1,6 +1,4 @@
-"""Which reported facts make a company's annual or quarterly figures. The README's "How
-get_financials picks a figure" explains the rules.
-"""
+"""Which facts make a company's figures. Rules: README, "How get_financials picks a figure"."""
 
 from collections import Counter
 from collections import defaultdict
@@ -59,9 +57,7 @@ class Reported(BaseModel):
 
 
 def fiscal_periods(facts: CompanyFactsJson, *, period_type: PeriodType) -> list[FiscalPeriod]:
-    """The company's fiscal years or quarters, newest first. The README's "Fiscal periods" gives
-    the rule.
-    """
+    """The company's fiscal periods, newest first. Rules: README, "Fiscal periods"."""
     ends_in_filing: dict[str, Counter[date]] = defaultdict(Counter)
     filed: dict[str, date] = {}
     for taxonomy, concepts in facts.facts.items():
@@ -110,9 +106,7 @@ def reported_values(
     period_type: PeriodType,
     periods: list[FiscalPeriod],
 ) -> dict[date, Reported]:
-    """Each of `periods`' figure by its end, `periods` being every fiscal period, newest first.
-    The README's "Which concept answers" gives the rule.
-    """
+    """Each period's figure by its end, given every fiscal period newest first. Rules: README."""
     ends = {period.end for period in periods}
     period_of_filing = {period.accession: period.end for period in periods if period.own}
     by_concept = {
@@ -150,9 +144,7 @@ def _concept_values(
     ends: set[date],
     period_of_filing: dict[str, date],
 ) -> dict[date, Reported]:
-    """The periods `name` reports, each with its latest filing's figure, in the concept's main unit
-    where the period has it.
-    """
+    """`name`'s figure per period: the latest filing's, in the main unit where the period has it."""
     concept = find_concept(facts, name)
     if concept is None or not concept.units:
         return {}

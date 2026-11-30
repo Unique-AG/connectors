@@ -47,13 +47,8 @@ async def get_financials(
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
 ) -> contexts.GetFinancialsResult:
-    """Get figures companies reported to the SEC in their XBRL financial statements, by fiscal
-    year or quarter, each linked to the filing that reported it.
-
-    Call it for questions such as "Apple's revenue for the last 3 years" or to compare R&D across
-    companies. Figures are as the companies reported them, unscaled and in their own fiscal
-    periods, and as of the SEC's nightly file in `as_of`. Cite each figure by its own link.
-    One call gives at most 150 figures: companies × metrics × periods.
+    """Figures companies reported to the SEC, by fiscal year or quarter, as of `as_of`. Cite each
+    by its own link. At most 150 figures a call: companies × metrics × periods.
     """
     try:
         return await contexts.get_financials(

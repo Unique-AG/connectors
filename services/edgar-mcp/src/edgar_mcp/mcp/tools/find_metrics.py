@@ -33,11 +33,8 @@ async def find_metrics(
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
 ) -> contexts.FindMetricsResult:
-    """List the metrics get_financials takes: the aliases (`revenue`, `net_income`, …) and,
-    for a company, every XBRL concept it reports, with the years each covers.
-
-    Call it before get_financials when a metric is not an alias, or get_financials says the
-    company does not report it. This is a lookup, not a source: do not cite its results.
+    """List the metrics get_financials takes: its aliases and, for a company, the XBRL concepts it
+    reports. Call it when a metric is not an alias. A lookup, not a source: do not cite it.
     """
     return await contexts.find_metrics(
         upstream=upstream, persistence=persistence, company=company, query=query, limit=limit

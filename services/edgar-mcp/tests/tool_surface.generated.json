@@ -121,7 +121,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List the metrics get_financials takes: the aliases (`revenue`, `net_income`, \u2026) and,\nfor a company, every XBRL concept it reports, with the years each covers.\n\nCall it before get_financials when a metric is not an alias, or get_financials says the\ncompany does not report it. This is a lookup, not a source: do not cite its results.",
+    "description": "List the metrics get_financials takes: its aliases and, for a company, the XBRL concepts it\nreports. Call it when a metric is not an alias. A lookup, not a source: do not cite it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -314,7 +314,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Get figures companies reported to the SEC in their XBRL financial statements, by fiscal\nyear or quarter, each linked to the filing that reported it.\n\nCall it for questions such as \"Apple's revenue for the last 3 years\" or to compare R&D across\ncompanies. Figures are as the companies reported them, unscaled and in their own fiscal\nperiods, and as of the SEC's nightly file in `as_of`. Cite each figure by its own link.\nOne call gives at most 150 figures: companies \u00d7 metrics \u00d7 periods.",
+    "description": "Figures companies reported to the SEC, by fiscal year or quarter, as of `as_of`. Cite each\nby its own link. At most 150 figures a call: companies \u00d7 metrics \u00d7 periods.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

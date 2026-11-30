@@ -44,9 +44,7 @@ async def get_financials(
     period_type: PeriodType,
     periods: int,
 ) -> GetFinancialsResult:
-    """The `periods` most recent annual or quarterly figures of each metric for each company, from
-    the company facts loaded nightly. A metric is an alias, resolved per period, or a concept.
-    """
+    """Each metric's latest `periods` figures for each company, from the nightly company facts."""
     if (asked := len(companies) * len(metrics) * periods) > _MOST_VALUES:
         raise TooManyValuesError(asked, _MOST_VALUES)
     wanted = {metric: concepts_for(metric) for metric in metrics}
@@ -206,9 +204,7 @@ def _value(figure: Reported, *, metric: str, company: str, cik: int) -> Financia
 def _contract_revenue_is_fees(
     facts: CompanyFactsJson, *, targets: list[FiscalPeriod], period_type: PeriodType
 ) -> bool:
-    """Whether net interest income beats contract revenue in one of `targets`: a bank, whose
-    contract revenue is its fees alone.
-    """
+    """Whether net interest income beats contract revenue in one of `targets`, as at a bank."""
     interest = reported_values(
         facts, concepts=[NET_INTEREST_INCOME], period_type=period_type, periods=targets
     )

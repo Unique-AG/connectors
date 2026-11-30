@@ -1,6 +1,4 @@
-"""What companies reported in their XBRL financial statements, from the company facts loaded
-nightly.
-"""
+"""Reported XBRL financial figures, from the company facts loaded nightly."""
 
 from edgar_mcp.contexts.financials.find_metrics import find_metrics
 from edgar_mcp.contexts.financials.find_metrics import FindMetricsResult
