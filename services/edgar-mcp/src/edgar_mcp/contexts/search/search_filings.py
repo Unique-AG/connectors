@@ -1,4 +1,6 @@
 from datetime import date
+from datetime import datetime
+from datetime import UTC
 import re
 
 from pydantic import BaseModel
@@ -13,6 +15,7 @@ from edgar_mcp.contexts.filings import EightKItem
 from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.contexts.search.cursor import decode_cursor
 from edgar_mcp.contexts.search.cursor import encode_cursor
+from edgar_mcp.contexts.search.cursor import SearchPosition
 from edgar_mcp.contexts.search.cursor import SearchSpec
 from edgar_mcp.telemetry import SEC_SEARCH_FAILURES
 from edgar_mcp.upstream import SEARCH_PAGE_SIZE
@@ -64,13 +67,14 @@ async def search_filings(
     """Documents of SEC filings whose text matches `query`, most relevant first, from `cursor`."""
     ciks = sorted({await resolve_cik(upstream=upstream, company=company) for company in companies})
     spec = SearchSpec(
-        query=query,
-        ciks=ciks,
-        forms=_searchable_forms(forms),
-        since=since.isoformat() if since else "",
-        until=until.isoformat() if until else "",
+        query=query, ciks=ciks, forms=_searchable_forms(forms), since=since, until=until
     )
-    offset = decode_cursor(cursor, spec=spec) if cursor else 0
+    position = (
+        decode_cursor(cursor, spec=spec)
+        if cursor
+        else SearchPosition(offset=0, until=until or (datetime.now(UTC).date() if since else None))
+    )
+    offset = position.offset
     if offset >= SEARCH_WINDOW:
         raise InvalidCursorError
     first_page = offset - offset % SEARCH_PAGE_SIZE
@@ -82,7 +86,7 @@ async def search_filings(
                 ciks=ciks,
                 forms=spec.forms,
                 since=since,
-                until=until,
+                until=position.until,
                 offset=page_offset,
             )
         except UpstreamError as error:
@@ -103,7 +107,7 @@ async def search_filings(
         hits=[_hit(hit, companies=asked, tickers=tickers) for hit in selected if hit.source.ciks],
         total=total.value,
         total_is_exact=total.relation == "eq",
-        next_cursor=encode_cursor(spec, offset=next_offset)
+        next_cursor=encode_cursor(spec, SearchPosition(offset=next_offset, until=position.until))
         if selected and next_offset < reachable
         else None,
         reason="no_matches" if total.value == 0 else None,

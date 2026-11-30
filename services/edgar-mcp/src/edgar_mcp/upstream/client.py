@@ -176,9 +176,10 @@ class Upstream:
             parameters.append(("ciks", ",".join(f"{cik:010}" for cik in sorted(ciks))))
         if forms:
             parameters.append(("forms", ",".join(sorted(forms))))
-        if since or until:
+        assert until or not since, "the caller fixes an open end date"
+        if until:
             parameters.append(("startdt", (since or date(2001, 1, 1)).isoformat()))
-            parameters.append(("enddt", (until or datetime.now(UTC).date()).isoformat()))
+            parameters.append(("enddt", until.isoformat()))
         if offset:
             parameters.append(("from", str(offset)))
         return await self.get_json(

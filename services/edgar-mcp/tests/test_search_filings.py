@@ -1,4 +1,7 @@
 import base64
+from datetime import datetime
+from datetime import tzinfo
+from importlib import import_module
 import logging
 
 from fastmcp.exceptions import ToolError
@@ -14,6 +17,10 @@ def hits(result: dict[str, object]) -> list[dict[str, object]]:
     found = result["hits"]
     assert isinstance(found, list)
     return found  # pyright: ignore[reportUnknownVariableType]
+
+
+# The package re-exports the function under the module's name.
+SEARCH_MODULE = "edgar_mcp.contexts.search.search_filings"
 
 
 def with_source(hit: dict[str, object], **changes: object) -> dict[str, object]:
@@ -122,6 +129,26 @@ async def test_pages_through_the_hits_with_its_cursor(call_tool: CallTool, sec: 
     accessions = [hit["accession"] for page in pages for hit in hits(page)]
     assert accessions == [f"0001234567-26-{number:06}" for number in range(130)]
     assert [params.get("from") for params in searches(sec)] == [None, "100"]
+
+
+async def test_continues_an_open_ended_search_to_the_day_its_first_page_ended(
+    call_tool: CallTool, sec: FakeSec, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    class FirstDay(datetime):
+        @classmethod
+        def now(cls, tz: tzinfo | None = None) -> FirstDay:
+            return cls(2026, 6, 30, 23, 59, tzinfo=tz)
+
+    sec.search.hits = [search_hit(number) for number in range(130)]
+    arguments: dict[str, object] = {"query": "revenue", "since": "2026-01-01", "limit": 50}
+    with monkeypatch.context() as first_day:
+        first_day.setattr(import_module(SEARCH_MODULE), "datetime", FirstDay)
+        first = await call_tool("search_filings", arguments)
+        second = await call_tool("search_filings", arguments | {"cursor": first["next_cursor"]})
+
+    await call_tool("search_filings", arguments | {"cursor": second["next_cursor"]})
+
+    assert [params["enddt"] for params in searches(sec)] == ["2026-06-30", "2026-06-30"]
 
 
 async def test_refuses_a_cursor_of_another_search(call_tool: CallTool, sec: FakeSec) -> None:
