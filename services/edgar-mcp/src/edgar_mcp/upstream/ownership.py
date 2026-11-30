@@ -12,6 +12,9 @@ from xml.etree.ElementTree import ParseError
 
 from pydantic import BaseModel
 
+# Cheap enough to check on the event loop, on every cache hit; the full parse runs elsewhere.
+ROOT_TAG = b"<ownershipDocument"
+
 
 class ReportingOwner(BaseModel):
     cik: int

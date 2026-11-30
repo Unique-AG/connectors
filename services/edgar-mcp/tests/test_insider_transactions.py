@@ -10,6 +10,8 @@ from tests.fake_sec import apple_submissions
 from tests.fake_sec import FakeSec
 from tests.offline_server import FakePacer
 
+NEWEST_XML = "https://www.sec.gov/Archives/edgar/data/320193/000114036126045775/form4.xml"
+
 
 @pytest.fixture(autouse=True)
 def insiders(sec: FakeSec) -> None:
@@ -91,12 +93,37 @@ async def test_answers_dates_without_forms_with_a_reason(call_tool: CallTool) ->
 
 
 async def test_counts_a_form_without_its_xml_as_unread(call_tool: CallTool, sec: FakeSec) -> None:
-    del sec.pages["https://www.sec.gov/Archives/edgar/data/320193/000114036126045775/form4.xml"]
+    del sec.pages[NEWEST_XML]
 
     result = await read(call_tool, filings=2)
 
     assert {row.accession for row in result.transactions} == {"0001140361-26-045700"}
-    assert "1 of the filings read have no ownership XML" in str(result.notes)
+    assert "1 of the filings read have no readable ownership XML" in str(result.notes)
+
+
+async def test_counts_a_body_that_is_not_an_ownership_xml_as_unread_and_does_not_keep_it(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages[NEWEST_XML] = b"<html><body>Request rate exceeded</body></html>"
+
+    first = await read(call_tool, filings=1)
+    sec.pages |= OWNERSHIP_PAGES
+    second = await read(call_tool, filings=1)
+
+    assert first.transactions == []
+    assert "1 of the filings read have no readable ownership XML" in str(first.notes)
+    assert {row.accession for row in second.transactions} == {"0001140361-26-045775"}
+
+
+async def test_counts_an_ownership_xml_it_cannot_parse_as_unread(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages[NEWEST_XML] = b"<ownershipDocument><issuer>"
+
+    result = await read(call_tool, filings=2)
+
+    assert {row.accession for row in result.transactions} == {"0001140361-26-045700"}
+    assert "1 of the filings read have no readable ownership XML" in str(result.notes)
 
 
 async def test_says_the_sec_is_busy_when_a_form_cannot_be_read(

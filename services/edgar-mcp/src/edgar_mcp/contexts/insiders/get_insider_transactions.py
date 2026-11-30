@@ -80,14 +80,14 @@ async def get_insider_transactions(
 async def _ownership_documents(
     *, upstream: Upstream, cik: int, filings: list[FilingRef]
 ) -> list[OwnershipDocument | None]:
-    """Each filing's ownership XML, read at once; None for a filing without one."""
+    """Each filing's ownership XML, read at once; None for a filing without a readable one."""
 
     async def read(filing: FilingRef) -> OwnershipDocument | None:
         file = filing.document_url.rsplit("/", 1)[-1]
         if not file.lower().endswith(".xml"):
             return None
         try:
-            return (await upstream.ownership(cik, filing.accession, file)).value
+            return await upstream.ownership(cik, filing.accession, file)
         except UpstreamError as error:
             if error.status == 404:
                 return None
@@ -161,8 +161,8 @@ def _notes(
         )
     if unread := sum(1 for doc in documents if doc is None):
         notes.append(
-            f"{unread} of the filings read have no ownership XML, such as forms filed on paper; "
-            "read them with get_filing."
+            f"{unread} of the filings read have no readable ownership XML, such as forms filed "
+            "on paper; read them with get_filing."
         )
     parsed = [doc for doc in documents if doc is not None]
     if holdings_only := sum(1 for doc in parsed if not doc.transactions):
