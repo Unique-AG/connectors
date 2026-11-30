@@ -83,7 +83,8 @@ async def search_filings(
     reachable = min(total.value, SEARCH_WINDOW)
     next_offset = offset + len(selected)
     return SearchFilingsResult(
-        hits=[_hit(hit) for hit in selected],
+        # A document the SEC lists without a filer can't be linked or read.
+        hits=[_hit(hit) for hit in selected if hit.source.ciks],
         total=total.value,
         total_is_exact=total.relation == "eq",
         next_cursor=encode_cursor(spec, offset=next_offset)

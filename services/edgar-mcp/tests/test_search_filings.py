@@ -93,6 +93,19 @@ async def test_refuses_a_cursor_of_another_search(call_tool: CallTool, sec: Fake
         )
 
 
+async def test_leaves_out_a_document_listed_without_a_filer(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    orphan = search_hit(1)
+    source = orphan["_source"]
+    assert isinstance(source, dict)
+    sec.search.hits = [search_hit(0), orphan | {"_source": source | {"ciks": []}}]
+
+    result = await call_tool("search_filings", {"query": "revenue"})
+
+    assert [hit["accession"] for hit in hits(result)] == ["0001234567-26-000000"]
+
+
 async def test_answers_nothing_matched_with_a_reason(call_tool: CallTool, sec: FakeSec) -> None:
     sec.search.hits = []
 
