@@ -9,7 +9,7 @@ from selectolax.lexbor import LexborNode
 
 _FORM = re.compile(r"Form\s+(.+?)\s*(?:-\s|$)")
 _ITEM = re.compile(r"Item\s+(\d+\.\d+)")
-_CIK = re.compile(r"CIK:\s*(\d{1,10})")
+_FILER = re.compile(r"(?P<name>.*?)\s*\((?P<role>[^)]*)\)\s*CIK:\s*(?P<cik>\d{1,10})")
 
 
 class FilingDocument(BaseModel):
@@ -19,11 +19,17 @@ class FilingDocument(BaseModel):
     size_bytes: int | None
 
 
+class Filer(BaseModel):
+    cik: int
+    name: str
+    # As the page names it: `Filer`, `Subject` for the company a Schedule 13D or 13G is about,
+    # `Filed by` for its holder, `Issuer` and `Reporting` for an insider's form.
+    role: str
+
+
 class FilingIndex(BaseModel):
-    # The first filer the page names, e.g. `Apple Inc.`.
-    company: str
-    # Every filer's CIK: the company, and for some forms its insiders or a subject company.
-    filer_ciks: list[int]
+    # The company, and for some forms its insiders, a holder or a subject company.
+    filers: list[Filer]
     form: str
     filed: date
     period: date | None
@@ -49,10 +55,12 @@ def parse_filing_index(raw: bytes) -> FilingIndex:
     if filed is None:
         raise ValueError("a filing index page without its filing date")
     period = info.get("Period of Report")
-    filers = [filer.text(strip=True) for filer in tree.css(".companyName")]
     return FilingIndex(
-        company=filers[0].split(" (", 1)[0].strip() if filers else "",
-        filer_ciks=[int(match.group(1)) for filer in filers for match in _CIK.finditer(filer)],
+        filers=[
+            Filer(cik=int(match["cik"]), name=match["name"], role=match["role"])
+            for name in tree.css(".companyName")
+            if (match := _FILER.match(name.text(strip=True)))
+        ],
         form=form.group(1),
         filed=date.fromisoformat(_text(filed)),
         period=date.fromisoformat(_text(period)) if period else None,

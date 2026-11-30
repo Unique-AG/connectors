@@ -5,6 +5,7 @@ from edgar_mcp.contexts import GetFilingResult
 from tests.conftest import CallTool
 from tests.fake_filings import EIGHT_K
 from tests.fake_filings import RISK_SENTENCE
+from tests.fake_filings import SCHEDULE_13G
 from tests.fake_filings import TEN_K
 from tests.fake_filings import TEN_Q
 from tests.fake_sec import FakeSec
@@ -115,6 +116,15 @@ async def test_finds_risk_factors_in_part_ii_of_a_10_q(call_tool: CallTool) -> N
     assert [part.section for part in filing.sections] == ["2", "II-1A"]
     assert filing.page is not None and filing.page.section == "II-1A"
     assert filing.page.title == "Apple Inc. 10-Q, 2026-07-31, Item 1A Risk Factors"
+
+
+async def test_names_the_company_asked_about_when_another_filer_is_listed_first(
+    call_tool: CallTool,
+) -> None:
+    filing = await read(call_tool, accession=SCHEDULE_13G)
+
+    assert filing.company.name == "Apple Inc."
+    assert filing.filing.title == "Apple Inc. SCHEDULE 13G, 2026-05-14"
 
 
 async def test_answers_a_missing_section_with_a_reason_not_an_error(call_tool: CallTool) -> None:

@@ -53,7 +53,8 @@ async def get_filing(
             raise FilingNotFoundError(accession) from error
         raise
     # The SEC serves a filing under any company's folder, so the company must be a filer of it.
-    if cik not in index.filer_ciks:
+    filer = next((filer for filer in index.filers if filer.cik == cik), None)
+    if filer is None:
         raise FilingNotFoundError(accession)
     position = decode_cursor(cursor, accession=accession) if cursor else None
     main = _main_document(index)
@@ -66,7 +67,8 @@ async def get_filing(
         document=target,
         form=index.form if target.file == main.file and document is None else None,
     )
-    company_ref = await _company(upstream=upstream, cik=cik, index=index)
+    ticker = (await main_tickers(upstream=upstream)).get(cik)
+    company_ref = CompanyRef(cik=cik, name=filer.name, ticker=ticker)
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     filing = _filing_ref(index, company=company_ref, accession=accession, folder=folder, main=main)
     wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
@@ -156,11 +158,6 @@ def _document(index: FilingIndex, file: str | None, *, main: FilingDocument) -> 
         if document.file.lower() == file.strip().lower():
             return document
     raise DocumentNotFoundError(file)
-
-
-async def _company(*, upstream: Upstream, cik: int, index: FilingIndex) -> CompanyRef:
-    ticker = (await main_tickers(upstream=upstream)).get(cik)
-    return CompanyRef(cik=cik, name=index.company or f"CIK {cik}", ticker=ticker)
 
 
 def _filing_ref(

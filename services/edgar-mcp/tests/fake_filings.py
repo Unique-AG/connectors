@@ -6,13 +6,23 @@ ARCHIVE = "https://www.sec.gov/Archives/edgar/data/320193"
 TEN_K = "0000320193-26-000026"
 EIGHT_K = "0000320193-26-000024"
 TEN_Q = "0000320193-26-000020"
+SCHEDULE_13G = "0001999999-26-000003"
 RISK_SENTENCE = "Supply chain disruptions in Asia could affect the Company's results. "
 
 
+APPLE_FILER = [("Apple Inc.", "Filer", "0000320193")]
+
+
 def index_page(
-    *, form: str, filed: str, period: str, items: str, rows: list[tuple[str, str, str]]
+    *,
+    form: str,
+    filed: str,
+    period: str,
+    items: str,
+    rows: list[tuple[str, str, str]],
+    filers: list[tuple[str, str, str]] = APPLE_FILER,
 ) -> bytes:
-    """`rows`: file, type and description of each document."""
+    """`rows`: file, type and description of each document; `filers`: name, role and CIK."""
     table = "".join(
         f'<tr><td scope="row">{number}</td><td scope="row">{description}</td>'
         f'<td scope="row"><a href="/Archives/edgar/data/320193/x/{file}">{file}</a></td>'
@@ -24,9 +34,12 @@ def index_page(
         f'<div class="infoHead">Filing Date</div><div class="info">{filed}</div>'
         f'<div class="infoHead">Period of Report</div><div class="info">{period}</div>'
         f'<div class="infoHead">Items</div><div class="info">{items}</div>'
-        '<span class="companyName">Apple Inc. (Filer) CIK: <a href="#">0000320193 (see all '
-        "company filings)</a></span>"
-        f'<table class="tableFile" summary="Document Format Files"><tr><th>Seq</th></tr>{table}'
+        + "".join(
+            f'<span class="companyName">{name} ({role}) CIK: <a href="#">{cik} (see all '
+            "company filings)</a></span>"
+            for name, role, cik in filers
+        )
+        + f'<table class="tableFile" summary="Document Format Files"><tr><th>Seq</th></tr>{table}'
         "</table></body></html>"
     ).encode()
 
@@ -105,4 +118,18 @@ FILING_PAGES: dict[str, bytes] = {
         rows=[("aapl-20260627.htm", "10-Q", "10-Q")],
     ),
     f"{ARCHIVE}/000032019326000020/aapl-20260627.htm": TEN_Q_DOCUMENT,
+    f"{ARCHIVE}/000199999926000003/{SCHEDULE_13G}-index.htm": index_page(
+        form="SCHEDULE 13G",
+        filed="2026-05-14",
+        period="2026-03-31",
+        items="",
+        rows=[("primary_doc.xml", "SCHEDULE 13G", "")],
+        filers=[
+            ("Orchard Holdings LLC", "Filed by", "0001999999"),
+            ("Apple Inc.", "Subject", "0000320193"),
+        ],
+    ),
+    f"{ARCHIVE}/000199999926000003/primary_doc.xml": (
+        b"<edgarSubmission><issuerName>Apple Inc.</issuerName></edgarSubmission>"
+    ),
 }
