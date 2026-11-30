@@ -115,10 +115,13 @@ class PostgresCompanyFactsStore:
     @asynccontextmanager
     async def hold_load_lock(self) -> AsyncGenerator[bool]:
         """A session-level advisory lock on a connection of its own, which this context keeps.
-        Postgres frees it if the connection dies, so a crashed pod never keeps it.
+        Postgres frees it if the connection dies, so a crashed pod never keeps it. The connection
+        autocommits, so it holds no transaction open for the minutes a load takes.
         """
         async with self._database() as session:
-            connection = await session.connection()
+            connection = await session.connection(
+                execution_options={"isolation_level": "AUTOCOMMIT"}
+            )
             locked = bool(
                 await connection.scalar(select(func.pg_try_advisory_lock(_LOAD_LOCK_KEY)))
             )
