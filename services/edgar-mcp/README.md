@@ -141,6 +141,23 @@ revenue.
 One call gives at most 150 figures, companies × metrics × periods, which keeps an answer near
 80 kB. Each company's JSON is parsed in a worker thread: the 25 largest take about a second.
 
+## get_filing: reading a filing
+
+`get_filing` reads one filing from its index page and documents on sec.gov, through the same
+cache and pacer as every SEC request. The index page gives the form, dates, 8-K items and each
+document's type. The main document is split into Items (10-K, 10-Q and 8-K); any other document,
+such as an exhibit, is read whole, and `documents` lists only the files that can be read as text.
+
+- Without `section`, `document` or `find` it lists the sections and documents.
+- A page holds 20,000 characters. `next_cursor` continues the section and a match's `cursor`
+  opens the page that holds it. A cursor is stateless: it holds the accession, file, section and
+  offset, so the same cursor always opens the same page.
+- A section that is not in the document answers `reason: section_not_found`, not an error.
+- A short Item, under 600 characters, usually refers to another part of the filing: a note says
+  so, and `find` reaches that part.
+- A tool argument that fails answers a `ToolError` with `from None`, and the tool does not trace
+  its arguments, so an accession, section or file name never reaches a span or a log line.
+
 ## find_company: finding a filer
 
 `find_company` is a lookup, not a source: it turns a name into the ticker or CIK the other tools

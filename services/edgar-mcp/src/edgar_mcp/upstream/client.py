@@ -138,9 +138,7 @@ class Upstream:
         )
 
     async def filing_index(self, cik: int, accession: str) -> Fetched[FilingIndex]:
-        """A filing's form, dates, 8-K items and documents. An accession the company did not
-        file is a 404 UpstreamError.
-        """
+        """A filing's form, dates, 8-K items and documents; an accession not filed is a 404."""
         response = await self.get(
             f"{_archive(cik, accession)}/{accession}-index.htm",
             kind="filing_index",
@@ -153,9 +151,7 @@ class Upstream:
         return Fetched(value=index, fetched_at=response.fetched_at)
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
-        """One document of a filing, as the SEC stores it. `file` is a name from the filing's
-        index, such as `aapl-20260926.htm`; anything with a path in it is a ValueError.
-        """
+        """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
         if not _FILE_NAME.fullmatch(file):
             raise ValueError(f"{file} is not a document name")
         return await self.get(

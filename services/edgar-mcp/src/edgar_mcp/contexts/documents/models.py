@@ -18,7 +18,7 @@ class SectionText(BaseModel):
     """One page of a section or document."""
 
     title: str = Field(
-        description="The filing and the part read, e.g. `Apple Inc. 10-K (2026-11-03), Item 1A "
+        description="The filing and the part read, e.g. `Apple Inc. 10-K, 2026-11-03, Item 1A "
         "Risk Factors`."
     )
     section: str = Field(description="The section read.")
@@ -48,7 +48,9 @@ class GetFilingResult(BaseModel):
     sections: list[SectionRef] = Field(
         description="The parts of the document read: its Items in order, or `document`."
     )
-    documents: list[DocumentRef] = Field(description="Every file in the filing.")
+    documents: list[DocumentRef] = Field(
+        description="The readable files: XBRL data, images and the full submission are left out."
+    )
     page: SectionText | None = Field(
         description="The page asked for; null when none was asked for or it was not found."
     )

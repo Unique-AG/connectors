@@ -65,9 +65,7 @@ class Section(BaseModel):
 
 
 def split_sections(lines: list[str], *, form: str) -> list[Section]:
-    """The document's Items in order, or the whole document as one section, `document`, when
-    it has none.
-    """
+    """The document's Items in order, or one `document` section when it has none."""
     headings = _headings(lines, form=form)
     chosen = _longest_runs(headings, lines=lines)
     if not chosen:
@@ -86,7 +84,7 @@ def split_sections(lines: list[str], *, form: str) -> list[Section]:
 
 
 def find_section(sections: list[Section], requested: str) -> Section | None:
-    """`requested` as the section's code, any case; in a 10-Q, `1A` also finds `II-1A`."""
+    """The section named `requested`, any case; in a 10-Q, `1A` also finds `II-1A`."""
     wanted = requested.strip().upper().removeprefix("ITEM").strip().rstrip(".")
     for section in sections:
         if section.section.upper() == wanted:
@@ -118,11 +116,7 @@ def _headings(lines: list[str], *, form: str) -> list[_Heading]:
 
 
 def _longest_runs(headings: list[_Heading], *, lines: list[str]) -> list[_Heading]:
-    """Per Item, the first heading of its run of consecutive headings with the most text up to
-    the next Item's heading. The body starts at the longest run of the first Item the document
-    names, `1` in a 10-K, and nothing before it counts: a table-of-contents entry can be as
-    long as its Item's body, such as "1B. None".
-    """
+    """Per Item, the first heading of its longest run, ignoring everything before the body."""
     characters_before = list(accumulate((len(line) for line in lines), initial=0))
     runs: list[tuple[_Heading, int]] = []
     for index, heading in enumerate(headings):
