@@ -7,6 +7,7 @@ from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
 from pydantic import Field
 
+from edgar_mcp.contexts import CompanyFactsSettings
 from edgar_mcp.mcp import AuthMode
 from edgar_mcp.mcp import AuthSettings
 from edgar_mcp.mcp import create_auth
@@ -38,6 +39,7 @@ def main() -> None:
         from_environment(UpstreamSettings),
         create_persistence(persistence_settings),
         tools=ToolsSettings(),
+        company_facts=CompanyFactsSettings(),
         auth=auth,
         rate_limit=rate_limit,
     )

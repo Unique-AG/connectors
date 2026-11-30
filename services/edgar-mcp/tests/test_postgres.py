@@ -23,6 +23,8 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 
+from edgar_mcp.persistence import BulkLoadState
+from edgar_mcp.persistence import CompanyFactsEntry
 from edgar_mcp.persistence import create_persistence
 from edgar_mcp.persistence import database_answers
 from edgar_mcp.persistence import DatabaseSettings
@@ -137,7 +139,12 @@ def open_one(database_url: str) -> OpenPersistence:
 async def persistence(open_one: OpenPersistence) -> AsyncGenerator[Persistence]:
     async with open_one() as persistence:
         async with persistence.database.begin() as session:
-            await session.execute(text("TRUNCATE kv_store, sec_response_cache, sec_request_leases"))
+            await session.execute(
+                text(
+                    "TRUNCATE kv_store, sec_response_cache, sec_request_leases, company_facts, "
+                    "bulk_load_state"
+                )
+            )
             await session.execute(
                 text("UPDATE sec_pacer SET next_slot = now(), paused_until = NULL")
             )
@@ -326,3 +333,47 @@ async def test_the_cull_keeps_the_most_recently_used_answers_within_the_size(
     async with persistence.database() as session:
         keys = set(await session.scalars(select(SecResponseRow.key)))
     assert keys == {"https://new"}
+
+
+def facts_entry(cik: int, name: str, date: datetime) -> CompanyFactsEntry:
+    return CompanyFactsEntry(
+        cik=cik, entity_name=name, zip_entry_date=date, json_bytes=10, body=b"gzipped"
+    )
+
+
+async def test_stores_company_facts_and_their_entry_dates(persistence: Persistence) -> None:
+    first, second = datetime(2026, 11, 6, 16, 31, 56), datetime(2026, 11, 29, 9, 0, 0)
+    store = persistence.company_facts
+
+    await store.upsert([facts_entry(320193, "Apple Inc.", first), facts_entry(1, "Old", first)])
+    await store.upsert([facts_entry(320193, "Apple Inc.", second)])
+
+    assert await store.entry_dates() == {320193: second, 1: first}
+
+
+async def test_keeps_the_state_of_the_last_load(persistence: Persistence) -> None:
+    store = persistence.company_facts
+    state = BulkLoadState(
+        last_modified=datetime(2026, 11, 29, 6, 12, tzinfo=UTC),
+        started_at=datetime(2026, 11, 30, 8, 30, tzinfo=UTC),
+        companies_seen=20629,
+    )
+
+    assert await store.load_state() == BulkLoadState()
+    await store.record_load(state)
+    await store.record_load(state.model_copy(update={"companies_written": 312}))
+
+    assert await store.load_state() == state.model_copy(update={"companies_written": 312})
+
+
+async def test_one_process_at_a_time_holds_the_load(
+    persistence: Persistence, open_one: OpenPersistence
+) -> None:
+    async with open_one() as other:
+        async with (
+            persistence.company_facts.hold_load_lock() as first,
+            other.company_facts.hold_load_lock() as second,
+        ):
+            assert (first, second) == (True, False)
+        async with other.company_facts.hold_load_lock() as after_release:
+            assert after_release

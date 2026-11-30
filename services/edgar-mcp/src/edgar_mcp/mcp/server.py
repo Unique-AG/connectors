@@ -20,6 +20,7 @@ from mcp_observability import validate_trace_declarations
 from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 
+from edgar_mcp import contexts
 from edgar_mcp.mcp.settings import ToolsSettings
 from edgar_mcp.persistence import cull_expired_entries_periodically
 from edgar_mcp.persistence import database_answers
@@ -44,6 +45,7 @@ def create_server(
     transport: httpx2.AsyncBaseTransport | None = None,
     *,
     tools: ToolsSettings,
+    company_facts: contexts.CompanyFactsSettings,
     auth: AuthProvider | None = None,
     rate_limit: RateLimitSettings | None = None,
 ) -> FastMCP:
@@ -61,13 +63,21 @@ def create_server(
             ) as upstream_resource,
             asyncio.TaskGroup() as background,
         ):
-            culling = background.create_task(
-                cull_expired_entries_periodically(persistence, every=_CULL_EVERY_SECONDS)
-            )
+            tasks = [
+                background.create_task(
+                    cull_expired_entries_periodically(persistence, every=_CULL_EVERY_SECONDS)
+                ),
+                background.create_task(
+                    contexts.keep_company_facts_loaded(
+                        upstream=upstream_resource, persistence=persistence, settings=company_facts
+                    )
+                ),
+            ]
             try:
                 yield {"upstream": upstream_resource, "persistence": persistence}
             finally:
-                culling.cancel()
+                for task in tasks:
+                    task.cancel()
 
     # Every signed-in user shares the deployment's one SEC budget, which one caller's agent in a
     # loop must not use up for the others.

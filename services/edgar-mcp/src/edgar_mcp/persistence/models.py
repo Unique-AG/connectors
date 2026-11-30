@@ -94,3 +94,38 @@ class SecRequestLeaseRow(Base):
     kind: Mapped[str] = mapped_column(Text)
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CompanyFactsRow(Base):
+    """One company's entry of the SEC's companyfacts.zip, its JSON stored gzipped as it came."""
+
+    __tablename__: str = "company_facts"
+
+    cik: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    # Readable without decompressing the body.
+    entity_name: Mapped[str] = mapped_column(Text)
+    # The entry's date in the ZIP, which carries no time zone. A load writes a row only when it
+    # changed.
+    zip_entry_date: Mapped[datetime] = mapped_column(DateTime(timezone=False))
+    json_bytes: Mapped[int] = mapped_column(Integer)
+    body: Mapped[bytes] = mapped_column(LargeBinary)
+    processed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BulkLoadStateRow(Base):
+    """The last load of one bulk file, such as `companyfacts`, and the last that succeeded."""
+
+    __tablename__: str = "bulk_load_state"
+
+    source: Mapped[str] = mapped_column(Text, primary_key=True)
+    # The loaded file's Last-Modified: the date answers give as `as_of`.
+    last_modified: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Null while a load runs, or when it stopped without finishing.
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the last load that succeeded started: it read a file the SEC wrote before then.
+    succeeded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    companies_seen: Mapped[int | None] = mapped_column(Integer)
+    companies_written: Mapped[int | None] = mapped_column(Integer)
+    # The last failure's error type, null after a success.
+    error: Mapped[str | None] = mapped_column(Text)

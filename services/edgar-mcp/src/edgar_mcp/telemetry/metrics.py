@@ -23,3 +23,9 @@ SEC_CACHE_LOOKUPS = _SEC.counter(
     "Lookups in the cache of SEC answers, by kind of URL and result (hit or miss)",
     ["kind", "result"],
 )
+
+COMPANY_FACTS_LOADED = MetricNamespace("edgar_mcp_company_facts").gauge(
+    "last_success_timestamp_seconds",
+    "When the last load of the SEC's companyfacts.zip succeeded, as a Unix time; 0 before any",
+    [],
+)

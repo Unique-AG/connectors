@@ -17,6 +17,7 @@ from edgar_mcp.mcp import http_app
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import StoreSettings
 from edgar_mcp.upstream import UpstreamSettings
+from tests.offline_server import COMPANY_FACTS_OFF
 from tests.offline_server import tools_settings
 
 ISSUER = "https://zitadel.example.com"
@@ -72,6 +73,7 @@ def signed_in_server(
         persistence,
         upstream_transport,
         tools=tools_settings("echo"),
+        company_facts=COMPANY_FACTS_OFF,
         auth=signed_in,
     )
 

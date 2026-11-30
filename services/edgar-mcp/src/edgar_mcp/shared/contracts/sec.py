@@ -37,10 +37,13 @@ class RequestPacer(Protocol):
     the SEC budget: at most so many requests a second, and so many in flight.
     """
 
-    def hold(self, kind: str, /) -> AbstractAsyncContextManager[None]:
+    def hold(
+        self, kind: str, /, *, lease_seconds: float | None = None
+    ) -> AbstractAsyncContextManager[None]:
         """Waits for a turn to send a request of `kind`, such as `submissions`, and holds it
         while the request is in flight. Raises `SecBusyError` rather than wait past the
-        deployment's time budget, and keeps no turn it did not use.
+        deployment's time budget, and keeps no turn it did not use. `lease_seconds` replaces the
+        usual time after which a turn counts as abandoned, for a long download.
         """
         ...
 

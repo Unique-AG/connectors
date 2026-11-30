@@ -81,6 +81,8 @@ mcpConfig:
 env:
   HOST: "0.0.0.0"
   PORT: "8000"
+  # The data volume below, where the nightly companyfacts.zip is downloaded and loaded.
+  COMPANY_FACTS_DOWNLOAD_DIR: /data
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
 
@@ -106,10 +108,13 @@ ports:
 
 resources:
   limits:
-    memory: 256Mi
+    memory: 512Mi
+    ephemeral-storage: 3Gi
   requests:
     cpu: 10m
-    memory: 128Mi
+    memory: 256Mi
+    # Lands the pod on a node with room for the nightly download in the data volume.
+    ephemeral-storage: 2Gi
 
 probes:
   enabled: true
@@ -144,6 +149,10 @@ volumes:
   - name: tmp
     emptyDir:
       sizeLimit: 64Mi
+  # The nightly download of the SEC's companyfacts.zip, about 1.3 GB, deleted once loaded.
+  - name: data
+    emptyDir:
+      sizeLimit: 2Gi
   # Optional for a managed Postgres. An overlay that sets volumes repeats it.
   - name: pg-cluster-ca
     secret:
@@ -156,6 +165,8 @@ volumes:
 volumeMounts:
   - name: tmp
     mountPath: /tmp
+  - name: data
+    mountPath: /data
   - name: pg-cluster-ca
     mountPath: /etc/postgresql-ca
     readOnly: true
@@ -201,6 +212,13 @@ hooks:
     enabled: true
     command: |
       alembic upgrade head
+    # Its own, so the Job does not ask a node for the app's room for the nightly download.
+    resources:
+      limits:
+        memory: 256Mi
+      requests:
+        cpu: 10m
+        memory: 128Mi
 
 # NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
 # Kong ingress allow is generated from internalServices.dependents.ingressGateway.

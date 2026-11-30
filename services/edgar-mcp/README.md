@@ -59,6 +59,23 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
   timeout, since that timeout bounds each read rather than the whole answer.
 - **One fetch per URL.** Calls in a process that want the same URL share one request.
 
+## Financials: the nightly companyfacts load
+
+Financial figures are served from Postgres, never fetched per question. The SEC recompiles
+`companyfacts.zip` (about 1.3 GB, every company's XBRL facts) nightly. After 03:30 New York
+time, and at startup when the last load is older, one process downloads it to
+`COMPANY_FACTS_DOWNLOAD_DIR`, writes each company whose entry changed into `company_facts`, and
+deletes the file. A Postgres advisory lock keeps it to one process at a time. A failed load is
+tried again an hour later. `bulk_load_state` records each load, and the
+`edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last succeeded.
+
+Each company's JSON is stored gzipped, copied from the ZIP's own deflate stream rather than
+decompressed and compressed again: the first load of all 20,629 companies takes seconds, and the
+table is about the ZIP's size.
+
+Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
+it.
+
 ## Routes
 
 | Path | |

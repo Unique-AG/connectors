@@ -103,9 +103,15 @@ class PostgresPacer:
         self._holder: str = socket.gethostname()
 
     @asynccontextmanager
-    async def hold(self, kind: str, /) -> AsyncGenerator[None]:
+    async def hold(
+        self, kind: str, /, *, lease_seconds: float | None = None
+    ) -> AsyncGenerator[None]:
         give_up_at = asyncio.get_running_loop().time() + self._settings.tool_wait_seconds
-        turn = await self._take_turn(kind, give_up_at=give_up_at)
+        turn = await self._take_turn(
+            kind,
+            give_up_at=give_up_at,
+            lease_seconds=lease_seconds or self._settings.lease_seconds,
+        )
         try:
             await self._wait_for_slot(turn)
             yield
@@ -122,18 +128,22 @@ class PostgresPacer:
                 .values(paused_until=func.greatest(SecPacerRow.paused_until, until))
             )
 
-    async def _take_turn(self, kind: str, *, give_up_at: float) -> _Turn:
+    async def _take_turn(self, kind: str, *, give_up_at: float, lease_seconds: float) -> _Turn:
         """Polls while every lease is out, until `give_up_at`."""
         loop = asyncio.get_running_loop()
         while True:
-            turn = await self._try_take_turn(kind, time_left=give_up_at - loop.time())
+            turn = await self._try_take_turn(
+                kind, time_left=give_up_at - loop.time(), lease_seconds=lease_seconds
+            )
             if turn is not None:
                 return turn
             if loop.time() + _POLL_WHILE_FULL_SECONDS > give_up_at:
                 raise SecBusyError(_POLL_WHILE_FULL_SECONDS)
             await asyncio.sleep(_POLL_WHILE_FULL_SECONDS)
 
-    async def _try_take_turn(self, kind: str, *, time_left: float) -> _Turn | None:
+    async def _try_take_turn(
+        self, kind: str, *, time_left: float, lease_seconds: float
+    ) -> _Turn | None:
         """One transaction under the `sec_pacer` row lock. None when every lease is out; a
         SecBusyError, taking nothing, when the first free slot is further away than `time_left`.
         """
@@ -157,7 +167,7 @@ class PostgresPacer:
                     holder=self._holder,
                     kind=kind,
                     started_at=pacer.now,
-                    expires_at=slot + timedelta(seconds=self._settings.lease_seconds),
+                    expires_at=slot + timedelta(seconds=lease_seconds),
                 )
             )
         return _Turn(lease_id=lease_id, starts_in_seconds=starts_in_seconds)

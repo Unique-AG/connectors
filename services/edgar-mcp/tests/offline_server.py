@@ -6,6 +6,7 @@ does `uv run poe architecture`, which lists its tools.
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,9 +15,12 @@ import httpx2
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from edgar_mcp.contexts import CompanyFactsSettings
 from edgar_mcp.mcp import create_server
 from edgar_mcp.mcp import ToolsSettings
 from edgar_mcp.persistence import Base
+from edgar_mcp.persistence import BulkLoadState
+from edgar_mcp.persistence import CompanyFactsEntry
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PostgresSignInStateTable
 from edgar_mcp.shared import CachedResponse
@@ -45,6 +49,12 @@ ALL_TOOLS = tools_settings(
     "get_institutional_holdings",
     "get_beneficial_owners",
     "get_fund_holdings",
+)
+
+# The tests load company facts themselves, never from the server's lifespan.
+COMPANY_FACTS_OFF = CompanyFactsSettings(
+    load_enabled=False,
+    _env_file=None,  # pyright: ignore[reportCallIssue]
 )
 
 
@@ -98,7 +108,10 @@ class FakePacer:
         self.busy_for: float | None = None
 
     @asynccontextmanager
-    async def hold(self, kind: str, /) -> AsyncGenerator[None]:
+    async def hold(
+        self, kind: str, /, *, lease_seconds: float | None = None
+    ) -> AsyncGenerator[None]:
+        del lease_seconds
         if self.busy_for is not None:
             raise SecBusyError(self.busy_for)
         self.held.append(kind)
@@ -106,6 +119,33 @@ class FakePacer:
 
     async def pause(self, seconds: float, /) -> None:
         self.pauses.append(seconds)
+
+
+class FakeCompanyFactsStore:
+    """An in-memory `CompanyFactsStore`. `locked_elsewhere` stands for another process's load."""
+
+    def __init__(self) -> None:
+        self.entries: dict[int, CompanyFactsEntry] = {}
+        self.state: BulkLoadState = BulkLoadState()
+        self.writes: list[list[int]] = []
+        self.locked_elsewhere: bool = False
+
+    async def entry_dates(self) -> dict[int, datetime]:
+        return {cik: entry.zip_entry_date for cik, entry in self.entries.items()}
+
+    async def upsert(self, entries: list[CompanyFactsEntry], /) -> None:
+        self.writes.append([entry.cik for entry in entries])
+        self.entries |= {entry.cik: entry for entry in entries}
+
+    async def load_state(self) -> BulkLoadState:
+        return self.state
+
+    async def record_load(self, state: BulkLoadState, /) -> None:
+        self.state = state
+
+    @asynccontextmanager
+    async def hold_load_lock(self) -> AsyncGenerator[bool]:
+        yield not self.locked_elsewhere
 
 
 @asynccontextmanager
@@ -123,6 +163,7 @@ async def open_fake_persistence() -> AsyncGenerator[Persistence]:
             sign_in_state=PostgresSignInStateTable(database),
             response_cache=FakeResponseCache(),
             pacer=FakePacer(),
+            company_facts=FakeCompanyFactsStore(),
         )
         await engine.dispose()
 
@@ -137,7 +178,13 @@ def build_server(
     """Every client of the server shares `persistence`, as the server's clients share the real
     stores.
     """
-    return create_server(upstream_settings, persistence, upstream_transport, tools=tools)
+    return create_server(
+        upstream_settings,
+        persistence,
+        upstream_transport,
+        tools=tools,
+        company_facts=COMPANY_FACTS_OFF,
+    )
 
 
 @asynccontextmanager
