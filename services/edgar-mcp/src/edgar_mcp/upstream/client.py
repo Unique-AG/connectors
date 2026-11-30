@@ -263,9 +263,7 @@ class Upstream:
     async def beneficial_ownership(
         self, cik: int, accession: str
     ) -> Fetched[BeneficialOwnershipReport]:
-        """A structured Schedule 13D or 13G, `primary_doc.xml`: the holder, the issuer and the
-        stake. A filing in the free-text format before 2024-12-18 has none.
-        """
+        """A structured Schedule 13D or 13G, `primary_doc.xml`; one before 2024-12-18 has none."""
         response = await self.document(cik, accession, "primary_doc.xml")
         try:
             report = parse_beneficial_ownership(response.body)

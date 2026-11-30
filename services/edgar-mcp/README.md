@@ -387,6 +387,26 @@ cursor, so filings filed on the same day are neither repeated nor skipped.
   price or tax, `G` gift. `code_meaning` spells out every code.
 - `as_of` is when the filing list was fetched; it is reused for up to 30 minutes.
 
+## get_beneficial_owners: holders of more than 5%
+
+`get_beneficial_owners` reads the Schedules 13D and 13G that `list_filings` finds for a company
+and lists each holder's latest, largest stake first.
+
+- A call reads the newest 25 such filings since `since` (default: 2 years ago), one request each:
+  a structured filing's `primary_doc.xml`, or a free-text filing's index page for the holder's
+  name. That is about 13 s of the call's 25 s, which the ticker file, the submissions file and up
+  to 3 older filing list pages also draw on.
+- A company that holds 5% of others, such as a bank, files many schedules itself. Its own
+  accession numbers start with its CIK, so those are left out without a request and counted in
+  the notes, as are filings that name another company as the subject.
+- 13D holders may seek to influence the company; 13G holders are passive. Each stake is as of the
+  date the holder reported it, and a holder whose latest filing reports under 5% no longer reports.
+- A filing before 2024-12-18 is free text: it is listed with `structured: false` and no percent,
+  and `get_filing` reads its stake.
+- A joint filing names each person in a group; the largest person's stake is the group's.
+- A title names the holder, the company, the form and the filing date, and is unique in the
+  result.
+
 ## Routes
 
 | Path | |

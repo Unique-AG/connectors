@@ -1,10 +1,4 @@
-"""A Schedule 13D or 13G in the SEC's structured format, `primary_doc.xml`, filed since
-2024-12-18 as `SCHEDULE 13D` or `SCHEDULE 13G`: who reports owning how much of which issuer.
-Earlier filings, `SC 13D` and `SC 13G`, are free text.
-
-The two schedules name the same facts differently, so each is read by its own names. Parsed
-with the standard library, as `upstream.ownership` explains.
-"""
+"""A Schedule 13D or 13G in the SEC's structured format, `primary_doc.xml`."""
 
 from datetime import date
 from datetime import datetime

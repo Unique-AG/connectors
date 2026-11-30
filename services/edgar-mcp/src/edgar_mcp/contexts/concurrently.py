@@ -5,9 +5,7 @@ from collections.abc import Coroutine, Iterable
 
 
 async def gather[T](calls: Iterable[Coroutine[object, object, T]]) -> list[T]:
-    """Each call's result, in order. The first failure, such as the SEC being busy, is raised as
-    it is: a task group's ExceptionGroup is no ToolError, so the server would hide its message.
-    """
+    """Each call's result in order; the first failure is raised alone."""
     try:
         async with asyncio.TaskGroup() as group:
             tasks = [group.create_task(call) for call in calls]

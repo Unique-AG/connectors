@@ -5,7 +5,6 @@ from typing import Annotated
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -21,7 +20,6 @@ _TWO_YEARS = timedelta(days=730)
     title="Get Beneficial Owners",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("since", "limit")
 async def get_beneficial_owners(
     *,
     company: Annotated[
@@ -37,13 +35,7 @@ async def get_beneficial_owners(
     limit: Annotated[int, Field(ge=1, le=25, description="How many holders to list.")] = 20,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.GetBeneficialOwnersResult:
-    """List who reported owning more than 5% of a company on Schedule 13D or 13G, each
-    holder's latest filing, largest stake first.
-
-    13D holders may seek to influence the company; 13G holders are passive. Each stake is as of
-    the date the holder reported it. Older free-text filings are listed with `structured: false`
-    and no percent: read them with get_filing.
-    """
+    """List who reported owning over 5% of a company on Schedule 13D or 13G, largest stake first."""
     try:
         return await contexts.get_beneficial_owners(
             upstream=upstream,
@@ -52,4 +44,4 @@ async def get_beneficial_owners(
             limit=limit,
         )
     except contexts.CompanyNotFoundError as error:
-        raise ToolError(str(error)) from error
+        raise ToolError(str(error)) from None
