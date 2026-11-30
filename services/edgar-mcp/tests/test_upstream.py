@@ -56,7 +56,8 @@ class Sec(BaseModel):
     pacer: FakePacer
 
     async def company(self, url: str = URL) -> Company:
-        return await self.upstream.get_json(url, COMPANY, kind="submissions", ttl_seconds=1800)
+        answer = await self.upstream.get_json(url, COMPANY, kind="submissions", ttl_seconds=1800)
+        return answer.value
 
 
 @asynccontextmanager

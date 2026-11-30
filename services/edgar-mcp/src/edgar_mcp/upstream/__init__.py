@@ -5,11 +5,21 @@
 from edgar_mcp.upstream.client import open_upstream
 from edgar_mcp.upstream.client import Upstream
 from edgar_mcp.upstream.client import UpstreamError
+from edgar_mcp.upstream.responses import CompanyTicker
+from edgar_mcp.upstream.responses import Fetched
+from edgar_mcp.upstream.responses import FilingColumns
+from edgar_mcp.upstream.responses import FundTicker
+from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.settings import SecRetrySettings
 from edgar_mcp.upstream.settings import UpstreamSettings
 
 __all__ = [
+    "CompanyTicker",
+    "Fetched",
+    "FilingColumns",
+    "FundTicker",
     "SecRetrySettings",
+    "Submissions",
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",

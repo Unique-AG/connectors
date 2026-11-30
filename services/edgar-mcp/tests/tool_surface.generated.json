@@ -1,1 +1,368 @@
-[]
+[
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Find SEC filers, companies and funds, by name, ticker or CIK, best match first.\n\nCall it to turn a name into the ticker or CIK every other tool takes, or when a tool says a\ncompany was not found. This is a lookup, not a source: do not cite its results.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "description": "A company or fund name, ticker or CIK, e.g. `Alphabet`, `NVDA`.",
+          "maxLength": 100,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "name": "find_company",
+    "outputSchema": {
+      "properties": {
+        "companies": {
+          "description": "Up to 10 matches, best first.",
+          "items": {
+            "properties": {
+              "company": {
+                "description": "The filer. Its `ticker` or `cik` is what the other tools take.",
+                "properties": {
+                  "cik": {
+                    "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                    "type": "string"
+                  },
+                  "ticker": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+                  }
+                },
+                "required": [
+                  "cik",
+                  "name",
+                  "ticker"
+                ],
+                "type": "object"
+              },
+              "kind": {
+                "description": "`company` for a listed company, `fund` for a mutual fund or ETF share class, whose `company` is the trust that files for it.",
+                "enum": [
+                  "company",
+                  "fund"
+                ],
+                "type": "string"
+              },
+              "series_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For a fund, the SEC's id of the fund, e.g. `S000002848`."
+              },
+              "share_class": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "For a fund, the SEC's id of the share class, e.g. `C000007806`."
+              }
+            },
+            "required": [
+              "company",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "description": "How to read the result, e.g. that it was cut short.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "companies",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Find Company"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "List a company's SEC filings, newest first, each with its form, dates, 8-K items and\nlinks on sec.gov.\n\nCall it for questions such as \"Apple's 8-Ks this year\" or \"Tesla's latest 10-K\", and to find\nthe accession number get_filing takes. `form_counts` shows every form the company files.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "A ticker such as `AAPL` or `BRK.B`, or a CIK such as `320193`. find_company gives both for a name.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "forms": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Forms to list, e.g. `10-K` and `8-K`; a form matches its amendments too (`10-K` also lists `10-K/A`). Common ones: 10-K and 10-Q (annual and quarterly reports), 8-K (material events), DEF 14A (proxy), 4 (insider trades), SC 13D and SC 13G (5% holders), S-1 (registration), 20-F (foreign annual report). Leave it out for every form."
+        },
+        "limit": {
+          "default": 20,
+          "description": "How many filings to list.",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings filed on or after this day, `YYYY-MM-DD`."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings filed on or before this day. To page back, pass the result's `more_before`."
+        }
+      },
+      "required": [
+        "company"
+      ],
+      "type": "object"
+    },
+    "name": "list_filings",
+    "outputSchema": {
+      "properties": {
+        "as_of": {
+          "description": "When the list was fetched from the SEC; it is reused for up to 30 minutes.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "company": {
+          "description": "The filer.",
+          "properties": {
+            "cik": {
+              "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+              "type": "integer"
+            },
+            "name": {
+              "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "type": "string"
+            },
+            "ticker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+            }
+          },
+          "required": [
+            "cik",
+            "name",
+            "ticker"
+          ],
+          "type": "object"
+        },
+        "filings": {
+          "description": "The filings that match, newest first.",
+          "items": {
+            "description": "One filing, with its links on sec.gov.",
+            "properties": {
+              "accession": {
+                "description": "The filing's accession number, e.g. `0000320193-26-000026`, which get_filing takes.",
+                "type": "string"
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The SEC's description of its main document, when it gives one."
+              },
+              "document_url": {
+                "description": "Its main document on sec.gov.",
+                "type": "string"
+              },
+              "filed": {
+                "description": "When it was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "form": {
+                "description": "The form, e.g. `10-K`, `10-K/A`, `8-K`, `4`.",
+                "type": "string"
+              },
+              "items": {
+                "description": "For an 8-K, the items it reports; else empty.",
+                "items": {
+                  "properties": {
+                    "code": {
+                      "description": "The 8-K item, e.g. `2.02`.",
+                      "type": "string"
+                    },
+                    "title": {
+                      "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; empty for a code the form does not list.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "title"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "period": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The period it reports on, e.g. the fiscal year's end for a 10-K; null when the SEC gives none."
+              },
+              "title": {
+                "description": "The filer, form and date, e.g. `Apple Inc. 10-K, 2026-11-03`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The filing's index page on sec.gov, listing every document.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "accession",
+              "form",
+              "filed",
+              "period",
+              "items",
+              "description",
+              "url",
+              "document_url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "form_counts": {
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "Every form in the filings read, with how many, whatever the filters, most frequent first.",
+          "type": "object"
+        },
+        "more_before": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when more matching filings may exist before the oldest listed: pass it as `until` to list them."
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matching_filings` when nothing matched the filters; otherwise null."
+        }
+      },
+      "required": [
+        "company",
+        "filings",
+        "more_before",
+        "form_counts",
+        "reason",
+        "as_of",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "List Filings"
+  }
+]

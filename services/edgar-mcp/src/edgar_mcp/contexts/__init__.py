@@ -1,11 +1,21 @@
 # mcp-scaffold-commit: 4133954aa0a2, timestamp: 2026-11-30T10:39:20+00:00
 
+from edgar_mcp.contexts.companies import CompanyNotFoundError
+from edgar_mcp.contexts.companies import find_company
+from edgar_mcp.contexts.companies import FindCompanyResult
 from edgar_mcp.contexts.company_facts import CompanyFactsSettings
 from edgar_mcp.contexts.company_facts import keep_company_facts_loaded
 from edgar_mcp.contexts.company_facts import load_company_facts_when_due
+from edgar_mcp.contexts.filings import list_filings
+from edgar_mcp.contexts.filings import ListFilingsResult
 
 __all__ = [
     "CompanyFactsSettings",
+    "CompanyNotFoundError",
+    "FindCompanyResult",
+    "ListFilingsResult",
+    "find_company",
     "keep_company_facts_loaded",
+    "list_filings",
     "load_company_facts_when_due",
 ]

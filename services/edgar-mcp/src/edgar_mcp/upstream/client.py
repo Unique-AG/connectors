@@ -27,6 +27,12 @@ from edgar_mcp.telemetry import SEC_CACHE_LOOKUPS
 from edgar_mcp.telemetry import SEC_PACER_WAIT
 from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
+from edgar_mcp.upstream.responses import CompanyTicker
+from edgar_mcp.upstream.responses import Fetched
+from edgar_mcp.upstream.responses import FilingColumns
+from edgar_mcp.upstream.responses import FundTicker
+from edgar_mcp.upstream.responses import FundTickersFile
+from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,12 +42,22 @@ _DOWNLOAD_CHUNK_BYTES = 1 << 20
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
 _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
+_DAY = 24 * 60 * 60
+_HALF_HOUR = 30 * 60
+_COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
+_FUND_TICKERS = TypeAdapter(FundTickersFile)
+_SUBMISSIONS = TypeAdapter(Submissions)
+_FILING_COLUMNS = TypeAdapter(FilingColumns)
 
 
 class UpstreamError(ToolError):
     """The SEC failed, is busy, or sent a body that does not fit the model. It reaches the MCP
-    client.
+    client. `status` is the SEC's HTTP status, when it answered with an error.
     """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status: int | None = status
 
 
 class Upstream:
@@ -71,15 +87,58 @@ class Upstream:
         # One lock per URL being fetched, dropped once no caller holds it.
         self._fetching: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
+    async def company_tickers(self) -> Fetched[list[CompanyTicker]]:
+        """Every company with a listed ticker. Refreshed daily."""
+        answer = await self.get_json(
+            "https://www.sec.gov/files/company_tickers.json",
+            _COMPANY_TICKERS,
+            kind="company_tickers",
+            ttl_seconds=_DAY,
+        )
+        return Fetched(value=list(answer.value.values()), fetched_at=answer.fetched_at)
+
+    async def fund_tickers(self) -> Fetched[list[FundTicker]]:
+        """Every mutual fund and ETF share class with a ticker. Refreshed daily."""
+        answer = await self.get_json(
+            "https://www.sec.gov/files/company_tickers_mf.json",
+            _FUND_TICKERS,
+            kind="fund_tickers",
+            ttl_seconds=_DAY,
+        )
+        funds = [
+            FundTicker(cik=cik, series_id=series, class_id=share_class, symbol=symbol)
+            for cik, series, share_class, symbol in answer.value.data
+        ]
+        return Fetched(value=funds, fetched_at=answer.fetched_at)
+
+    async def submissions(self, cik: int) -> Fetched[Submissions]:
+        """A company's identity and its newest filings. An unknown CIK is a 404 UpstreamError."""
+        return await self.get_json(
+            f"https://data.sec.gov/submissions/CIK{cik:010}.json",
+            _SUBMISSIONS,
+            kind="submissions",
+            ttl_seconds=_HALF_HOUR,
+        )
+
+    async def submissions_page(self, name: str) -> Fetched[FilingColumns]:
+        """A page of a company's older filings, named by its `Submissions` files."""
+        return await self.get_json(
+            f"https://data.sec.gov/submissions/{name}",
+            _FILING_COLUMNS,
+            kind="submissions_page",
+            ttl_seconds=_HALF_HOUR,
+        )
+
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
-    ) -> T:
+    ) -> Fetched[T]:
         """`get`, with the JSON body parsed by `adapter`. A body that does not fit is an
         UpstreamError.
         """
         response = await self.get(url, kind=kind, ttl_seconds=ttl_seconds)
         try:
-            return adapter.validate_json(response.body)
+            value = adapter.validate_json(response.body)
+            return Fetched(value=value, fetched_at=response.fetched_at)
         except ValidationError as error:
             problems = "; ".join(
                 f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
@@ -234,7 +293,7 @@ def _upstream_error(error: SecBusyError | httpx2.HTTPError) -> UpstreamError:
                 "body_bytes": headers.get("content-length"),
             },
         )
-        return UpstreamError(message)
+        return UpstreamError(message, status=error.response.status_code)
     return UpstreamError(f"The SEC did not answer: {type(error).__name__}. Try again shortly.")
 
 
