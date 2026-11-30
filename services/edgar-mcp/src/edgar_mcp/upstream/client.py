@@ -50,6 +50,7 @@ from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityPage
 from edgar_mcp.upstream.responses import Fetched
 from edgar_mcp.upstream.responses import FilingColumns
+from edgar_mcp.upstream.responses import Frame
 from edgar_mcp.upstream.responses import FundTicker
 from edgar_mcp.upstream.responses import FundTickersFile
 from edgar_mcp.upstream.responses import SearchPage
@@ -89,6 +90,9 @@ SEARCH_PAGE_SIZE = 100
 SEARCH_WINDOW = 10_000
 _NOT_A_TABLE = "Unexpected answer from the SEC: not a 13F information table"
 _NOT_AN_NPORT = "Unexpected answer from the SEC: not an N-PORT report"
+_FRAME = TypeAdapter(Frame)
+_NOT_FOUND = 404
+_NO_FRAME = b'{"data": []}'
 
 
 class UpstreamError(ToolError):
@@ -327,6 +331,30 @@ class Upstream:
             kind="nport_report",
             ttl_seconds=_YEAR,
         )
+
+    async def frame(self, concept: str, *, unit: str, period: str) -> Fetched[Frame] | None:
+        """Every company's figure for `concept`, such as `us-gaap:Revenues`, in `unit`, such as
+        `USD` or `USD/shares`, for a calendar `period` such as `CY2025`, `CY2025Q3` or, for an
+        instant, `CY2025Q4I`. None when no company reported it. Refreshed daily, and so is
+        the SEC's answer that it has no such frame: an alias's retired concepts, such as
+        `us-gaap:SalesRevenueNet`, have none for recent periods.
+        """
+        taxonomy, _, tag = concept.partition(":")
+        url = (
+            f"https://data.sec.gov/api/xbrl/frames/{taxonomy}/{tag}/"
+            f"{unit.replace('/', '-per-')}/{period}.json"
+        )
+        try:
+            answer = await self.get_json(url, _FRAME, kind="frame", ttl_seconds=_DAY)
+        except UpstreamError as error:
+            if error.status != _NOT_FOUND:
+                raise
+            absent = CachedResponse(
+                body=_NO_FRAME, content_type="application/json", fetched_at=datetime.now(UTC)
+            )
+            await self._cache.put(url, absent, kind="frame", ttl_seconds=_DAY)
+            return None
+        return answer if answer.value.data else None
 
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float

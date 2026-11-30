@@ -156,3 +156,24 @@ class EntityPage(BaseModel):
     """The SEC's name lookup: the 10 filers that best match, people included."""
 
     hits: EntityHits
+
+
+class FrameFact(_SecModel):
+    """One company's figure in a frame: the one it reported for the period that best fits the
+    frame's calendar period.
+    """
+
+    accn: str
+    cik: int
+    entity_name: str
+    # Absent for an instant, such as a balance-sheet date.
+    start: date | None = None
+    end: date
+    val: float
+
+
+class Frame(_SecModel):
+    """One concept's figure for every company that reported it, for one calendar period."""
+
+    label: str = ""
+    data: list[FrameFact]
