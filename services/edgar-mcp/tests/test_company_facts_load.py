@@ -11,8 +11,8 @@ import pytest
 
 from edgar_mcp.contexts import CompanyFactsSettings
 from edgar_mcp.contexts import load_company_facts_when_due
-from edgar_mcp.persistence import BulkLoadState
-from edgar_mcp.persistence import LoadResult
+from edgar_mcp.persistence import CompanyFactsLoad
+from edgar_mcp.persistence import CompletedLoad
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.shared import RequestPacer
 from edgar_mcp.upstream import open_upstream
@@ -83,7 +83,7 @@ async def load(
     now: datetime = MORNING,
     transport: httpx2.MockTransport | None = None,
     pacer: RequestPacer | None = None,
-) -> LoadResult | None:
+) -> CompletedLoad | None:
     sec = UpstreamSettings(
         user_agent="Example Inc. admin@example.com",
         _env_file=None,  # pyright: ignore[reportCallIssue]
@@ -161,7 +161,7 @@ async def test_writes_every_company_however_small_the_chunks(
 
     assert sorted(store_of(persistence).entries) == [320193, 789019, 1045810]
     assert result is not None
-    assert result.companies_written == 3
+    assert result.companies_changed == 3
 
 
 async def test_records_a_successful_load(persistence: Persistence, tmp_path: Path) -> None:
@@ -169,10 +169,11 @@ async def test_records_a_successful_load(persistence: Persistence, tmp_path: Pat
 
     await load(persistence, settings_for(zip_path, tmp_path))
 
-    state = store_of(persistence).state
-    assert (state.companies_seen, state.companies_written, state.error) == (1, 1, None)
-    assert state.succeeded_at == state.started_at == MORNING
-    assert state.finished_at is not None
+    load_row = store_of(persistence).load
+    assert (load_row.companies_in_file, load_row.companies_changed) == (1, 1)
+    assert load_row.attempt_error is None
+    assert load_row.loaded_at == load_row.attempt_started_at == MORNING
+    assert load_row.attempt_finished_at is not None
 
 
 async def test_writes_only_the_companies_whose_entry_changed(
@@ -188,7 +189,7 @@ async def test_writes_only_the_companies_whose_entry_changed(
 
     store = store_of(persistence)
     assert result is not None
-    assert (result.companies_seen, result.companies_written) == (2, 1)
+    assert (result.companies_in_file, result.companies_changed) == (2, 1)
     assert store.entries[320193].zip_entry_date == datetime(2026, 11, 29)
     assert store.entries[789019] is microsoft_before
 
@@ -209,8 +210,8 @@ async def test_loads_once_after_each_nightly_recompile(
 async def test_waits_before_trying_a_failed_load_again(
     persistence: Persistence, tmp_path: Path
 ) -> None:
-    store_of(persistence).state = BulkLoadState(
-        started_at=MORNING.replace(hour=13, minute=30), error="UpstreamError"
+    store_of(persistence).load = CompanyFactsLoad(
+        attempt_started_at=MORNING.replace(hour=13, minute=30), attempt_error="UpstreamError"
     )
     zip_path = write_zip(tmp_path / "companyfacts.zip", (APPLE, NOVEMBER_6))
 
@@ -246,8 +247,8 @@ async def test_downloads_the_file_and_deletes_it_once_loaded(
 
     assert requested == [ZIP_URL]
     assert list(downloads.iterdir()) == []
-    state = store_of(persistence).state
-    assert state.last_modified == datetime(2026, 11, 29, 6, 12, tzinfo=UTC)
+    load_row = store_of(persistence).load
+    assert load_row.loaded_file_modified_at == datetime(2026, 11, 29, 6, 12, tzinfo=UTC)
     assert 320193 in store_of(persistence).entries
 
 
@@ -280,9 +281,9 @@ async def test_records_a_failed_download_and_keeps_no_partial_file(
         await load(persistence, settings_for(None, tmp_path), transport=failing)
 
     assert list(tmp_path.iterdir()) == []
-    state = store_of(persistence).state
-    assert (state.error, state.succeeded_at) == ("UpstreamError", None)
-    assert state.finished_at is not None
+    load_row = store_of(persistence).load
+    assert (load_row.attempt_error, load_row.loaded_at) == ("UpstreamError", None)
+    assert load_row.attempt_finished_at is not None
 
 
 async def test_fails_the_load_on_an_entry_that_does_not_match_its_crc(
@@ -295,7 +296,7 @@ async def test_fails_the_load_on_an_entry_that_does_not_match_its_crc(
         await load(persistence, settings_for(zip_path, tmp_path))
 
     assert store_of(persistence).entries == {}
-    assert store_of(persistence).state.error == "CorruptCompanyFactsError"
+    assert store_of(persistence).load.attempt_error == "CorruptCompanyFactsError"
 
 
 async def test_records_nothing_when_cancelled_mid_load(
@@ -322,9 +323,9 @@ async def test_records_nothing_when_cancelled_mid_load(
     with pytest.raises(asyncio.CancelledError):
         await loading
 
-    state = store_of(persistence).state
-    assert state.started_at == MORNING
-    assert (state.finished_at, state.error) == (None, None)
+    load_row = store_of(persistence).load
+    assert load_row.attempt_started_at == MORNING
+    assert (load_row.attempt_finished_at, load_row.attempt_error) == (None, None)
     assert list(downloads.iterdir()) == []
 
 

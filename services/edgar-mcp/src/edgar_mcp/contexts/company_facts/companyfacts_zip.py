@@ -1,16 +1,16 @@
-"""Reads companyfacts.zip as the rows `company_facts` stores, a chunk at a time.
+"""Reads companyfacts.zip as the rows `company_facts` stores, one entry at a time.
 
 The ZIP's directory, at the end of the file, lists every entry with its name, date, offset,
-sizes and CRC-32. `companies` reads only that, so a load knows every company and the date of its
-data before reading any body, and picks the ones that changed.
+sizes and CRC-32. Opening the file reads only that, so `entries` walks every company and the
+date of its data before any body is read, and a load picks the ones that changed as it goes.
 
-`read_chunks` then reads those entries' bodies, a chunk of about `max_bytes` at a time, so memory
-holds one chunk and never the file. A deflated entry is a raw deflate stream, and a gzip member
-is the same stream between a 10-byte header and a trailer of the CRC-32 and the size, which the
-directory gives. So the stored body is the entry's bytes copied between those, not compressed
-again. Each entry is still decompressed once, to check its CRC-32 and size before it is stored,
-and to read the company's name from the start of its JSON. A corrupt entry fails the whole load,
-so the next one downloads the file again.
+`read_chunks` reads the bodies of the entries it is given, a chunk of about `max_bytes` at a
+time, so memory holds one chunk and never the file. A deflated entry is a raw deflate stream, and
+a gzip member is the same stream between a 10-byte header and a trailer of the CRC-32 and the
+size, which the directory gives. So the stored body is the entry's bytes copied between those,
+not compressed again. Each entry is still decompressed once, to check its CRC-32 and size before
+it is stored, and to read the company's name from the start of its JSON. A corrupt entry fails
+the whole load, so the next one downloads the file again.
 """
 
 from collections.abc import Iterable, Iterator
@@ -39,32 +39,34 @@ _NAME_PREFIX_BYTES = 4096
 
 
 class CompanyFactsZip:
-    """An open companyfacts.zip, read from `file`."""
+    """An open companyfacts.zip, read from `file`. Building one reads the ZIP's directory."""
 
     def __init__(self, file: BinaryIO) -> None:
         self._file: BinaryIO = file
+        self._directory: list[zipfile.ZipInfo] = zipfile.ZipFile(file).infolist()
 
-    def companies(self) -> list[ZipCompany]:
-        """Every company's entry, from the ZIP's directory. Entries not named like
-        `CIK0000320193.json` are skipped.
+    def entries(self) -> Iterator[ZipEntry]:
+        """Every company's entry, in the file's order, as the directory gives it. Entries not
+        named like `CIK0000320193.json` are skipped.
         """
-        with zipfile.ZipFile(self._file) as archive:
-            return [
-                ZipCompany.of(int(match.group(1)), info)
-                for info in archive.infolist()
-                if (match := _ENTRY_NAME.fullmatch(info.filename))
-            ]
+        for info in self._directory:
+            if match := _ENTRY_NAME.fullmatch(info.filename):
+                yield ZipEntry.of(int(match.group(1)), info)
+
+    def entry_count(self) -> int:
+        return sum(1 for info in self._directory if _ENTRY_NAME.fullmatch(info.filename))
 
     def read_chunks(
-        self, companies: Iterable[ZipCompany], /, *, max_bytes: int
+        self, entries: Iterable[ZipEntry], /, *, max_bytes: int
     ) -> Iterator[list[CompanyFactsEntry]]:
-        """The entries of `companies`, checked and gzipped, in chunks whose compressed bodies
-        reach about `max_bytes`, read as each chunk is asked for.
+        """`entries`, checked and gzipped, in chunks whose compressed bodies reach about
+        `max_bytes`. Each chunk is read when it is asked for, and `entries` is consumed as it
+        goes, so it may itself be lazy.
         """
         chunk: list[CompanyFactsEntry] = []
         chunk_bytes = 0
-        for company in companies:
-            entry = self._read(company)
+        for zip_entry in entries:
+            entry = self._read(zip_entry)
             chunk.append(entry)
             chunk_bytes += len(entry.body)
             if chunk_bytes >= max_bytes:
@@ -73,39 +75,39 @@ class CompanyFactsZip:
         if chunk:
             yield chunk
 
-    def _read(self, company: ZipCompany) -> CompanyFactsEntry:
-        stored = self._stored_bytes(company)
+    def _read(self, zip_entry: ZipEntry) -> CompanyFactsEntry:
+        stored = self._stored_bytes(zip_entry)
         try:
-            content = zlib.decompress(stored, -zlib.MAX_WBITS) if company.deflated else stored
+            content = zlib.decompress(stored, -zlib.MAX_WBITS) if zip_entry.deflated else stored
         except zlib.error as error:
-            raise CorruptCompanyFactsError(company.cik) from error
-        if zlib.crc32(content) != company.crc or len(content) != company.json_bytes:
-            raise CorruptCompanyFactsError(company.cik)
-        if company.deflated:
-            trailer = struct.pack("<II", company.crc, company.json_bytes & 0xFFFFFFFF)
+            raise CorruptCompanyFactsError(zip_entry.cik) from error
+        if zlib.crc32(content) != zip_entry.crc or len(content) != zip_entry.json_bytes:
+            raise CorruptCompanyFactsError(zip_entry.cik)
+        if zip_entry.deflated:
+            trailer = struct.pack("<II", zip_entry.crc, zip_entry.json_bytes & 0xFFFFFFFF)
             body = _GZIP_HEADER + stored + trailer
         else:
             body = gzip.compress(stored)
         return CompanyFactsEntry(
-            cik=company.cik,
+            cik=zip_entry.cik,
             entity_name=_entity_name(content),
-            zip_entry_date=company.entry_date,
-            json_bytes=company.json_bytes,
+            zip_entry_date=zip_entry.entry_date,
+            json_bytes=zip_entry.json_bytes,
             body=body,
         )
 
-    def _stored_bytes(self, company: ZipCompany) -> bytes:
+    def _stored_bytes(self, zip_entry: ZipEntry) -> bytes:
         """The entry's bytes as stored, after its local header, whose name and extra field may
         differ in length from the directory's.
         """
-        self._file.seek(company.header_offset)
+        self._file.seek(zip_entry.header_offset)
         header = self._file.read(_LOCAL_HEADER_BYTES)
         if header[:4] != _LOCAL_SIGNATURE:
-            raise CorruptCompanyFactsError(company.cik)
+            raise CorruptCompanyFactsError(zip_entry.cik)
         name_length = int.from_bytes(header[26:28], "little")
         extra_length = int.from_bytes(header[28:30], "little")
-        self._file.seek(company.header_offset + _LOCAL_HEADER_BYTES + name_length + extra_length)
-        return self._file.read(company.stored_bytes)
+        self._file.seek(zip_entry.header_offset + _LOCAL_HEADER_BYTES + name_length + extra_length)
+        return self._file.read(zip_entry.stored_bytes)
 
 
 def _entity_name(content: bytes) -> str:
@@ -117,7 +119,7 @@ def _entity_name(content: bytes) -> str:
 _JSON_STRING = TypeAdapter(str)
 
 
-class ZipCompany(BaseModel):
+class ZipEntry(BaseModel):
     """A company's entry in the ZIP's directory: where its bytes are, and what they must check
     out to.
     """
@@ -135,7 +137,7 @@ class ZipCompany(BaseModel):
     deflated: bool
 
     @classmethod
-    def of(cls, cik: int, info: zipfile.ZipInfo) -> ZipCompany:
+    def of(cls, cik: int, info: zipfile.ZipInfo) -> ZipEntry:
         if info.compress_type not in (zipfile.ZIP_DEFLATED, zipfile.ZIP_STORED):
             raise CorruptCompanyFactsError(cik)
         return cls(

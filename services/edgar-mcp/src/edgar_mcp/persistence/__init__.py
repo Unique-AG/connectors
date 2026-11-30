@@ -2,14 +2,14 @@
 
 """Storage the MCP owns, all in Postgres: the Zitadel sign-in state, the cache of the SEC's
 answers, the SEC limiter every process of the deployment shares, and the company facts loaded
-nightly from companyfacts.zip with the bookkeeping of those loads. A periodic cull deletes what
-expired and keeps the cache under its size.
+nightly from companyfacts.zip with the row that keeps track of those loads. A periodic cull
+deletes what expired and keeps the cache under its size.
 """
 
-from edgar_mcp.persistence.company_facts import BulkLoadState
 from edgar_mcp.persistence.company_facts import CompanyFactsEntry
-from edgar_mcp.persistence.company_facts import LoadDue
-from edgar_mcp.persistence.company_facts import LoadResult
+from edgar_mcp.persistence.company_facts import CompanyFactsLoad
+from edgar_mcp.persistence.company_facts import CompletedLoad
+from edgar_mcp.persistence.company_facts import LoadDueRule
 from edgar_mcp.persistence.database import DatabaseSettings
 from edgar_mcp.persistence.models import Base
 from edgar_mcp.persistence.pacer import PacerSettings
@@ -27,11 +27,11 @@ from edgar_mcp.persistence.store import StoreSettings
 
 __all__ = [
     "Base",
-    "BulkLoadState",
     "CompanyFactsEntry",
+    "CompanyFactsLoad",
+    "CompletedLoad",
     "DatabaseSettings",
-    "LoadDue",
-    "LoadResult",
+    "LoadDueRule",
     "PacerSettings",
     "Persistence",
     "PersistenceSettings",

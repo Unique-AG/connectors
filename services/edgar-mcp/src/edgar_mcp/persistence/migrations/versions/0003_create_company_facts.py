@@ -1,4 +1,4 @@
-"""Create company_facts and bulk_load_state.
+"""Create company_facts and company_facts_load.
 
 Revision ID: 0003
 Revises: 0002
@@ -24,25 +24,27 @@ def upgrade() -> None:
         sa.Column("zip_entry_date", sa.DateTime(timezone=False), nullable=False),
         sa.Column("json_bytes", sa.Integer(), nullable=False),
         sa.Column("body", sa.LargeBinary(), nullable=False),
-        sa.Column("processed_at", sa.DateTime(timezone=True), nullable=False),
+        sa.Column("written_at", sa.DateTime(timezone=True), nullable=False),
         sa.PrimaryKeyConstraint("cik"),
     )
     # The body is gzipped already: Postgres compressing it again would only cost CPU.
     op.execute("ALTER TABLE company_facts ALTER COLUMN body SET STORAGE EXTERNAL")
     op.create_table(
-        "bulk_load_state",
-        sa.Column("source", sa.Text(), nullable=False),
-        sa.Column("last_modified", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("started_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("finished_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("succeeded_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("companies_seen", sa.Integer(), nullable=True),
-        sa.Column("companies_written", sa.Integer(), nullable=True),
-        sa.Column("error", sa.Text(), nullable=True),
-        sa.PrimaryKeyConstraint("source"),
+        "company_facts_load",
+        sa.Column("id", sa.SmallInteger(), nullable=False),
+        sa.Column("attempt_started_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("attempt_finished_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("attempt_error", sa.Text(), nullable=True),
+        sa.Column("loaded_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("loaded_file_modified_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("companies_in_file", sa.Integer(), nullable=True),
+        sa.Column("companies_changed", sa.Integer(), nullable=True),
+        sa.CheckConstraint("id = 1", name="one_row"),
+        sa.PrimaryKeyConstraint("id"),
     )
+    op.execute("INSERT INTO company_facts_load (id) VALUES (1)")
 
 
 def downgrade() -> None:
-    op.drop_table("bulk_load_state")
+    op.drop_table("company_facts_load")
     op.drop_table("company_facts")

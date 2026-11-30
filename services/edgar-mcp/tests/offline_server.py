@@ -20,10 +20,10 @@ from edgar_mcp.contexts import CompanyFactsSettings
 from edgar_mcp.mcp import create_server
 from edgar_mcp.mcp import ToolsSettings
 from edgar_mcp.persistence import Base
-from edgar_mcp.persistence import BulkLoadState
 from edgar_mcp.persistence import CompanyFactsEntry
-from edgar_mcp.persistence import LoadDue
-from edgar_mcp.persistence import LoadResult
+from edgar_mcp.persistence import CompanyFactsLoad
+from edgar_mcp.persistence import CompletedLoad
+from edgar_mcp.persistence import LoadDueRule
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PostgresSignInStateTable
 from edgar_mcp.shared import CachedResponse
@@ -141,7 +141,7 @@ class FakeCompanyFactsStore:
 
     def __init__(self) -> None:
         self.entries: dict[int, CompanyFactsEntry] = {}
-        self.state: BulkLoadState = BulkLoadState()
+        self.load: CompanyFactsLoad = CompanyFactsLoad()
         self.claimed_elsewhere: bool = False
 
     async def entry_dates(self) -> dict[int, datetime]:
@@ -150,26 +150,32 @@ class FakeCompanyFactsStore:
     async def upsert(self, entries: list[CompanyFactsEntry], /) -> None:
         self.entries |= {entry.cik: entry for entry in entries}
 
-    async def load_state(self) -> BulkLoadState:
-        return self.state
+    async def last_load(self) -> CompanyFactsLoad:
+        return self.load
 
-    async def claim_load(self, due: LoadDue, /, *, started_at: datetime) -> bool:
-        if self.claimed_elsewhere or not due.holds_for(self.state):
+    async def claim_load(self, rule: LoadDueRule, /, *, started_at: datetime) -> bool:
+        if self.claimed_elsewhere or not rule.is_due(self.load):
             return False
-        self.state = self.state.model_copy(
-            update={"started_at": started_at, "finished_at": None, "error": None}
+        self.load = self.load.model_copy(
+            update={
+                "attempt_started_at": started_at,
+                "attempt_finished_at": None,
+                "attempt_error": None,
+            }
         )
         return True
 
-    async def record_success(self, result: LoadResult, /, *, started_at: datetime) -> None:
-        self._record_end(started_at, result.model_dump() | {"succeeded_at": started_at})
+    async def finish_load(self, completed: CompletedLoad, /, *, started_at: datetime) -> None:
+        self._end_attempt(started_at, completed.model_dump() | {"loaded_at": started_at})
 
-    async def record_failure(self, error: str, /, *, started_at: datetime) -> None:
-        self._record_end(started_at, {"error": error})
+    async def fail_load(self, error: str, /, *, started_at: datetime) -> None:
+        self._end_attempt(started_at, {"attempt_error": error})
 
-    def _record_end(self, started_at: datetime, values: Mapping[str, object]) -> None:
-        if self.state.started_at == started_at:
-            self.state = self.state.model_copy(update={**values, "finished_at": datetime.now(UTC)})
+    def _end_attempt(self, started_at: datetime, values: Mapping[str, object]) -> None:
+        if self.load.attempt_started_at == started_at:
+            self.load = self.load.model_copy(
+                update={**values, "attempt_finished_at": datetime.now(UTC)}
+            )
 
 
 @asynccontextmanager

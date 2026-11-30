@@ -1,24 +1,26 @@
 """Keeps `company_facts` loaded from the SEC's companyfacts.zip, which it recompiles nightly.
 
 **When.** Every process checks at startup and every `check_every_seconds`. A load is due when
-none has succeeded since the last `load_after` New York time, after the SEC's recompile, and none
-started in the last `retry_after_seconds`. That spaces out the retries of a failing load, and
-covers a process that died mid-load.
+none has loaded since the last `load_after` New York time, after the SEC's recompile, and none
+was attempted in the last `retry_after_seconds`. That spaces out the retries of a failing load,
+and covers a process that died mid-load.
 
-**Who.** The process that claims the load in `bulk_load_state`, which takes one conditional
+**Who.** The process that claims the attempt in `company_facts_load`, with one conditional
 UPDATE (the `persistence` docstring explains it). Of several processes that find a load due, one
-loads. A load is cut off after `retry_after_seconds`, so no other process claims one while it
+loads. An attempt is cut off after `retry_after_seconds`, so no other process claims one while it
 runs.
 
 **What.** The file is downloaded to `download_dir`, or `zip_path` is read in its place for local
-development. The ZIP's directory gives each company's entry date. The companies whose date differs
-from the stored one are read and written a chunk of about `_CHUNK_BYTES` at a time, a transaction
-per chunk, so memory holds one chunk and never the file. Then the download is deleted, and the
-load recorded with the file's Last-Modified and the companies seen and written.
+development. The ZIP's directory is walked entry by entry, and each company whose entry date
+differs from the stored one is read and written, a chunk of about `_CHUNK_BYTES` at a time, a
+transaction per chunk. Nothing but the directory and one chunk is in memory at once. Then the
+download is deleted, and the load recorded with the file's Last-Modified and the companies the
+file had and changed.
 
 **Failure.** An error is recorded by its type, and the load is due again `retry_after_seconds`
-after it started. Chunks already written stay, and the next load skips them. A load cancelled at
-shutdown records nothing: its `finished_at` stays empty, which reads as stopped.
+after the attempt started. Chunks already written stay, and the next load skips them. An attempt
+cancelled at shutdown records nothing: its `attempt_finished_at` stays empty, which reads as
+stopped.
 """
 
 import asyncio
@@ -36,9 +38,9 @@ from pydantic import BaseModel
 
 from edgar_mcp.contexts.company_facts.companyfacts_zip import CompanyFactsZip
 from edgar_mcp.contexts.company_facts.settings import CompanyFactsSettings
-from edgar_mcp.persistence import BulkLoadState
-from edgar_mcp.persistence import LoadDue
-from edgar_mcp.persistence import LoadResult
+from edgar_mcp.persistence import CompanyFactsLoad
+from edgar_mcp.persistence import CompletedLoad
+from edgar_mcp.persistence import LoadDueRule
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.telemetry import COMPANY_FACTS_LOADED
 from edgar_mcp.upstream import Upstream
@@ -69,34 +71,34 @@ async def keep_company_facts_loaded(
 
 async def load_company_facts_when_due(
     *, upstream: Upstream, persistence: Persistence, settings: CompanyFactsSettings, now: datetime
-) -> LoadResult | None:
+) -> CompletedLoad | None:
     """Loads companyfacts.zip if a load is due at `now` and this process claims it. None when it
     did not load.
     """
     store = persistence.company_facts
-    state = await store.load_state()
-    _report_last_success(state)
-    due = _due_at(now, settings=settings)
-    if due is None or not due.holds_for(state):
+    last_load = await store.last_load()
+    _report_loaded_at(last_load)
+    rule = _due_rule(now, settings=settings)
+    if rule is None or not rule.is_due(last_load):
         return None
-    if not await store.claim_load(due, started_at=now):
+    if not await store.claim_load(rule, started_at=now):
         return None
     try:
         async with asyncio.timeout(settings.retry_after_seconds):
-            result = await _load(upstream=upstream, persistence=persistence, settings=settings)
+            completed = await _load(upstream=upstream, persistence=persistence, settings=settings)
     except Exception as error:
-        await store.record_failure(type(error).__name__, started_at=now)
+        await store.fail_load(type(error).__name__, started_at=now)
         raise
-    await store.record_success(result, started_at=now)
-    _report_last_success(await store.load_state())
+    await store.finish_load(completed, started_at=now)
+    _report_loaded_at(await store.last_load())
     _logger.info(
         "Loaded the SEC's companyfacts.zip",
-        extra={"seen": result.companies_seen, "written": result.companies_written},
+        extra={"in_file": completed.companies_in_file, "changed": completed.companies_changed},
     )
-    return result
+    return completed
 
 
-def _due_at(now: datetime, *, settings: CompanyFactsSettings) -> LoadDue | None:
+def _due_rule(now: datetime, *, settings: CompanyFactsSettings) -> LoadDueRule | None:
     """When a load is due at `now`, or None while loading is off."""
     if not settings.load_enabled:
         return None
@@ -104,33 +106,35 @@ def _due_at(now: datetime, *, settings: CompanyFactsSettings) -> LoadDue | None:
     last_recompile = datetime.combine(local.date(), settings.load_after, _NEW_YORK)
     if last_recompile > local:
         last_recompile -= timedelta(days=1)
-    return LoadDue(
-        last_success_before=last_recompile,
-        last_start_before=now - timedelta(seconds=settings.retry_after_seconds),
+    return LoadDueRule(
+        no_load_since=last_recompile,
+        no_attempt_since=now - timedelta(seconds=settings.retry_after_seconds),
     )
 
 
 async def _load(
     *, upstream: Upstream, persistence: Persistence, settings: CompanyFactsSettings
-) -> LoadResult:
+) -> CompletedLoad:
     store = persistence.company_facts
     async with _companyfacts_file(upstream=upstream, settings=settings) as source:
         stored_dates = await store.entry_dates()
         with source.path.open("rb") as file:
-            archive = CompanyFactsZip(file)
-            companies = await asyncio.to_thread(archive.companies)
-            changed = [
-                company
-                for company in companies
-                if stored_dates.get(company.cik) != company.entry_date
-            ]
+            archive = await asyncio.to_thread(CompanyFactsZip, file)
+            changed = (
+                entry
+                for entry in archive.entries()
+                if stored_dates.get(entry.cik) != entry.entry_date
+            )
             chunks = archive.read_chunks(changed, max_bytes=_CHUNK_BYTES)
+            companies_changed = 0
             while chunk := await asyncio.to_thread(next, chunks, None):
                 await store.upsert(chunk)
-    return LoadResult(
-        last_modified=source.last_modified,
-        companies_seen=len(companies),
-        companies_written=len(changed),
+                companies_changed += len(chunk)
+            companies_in_file = archive.entry_count()
+    return CompletedLoad(
+        loaded_file_modified_at=source.last_modified,
+        companies_in_file=companies_in_file,
+        companies_changed=companies_changed,
     )
 
 
@@ -153,9 +157,9 @@ async def _companyfacts_file(
         path.unlink(missing_ok=True)
 
 
-def _report_last_success(state: BulkLoadState) -> None:
-    if state.succeeded_at is not None:
-        COMPANY_FACTS_LOADED.set(state.succeeded_at.timestamp())
+def _report_loaded_at(last_load: CompanyFactsLoad) -> None:
+    if last_load.loaded_at is not None:
+        COMPANY_FACTS_LOADED.set(last_load.loaded_at.timestamp())
 
 
 class CompanyFactsFile(BaseModel):
