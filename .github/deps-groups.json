@@ -15,6 +15,7 @@
     { "name": "esbuild", "ecosystem": "npm", "patterns": ["esbuild", "@esbuild/*"] },
     { "name": "babel", "ecosystem": "npm", "patterns": ["@babel/*"] },
     { "name": "biome", "ecosystem": "npm", "patterns": ["@biomejs/*"] },
+    { "name": "inquirer", "ecosystem": "npm", "patterns": ["@inquirer/*", "mute-stream"] },
     { "name": "opentelemetry", "ecosystem": "uv", "patterns": ["opentelemetry-*"] },
     { "name": "unique", "ecosystem": "uv", "patterns": ["unique-*"] },
     { "name": "fastmcp", "ecosystem": "uv", "patterns": ["fastmcp", "fastmcp-slim"] },
