@@ -2288,6 +2288,14 @@
               "minimum": 0,
               "description": "SEC_THROTTLE_PAUSE_SECONDS. How long every request is held back after the SEC answers 403 or 429. App default: 600."
             },
+            "leaseSeconds": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "exclusiveMinimum": 0,
+              "description": "SEC_LEASE_SECONDS. How long after its slot a turn left by a process that died is given back. Keep it above timeoutSeconds. App default: 90."
+            },
             "timeoutSeconds": {
               "type": [
                 "number",
