@@ -10,7 +10,8 @@ a gzip member is the same stream between a 10-byte header and a trailer of the C
 size, which the directory gives. So the stored body is the entry's bytes copied between those,
 not compressed again. Each entry is still decompressed once, to check its CRC-32 and size before
 it is stored, and to read the company's name from the start of its JSON. A corrupt entry fails
-the whole load, so the next one downloads the file again.
+the whole load, so the next try reads the file again: a new download, or the same
+`COMPANY_FACTS_ZIP_PATH` file in local development.
 """
 
 from collections.abc import Iterable, Iterator

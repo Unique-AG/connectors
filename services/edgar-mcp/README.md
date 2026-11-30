@@ -61,10 +61,12 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 
 ## Financials: the nightly companyfacts load
 
-Financial figures are served from Postgres, never fetched per question. The SEC recompiles
-`companyfacts.zip` (about 1.4 GB, every company's XBRL facts) nightly. After 03:30 New York
-time, and at startup when no load has succeeded since, one process claims the load in
-`company_facts_load`, downloads the file to `COMPANY_FACTS_DOWNLOAD_DIR`, writes each company
+Financial figures will be answered from Postgres, never fetched from the SEC per question; the
+tools that read them come in a later change. This section covers the load that fills the tables.
+
+The SEC recompiles `companyfacts.zip` (about 1.4 GB, every company's XBRL facts) nightly. After
+03:30 New York time, and at startup when no load has succeeded since, one process claims the load
+in `company_facts_load`, downloads the file to `COMPANY_FACTS_DOWNLOAD_DIR`, writes each company
 whose entry changed into `company_facts`, and deletes the file. A failed load is tried again an
 hour later. The `edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last
 succeeded.

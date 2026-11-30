@@ -166,16 +166,19 @@ class Upstream:
         long a body takes, so a long download holds none of the deployment's turns. The response
         is open, its body unread, and the caller closes it.
         """
-        async with self._turn(kind):
-            response = await self._http.send(request, stream=True)
-            try:
+        response: httpx2.Response | None = None
+        try:
+            async with self._turn(kind):
+                response = await self._http.send(request, stream=True)
                 SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
                 if response.status_code in _THROTTLED:
                     await self._throttled(kind, response.status_code)
                 response.raise_for_status()
-            except BaseException:
+        except BaseException:
+            # Also when giving the turn back fails, after the SEC answered.
+            if response is not None:
                 await response.aclose()
-                raise
+            raise
         return response
 
     @asynccontextmanager
