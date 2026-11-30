@@ -16,6 +16,7 @@ from edgar_mcp.contexts.financials.periods import FiscalPeriod
 from edgar_mcp.contexts.financials.periods import holds_instants
 from edgar_mcp.contexts.financials.periods import main_unit
 from edgar_mcp.contexts.financials.periods import merge_concepts
+from edgar_mcp.contexts.financials.periods import NOT_ADDITIVE
 from edgar_mcp.contexts.financials.periods import PeriodType
 from edgar_mcp.contexts.financials.periods import QUARTER_DAYS
 from edgar_mcp.contexts.financials.periods import QUARTERLY_FORMS
@@ -30,7 +31,6 @@ _NINE_MONTHS_DAYS = range(240, 301)
 # A fiscal year and its nine months start on the same day, and a quarter the day after the one
 # before ends; a few filers tag them a day or two apart.
 _SAME_START = timedelta(days=7)
-_NOT_ADDITIVE = frozenset({"shares", "pure"})
 _APPROXIMATE = "; approximate, as per-share figures do not add up exactly"
 # Periods whose figures pick the concept that answers an alias, as in reported_values.
 _RECENT_PERIODS = 5
@@ -93,7 +93,7 @@ def _twelve_months(
     figures = [quarterly.get(quarter.end) for quarter in window]
     four = [figure for figure in figures if figure is not None]
     if (
-        latest.unit in _NOT_ADDITIVE
+        latest.unit in NOT_ADDITIVE
         or len(four) < 4
         or any(figure.unit != latest.unit for figure in four)
         or not all(_follows(later.fact, earlier.fact) for later, earlier in pairwise(four))
@@ -134,7 +134,7 @@ def _quarters(
         return reported
     unit = main_unit(concept.units)
     durations = [fact for fact in concept.units[unit] if fact.start is not None]
-    if unit in _NOT_ADDITIVE or not durations or holds_instants(concept):
+    if unit in NOT_ADDITIVE or not durations or holds_instants(concept):
         return reported
     derived = dict(reported)
     for period in periods:

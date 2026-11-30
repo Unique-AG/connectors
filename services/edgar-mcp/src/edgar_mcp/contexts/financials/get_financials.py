@@ -31,6 +31,7 @@ from edgar_mcp.contexts.financials.models import TooManyValuesError
 from edgar_mcp.contexts.financials.models import UnknownMetricError
 from edgar_mcp.contexts.financials.periods import fiscal_periods
 from edgar_mcp.contexts.financials.periods import FiscalPeriod
+from edgar_mcp.contexts.financials.periods import NOT_ADDITIVE
 from edgar_mcp.contexts.financials.periods import PERIOD_DAYS
 from edgar_mcp.contexts.financials.periods import PeriodType
 from edgar_mcp.contexts.financials.periods import QUARTER_DAYS
@@ -189,7 +190,7 @@ def _company_financials(request: _Request) -> _Answer:
             continue
         words = _PERIOD_WORDS[request.period_type]
         units = {figure.unit for figure in reported.values()}
-        counts = bool(units) and units <= _NOT_ADDITIVE
+        counts = bool(units) and units <= NOT_ADDITIVE
         gaps = [period for period in targets if period.end not in reported]
         uncomputed = [
             period.end for period in gaps if counts and _derived_only(period, request.period_type)
@@ -245,7 +246,6 @@ _PERIOD_WORDS = {
     PeriodType.QUARTERLY: "fiscal quarters",
     PeriodType.TTM: "trailing twelve months",
 }
-_NOT_ADDITIVE = frozenset({"shares", "pure"})
 _SHARE_COUNTS_INSTEAD = {
     PeriodType.ANNUAL: "",
     PeriodType.QUARTERLY: "`annual` gives the fiscal year's.",
@@ -430,9 +430,11 @@ def _period_notes(
     *, company: str, targets: list[FiscalPeriod], period_type: PeriodType
 ) -> list[str]:
     """Notes on fiscal periods that are not one apart: a changed fiscal year or a skipped period."""
-    usual = [PERIOD_DAYS[PeriodType.ANNUAL]]
-    if period_type is not PeriodType.ANNUAL:
-        usual = [QUARTER_DAYS, _TWO_QUARTERS_DAYS]
+    usual = (
+        [PERIOD_DAYS[PeriodType.ANNUAL]]
+        if period_type is PeriodType.ANNUAL
+        else [QUARTER_DAYS, _TWO_QUARTERS_DAYS]
+    )
     odd = [
         (later.end, earlier.end)
         for later, earlier in pairwise(targets)
@@ -476,8 +478,8 @@ def _metric_notes(*, company: str, metric: str, chosen: list[Reported]) -> list[
 
 
 _SHARES_OUTSTANDING = "dei:EntityCommonStockSharesOutstanding"
-# Shares outstanding that grow or shrink by at least this factor between two cover pages are a
-# split or a reverse split. Above the ceiling, a cover page misstated its unit.
+# Shares outstanding that grow or shrink by at least this factor between two cover pages may be
+# a split, a reverse split or a share issuance. Above the ceiling, a cover page misstated its unit.
 _SPLIT_FACTORS = (1.8, 100)
 
 

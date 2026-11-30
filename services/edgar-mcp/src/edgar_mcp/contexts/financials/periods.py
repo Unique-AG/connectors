@@ -28,6 +28,8 @@ _FORMS = {PeriodType.ANNUAL: ANNUAL_FORMS, PeriodType.QUARTERLY: QUARTERLY_FORMS
 # Some retailers' first quarter is 16 weeks.
 YEAR_DAYS = range(350, 381)
 QUARTER_DAYS = range(80, 121)
+# Units whose figures don't add up across periods, so none is derived from others.
+NOT_ADDITIVE = frozenset({"shares", "pure"})
 PERIOD_DAYS = {PeriodType.ANNUAL: YEAR_DAYS, PeriodType.QUARTERLY: QUARTER_DAYS}
 # A fiscal year end is a fourth quarter when a 10-Q quarter ended this close before it, so a
 # company that files no 10-Qs, such as a foreign filer, has no quarters.
