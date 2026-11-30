@@ -9,6 +9,9 @@ permissions: {}
 
 jobs:
   label:
+    concurrency:
+      group: deps-ci-label-${{ github.event.workflow_run.head_branch }}
+      cancel-in-progress: false
     if: >-
       contains(fromJSON('["success", "failure", "timed_out"]'), github.event.workflow_run.conclusion) &&
       (startsWith(github.event.workflow_run.head_branch, 'deps/') ||
@@ -31,5 +34,7 @@ jobs:
           [ "$current" = "$HEAD_SHA" ] || { echo "A newer commit replaced $HEAD_SHA."; exit 0; }
           if [ "$CONCLUSION" = success ]; then add=ai-assisted remove=human-required; else add=human-required remove=ai-assisted; fi
           gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels" -f "labels[]=$add" > /dev/null
-          gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/$remove" > /dev/null 2>&1 || true
+          if ! out=$(gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/$remove" 2>&1); then
+            grep -q "HTTP 404" <<< "$out" || { echo "$out" >&2; exit 1; }
+          fi
           echo "#$NUMBER: $add" >> "$GITHUB_STEP_SUMMARY"

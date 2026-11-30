@@ -55,7 +55,7 @@ The skill `vulna-squash` does the whole job for a dependency PR in one run, in m
 
 ```mermaid
 flowchart TD
-  opened[Event: label dependencies added] --> labels{"Label dependencies, and no agent label or rebuild label?"}
+  opened[Event: label dependencies added] --> labels{"Label dependencies, no rebuild label, and not a findings branch?"}
   labels -->|no| stop[Stop with no change]
   labels -->|yes| assess[Assess the bump with the skill dependency-pr-review]
   assess --> ci{State of the checks}
@@ -63,9 +63,9 @@ flowchart TD
   ci -->|red| cause{"Did the bump cause it, is the fix in scope, and is it attempt 1 or 2?"}
   cause -->|yes| fix[Push a fix, then set the title scope]
   fix --> ci
-  cause -->|no| handoff["Remove ai-assisted, add human-required, then write the Hand-off section with a ticket draft"]
+  cause -->|no| handoff["Write the Hand-off section with a ticket draft"]
   ci -->|timed out or held| handoff
-  verdict -->|safe to merge, or safe with a gap| report[Post one report comment and add ai-assisted]
+  verdict -->|safe to merge, or safe with a gap| report[Post one report comment]
   verdict -->|do not merge, break caused by the bump| handoff
   report --> merge[A person reads the report and merges]
   handoff --> finish[A person finishes the PR]
@@ -77,7 +77,7 @@ flowchart TD
 | Slack | The PR run posts no Slack message. |
 | Limits | The agent never merges, never approves, and never edits a lockfile by hand. |
 | Run again | Comment `/recreate`. The job rebuilds the PR and starts a new run. It deletes the commits of a person and the agent, so use it only when you can discard them. |
-| Run by hand | Remove the agent label. Start an agent session in this repository and say: "Run the skill `vulna-squash` in mode `pr` for PR <number>". |
+| Run by hand | Start an agent session in this repository and say: "Run the skill `vulna-squash` in mode `pr` for PR <number>". |
 
 Only the event "Label added" starts a run. This table shows when a PR gets a new run.
 
@@ -89,11 +89,11 @@ Only the event "Label added" starts a run. This table shows when a PR gets a new
 
 ### The daily findings run
 
-The cron automation `connectors-vulna-patchy` runs the same skill in mode `findings` at 05:00 UTC. It reads the Trivy findings. It skips a package that an open PR with the label `dependencies` already changes, except an operating system package. It opens each fix PR with the labels `dependencies` and `ai-assisted`, so the PR automation stops at its entry check. It opens or refreshes a rebuild PR with the labels `dependencies` and `rebuild`, so the PR automation stops at its entry check. See [Rebuild rules](./image-vulnerabilities.md#rebuild-rules). It posts one Slack message with the PR URLs and the status, or with the reason to stop. See [Patch a finding](./image-vulnerabilities.md#patch-a-finding).
+The cron automation `connectors-vulna-patchy` runs the same skill in mode `findings` at 05:00 UTC. It reads the Trivy findings. It skips a package that an open PR with the label `dependencies` already changes, except an operating system package. It opens each fix PR from a branch `vulna-squash/<batch>` with the label `dependencies`. The PR automation stops at its entry check on that branch. It opens or refreshes a rebuild PR with the labels `dependencies` and `rebuild`, so the PR automation stops at its entry check. See [Rebuild rules](./image-vulnerabilities.md#rebuild-rules). It posts one Slack message with the PR URLs and the status, or with the reason to stop. See [Patch a finding](./image-vulnerabilities.md#patch-a-finding).
 
 ### Hand-off
 
-These causes give the label `human-required`:
+These causes give the result `human-required` in the report:
 
 - The bump caused a breaking change that we use.
 - The CI is red after 2 fix attempts.
@@ -103,7 +103,7 @@ These causes give the label `human-required`:
 
 | Rule | Value |
 |---|---|
-| Labels | The agent removes `ai-assisted` first, so a PR never has both labels. The verdicts "safe to merge" and "safe with a gap" give `ai-assisted`. |
+| Labels | The workflow `deps-ci-label.yaml` sets the label from the `[CI] Gatekeeper` result, not from the verdict. Green CI gives `ai-assisted`. Red CI or a timeout gives `human-required`. It removes the other label, so a PR never has both. The agent sets no label. Read the verdict in the report. |
 | Ticket | The agent never files a Jira ticket. The report gets the section "Hand-off: log a Jira ticket" with a ticket draft (project `UN`, component `mcp-servers`). A person logs it. An assistant can do it from `agentic/skills/jira/SKILL.md`. |
 
 ## Review a dependency PR
@@ -261,9 +261,9 @@ The job lists each ignored update in its summary. Pins are `override-dependencie
 ## Each day
 
 1. List the open dependency PRs: `gh pr list --label dependencies --state open`.
-2. If a PR has the label `ai-assisted`, read the report in its comment. If the verdict is "safe to merge", merge the PR. If the verdict is "safe with a gap", run the check that the report names first.
-3. If a PR has the label `human-required`, read the report. Log the ticket from the draft. Then finish the work.
-4. If a PR has no agent label and a green CI, run the review by hand.
+2. If a PR has the label `ai-assisted`, CI is green. Read the report in its comment. If the verdict is "safe to merge", merge the PR. If the verdict is "safe with a gap", run the check that the report names first.
+3. If a PR has the label `human-required`, CI is red. Read the report. Log the ticket from the draft. Then finish the work.
+4. If a PR has no report comment, run the review by hand.
 5. Read the job summary of the last nightly run. The list "Needs a person" holds what the job cannot update.
 6. Every month, read each pin and override. Remove the entry when upstream fixes the problem.
 
@@ -271,7 +271,7 @@ The job lists each ignored update in its summary. Pins are `override-dependencie
 
 | Problem | What to do |
 |---|---|
-| The agent run crashes. The PR has no agent label. | Run the agent by hand. Comment `/recreate` only if you can discard the commits of a person and the agent. |
+| The agent run crashes. The PR has no report comment. | Run the agent by hand. Comment `/recreate` only if you can discard the commits of a person and the agent. |
 | A fix PR from the agent and a nightly PR change the same package. | Merge the PR that has the fix. Then close the other PR. |
 | A handled PR has a conflict with `main`. The nightly job warns in its summary. | Resolve the conflict, or close the PR to skip that version. |
 | A bump job is red. The job `Bump <slug>` shows the cause as an error annotation. No PR opens. | Read the cause. If a package pins the new version, wait for a release of that package. If other packages move too, put them in one group. |
