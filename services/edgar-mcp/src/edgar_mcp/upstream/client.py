@@ -20,7 +20,6 @@ from pydantic import TypeAdapter
 from pydantic import ValidationError
 
 from edgar_mcp.shared import CachedResponse
-from edgar_mcp.shared import Lease
 from edgar_mcp.shared import RequestPacer
 from edgar_mcp.shared import ResponseCache
 from edgar_mcp.shared import SecBusyError
@@ -32,9 +31,6 @@ from edgar_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
 _THROTTLED = frozenset({403, 429})
-# The download's lease, renewed while data arrives. A stalled download ends at the read timeout.
-_DOWNLOAD_LEASE_SECONDS = 30 * 60
-_RENEW_DOWNLOAD_LEASE_EVERY_SECONDS = 60
 _DOWNLOAD_CHUNK_BYTES = 1 << 20
 # A 1.4 GB file: no limit on the whole read, only on each wait for bytes.
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
@@ -116,23 +112,19 @@ class Upstream:
 
     async def download_companyfacts(self, destination: Path) -> datetime:
         """Streams the SEC's nightly companyfacts.zip, about 1.4 GB of every company's XBRL
-        facts, to `destination`, uncached, and returns its Last-Modified. It is one request: one
-        turn of the pacer, whose lease is renewed while data arrives. An error status or a
-        transport error is an UpstreamError, and what was written stays for the caller to delete.
+        facts, to `destination`, uncached, and returns its Last-Modified. It is one request: it
+        holds a turn of the pacer until the SEC answers, then streams outside it. An error status
+        or a transport error is an UpstreamError, and what was written stays for the caller to
+        delete.
         """
         kind = "bulk_zip"
         request = self._http.build_request("GET", _COMPANYFACTS_ZIP_URL, timeout=_DOWNLOAD_TIMEOUT)
         try:
-            async with self._turn(kind, lease_seconds=_DOWNLOAD_LEASE_SECONDS) as lease:
-                response = await self._http.send(request, stream=True)
-                try:
-                    SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
-                    if response.status_code in _THROTTLED:
-                        await self._throttled(kind, response.status_code)
-                    response.raise_for_status()
-                    await _stream_to(response, destination, lease=lease)
-                finally:
-                    await response.aclose()
+            response = await self._start_stream(request, kind=kind)
+            try:
+                await _stream_to(response, destination)
+            finally:
+                await response.aclose()
         except (SecBusyError, httpx2.HTTPError) as error:
             raise _upstream_error(error) from error
         modified = response.headers.get("last-modified")
@@ -168,21 +160,35 @@ class Upstream:
             fetched_at=datetime.now(UTC),
         )
 
+    async def _start_stream(self, request: httpx2.Request, *, kind: str) -> httpx2.Response:
+        """Sends `request` in a turn of the pacer and gives the turn back once the SEC has
+        answered with its status and headers: the SEC limits how often requests start, not how
+        long a body takes, so a long download holds none of the deployment's turns. The response
+        is open, its body unread, and the caller closes it.
+        """
+        async with self._turn(kind):
+            response = await self._http.send(request, stream=True)
+            try:
+                SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
+                if response.status_code in _THROTTLED:
+                    await self._throttled(kind, response.status_code)
+                response.raise_for_status()
+            except BaseException:
+                await response.aclose()
+                raise
+        return response
+
     @asynccontextmanager
-    async def _turn(
-        self, kind: str, *, lease_seconds: float | None = None
-    ) -> AsyncGenerator[Lease]:
+    async def _turn(self, kind: str) -> AsyncGenerator[None]:
         """The pacer's turn, with how long it took to get it, or to be refused it."""
         loop = asyncio.get_running_loop()
         waiting_since = loop.time()
         async with AsyncExitStack() as turn:
             try:
-                lease = await turn.enter_async_context(
-                    self._pacer.hold(kind, lease_seconds=lease_seconds)
-                )
+                await turn.enter_async_context(self._pacer.hold(kind))
             finally:
                 SEC_PACER_WAIT.labels(kind).observe(loop.time() - waiting_since)
-            yield lease
+            yield
 
     async def _throttled(self, kind: str, status: int) -> None:
         """Pauses every request of the deployment, then raises `SecBusyError`."""
@@ -195,18 +201,10 @@ class Upstream:
         raise SecBusyError(self._throttle_pause_seconds)
 
 
-async def _stream_to(response: httpx2.Response, destination: Path, *, lease: Lease) -> None:
-    """Writes the body to `destination` a chunk at a time, renewing `lease` at most once every
-    `_RENEW_DOWNLOAD_LEASE_EVERY_SECONDS` while chunks keep arriving.
-    """
-    loop = asyncio.get_running_loop()
-    renewed_at = loop.time()
+async def _stream_to(response: httpx2.Response, destination: Path) -> None:
     with destination.open("wb") as file:
         async for chunk in response.aiter_bytes(_DOWNLOAD_CHUNK_BYTES):
             await asyncio.to_thread(file.write, chunk)
-            if loop.time() - renewed_at >= _RENEW_DOWNLOAD_LEASE_EVERY_SECONDS:
-                await lease.renew()
-                renewed_at = loop.time()
 
 
 def _sec_url(url: str) -> httpx2.URL:

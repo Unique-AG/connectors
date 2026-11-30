@@ -55,9 +55,8 @@ _CHUNK_BYTES = 8 << 20
 async def keep_company_facts_loaded(
     *, upstream: Upstream, persistence: Persistence, settings: CompanyFactsSettings
 ) -> None:
-    """Loads companyfacts.zip whenever a load is due, until cancelled. A failed load is logged
-    and tried again later: it runs in the server lifespan, where an error that escapes would stop
-    the server.
+    """Loads companyfacts.zip whenever a load is due, until cancelled. A failure is logged, never
+    raised: in the server lifespan it would stop the server.
     """
     while True:
         try:

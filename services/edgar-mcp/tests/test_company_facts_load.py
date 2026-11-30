@@ -243,33 +243,21 @@ async def test_downloads_the_file_and_deletes_it_once_loaded(
             200, content=zipped, headers={"Last-Modified": "Sun, 29 Nov 2026 06:12:00 GMT"}
         )
 
-    await load(persistence, settings_for(None, downloads), transport=httpx2.MockTransport(sec))
-
-    assert requested == [ZIP_URL]
-    assert list(downloads.iterdir()) == []
-    load_row = store_of(persistence).load
-    assert load_row.loaded_file_modified_at == datetime(2026, 11, 29, 6, 12, tzinfo=UTC)
-    assert 320193 in store_of(persistence).entries
-
-
-async def test_renews_the_download_lease_while_data_arrives(
-    persistence: Persistence, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr("edgar_mcp.upstream.client._RENEW_DOWNLOAD_LEASE_EVERY_SECONDS", 0)
-    zipped = write_zip(tmp_path / "source.zip", (APPLE, NOVEMBER_6)).read_bytes()
-    downloads = tmp_path / "downloads"
-    downloads.mkdir()
     pacer = FakePacer()
 
     await load(
         persistence,
         settings_for(None, downloads),
-        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, content=zipped)),
+        transport=httpx2.MockTransport(sec),
         pacer=pacer,
     )
 
+    assert requested == [ZIP_URL]
     assert pacer.held == ["bulk_zip"]
-    assert pacer.renewals >= 1
+    assert list(downloads.iterdir()) == []
+    load_row = store_of(persistence).load
+    assert load_row.loaded_file_modified_at == datetime(2026, 11, 29, 6, 12, tzinfo=UTC)
+    assert 320193 in store_of(persistence).entries
 
 
 async def test_records_a_failed_download_and_keeps_no_partial_file(

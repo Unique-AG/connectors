@@ -27,7 +27,6 @@ from edgar_mcp.persistence import LoadDueRule
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PostgresSignInStateTable
 from edgar_mcp.shared import CachedResponse
-from edgar_mcp.shared import Lease
 from edgar_mcp.shared import SecBusyError
 from edgar_mcp.upstream import SecRetrySettings
 from edgar_mcp.upstream import UpstreamSettings
@@ -110,28 +109,16 @@ class FakePacer:
         self.held: list[str] = []
         self.pauses: list[float] = []
         self.busy_for: float | None = None
-        self.renewals: int = 0
 
     @asynccontextmanager
-    async def hold(
-        self, kind: str, /, *, lease_seconds: float | None = None
-    ) -> AsyncGenerator[Lease]:
-        del lease_seconds
+    async def hold(self, kind: str, /) -> AsyncGenerator[None]:
         if self.busy_for is not None:
             raise SecBusyError(self.busy_for)
         self.held.append(kind)
-        yield _FakeLease(self)
+        yield
 
     async def pause(self, seconds: float, /) -> None:
         self.pauses.append(seconds)
-
-
-class _FakeLease:
-    def __init__(self, pacer: FakePacer) -> None:
-        self._pacer: FakePacer = pacer
-
-    async def renew(self) -> None:
-        self._pacer.renewals += 1
 
 
 class FakeCompanyFactsStore:

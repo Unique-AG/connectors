@@ -17,7 +17,6 @@ from alembic.config import Config
 import httpx2
 from pydantic import SecretStr
 import pytest
-from sqlalchemy import func
 from sqlalchemy import insert
 from sqlalchemy import select
 from sqlalchemy import text
@@ -41,6 +40,8 @@ from edgar_mcp.persistence.models import SecRequestLeaseRow
 from edgar_mcp.persistence.models import SecResponseRow
 from edgar_mcp.shared import CachedResponse
 from edgar_mcp.shared import SecBusyError
+from edgar_mcp.upstream import open_upstream
+from edgar_mcp.upstream import UpstreamSettings
 
 _SERVICE_ROOT = Path(__file__).parent.parent
 
@@ -432,17 +433,35 @@ async def test_records_the_end_of_an_attempt_only_under_its_own_claim(
     ) == (later, None, None)
 
 
-async def test_renewing_a_lease_moves_its_expiry_a_full_lease_from_now(
-    persistence: Persistence,
+@pytest.mark.usefixtures("persistence")
+async def test_the_companyfacts_download_frees_its_turn_while_the_body_streams(
+    open_one: OpenPersistence, tmp_path: Path
 ) -> None:
-    async with persistence.pacer.hold("bulk_zip", lease_seconds=1800) as lease:
-        async with persistence.database() as session:
-            before = await session.scalar(select(SecRequestLeaseRow.expires_at))
-        await lease.renew()
-        async with persistence.database() as session:
-            after = await session.scalar(select(SecRequestLeaseRow.expires_at))
-            now = await session.scalar(select(func.now()))
+    first_chunk_sent, finish = asyncio.Event(), asyncio.Event()
 
-    assert before is not None and after is not None and now is not None
-    assert after >= before
-    assert timedelta(minutes=29) < after - now <= timedelta(minutes=30)
+    async def body() -> AsyncGenerator[bytes]:
+        yield b"first"
+        first_chunk_sent.set()
+        await finish.wait()
+        yield b"last"
+
+    sec = httpx2.MockTransport(lambda _: httpx2.Response(200, content=body()))
+    settings = UpstreamSettings(
+        user_agent="Example Inc. admin@example.com",
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+    destination = tmp_path / "companyfacts.zip"
+    async with (
+        open_one(max_concurrent_requests=1, tool_wait_seconds=0.5) as persistence,
+        open_upstream(
+            settings, sec, cache=persistence.response_cache, pacer=persistence.pacer
+        ) as upstream,
+    ):
+        download = asyncio.create_task(upstream.download_companyfacts(destination))
+        await first_chunk_sent.wait()
+        async with persistence.pacer.hold("document"):
+            assert not download.done()
+        finish.set()
+        await download
+
+    assert destination.read_bytes() == b"firstlast"

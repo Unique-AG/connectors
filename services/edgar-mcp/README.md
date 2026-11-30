@@ -63,16 +63,20 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 
 Financial figures are served from Postgres, never fetched per question. The SEC recompiles
 `companyfacts.zip` (about 1.4 GB, every company's XBRL facts) nightly. After 03:30 New York
-time, and at startup when the last load is older, one process claims the load in
-`bulk_load_state`, downloads the file to `COMPANY_FACTS_DOWNLOAD_DIR`, writes each company whose
-entry changed into `company_facts`, and deletes the file. A failed load is tried again an hour
-later. The `edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last
+time, and at startup when no load has succeeded since, one process claims the load in
+`company_facts_load`, downloads the file to `COMPANY_FACTS_DOWNLOAD_DIR`, writes each company
+whose entry changed into `company_facts`, and deletes the file. A failed load is tried again an
+hour later. The `edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last
 succeeded.
 
-Companies are read and written a chunk of about 8 MB at a time, so memory never holds the file.
-Each company's JSON is stored gzipped, copied from the ZIP's own deflate stream once its CRC-32
-checks out, rather than compressed again: the first load of all 20,629 companies takes seconds,
-and the table is about the ZIP's size.
+The download is one SEC request: it takes a turn of the pacer like any other, and gives it back
+once the SEC answers, so the minutes the body takes to stream hold none of the deployment's turns.
+
+Companies are walked one at a time from the ZIP's directory, and read and written a chunk of about
+8 MB at a time, so memory never holds the file. Each entry's CRC-32 is checked before it is
+stored. A deflated entry is stored as a gzip body that copies its deflate stream, rather than
+compressing it again, and the few stored (uncompressed) entries are gzipped. The first load of all
+20,629 companies takes seconds, and the table is about the ZIP's size.
 
 Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
 it.
