@@ -22,6 +22,9 @@ from edgar_mcp.contexts.financials import GetFinancialsResult
 from edgar_mcp.contexts.financials import PeriodType
 from edgar_mcp.contexts.financials import TooManyValuesError
 from edgar_mcp.contexts.financials import UnknownMetricError
+from edgar_mcp.contexts.holdings import FundHoldingsResult
+from edgar_mcp.contexts.holdings import FundNotFoundError
+from edgar_mcp.contexts.holdings import get_fund_holdings
 from edgar_mcp.contexts.holdings import get_institutional_holdings
 from edgar_mcp.contexts.holdings import InstitutionalHoldingsResult
 from edgar_mcp.contexts.holdings import InvalidPeriodError
@@ -37,6 +40,8 @@ __all__ = [
     "FilingNotFoundError",
     "FindCompanyResult",
     "FindMetricsResult",
+    "FundHoldingsResult",
+    "FundNotFoundError",
     "GetFilingResult",
     "GetFinancialsResult",
     "InstitutionalHoldingsResult",
@@ -55,6 +60,7 @@ __all__ = [
     "find_metrics",
     "get_filing",
     "get_financials",
+    "get_fund_holdings",
     "get_institutional_holdings",
     "keep_company_facts_loaded",
     "list_filings",

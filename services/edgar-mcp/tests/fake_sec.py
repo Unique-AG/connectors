@@ -161,7 +161,8 @@ class FakeSec:
         if (
             page := FILING_PAGES.get(str(request.url), self.pages.get(str(request.url)))
         ) is not None:
-            return httpx2.Response(200, content=page, headers={"Content-Type": "text/html"})
+            kind = "application/xml" if page.startswith(b"<?xml") else "text/html"
+            return httpx2.Response(200, content=page, headers={"Content-Type": kind})
         answer = self.answers.get(str(request.url))
         if answer is None:
             return httpx2.Response(404)

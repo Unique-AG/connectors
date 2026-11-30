@@ -33,6 +33,8 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
+from edgar_mcp.upstream.nport import parse_series_filings
+from edgar_mcp.upstream.nport import SeriesFilings
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityPage
 from edgar_mcp.upstream.responses import Fetched
@@ -58,6 +60,7 @@ _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/com
 _DAY = 24 * 60 * 60
 # A filing never changes: its pages are kept until the cache's size cap evicts them.
 _YEAR = 365 * _DAY
+_SERIES_ID = re.compile(r"S\d{9}")
 _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HALF_HOUR = 30 * 60
 _SEC_ERROR_PAGE = re.compile(
@@ -193,6 +196,26 @@ class Upstream:
             _SEARCH_PAGE,
             kind="full_text_search",
             ttl_seconds=_HALF_HOUR,
+        )
+
+    async def series_filings(self, series_id: str, *, form: str) -> Fetched[SeriesFilings | None]:
+        """The filings of `form` (and its amendments) a fund series filed, newest first, with
+        the trust that files them; None for a series the SEC doesn't know. Kept half an hour.
+        """
+        assert _SERIES_ID.fullmatch(series_id), series_id
+        url = httpx2.URL(
+            "https://www.sec.gov/cgi-bin/browse-edgar",
+            params={
+                "action": "getcompany",
+                "CIK": series_id,
+                "type": form,
+                "owner": "include",
+                "count": "40",
+                "output": "atom",
+            },
+        )
+        return await self._get(
+            str(url), _read_series_filings, kind="series_filings", ttl_seconds=_HALF_HOUR
         )
 
     async def entity_search(self, name: str) -> Fetched[EntityPage]:
@@ -446,6 +469,17 @@ def _document(cik: int, accession: str, file: str) -> str:
     if not _FILE_NAME.fullmatch(file):
         raise ValueError(f"{file} is not a document name")
     return f"{_archive(cik, accession)}/{file}"
+
+
+def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | None]:
+    # The SEC answers an unknown series with its HTML search page.
+    if response.content_type.startswith("text/html"):
+        return Fetched(value=None, fetched_at=response.fetched_at)
+    try:
+        filings = parse_series_filings(response.body)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a filing feed") from error
+    return Fetched(value=filings, fetched_at=response.fetched_at)
 
 
 def _archive(cik: int, accession: str) -> str:

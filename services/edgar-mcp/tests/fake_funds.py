@@ -1,0 +1,141 @@
+"""Funds' N-PORT-P reports in the SEC's shapes: a series of a large trust found through its own
+filing feed, a trust that is one fund (as SPY's is), and a trust that files for two funds.
+"""
+
+from tests.fake_sec import filing_columns
+
+VANGUARD_CIK = 36405
+TOTAL_MARKET = "S000002848"
+TOTAL_MARKET_Q3 = "0000036405-26-000700"
+TOTAL_MARKET_Q2 = "0000036405-26-000500"
+SPY_CIK = 884394
+SPY_Q3 = "0001410368-26-123764"
+SPY_Q2 = "0001410368-26-089410"
+TWO_FUND_TRUST_CIK = 1234600
+
+
+def feed_url(series_id: str) -> str:
+    return (
+        "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK="
+        f"{series_id}&type=NPORT-P&owner=include&count=40&output=atom"
+    )
+
+
+def _feed(cik: int, name: str, filings: list[tuple[str, str]]) -> bytes:
+    entries = "".join(
+        f'<entry><content type="text/xml"><accession-number>{accession}</accession-number>'
+        f"<filing-date>{filed}</filing-date><filing-href>https://www.sec.gov/Archives/edgar/data/"
+        f"{cik}/{accession.replace('-', '')}/{accession}-index.htm</filing-href>"
+        "<filing-type>NPORT-P</filing-type></content></entry>"
+        for accession, filed in filings
+    )
+    return (
+        '<?xml version="1.0" encoding="ISO-8859-1" ?><feed xmlns="http://www.w3.org/2005/Atom">'
+        f"<company-info><cik>{cik:010}</cik><conformed-name>{name}</conformed-name>"
+        f"</company-info>{entries}</feed>"
+    ).encode()
+
+
+def _holding(name: str, cusip: str, *, value: float, percent: float) -> str:
+    return (
+        f"<invstOrSec><name>{name}</name><title>{name.upper()}</title><cusip>{cusip}</cusip>"
+        f'<identifiers><isin value="US{cusip}0"/></identifiers><balance>1000.00</balance>'
+        f"<units>NS</units><curCd>USD</curCd><valUSD>{value}</valUSD><pctVal>{percent}</pctVal>"
+        "<payoffProfile>Long</payoffProfile><assetCat>EC</assetCat><issuerCat>CORP</issuerCat>"
+        "<invCountry>US</invCountry></invstOrSec>"
+    )
+
+
+def nport(
+    *, series: tuple[str, str] | None, period: str, net_assets: float, holdings: list[str]
+) -> bytes:
+    """`series`: its name and id; None for a trust that is one fund, which writes `N/A`."""
+    name, series_id = series or ("N/A", "")
+    return (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<edgarSubmission xmlns="http://www.sec.gov/edgar/nport"><formData><genInfo>'
+        f"<regName>EXAMPLE TRUST</regName><seriesName>{name}</seriesName>"
+        + (f"<seriesId>{series_id}</seriesId>" if series_id else "")
+        + f"<repPdEnd>2026-12-31</repPdEnd><repPdDate>{period}</repPdDate></genInfo>"
+        f"<fundInfo><totAssets>{net_assets + 10}</totAssets><netAssets>{net_assets}</netAssets>"
+        f"</fundInfo><invstOrSecs>{''.join(holdings)}</invstOrSecs></formData></edgarSubmission>"
+    ).encode()
+
+
+def _document(cik: int, accession: str) -> str:
+    folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
+    return f"{folder}/primary_doc.xml"
+
+
+HOLDINGS = [
+    _holding("Contoso Ltd", "987654321", value=300.0, percent=30.0),
+    _holding("Northwind Traders", "123456789", value=500.0, percent=50.0),
+    _holding("Fabrikam Inc", "111111111", value=200.0, percent=20.0),
+]
+TOTAL_MARKET_NAME = ("EXAMPLE TOTAL MARKET INDEX FUND", TOTAL_MARKET)
+
+FUND_PAGES: dict[str, bytes] = {
+    feed_url(TOTAL_MARKET): _feed(
+        VANGUARD_CIK,
+        "VANGUARD INDEX FUNDS",
+        [(TOTAL_MARKET_Q3, "2026-11-27"), (TOTAL_MARKET_Q2, "2026-08-28")],
+    ),
+    feed_url("S000999999"): b"<!DOCTYPE HTML><html><title>Company Information:</title></html>",
+    _document(VANGUARD_CIK, TOTAL_MARKET_Q3): nport(
+        series=TOTAL_MARKET_NAME, period="2026-09-30", net_assets=1000.0, holdings=HOLDINGS
+    ),
+    _document(VANGUARD_CIK, TOTAL_MARKET_Q2): nport(
+        series=TOTAL_MARKET_NAME, period="2026-06-30", net_assets=900.0, holdings=HOLDINGS[:1]
+    ),
+    _document(SPY_CIK, SPY_Q3): nport(
+        series=None, period="2026-09-30", net_assets=800.0, holdings=HOLDINGS[1:]
+    ),
+    _document(SPY_CIK, SPY_Q2): nport(
+        series=None, period="2026-06-30", net_assets=700.0, holdings=HOLDINGS[:2]
+    ),
+}
+
+
+def _trust(
+    cik: int, name: str, *, ticker: str | None, rows: list[tuple[str, str, str]]
+) -> dict[str, object]:
+    return {
+        "cik": f"{cik:010}",
+        "name": name,
+        "tickers": [ticker] if ticker else [],
+        "filings": {
+            "recent": filing_columns(
+                [
+                    (
+                        accession,
+                        filed,
+                        period,
+                        "NPORT-P",
+                        "",
+                        "xslFormNPORT-P_X01/primary_doc.xml",
+                        "",
+                    )
+                    for accession, filed, period in rows
+                ]
+            )
+        },
+    }
+
+
+FUND_SUBMISSIONS = {
+    f"https://data.sec.gov/submissions/CIK{SPY_CIK:010}.json": _trust(
+        SPY_CIK,
+        "SPDR S&P 500 ETF TRUST",
+        ticker="SPY",
+        rows=[(SPY_Q3, "2026-11-25", "2026-09-30"), (SPY_Q2, "2026-08-28", "2026-06-30")],
+    ),
+    f"https://data.sec.gov/submissions/CIK{TWO_FUND_TRUST_CIK:010}.json": _trust(
+        TWO_FUND_TRUST_CIK,
+        "EXAMPLE TWO FUND TRUST",
+        ticker=None,
+        rows=[
+            ("0001234600-26-000002", "2026-11-25", "2026-09-30"),
+            ("0001234600-26-000001", "2026-11-25", "2026-09-30"),
+        ],
+    ),
+}

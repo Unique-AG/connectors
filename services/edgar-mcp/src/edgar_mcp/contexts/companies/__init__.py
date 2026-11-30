@@ -6,6 +6,7 @@ from edgar_mcp.contexts.companies.models import CompanyNotFoundError
 from edgar_mcp.contexts.companies.models import CompanyRef
 from edgar_mcp.contexts.companies.models import Filer
 from edgar_mcp.contexts.companies.resolve_company import main_tickers
+from edgar_mcp.contexts.companies.resolve_company import normalize_ticker
 from edgar_mcp.contexts.companies.resolve_company import resolve_cik
 
 __all__ = [
@@ -15,5 +16,6 @@ __all__ = [
     "FindCompanyResult",
     "find_company",
     "main_tickers",
+    "normalize_ticker",
     "resolve_cik",
 ]

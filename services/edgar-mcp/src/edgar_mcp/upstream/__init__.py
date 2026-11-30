@@ -9,6 +9,10 @@ from edgar_mcp.upstream.client import Upstream
 from edgar_mcp.upstream.client import UpstreamError
 from edgar_mcp.upstream.filing_index import FilingDocument
 from edgar_mcp.upstream.filing_index import FilingIndex
+from edgar_mcp.upstream.nport import NportHolding
+from edgar_mcp.upstream.nport import NportReport
+from edgar_mcp.upstream.nport import parse_nport
+from edgar_mcp.upstream.nport import SeriesFilings
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityHit
 from edgar_mcp.upstream.responses import Fetched
@@ -34,10 +38,13 @@ __all__ = [
     "FilingIndex",
     "FilingColumns",
     "FundTicker",
+    "NportHolding",
+    "NportReport",
     "SearchHit",
     "SearchPage",
     "SearchSource",
     "SecRetrySettings",
+    "SeriesFilings",
     "Submissions",
     "SubmissionsFile",
     "ThirteenFCover",

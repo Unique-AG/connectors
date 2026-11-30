@@ -1,13 +1,16 @@
-"""Form 13F-HR's cover and information table as XML, tags matched by local name."""
+"""Form 13F-HR's cover and information table, as the SEC stores them since 2013."""
 
 from datetime import date
 from datetime import datetime
 import re
 from xml.etree.ElementTree import Element
-from xml.etree.ElementTree import fromstring
-from xml.etree.ElementTree import ParseError
 
 from pydantic import BaseModel
+
+from edgar_mcp.upstream.xml_document import child
+from edgar_mcp.upstream.xml_document import local_name
+from edgar_mcp.upstream.xml_document import text_of
+from edgar_mcp.upstream.xml_document import xml_root
 
 # The information table's root element, near the start of the document.
 _TABLE_ROOT = re.compile(rb"<(?:[\w.-]+:)?informationTable[\s>]")
@@ -50,30 +53,30 @@ class ThirteenFHolding(BaseModel):
 
 def parse_cover(raw: bytes) -> ThirteenFCover:
     """Raises ValueError for a document that is not a 13F `primary_doc.xml`."""
-    root = _root(raw)
-    cover = _child(root, "coverPage", "formData")
-    period = _text(cover, "reportCalendarOrQuarter")
+    root = xml_root(raw)
+    cover = child(root, "coverPage", "formData")
+    period = text_of(cover, "reportCalendarOrQuarter")
     if cover is None or period is None:
         raise ValueError("not a 13F cover page")
-    summary = _child(root, "summaryPage", "formData")
-    is_amendment = (_text(cover, "isAmendment") or "").lower() == "true"
-    others = _child(cover, "otherManagersInfo")
+    summary = child(root, "summaryPage", "formData")
+    is_amendment = (text_of(cover, "isAmendment") or "").lower() == "true"
+    others = child(cover, "otherManagersInfo")
     reporting: list[Element] = list(others) if others is not None else []
     return ThirteenFCover(
-        manager=_text(_child(cover, "filingManager"), "name") or "",
+        manager=text_of(child(cover, "filingManager"), "name") or "",
         period=datetime.strptime(period, "%m-%d-%Y").date(),
-        report_type=_text(cover, "reportType"),
-        amendment_type=_text(_child(cover, "amendmentInfo"), "amendmentType")
+        report_type=text_of(cover, "reportType"),
+        amendment_type=text_of(child(cover, "amendmentInfo"), "amendmentType")
         if is_amendment
         else None,
         reporting_managers=[
             name
             for manager in reporting
-            if _local(manager.tag) == "otherManager" and (name := _text(manager, "name"))
+            if local_name(manager.tag) == "otherManager" and (name := text_of(manager, "name"))
         ],
-        entries=_int(_text(summary, "tableEntryTotal")),
-        total_value=_int(_text(summary, "tableValueTotal")),
-        confidential_omitted=(_text(summary, "isConfidentialOmitted") or "").lower() == "true",
+        entries=_int(text_of(summary, "tableEntryTotal")),
+        total_value=_int(text_of(summary, "tableValueTotal")),
+        confidential_omitted=(text_of(summary, "isConfidentialOmitted") or "").lower() == "true",
     )
 
 
@@ -84,58 +87,29 @@ def looks_like_information_table(raw: bytes) -> bool:
 
 def parse_information_table(raw: bytes) -> list[ThirteenFHolding]:
     """Every row, in the filer's order. Raises ValueError for a document that is not one."""
-    root = _root(raw)
-    if _local(root.tag) != "informationTable":
+    root = xml_root(raw)
+    if local_name(root.tag) != "informationTable":
         raise ValueError("not a 13F information table")
-    return [_holding(row) for row in root if _local(row.tag) == "infoTable"]
+    return [_holding(row) for row in root if local_name(row.tag) == "infoTable"]
 
 
 def _holding(row: Element) -> ThirteenFHolding:
-    amount = _child(row, "shrsOrPrnAmt")
-    voting = _child(row, "votingAuthority")
+    amount = child(row, "shrsOrPrnAmt")
+    voting = child(row, "votingAuthority")
     return ThirteenFHolding(
-        issuer=_text(row, "nameOfIssuer") or "",
-        title_of_class=_text(row, "titleOfClass") or "",
-        cusip=_text(row, "cusip") or "",
-        value=_int(_text(row, "value")) or 0,
-        amount=_int(_text(amount, "sshPrnamt")) or 0,
-        amount_type=_text(amount, "sshPrnamtType") or "SH",
-        put_call=_text(row, "putCall"),
-        discretion=_text(row, "investmentDiscretion") or "",
-        other_managers=_text(row, "otherManager"),
-        voting_sole=_int(_text(voting, "Sole")) or 0,
-        voting_shared=_int(_text(voting, "Shared")) or 0,
-        voting_none=_int(_text(voting, "None")) or 0,
+        issuer=text_of(row, "nameOfIssuer") or "",
+        title_of_class=text_of(row, "titleOfClass") or "",
+        cusip=text_of(row, "cusip") or "",
+        value=_int(text_of(row, "value")) or 0,
+        amount=_int(text_of(amount, "sshPrnamt")) or 0,
+        amount_type=text_of(amount, "sshPrnamtType") or "SH",
+        put_call=text_of(row, "putCall"),
+        discretion=text_of(row, "investmentDiscretion") or "",
+        other_managers=text_of(row, "otherManager"),
+        voting_sole=_int(text_of(voting, "Sole")) or 0,
+        voting_shared=_int(text_of(voting, "Shared")) or 0,
+        voting_none=_int(text_of(voting, "None")) or 0,
     )
-
-
-def _root(raw: bytes) -> Element:
-    # The standard parser fetches no external entity, and expat 2.4+ refuses entity bombs.
-    try:
-        return fromstring(raw)
-    except ParseError as error:
-        raise ValueError("not XML") from error
-
-
-def _local(tag: str) -> str:
-    return tag.rsplit("}", 1)[-1].rsplit(":", 1)[-1]
-
-
-def _child(parent: Element | None, name: str, via: str | None = None) -> Element | None:
-    """`parent`'s child `name`, or its grandchild through `via` when there is one."""
-    if parent is None:
-        return None
-    holder = _child(parent, via) if via is not None else None
-    return next(
-        (child for child in (parent if holder is None else holder) if _local(child.tag) == name),
-        None,
-    )
-
-
-def _text(parent: Element | None, name: str) -> str | None:
-    child = _child(parent, name)
-    text = (child.text or "").strip() if child is not None else ""
-    return text or None
 
 
 def _int(text: str | None) -> int | None:
