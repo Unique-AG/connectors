@@ -10,6 +10,7 @@ from enum import StrEnum
 from pydantic import BaseModel
 
 from edgar_mcp.contexts.financials.facts_json import CompanyFactsJson
+from edgar_mcp.contexts.financials.facts_json import Concept
 from edgar_mcp.contexts.financials.facts_json import Fact
 from edgar_mcp.contexts.financials.facts_json import find_concept
 
@@ -171,6 +172,7 @@ def concept_values(
     ends = {period.end for period in periods}
     fourth = {period.end for period in periods if period.fourth_quarter}
     period_of_filing = {period.accession: period.end for period in periods if period.own}
+    instants = holds_instants(concept)
     by_period: dict[date, dict[str, list[Fact]]] = defaultdict(lambda: defaultdict(list))
     for unit, rows in concept.units.items():
         for fact in rows:
@@ -181,6 +183,7 @@ def concept_values(
                 fourth=fourth,
                 period_of_filing=period_of_filing,
                 cover=name.startswith(f"{_COVER_TAXONOMY}:"),
+                instants=instants,
             )
             if period is not None:
                 by_period[period][unit].append(fact)
@@ -211,11 +214,12 @@ def _period_of(
     fourth: set[date],
     period_of_filing: dict[str, date],
     cover: bool,
+    instants: bool,
 ) -> date | None:
     """The fiscal period `fact` reports, or None. A cover-page figure is its filing's period's."""
     if cover:
         return period_of_filing.get(fact.accn)
-    if fact.end not in ends:
+    if fact.end not in ends or (fact.start is None and not instants):
         return None
     if fact.end in fourth:
         return fact.end if _is_fourth_quarter(fact) else None
@@ -229,6 +233,12 @@ def _is_fourth_quarter(fact: Fact) -> bool:
     if fact.start is None:
         return fact.form in ANNUAL_FORMS
     return (fact.end - fact.start).days in QUARTER_DAYS
+
+
+def holds_instants(concept: Concept) -> bool:
+    """Whether most of its figures are at a date, as a balance is: a flow's instant is mistagged."""
+    facts = [fact for rows in concept.units.values() for fact in rows]
+    return 2 * sum(fact.start is None for fact in facts) > len(facts)
 
 
 def main_unit(units: Mapping[str, list[Fact]]) -> str:

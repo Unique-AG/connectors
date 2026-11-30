@@ -1,3 +1,4 @@
+from datetime import date
 from datetime import datetime
 from datetime import UTC
 
@@ -12,6 +13,7 @@ from tests.conftest import CallTool
 from tests.fake_facts import annual
 from tests.fake_facts import apple_facts
 from tests.fake_facts import concept
+from tests.fake_facts import contract_revenue_rows
 from tests.fake_facts import EMPTY_FACTS
 from tests.fake_facts import entry
 from tests.fake_facts import fact
@@ -735,3 +737,74 @@ async def test_judges_a_bank_by_the_fiscal_year_of_a_derived_fourth_quarter(
 
     assert figures(result) == []
     assert [m.reason for m in financials(result).missing] == ["metric_not_reported"]
+
+
+def with_revenue_rows(persistence: Persistence, rows: list[dict[str, object]]) -> None:
+    load(
+        persistence,
+        apple_facts(
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept("Revenue", "USD", rows)
+        ),
+    )
+
+
+async def test_keeps_a_flows_mistagged_instant_from_answering_a_fourth_quarter(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    year_as_instant = fact("2026-09-26", 478_834_000_000, accession, filed=filed)
+    with_revenue_rows(persistence, [*contract_revenue_rows(), year_as_instant])
+
+    quarterly = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 1},
+    )
+    ttm = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 20},
+    )
+
+    assert [(v.period_start, v.value) for v in financials(quarterly).values] == [
+        (date(2026, 6, 28), 114_477_000_000)
+    ]
+    assert [v.value for v in financials(ttm).values][:2] == [478_834_000_000, 466_823_000_000]
+
+
+async def test_keeps_a_flows_mistagged_instant_from_answering_a_10_q_quarter(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_QS["2026-06-27"]
+    repeated_as_instant = fact("2026-03-28", 254_940_000_000, accession, form="10-Q", filed=filed)
+    with_revenue_rows(persistence, [*contract_revenue_rows(), repeated_as_instant])
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert [v.value for v in financials(result).values] == [478_834_000_000, 466_823_000_000]
+
+
+async def test_sums_no_trailing_twelve_months_from_quarters_that_overlap(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    rows = [
+        quarter("2026-03-28", 111_184_000_000, start="2025-12-01")
+        if row["end"] == "2026-03-28" and row.get("start") == "2025-12-28"
+        else row
+        for row in contract_revenue_rows()
+    ]
+    with_revenue_rows(persistence, rows)
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert [v.period_end.isoformat() for v in financials(result).values] == ["2026-09-26"]
+    assert [(m.reason, m.message) for m in financials(result).missing] == [
+        (
+            "no_data_for_periods",
+            "Apple Inc. reported no revenue for the trailing twelve months ending 2026-06-27.",
+        )
+    ]

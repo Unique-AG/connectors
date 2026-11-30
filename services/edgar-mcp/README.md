@@ -107,6 +107,10 @@ counts; 52- and 53-week years and 16-week quarters included.
 - **Each period takes the latest filing that reports it**, so a restatement replaces the original
   and a figure a later 10-K repeats links to that 10-K. The notes say so.
 
+A figure at a date answers its period only for a concept most of whose figures are at a date, as
+a balance's are. A flow such as net income or dividends paid that a filing tagged at a date
+answers nothing.
+
 A metric without a figure for one of the periods shows as a gap in `missing`; an older year never
 stands in for it.
 
@@ -152,8 +156,8 @@ computed here, carries `derived: true`, and says how in `derivation`:
 - **A quarter a 10-Q gives only from the year's start**, as cash flows are, is its six or nine
   months less the previous 10-Q's three or six from the same start.
 - **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
-  and otherwise the sum of the four quarters to it, reported or derived, in one unit and spanning
-  a year.
+  and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
+  starting where the one before ends, and spanning a year.
 - **Share counts** are never derived, since they don't add up. Per-share figures add up only
   roughly, and their `derivation` says so.
 

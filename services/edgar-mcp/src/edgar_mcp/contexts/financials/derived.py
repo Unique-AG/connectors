@@ -2,6 +2,7 @@
 
 from datetime import date
 from datetime import timedelta
+from itertools import pairwise
 
 from pydantic import BaseModel
 
@@ -11,6 +12,7 @@ from edgar_mcp.contexts.financials.facts_json import find_concept
 from edgar_mcp.contexts.financials.periods import ANNUAL_FORMS
 from edgar_mcp.contexts.financials.periods import concept_values
 from edgar_mcp.contexts.financials.periods import FiscalPeriod
+from edgar_mcp.contexts.financials.periods import holds_instants
 from edgar_mcp.contexts.financials.periods import main_unit
 from edgar_mcp.contexts.financials.periods import merge_concepts
 from edgar_mcp.contexts.financials.periods import PeriodType
@@ -24,8 +26,8 @@ from edgar_mcp.contexts.financials.periods import YEAR_DAYS
 _YEAR_TO_DATE_DAYS = range(150, 301)
 _EARLIER_YEAR_TO_DATE_DAYS = range(80, 230)
 _NINE_MONTHS_DAYS = range(240, 301)
-# A fiscal year and its nine months start on the same day; a few filers tag them a day or two
-# apart.
+# A fiscal year and its nine months start on the same day, and a quarter the day after the one
+# before ends; a few filers tag them a day or two apart.
 _SAME_START = timedelta(days=7)
 _NOT_ADDITIVE = frozenset({"shares", "pure"})
 _APPROXIMATE = "; approximate, as per-share figures do not add up exactly"
@@ -91,11 +93,11 @@ def _twelve_months(
         latest.unit in _NOT_ADDITIVE
         or len(four) < 4
         or any(figure.unit != latest.unit for figure in four)
+        or not all(_follows(later.fact, earlier.fact) for later, earlier in pairwise(four))
     ):
         return None
     first = four[-1].fact
-    assert first.start is not None, "a quarter is a duration"
-    if (end - first.start).days not in YEAR_DAYS:
+    if first.start is None or (end - first.start).days not in YEAR_DAYS:
         return None
     ends = ", ".join(figure.fact.end.isoformat() for figure in reversed(four))
     return latest.model_copy(
@@ -110,6 +112,11 @@ def _twelve_months(
     )
 
 
+def _follows(later: Fact, earlier: Fact) -> bool:
+    """Whether `later` starts where `earlier` ends, so the two leave no gap and don't overlap."""
+    return later.start is not None and timedelta(0) <= later.start - earlier.end <= _SAME_START
+
+
 def _quarters(
     facts: CompanyFactsJson, *, name: str, periods: list[FiscalPeriod], wanted: set[date]
 ) -> dict[date, Reported]:
@@ -120,7 +127,7 @@ def _quarters(
         return reported
     unit = main_unit(concept.units)
     durations = [fact for fact in concept.units[unit] if fact.start is not None]
-    if unit in _NOT_ADDITIVE or not durations:
+    if unit in _NOT_ADDITIVE or not durations or holds_instants(concept):
         return reported
     derived = dict(reported)
     for period in periods:

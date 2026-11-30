@@ -93,12 +93,12 @@ REVENUE = {
 }
 
 
-def apple_facts(
-    shares_outstanding: list[dict[str, object]] | None = None, /, **replaced: dict[str, object]
-) -> dict[str, object]:
-    """Apple's facts, with other cover-page share counts and the us-gaap concepts in `replaced`."""
-    later = ["2023-09-30", "2024-09-28", "2025-09-27", "2026-09-26"]
-    quarter_rows = [
+LATER_TEN_KS = ["2023-09-30", "2024-09-28", "2025-09-27", "2026-09-26"]
+
+
+def contract_revenue_rows() -> list[dict[str, object]]:
+    """Apple's revenue as its 10-Ks since 2023 and its 10-Qs report it."""
+    return annual(REVENUE, reported_in=LATER_TEN_KS) + [
         quarter(end, value, start=start)
         for start, end, value in [
             ("2025-03-30", "2025-06-28", 94_036_000_000),
@@ -110,6 +110,12 @@ def apple_facts(
             ("2025-09-28", "2026-06-27", 364_357_000_000),
         ]
     ]
+
+
+def apple_facts(
+    shares_outstanding: list[dict[str, object]] | None = None, /, **replaced: dict[str, object]
+) -> dict[str, object]:
+    """Apple's facts, with other cover-page share counts and the us-gaap concepts in `replaced`."""
     gaap: dict[str, object] = {
         "SalesRevenueNet": concept(
             "Sales Revenue, Net",
@@ -120,7 +126,7 @@ def apple_facts(
         "RevenueFromContractWithCustomerExcludingAssessedTax": concept(
             "Revenue from Contract with Customer, Excluding Assessed Tax",
             "USD",
-            annual(REVENUE, reported_in=later) + quarter_rows,
+            contract_revenue_rows(),
         ),
         "Assets": concept(
             "Assets",
@@ -145,7 +151,10 @@ def apple_facts(
         "EarningsPerShareDiluted": concept(
             "Earnings Per Share, Diluted",
             "USD/shares",
-            annual({"2024-09-28": 6.08, "2025-09-27": 7.46, "2026-09-26": 8.95}, reported_in=later),
+            annual(
+                {"2024-09-28": 6.08, "2025-09-27": 7.46, "2026-09-26": 8.95},
+                reported_in=LATER_TEN_KS,
+            ),
         ),
     }
     shares = concept(
