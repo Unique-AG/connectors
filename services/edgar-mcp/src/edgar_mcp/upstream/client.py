@@ -31,6 +31,8 @@ from edgar_mcp.telemetry import SEC_CACHE_LOOKUPS
 from edgar_mcp.telemetry import SEC_PACER_WAIT
 from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
+from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
+from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.nport import looks_like_nport
@@ -257,6 +259,21 @@ class Upstream:
             return await asyncio.to_thread(parse_ownership, response.body)
         except ValueError:
             return None
+
+    async def beneficial_ownership(
+        self, cik: int, accession: str
+    ) -> Fetched[BeneficialOwnershipReport]:
+        """A structured Schedule 13D or 13G, `primary_doc.xml`: the holder, the issuer and the
+        stake. A filing in the free-text format before 2024-12-18 has none.
+        """
+        response = await self.document(cik, accession, "primary_doc.xml")
+        try:
+            report = parse_beneficial_ownership(response.body)
+        except ValueError as error:
+            raise UpstreamError(
+                "Unexpected answer from the SEC: not a Schedule 13D or 13G"
+            ) from error
+        return Fetched(value=report, fetched_at=response.fetched_at)
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""

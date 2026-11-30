@@ -22,6 +22,8 @@ from edgar_mcp.contexts.financials import GetFinancialsResult
 from edgar_mcp.contexts.financials import PeriodType
 from edgar_mcp.contexts.financials import TooManyValuesError
 from edgar_mcp.contexts.financials import UnknownMetricError
+from edgar_mcp.contexts.holders import get_beneficial_owners
+from edgar_mcp.contexts.holders import GetBeneficialOwnersResult
 from edgar_mcp.contexts.holdings import FundHoldingsResult
 from edgar_mcp.contexts.holdings import FundNotFoundError
 from edgar_mcp.contexts.holdings import get_fund_holdings
@@ -44,6 +46,7 @@ __all__ = [
     "FindMetricsResult",
     "FundHoldingsResult",
     "FundNotFoundError",
+    "GetBeneficialOwnersResult",
     "GetFilingResult",
     "GetFinancialsResult",
     "GetInsiderTransactionsResult",
@@ -61,6 +64,7 @@ __all__ = [
     "UnknownMetricError",
     "find_company",
     "find_metrics",
+    "get_beneficial_owners",
     "get_filing",
     "get_financials",
     "get_fund_holdings",
