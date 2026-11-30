@@ -14,8 +14,8 @@ Database = async_sessionmaker[AsyncSession]
 
 
 def create_database(settings: DatabaseSettings) -> Database:
-    """Connects on first use, so it can exist before the server lifespan opens it: the SEC
-    client caches the SEC's answers in it, and `/ready` checks it.
+    """Connects on first use, so it can exist before the server lifespan opens it, and `/ready`
+    can check it.
     """
     engine = create_async_engine(
         settings.connection_url,

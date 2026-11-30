@@ -36,17 +36,6 @@ mcpConfig:
     # SEC_USER_AGENT, required: "Company Name admin@company.com", as the SEC's fair-access
     # policy asks. The SEC refuses requests without it.
     userAgent: ""
-    # SEC_REQUESTS_PER_SECOND, this deployment's share of the SEC's 10 a second, which counts
-    # every machine of a company together. App default: 2.
-    requestsPerSecond: null
-    # SEC_MAX_CONCURRENT_REQUESTS. App default: 4.
-    maxConcurrentRequests: null
-    # SEC_TOOL_WAIT_SECONDS. How long a tool call waits for its turn before answering that the
-    # SEC is busy. Keep it under the MCP Hub's tool timeout. App default: 15.
-    toolWaitSeconds: null
-    # SEC_THROTTLE_PAUSE_SECONDS. How long every request is held back after the SEC answers 403
-    # or 429. App default: 600.
-    throttlePauseSeconds: null
     # SEC_TIMEOUT_SECONDS. App default: 30.
     timeoutSeconds: null
   # MCP_TOOLS. The tools the server registers; one left out is never listed to a client. Empty
@@ -84,8 +73,8 @@ env:
 #   ZITADEL_CLIENT_SECRET for a confidential client
 envVars: []
 
-# One replica. The SEC rate limiter lives in Postgres, so a rolling update's second pod shares
-# the same budget rather than doubling it.
+# One replica. The per-user tool-call limit is counted in each replica, so a second one would
+# double it.
 replicaCount: 1
 
 image:
@@ -99,13 +88,10 @@ ports:
 
 resources:
   limits:
-    memory: 512Mi
-    ephemeral-storage: 3Gi
+    memory: 256Mi
   requests:
     cpu: 10m
-    memory: 256Mi
-    # Lands the pod on a node with room for the nightly download in the data volume.
-    ephemeral-storage: 2Gi
+    memory: 128Mi
 
 probes:
   enabled: true
@@ -140,10 +126,6 @@ volumes:
   - name: tmp
     emptyDir:
       sizeLimit: 64Mi
-  # The nightly download of the SEC's companyfacts.zip, about 1.3 GB, deleted once loaded.
-  - name: data
-    emptyDir:
-      sizeLimit: 2Gi
   # Optional for a managed Postgres. An overlay that sets volumes repeats it.
   - name: pg-cluster-ca
     secret:
@@ -156,8 +138,6 @@ volumes:
 volumeMounts:
   - name: tmp
     mountPath: /tmp
-  - name: data
-    mountPath: /data
   - name: pg-cluster-ca
     mountPath: /etc/postgresql-ca
     readOnly: true
@@ -203,13 +183,6 @@ hooks:
     enabled: true
     command: |
       alembic upgrade head
-    # Its own, so the Job does not ask a node for the app's room for the nightly download.
-    resources:
-      limits:
-        memory: 256Mi
-      requests:
-        cpu: 10m
-        memory: 128Mi
 
 # NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
 # Kong ingress allow is generated from internalServices.dependents.ingressGateway.

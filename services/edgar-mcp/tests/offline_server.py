@@ -52,11 +52,6 @@ def fake_upstream_settings() -> UpstreamSettings:
     """
     return UpstreamSettings(
         user_agent="Example Inc. admin@example.com",
-        requests_per_second=10,
-        max_concurrent_requests=4,
-        lease_seconds=300,
-        tool_wait_seconds=15,
-        throttle_pause_seconds=600,
         timeout_seconds=30,
         retry=SecRetrySettings(
             max_attempts=3, max_wait_seconds=0, statuses=frozenset({500, 502, 503, 504})
