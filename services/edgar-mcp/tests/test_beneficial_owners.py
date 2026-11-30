@@ -1,23 +1,51 @@
-from datetime import date
-from typing import override
-
 from fastmcp.exceptions import ToolError
 import pytest
 
 from edgar_mcp.contexts import GetBeneficialOwnersResult
 from tests.conftest import CallTool
-from tests.fake_holders import APPLE_WITH_HOLDERS
-from tests.fake_holders import HOLDER_PAGES
-from tests.fake_sec import apple_submissions
+from tests.fake_holders import APPLE_ARCHIVE
+from tests.fake_holders import free_text_index
+from tests.fake_holders import HOLDER_FILINGS
+from tests.fake_holders import pages
+from tests.fake_holders import schedule_13g
+from tests.fake_holders import STRUCTURED
+from tests.fake_holders import with_holders
 from tests.fake_sec import FakeSec
+
+type Filing = tuple[str, str, str, str, str, bytes]
+
+
+def serve(sec: FakeSec, filings: list[Filing]) -> None:
+    sec.serve_apple(with_holders(filings))
+    sec.pages |= pages(filings)
+
+
+def holder_13g(
+    number: int,
+    filed: str,
+    *,
+    name: str = "Example Fund",
+    persons: list[tuple[str, str, str]] | None = None,
+    total: tuple[str, str] | None = None,
+    security: str = "Common Stock",
+) -> Filing:
+    """A Schedule 13G about Apple by holder `number`: `name` holding 6%, unless `persons`."""
+    filer = f"{9200000 + number:010}"
+    return (
+        f"{filer}-26-{filed.replace('-', '')[2:]}",
+        filed,
+        "SCHEDULE 13G",
+        STRUCTURED,
+        "primary_doc.xml",
+        schedule_13g(
+            filer=filer, persons=persons or [(name, "1000", "6")], total=total, security=security
+        ),
+    )
 
 
 @pytest.fixture(autouse=True)
 def holders(sec: FakeSec) -> None:
-    sec.answers["https://data.sec.gov/submissions/CIK0000320193.json"] = lambda: apple_submissions(
-        APPLE_WITH_HOLDERS
-    )
-    sec.pages |= HOLDER_PAGES
+    serve(sec, HOLDER_FILINGS)
 
 
 async def read(call_tool: CallTool, **arguments: object) -> GetBeneficialOwnersResult:
@@ -32,34 +60,53 @@ async def test_lists_each_holders_latest_stake_largest_first(call_tool: CallTool
         (owner.holder, owner.holder_cik, owner.form, owner.percent_of_class)
         for owner in result.holders
     ] == [
+        ("Example Founder", 9100008, "SCHEDULE 13D", 12.5),
         ("Example Capital Management", 9100001, "SCHEDULE 13G", 7.48),
         ("Example Activist LP", 9100003, "SCHEDULE 13D", 5.2),
         ("Example Group", 9100002, "SCHEDULE 13G/A", 0),
     ]
-    first = result.holders[0]
-    assert first.title == "Example Capital Management in Apple Inc., SCHEDULE 13G filed 2026-04-29"
-    assert (first.shares, str(first.event_date), first.structured) == (
+    capital = result.holders[1]
+    assert capital.title == (
+        "Example Capital Management in Apple Inc., SCHEDULE 13G filed 2026-04-29"
+    )
+    assert (capital.shares, str(capital.event_date), capital.structured) == (
         1099168953,
         "2026-03-31",
         True,
     )
-    assert first.url == (
-        "https://www.sec.gov/Archives/edgar/data/320193/000910000126000010/"
-        "xslSCHEDULE_13G_X02/primary_doc.xml"
+    assert capital.url == (
+        f"{APPLE_ARCHIVE}/000910000126000010/xslSCHEDULE_13G_X02/primary_doc.xml"
     )
     assert "gone below the threshold" in str(result.notes)
 
 
-async def test_leaves_out_filings_where_the_company_is_the_holder(
-    call_tool: CallTool, sec: FakeSec
+async def test_reads_filings_under_the_companys_own_account_and_keeps_those_about_it(
+    call_tool: CallTool,
 ) -> None:
     result = await read(call_tool, since="2025-01-01")
 
-    assert result.filings_read == 5
+    assert result.filings_read == 7
+    assert "Example Founder" in [owner.holder for owner in result.holders]
     assert "2 filings report Apple Inc. as the holder of another company's stock" in str(
         result.notes
     )
-    assert not any("000032019326000050" in url for url in sec.urls())
+
+
+async def test_reads_other_filers_first_and_counts_own_filings_left_unread(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    others = [
+        holder_13g(number, f"2026-05-{number:02}", name=f"Example Fund {number}")
+        for number in range(1, 26)
+    ]
+    serve(sec, [*others, *HOLDER_FILINGS])
+
+    result = await read(call_tool)
+
+    assert result.filings_read == 25
+    assert not any(url.startswith(f"{APPLE_ARCHIVE}/0000320193") for url in sec.urls())
+    assert "2 filings under Apple Inc.'s own account were not read" in str(result.notes)
+    assert "Filings back to 2026-05-01 were read" in str(result.notes)
 
 
 async def test_lists_a_free_text_filing_by_its_filer_without_a_stake(
@@ -74,41 +121,90 @@ async def test_lists_a_free_text_filing_by_its_filer_without_a_stake(
         False,
     )
     assert free_text.percent_of_class is None
-    assert "read its stake with get_filing" in str(result.notes)
+    assert "may report a stake under 5% or an exit" in str(result.notes)
 
 
-async def test_reads_the_last_two_years_unless_told_otherwise(
-    call_tool: CallTool, monkeypatch: pytest.MonkeyPatch
+async def test_reads_the_newest_filings_whatever_their_age_unless_given_a_date(
+    call_tool: CallTool,
 ) -> None:
-    class Day(date):
-        @classmethod
-        @override
-        def today(cls) -> date:
-            return date(2026, 12, 1)
+    every = await read(call_tool)
+    recent = await read(call_tool, since="2025-01-01")
 
-    monkeypatch.setattr("edgar_mcp.mcp.tools.get_beneficial_owners.date", Day)
+    assert "EXAMPLE HOLDINGS INC" in [owner.holder for owner in every.holders]
+    assert not any("are not listed: leave out `since`" in note for note in every.notes)
+    assert "EXAMPLE HOLDINGS INC" not in [owner.holder for owner in recent.holders]
+    assert "Holders whose latest filing is before 2025-01-01 are not listed" in str(recent.notes)
 
-    result = await read(call_tool, limit=1)
 
-    assert [owner.holder for owner in result.holders] == ["Example Capital Management"]
-    assert "2 more holders are not listed" in str(result.notes)
+async def test_says_when_a_holder_is_listed_under_two_ciks(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(
+        sec,
+        [
+            holder_13g(1, "2026-06-01", name="Example Asset Management, Inc."),
+            (
+                "0001193125-24-000001",
+                "2024-02-01",
+                "SC 13G/A",
+                "d1.htm",
+                "0001193125-24-000001-index.htm",
+                free_text_index(
+                    form="SC 13G/A",
+                    filed="2024-02-01",
+                    holder="Example Asset Management Inc",
+                    cik="0009300001",
+                ),
+            ),
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert len(result.holders) == 2
+    assert "Example Asset Management, Inc.: listed under more than one CIK" in str(result.notes)
 
 
 async def test_counts_a_body_that_is_not_a_schedule_as_unread_without_keeping_it(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
-    url, schedule = next(
-        (url, body) for url, body in HOLDER_PAGES.items() if "000910000126000010" in url
-    )
+    filing = holder_13g(1, "2026-06-01")
+    serve(sec, [filing])
+    url = f"{APPLE_ARCHIVE}/{filing[0].replace('-', '')}/primary_doc.xml"
     sec.pages[url] = b"<html>Try again later</html>"
 
-    busy = await read(call_tool, since="2026-04-01")
-    sec.pages[url] = schedule
-    fixed = await read(call_tool, since="2026-04-01")
+    busy = await read(call_tool)
+    sec.pages[url] = filing[5]
+    fixed = await read(call_tool)
 
-    assert busy.holders == []
+    assert (busy.holders, busy.reason) == ([], "no_matching_filings")
     assert "1 of the filings read could not be read on sec.gov" in str(busy.notes)
-    assert [owner.holder for owner in fixed.holders] == ["Example Capital Management"]
+    assert [owner.holder for owner in fixed.holders] == ["Example Fund"]
+
+
+async def test_says_a_listed_stake_may_have_a_newer_filing_that_could_not_be_read(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    newer = holder_13g(1, "2026-06-02")
+    older = holder_13g(1, "2026-06-01", persons=[("Example Fund", "900", "9")])
+    serve(sec, [newer, older])
+    del sec.pages[f"{APPLE_ARCHIVE}/{newer[0].replace('-', '')}/primary_doc.xml"]
+
+    result = await read(call_tool)
+
+    assert [owner.percent_of_class for owner in result.holders] == [9]
+    assert "a listed stake may have a newer filing among them" in str(result.notes)
+
+
+async def test_answers_with_a_reason_when_no_filing_read_is_about_the_company(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, [filing for filing in HOLDER_FILINGS if filing[0].startswith("0009100005")])
+
+    result = await read(call_tool)
+
+    assert (result.holders, result.filings_read) == ([], 1)
+    assert result.reason == "no_matching_filings"
 
 
 async def test_answers_a_company_without_holders_with_a_reason(call_tool: CallTool) -> None:

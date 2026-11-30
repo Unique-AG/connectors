@@ -343,7 +343,7 @@
             }
           ],
           "default": null,
-          "description": "Only filings filed on or after this day, `YYYY-MM-DD`. Default: 2 years ago."
+          "description": "Only filings filed on or after this day, `YYYY-MM-DD`. Default: none, the newest filings whatever their age."
         }
       },
       "required": [
@@ -516,7 +516,7 @@
               "type": "null"
             }
           ],
-          "description": "`no_matching_filings` when no Schedule 13D or 13G about the company was filed in the dates asked; otherwise null."
+          "description": "`no_matching_filings` when no filing read is about the company's stock; otherwise null."
         }
       },
       "required": [

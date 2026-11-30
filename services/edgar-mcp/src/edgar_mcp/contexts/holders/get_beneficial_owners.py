@@ -1,4 +1,6 @@
+from collections.abc import Iterable
 from datetime import date
+import re
 from typing import Literal
 
 from pydantic import BaseModel
@@ -17,9 +19,11 @@ _FORMS = ["SC 13D", "SC 13G", "SCHEDULE 13D", "SCHEDULE 13G"]
 # One request each: at 2 requests a second, about 13 s of a tool call's 25 s, which the ticker
 # file, the submissions file and up to 3 older filing list pages also draw on.
 _MAX_FILINGS = 25
-# Every filing in the pages of the filing list read, before those the company filed itself.
+# Every schedule in the filing list pages read, so that those under the company's own account
+# can be read last.
 _LISTED = 1000
 _UNDER_THRESHOLD = 5
+_NAME_SUFFIXES = {"co", "corp", "corporation", "inc", "llc", "lp", "ltd", "plc"}
 
 
 class _Read(BaseModel):
@@ -28,9 +32,9 @@ class _Read(BaseModel):
 
 
 async def get_beneficial_owners(
-    *, upstream: Upstream, company: str, since: date, limit: int
+    *, upstream: Upstream, company: str, since: date | None, limit: int
 ) -> GetBeneficialOwnersResult:
-    """The latest Schedule 13D or 13G of each holder of the company since `since`."""
+    """The latest Schedule 13D or 13G of each holder of the company, from the newest 25."""
     listed = await list_filings(
         upstream=upstream,
         company=company,
@@ -42,39 +46,49 @@ async def get_beneficial_owners(
     )
     cik = listed.company.cik
     own_prefix = f"{cik:010}-"
-    candidates = [
-        filing for filing in listed.filings if not filing.accession.startswith(own_prefix)
-    ]
-    chosen = candidates[:_MAX_FILINGS]
+    others = [filing for filing in listed.filings if not filing.accession.startswith(own_prefix)]
+    own = [filing for filing in listed.filings if filing.accession.startswith(own_prefix)]
+    chosen = [*others, *own][:_MAX_FILINGS]
     reads = await gather(
         _read(upstream=upstream, cik=cik, company=listed.company.name, filing=filing)
         for filing in chosen
     )
-    latest: dict[str, BeneficialOwner] = {}
-    for owner in (read.owner for read in reads if read.owner is not None):
-        latest.setdefault(str(owner.holder_cik or owner.holder.lower()), owner)
-    holders = sorted(
-        latest.values(),
-        key=lambda owner: (
-            owner.percent_of_class is None,
-            -(owner.percent_of_class or 0),
-            -owner.filed.toordinal(),
-        ),
-    )
+    holders = _latest(read.owner for read in reads if read.owner is not None)
+    if len(others) > _MAX_FILINGS:
+        oldest = others[_MAX_FILINGS - 1].filed
+    elif listed.next_cursor is not None and listed.filings:
+        oldest = listed.filings[-1].filed
+    else:
+        oldest = None
     return GetBeneficialOwnersResult(
         company=listed.company,
         holders=holders[:limit],
         filings_read=len(chosen),
-        reason="no_matching_filings" if not chosen else None,
+        reason=None if holders else "no_matching_filings",
         notes=_notes(
             company=listed.company.name,
             reads=reads,
             holders=holders[:limit],
             more=len(holders) - limit,
-            own=len(listed.filings) - len(candidates),
-            oldest=chosen[-1].filed
-            if chosen and (len(candidates) > _MAX_FILINGS or listed.next_cursor is not None)
-            else None,
+            since=since,
+            oldest=oldest,
+            own_unread=len(own) - (len(chosen) - min(len(others), _MAX_FILINGS)),
+        ),
+    )
+
+
+def _latest(owners: Iterable[BeneficialOwner]) -> list[BeneficialOwner]:
+    """Each holder's newest filing, largest stake first."""
+    newest_first = sorted(owners, key=lambda owner: (owner.filed, owner.accession), reverse=True)
+    latest: dict[str, BeneficialOwner] = {}
+    for owner in newest_first:
+        latest.setdefault(str(owner.holder_cik or owner.holder.lower()), owner)
+    return sorted(
+        latest.values(),
+        key=lambda owner: (
+            owner.percent_of_class is None,
+            -(owner.percent_of_class or 0),
+            -owner.filed.toordinal(),
         ),
     )
 
@@ -152,18 +166,28 @@ def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef)
     )
 
 
+def _name_key(name: str) -> str:
+    words = re.sub(r"[^a-z0-9 ]", "", name.lower()).split()
+    while len(words) > 1 and words[-1] in _NAME_SUFFIXES:
+        words.pop()
+    return " ".join(words)
+
+
 def _notes(
     *,
     company: str,
     reads: list[_Read],
     holders: list[BeneficialOwner],
     more: int,
-    own: int,
+    since: date | None,
     oldest: date | None,
+    own_unread: int,
 ) -> list[str]:
     notes = [
-        "Each holder's stake is as of the date it reported, not today. A holder reports again "
-        "on a material change, and passive (13G) holders at least once a year."
+        "Each holder's stake is as of the date it reported, not today. A 13D holder amends on "
+        "any material change. Since 2024-09-30 a 13G holder amends within 45 days after a "
+        "quarter in which its stake changed materially, and before that once a year if it had "
+        "changed, so a holder whose stake is stable may not have filed for years."
     ]
     if any(
         owner.percent_of_class is not None and owner.percent_of_class < _UNDER_THRESHOLD
@@ -176,20 +200,43 @@ def _notes(
     if free_text := sum(1 for owner in holders if not owner.structured):
         notes.append(
             f"{free_text} holders' latest filing is free text, from before the SEC's "
-            "structured format of 2024-12-18: read its stake with get_filing."
+            "structured format of 2024-12-18: it has no percent here and may report a stake "
+            "under 5% or an exit. Read its stake with get_filing."
         )
-    if (elsewhere := own + sum(1 for read in reads if read.status == "elsewhere")) > 0:
+    ciks: dict[str, set[int | None]] = {}
+    for owner in holders:
+        ciks.setdefault(_name_key(owner.holder), set()).add(owner.holder_cik)
+    names = {_name_key(owner.holder): owner.holder for owner in reversed(holders)}
+    if twice := [names[name] for name, found in ciks.items() if len(found) > 1]:
+        notes.append(
+            f"{'; '.join(twice)}: listed under more than one CIK, so the row with the older "
+            "filing is likely out of date."
+        )
+    if elsewhere := sum(1 for read in reads if read.status == "elsewhere"):
         notes.append(
             f"{elsewhere} filings report {company} as the holder of another company's stock; "
             "they are left out."
         )
     if missing := sum(1 for read in reads if read.status == "missing"):
-        notes.append(f"{missing} of the filings read could not be read on sec.gov.")
+        notes.append(
+            f"{missing} of the filings read could not be read on sec.gov: a listed stake may "
+            "have a newer filing among them."
+        )
     if more > 0:
         notes.append(f"{more} more holders are not listed: raise `limit` to list them.")
+    if since is not None:
+        notes.append(
+            f"Holders whose latest filing is before {since.isoformat()} are not listed: leave "
+            "out `since` to read the newest filings whatever their age."
+        )
     if oldest is not None:
         notes.append(
             f"Filings back to {oldest.isoformat()} were read: a holder whose last filing is "
             "older is not listed. Each call reads at most 25."
+        )
+    if own_unread > 0:
+        notes.append(
+            f"{own_unread} filings under {company}'s own account were not read: such filings "
+            "are mostly about its stakes in other companies, so they are read last."
         )
     return notes

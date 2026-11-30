@@ -1,5 +1,4 @@
 from datetime import date
-from datetime import timedelta
 from typing import Annotated
 
 from fastmcp.dependencies import Depends
@@ -12,8 +11,6 @@ from edgar_mcp import contexts
 from edgar_mcp.mcp.dependencies import get_upstream
 from edgar_mcp.mcp.inputs.company import Company
 from edgar_mcp.upstream import Upstream
-
-_TWO_YEARS = timedelta(days=730)
 
 
 @tool(
@@ -28,8 +25,8 @@ async def get_beneficial_owners(
     since: Annotated[
         date | None,
         Field(
-            description="Only filings filed on or after this day, `YYYY-MM-DD`. Default: 2 "
-            "years ago."
+            description="Only filings filed on or after this day, `YYYY-MM-DD`. Default: none, "
+            "the newest filings whatever their age."
         ),
     ] = None,
     limit: Annotated[int, Field(ge=1, le=25, description="How many holders to list.")] = 20,
@@ -40,7 +37,7 @@ async def get_beneficial_owners(
         return await contexts.get_beneficial_owners(
             upstream=upstream,
             company=company,
-            since=since or date.today() - _TWO_YEARS,
+            since=since,
             limit=limit,
         )
     except contexts.CompanyNotFoundError as error:

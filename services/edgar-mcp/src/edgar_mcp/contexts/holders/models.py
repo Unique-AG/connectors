@@ -45,7 +45,7 @@ class GetBeneficialOwnersResult(BaseModel):
     )
     filings_read: int = Field(description="How many Schedule 13D and 13G filings were read.")
     reason: str | None = Field(
-        description="`no_matching_filings` when no Schedule 13D or 13G about the company was "
-        "filed in the dates asked; otherwise null."
+        description="`no_matching_filings` when no filing read is about the company's stock; "
+        "otherwise null."
     )
     notes: list[str] = Field(description="How to read the result.")
