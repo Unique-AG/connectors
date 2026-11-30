@@ -3,7 +3,6 @@ from typing import Annotated
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
 from pydantic import StringConstraints
@@ -28,7 +27,6 @@ _ERRORS = (
     title="Get Filing",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("accession", "section", "document")
 async def get_filing(
     *,
     company: Annotated[
@@ -77,14 +75,7 @@ async def get_filing(
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
 ) -> contexts.GetFilingResult:
-    """Read an SEC filing one part at a time: 10-K and 10-Q Items such as risk factors and MD&A,
-    8-K Items such as 2.02, any exhibit such as a press release or a contract, and where a phrase
-    occurs.
-
-    Without a section or document it lists what the filing contains. Pages hold 20,000
-    characters; follow `next_cursor` only while the question needs more. Cite a page by its title
-    and url.
-    """
+    """Read an SEC filing by Item, exhibit or phrase, a page at a time; cite a page by title."""
     try:
         return await contexts.get_filing(
             upstream=upstream,
@@ -97,4 +88,4 @@ async def get_filing(
             cursor=cursor,
         )
     except _ERRORS as error:
-        raise ToolError(str(error)) from error
+        raise ToolError(str(error)) from None
