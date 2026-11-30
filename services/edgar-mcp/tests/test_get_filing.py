@@ -125,6 +125,44 @@ async def test_finds_a_phrase_with_cursors_that_open_its_page(call_tool: CallToo
     assert "Supply chain" in opened.pages[0].text
 
 
+async def test_finds_a_phrase_typed_with_other_quotes_and_dashes(call_tool: CallTool) -> None:
+    quoted = await read(call_tool, accession=TEN_K, find="Management's outlook")
+    hyphenated = await read(call_tool, accession=TEN_K, find="non-interest income")
+
+    assert [match.section for match in quoted.matches] == ["7"]
+    assert [match.section for match in hyphenated.matches] == ["7"]
+    assert "Management’s outlook for noninterest income" in quoted.matches[0].excerpt
+
+
+async def test_searches_only_the_section_passed_with_find(call_tool: CallTool) -> None:
+    within_risks = await read(call_tool, accession=TEN_K, section="1A", find="supply chain")
+    within_mdna = await read(call_tool, accession=TEN_K, section="7", find="supply chain")
+
+    assert {match.section for match in within_risks.matches} == {"1A"}
+    assert "The phrase occurs 420 times in section 1A" in within_risks.notes[-1]
+    assert within_mdna.matches == []
+    assert within_mdna.notes[-1].startswith("Nothing matched in section 7")
+
+
+async def test_says_so_when_a_phrase_is_nowhere(call_tool: CallTool) -> None:
+    filing = await read(call_tool, accession=TEN_K, find="dividend reinvestment")
+
+    assert filing.matches == []
+    assert filing.notes[-1].startswith("Nothing matched: try other words")
+
+
+async def test_continues_the_main_document_opened_by_its_file_name(call_tool: CallTool) -> None:
+    first = await read(call_tool, accession=TEN_K, document="aapl-20260926.htm")
+    assert first.next_cursor is not None
+
+    second = await read(call_tool, accession=TEN_K, cursor=first.next_cursor)
+
+    [page] = second.pages
+    assert page.section == "document"
+    assert page.title == "Apple Inc. 10-K, 2026-11-03, main document, page 2 of 2"
+    assert second.reason is None
+
+
 async def test_finds_risk_factors_in_part_ii_of_a_10_q(call_tool: CallTool) -> None:
     filing = await read(call_tool, accession=TEN_Q, section="1A")
 

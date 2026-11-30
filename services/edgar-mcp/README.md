@@ -158,6 +158,9 @@ such as an exhibit, is read whole, and `documents` lists only the files that can
 - A section that is not in the document answers `reason: section_not_found`, not an error.
 - A short Item, under 600 characters, usually refers to another part of the filing: a note says
   so, and `find` reaches that part.
+- `find` matches a straight or curly quote as either, a dash as any dash or none, and any run of
+  spaces as one. With `section` it searches only that section, otherwise every section. A note
+  says when nothing matched or when more than 10 did.
 - A tool argument that fails answers a `ToolError` with `from None`, and the tool does not trace
   its arguments, so an accession, section or file name never reaches a span or a log line.
 

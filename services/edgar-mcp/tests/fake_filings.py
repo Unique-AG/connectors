@@ -60,7 +60,12 @@ TEN_K_DOCUMENT = (
     + f"<p>{RISK_SENTENCE * 20}</p>"
     + _item("1B", "Unresolved Staff Comments", "None.")
     + "<p>PART II</p>"
-    + _item("7", "Management's Discussion and Analysis", "Net sales rose in every region. " * 30)
+    + _item(
+        "7",
+        "Management's Discussion and Analysis",
+        "Net sales rose in every region. " * 30
+        + "Management’s outlook for noninterest income held.",
+    )
     + "</body></html>"
 ).encode()
 EIGHT_K_DOCUMENT = (

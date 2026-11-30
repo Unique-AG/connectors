@@ -31,6 +31,10 @@ _EXCERPT_CHARACTERS = 300
 # Shorter than this, an Item usually refers to another part of the filing.
 _REFERRING_CHARACTERS = 600
 _DATA_TYPES = ("EX-101", "GRAPHIC", "XML", "ZIP", "JSON")
+# A straight or curly quote matches either, and a dash any dash or none, as filings vary.
+_QUOTES = {"'": "['‘’]", "‘": "['‘’]", "’": "['‘’]", '"': '["“”]', "“": '["“”]', "”": '["“”]'}
+_DASHES = frozenset("-‐‑–—")
+_ANY_DASH = "[-‐‑–—]?"
 
 
 async def get_filing(
@@ -57,6 +61,7 @@ async def get_filing(
     if filer is None:
         raise FilingNotFoundError(accession)
     position = decode_cursor(cursor, accession=accession) if cursor else None
+    reads_whole = position.section == WHOLE_DOCUMENT if position else document is not None
     main = _main_document(index)
     target = _document(index, position.file if position else document, main=main)
     sections = await parsed_sections(
@@ -65,7 +70,7 @@ async def get_filing(
         cik=cik,
         accession=accession,
         document=target,
-        form=index.form if target.file == main.file and document is None else None,
+        form=index.form if target.file == main.file and not reads_whole else None,
     )
     ticker = (await main_tickers(upstream=upstream)).get(cik)
     company_ref = CompanyRef(cik=cik, name=filer.name, ticker=ticker)
@@ -102,24 +107,21 @@ async def get_filing(
                     offset=offset + PAGE_CHARACTERS,
                 )
             )
-    matches = (
-        [
-            Match(
-                title=page_title(part, offset),
-                section=part.section,
-                excerpt=excerpt,
-                url=url,
-                cursor=encode_cursor(
-                    Position(
-                        accession=accession, file=target.file, section=part.section, offset=offset
-                    )
-                ),
-            )
-            for part, offset, excerpt in _occurrences(sections, phrase=find)
-        ]
-        if find
-        else []
-    )
+    searched = chosen if section and position is None else None
+    within = [searched] if searched else sections
+    occurrences = _occurrences(within, phrase=find) if find else []
+    matches = [
+        Match(
+            title=page_title(part, offset),
+            section=part.section,
+            excerpt=excerpt,
+            url=url,
+            cursor=encode_cursor(
+                Position(accession=accession, file=target.file, section=part.section, offset=offset)
+            ),
+        )
+        for part, offset, excerpt in occurrences[:_MAX_MATCHES]
+    ]
     return GetFilingResult(
         company=company_ref,
         filing=filing,
@@ -138,7 +140,7 @@ async def get_filing(
             if _readable(doc)
         ],
         pages=pages,
-        matches=matches[:_MAX_MATCHES],
+        matches=matches,
         next_cursor=next_cursor,
         reason="section_not_found" if wanted and chosen is None else None,
         notes=_notes(
@@ -146,7 +148,9 @@ async def get_filing(
             sections=sections,
             chosen=chosen,
             wanted=wanted,
-            found=len(matches),
+            find=find,
+            searched=searched,
+            found=len(occurrences),
             listed_only=wanted is None and not find,
         ),
     )
@@ -214,7 +218,7 @@ def _section_words(section: Section, *, target: FilingDocument, main: FilingDocu
 
 def _occurrences(sections: list[Section], *, phrase: str) -> list[tuple[Section, int, str]]:
     """Each place `phrase` occurs: its section, the offset of its page and an excerpt."""
-    pattern = re.compile(r"\s+".join(map(re.escape, phrase.split())), re.IGNORECASE)
+    pattern = _phrase_pattern(phrase)
     found: list[tuple[Section, int, str]] = []
     for section in sections:
         for match in pattern.finditer(section.text):
@@ -224,12 +228,46 @@ def _occurrences(sections: list[Section], *, phrase: str) -> list[tuple[Section,
     return found
 
 
+def _phrase_pattern(phrase: str) -> re.Pattern[str]:
+    words = [
+        "".join(
+            _QUOTES.get(character) or (_ANY_DASH if character in _DASHES else re.escape(character))
+            for character in word
+        )
+        for word in phrase.split()
+    ]
+    return re.compile(r"\s+".join(words), re.IGNORECASE)
+
+
+def _find_notes(*, searched: Section | None, found: int) -> list[str]:
+    where = f" in section {searched.section}" if searched else ""
+    if found == 0:
+        widen = ", or leave out `section` to search the whole document" if searched else ""
+        return [
+            f"Nothing matched{where}: try other words, such as a synonym or a shorter "
+            f"phrase{widen}."
+        ]
+    if found > _MAX_MATCHES:
+        narrow = (
+            "a longer phrase narrows it"
+            if searched
+            else "pass `section` with `find` to search one section"
+        )
+        return [
+            f"The phrase occurs {found} times{where}; the first {_MAX_MATCHES} are listed: "
+            f"{narrow}."
+        ]
+    return []
+
+
 def _notes(
     *,
     index: FilingIndex,
     sections: list[Section],
     chosen: Section | None,
     wanted: str | None,
+    find: str | None,
+    searched: Section | None,
     found: int,
     listed_only: bool,
 ) -> list[str]:
@@ -260,8 +298,8 @@ def _notes(
         notes.append(
             f"{left_out} XBRL data, image and full-submission files are left out of `documents`."
         )
-    if found > _MAX_MATCHES:
-        notes.append(f"The phrase occurs {found} times; the first {_MAX_MATCHES} are listed.")
+    if find:
+        notes.extend(_find_notes(searched=searched, found=found))
     return notes
 
 
