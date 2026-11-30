@@ -136,10 +136,48 @@ and, with nothing left, says to ask for interest income and non-interest income.
 interest income is below its contract revenue, and which reports no non-interest income, keeps its
 revenue.
 
+A company counts as a bank in `quarterly` and `ttm` when it does in a quarter asked for, or a quarter
+a trailing twelve months sums, or in a fiscal year one of those quarters falls in. So a derived
+fourth quarter, which no 10-Q reports, does not hide the rule.
+
+#### Derived figures
+
+`quarterly` gives the company's 10-Q quarters and, as the fourth, each fiscal year end that comes
+within 300 days of a 10-Q quarter, so a company that files no 10-Qs has no quarters. `ttm` gives
+the trailing twelve months to each of those quarters. A figure no filing reports as such is
+computed here, carries `derived: true`, and says how in `derivation`:
+
+- **A fourth quarter** is the 10-K's fiscal year less the nine months to the third quarter that
+  start with it, each as last filed. A balance is the 10-K's, at the year end.
+- **A quarter a 10-Q gives only from the year's start**, as cash flows are, is its six or nine
+  months less the previous 10-Q's three or six from the same start.
+- **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
+  and otherwise the sum of the four quarters to it, reported or derived, in one unit and spanning
+  a year.
+- **Share counts** are never derived, since they don't add up. Per-share figures add up only
+  roughly, and their `derivation` says so.
+
+A derived figure links to the filing of the longer period, or of the latest quarter it sums.
+
+#### Statements
+
+`statement` asks for a fixed list of aliases: 12 for `income` and `balance_sheet`, 8 for
+`cash_flow`. Company facts don't say which figures a company puts on which statement, so a line may
+be missing or differ from the one presented, and a note says so.
+
+#### Stock splits
+
+A split shows as shares outstanding that grow or shrink between two cover pages by 1.8 to 100
+times. Below that is ordinary buying back and issuing, and above it a cover page misstated its unit.
+The tag for a split's ratio is not used: filers repeat it on every later period that mentions an
+old split. When the filings of share or per-share figures fall on both sides of a jump, a note
+names it.
+
 #### Limits
 
-One call gives at most 150 figures, companies × metrics × periods, which keeps an answer near
-80 kB. Each company's JSON is parsed in a worker thread: the 25 largest take about a second.
+One call gives at most 150 figures, companies × metrics × periods, a statement counting as its
+metrics, which keeps an answer near 80 kB. Each company's JSON is parsed in a worker thread: the
+25 largest take about a second.
 
 ## get_filing: reading a filing
 

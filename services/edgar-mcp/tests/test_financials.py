@@ -15,7 +15,9 @@ from tests.fake_facts import concept
 from tests.fake_facts import EMPTY_FACTS
 from tests.fake_facts import entry
 from tests.fake_facts import fact
+from tests.fake_facts import quarter
 from tests.fake_facts import TEN_KS
+from tests.fake_facts import TEN_QS
 from tests.fake_sec import FakeSec
 from tests.offline_server import FakeCompanyFactsStore
 
@@ -31,6 +33,13 @@ def loaded(persistence: Persistence) -> FakeCompanyFactsStore:
 
 def financials(result: dict[str, object]) -> GetFinancialsResult:
     return GetFinancialsResult.model_validate(result)
+
+
+def derivations(result: dict[str, object]) -> list[tuple[str, float, str | None]]:
+    return [
+        (value.period_end.isoformat(), value.value, value.derivation)
+        for value in financials(result).values
+    ]
 
 
 def figures(result: dict[str, object]) -> list[tuple[str, str, float, str]]:
@@ -88,13 +97,110 @@ async def test_says_a_figure_is_as_last_reported(call_tool: CallTool) -> None:
     ) in financials(result).notes
 
 
-async def test_gives_quarters_as_reported_in_10_qs(call_tool: CallTool) -> None:
+async def test_gives_quarters_with_the_fourth_derived_from_the_fiscal_year(
+    call_tool: CallTool,
+) -> None:
     result = await call_tool(
         "get_financials",
-        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly"},
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 4},
     )
 
-    assert figures(result) == [("revenue", "2026-06-27", 98_000_000_000, "0000320193-26-000020")]
+    assert derivations(result) == [
+        ("2026-09-26", 114_477_000_000, "fiscal year to 2026-09-26 − 9 months to 2026-06-27"),
+        ("2026-06-27", 109_417_000_000, None),
+        ("2026-03-28", 111_184_000_000, None),
+        ("2025-12-27", 143_756_000_000, None),
+    ]
+    fourth = financials(result).values[0]
+    assert (fourth.period_start.isoformat() if fourth.period_start else None) == "2026-06-28"
+    assert fourth.accession == "0000320193-26-000026"
+    assert any("marked `derived`" in note for note in financials(result).notes)
+
+
+async def test_derives_quarterly_cash_flows_from_the_year_to_date_figures(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_financials",
+        {
+            "companies": ["AAPL"],
+            "metrics": ["operating_cash_flow"],
+            "period_type": "quarterly",
+            "periods": 4,
+        },
+    )
+
+    assert derivations(result) == [
+        ("2026-09-26", 28_101_000_000, "fiscal year to 2026-09-26 − 9 months to 2026-06-27"),
+        ("2026-06-27", 34_369_000_000, "9 months to 2026-06-27 − 6 months to 2026-03-28"),
+        ("2026-03-28", 28_702_000_000, "6 months to 2026-03-28 − 3 months to 2025-12-27"),
+        ("2025-12-27", 53_925_000_000, None),
+    ]
+
+
+async def test_gives_the_trailing_twelve_months_as_four_quarters_or_the_fiscal_year(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert derivations(result) == [
+        ("2026-09-26", 478_834_000_000, None),
+        (
+            "2026-06-27",
+            466_823_000_000,
+            "sum of the 4 quarters ending 2025-09-27, 2025-12-27, 2026-03-28, 2026-06-27",
+        ),
+    ]
+    trailing = financials(result).values[1]
+    assert (trailing.period_start.isoformat() if trailing.period_start else None) == "2025-06-29"
+
+
+async def test_gives_a_balance_as_at_the_end_of_the_trailing_twelve_months(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["total_assets"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert derivations(result) == [
+        ("2026-09-26", 404_548_000_000, None),
+        ("2026-06-27", 380_000_000_000, None),
+    ]
+
+
+async def test_gives_a_statement_as_its_fixed_metrics(call_tool: CallTool) -> None:
+    result = await call_tool(
+        "get_financials", {"companies": ["AAPL"], "statement": "cash_flow", "periods": 1}
+    )
+
+    assert figures(result) == [
+        ("operating_cash_flow", "2026-09-26", 145_097_000_000, "0000320193-26-000026")
+    ]
+    missing = financials(result).missing
+    assert {m.metric for m in missing} == {
+        "d_and_a",
+        "stock_compensation",
+        "capex",
+        "investing_cash_flow",
+        "dividends_paid",
+        "buybacks",
+        "financing_cash_flow",
+    }
+    assert any("cash flow statement is approximated" in n for n in financials(result).notes)
+
+
+@pytest.mark.parametrize(
+    "arguments", [{}, {"metrics": ["revenue"], "statement": "income"}], ids=["neither", "both"]
+)
+async def test_refuses_anything_but_metrics_or_a_statement(
+    call_tool: CallTool, arguments: dict[str, object]
+) -> None:
+    with pytest.raises(ToolError, match="either `metrics` or `statement`"):
+        await call_tool("get_financials", {"companies": ["AAPL"], **arguments})
 
 
 async def test_takes_balance_sheet_figures_at_the_fiscal_year_ends(call_tool: CallTool) -> None:
@@ -142,7 +248,7 @@ async def test_shows_a_gap_rather_than_an_older_year_for_a_metric_no_longer_repo
     assert [(m.reason, m.message) for m in financials(result).missing] == [
         (
             "no_data_for_periods",
-            "Apple Inc. reported no us-gaap:Revenues for the annual periods ending "
+            "Apple Inc. reported no us-gaap:Revenues for the fiscal years ending "
             "2025-09-27, 2026-09-26.",
         )
     ]
@@ -191,7 +297,7 @@ async def test_lists_the_aliases_and_what_a_company_reports(call_tool: CallTool)
     result = await call_tool("find_metrics", {"company": "AAPL", "query": "revenue"})
 
     metrics = FindMetricsResult.model_validate(result)
-    assert [alias.alias for alias in metrics.aliases] == ["revenue"]
+    assert [alias.alias for alias in metrics.aliases] == ["revenue", "cost_of_revenue"]
     assert [(c.concept, c.last_period_end.isoformat(), c.aliases) for c in metrics.reported] == [
         (
             "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
@@ -289,17 +395,57 @@ async def test_counts_a_16_week_quarter(call_tool: CallTool, persistence: Persis
 
     result = await call_tool(
         "get_financials",
-        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 2},
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 3},
     )
 
-    assert [end for _, end, _, _ in figures(result)] == ["2026-06-27", "2026-05-23"]
+    assert [end for _, end, _, _ in figures(result)] == ["2026-09-26", "2026-06-27", "2026-05-23"]
 
 
-async def test_warns_that_a_split_makes_per_share_figures_incomparable(call_tool: CallTool) -> None:
-    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["eps_diluted"]})
+async def test_warns_of_a_stock_split_between_the_filings_of_per_share_figures(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    covers = [
+        ("2026-01-16", 14_800_000_000, "2025-12-27"),
+        ("2026-04-17", 59_200_000_000, "2026-03-28"),
+        ("2026-07-18", 59_100_000_000, "2026-06-27"),
+    ]
+    load(
+        persistence,
+        apple_facts(
+            [fact("2025-10-17", 14_840_000_000, TEN_KS["2025-09-27"][0], filed="2025-10-31")]
+            + [
+                fact(day, shares, TEN_QS[end][0], form="10-Q", filed=TEN_QS[end][1])
+                for day, shares, end in covers
+            ],
+            EarningsPerShareDiluted=concept(
+                "Earnings Per Share, Diluted",
+                "USD/shares",
+                [
+                    quarter("2025-12-27", 9.64, start="2025-09-28"),
+                    quarter("2026-03-28", 1.84, start="2025-12-28"),
+                    quarter("2026-06-27", 1.79, start="2026-03-29"),
+                ],
+            ),
+        ),
+    )
 
-    assert [value for _, _, value, _ in figures(result)] == [8.95, 7.46, 6.08]
-    assert any("stock split" in note for note in financials(result).notes)
+    quarterly = await call_tool(
+        "get_financials",
+        {
+            "companies": ["AAPL"],
+            "metrics": ["eps_diluted"],
+            "period_type": "quarterly",
+            "periods": 4,
+        },
+    )
+    annual = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert (
+        "Apple Inc. eps_diluted: its shares outstanding went from 14,800,000,000 on 2026-01-16 "
+        "to 59,200,000,000 on 2026-04-17, a stock split that falls between the filings these "
+        "figures come from, so those filed before it are not adjusted for it."
+    ) in financials(quarterly).notes
+    assert not any("stock split" in note for note in financials(annual).notes)
 
 
 async def test_says_the_company_facts_are_not_loaded_yet(
@@ -552,3 +698,40 @@ async def test_compares_interest_with_contract_revenue_only_in_the_same_currency
     result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
 
     assert [(end, value) for _, end, value, _ in figures(result)] == [("2026-09-26", 5_000_000)]
+
+
+async def test_counts_a_statement_as_its_metrics_toward_the_150_figures(
+    call_tool: CallTool,
+) -> None:
+    with pytest.raises(ToolError, match="up to 156 figures"):
+        await call_tool(
+            "get_financials", {"companies": ["AAPL"], "statement": "income", "periods": 13}
+        )
+
+
+async def test_judges_a_bank_by_the_fiscal_year_of_a_derived_fourth_quarter(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, filed = TEN_KS["2026-09-26"]
+    fees = [
+        fact("2026-09-26", 1_660_000_000, accession, start="2025-09-28", filed=filed),
+        quarter("2026-06-27", 1_250_000_000, start="2025-09-28"),
+    ]
+    interest = fact("2026-09-26", 6_950_000_000, accession, start="2025-09-28", filed=filed)
+    load(
+        persistence,
+        apple_facts(
+            Revenues=concept("Revenues", "USD", []),
+            SalesRevenueNet=concept("Sales", "USD", []),
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept("Fees", "USD", fees),
+            InterestIncomeExpenseNet=concept("Net interest income", "USD", [interest]),
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 1},
+    )
+
+    assert figures(result) == []
+    assert [m.reason for m in financials(result).missing] == ["metric_not_reported"]

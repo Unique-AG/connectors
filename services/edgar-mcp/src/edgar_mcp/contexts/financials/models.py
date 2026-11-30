@@ -30,6 +30,14 @@ class FinancialValue(BaseModel):
     filed: date = Field(description="When that filing was filed.")
     accession: str = Field(description="That filing's accession number.")
     url: str = Field(description="That filing's index page on sec.gov.")
+    derived: bool = Field(
+        description="Computed here from reported figures, as `derivation` says: no filing "
+        "reports it as such."
+    )
+    derivation: str | None = Field(
+        description="How a derived figure was computed, e.g. `fiscal year to 2026-09-26 − 9 "
+        "months to 2026-06-27`; null for a reported one."
+    )
 
 
 class Missing(BaseModel):
@@ -86,8 +94,9 @@ class GetFinancialsResult(BaseModel):
 class TooManyValuesError(Exception):
     def __init__(self, asked: int, most: int) -> None:
         super().__init__(
-            f"That asks for up to {asked} figures (companies × metrics × periods); one call gives "
-            f"at most {most}. Ask for fewer, or split the question into several calls."
+            f"That asks for up to {asked} figures (companies × metrics × periods, a statement "
+            f"counting as its metrics); one call gives at most {most}. Ask for fewer, or split "
+            "the question into several calls."
         )
 
 

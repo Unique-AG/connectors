@@ -33,6 +33,14 @@ STARTS = {
 }
 YEARS = sorted(STARTS)
 Q3_2026 = "0000320193-26-000020"
+# Apple's 10-Qs for the third quarter of fiscal 2025 and for fiscal 2026, by the end of the
+# quarter each covers, and when each was filed.
+TEN_QS = {
+    "2025-06-28": ("0000320193-25-000073", "2025-08-01"),
+    "2025-12-27": ("0000320193-26-000006", "2026-01-30"),
+    "2026-03-28": ("0000320193-26-000013", "2026-05-01"),
+    "2026-06-27": (Q3_2026, "2026-07-31"),
+}
 
 
 def fact(
@@ -48,6 +56,12 @@ def fact(
     if start is not None:
         row["start"] = start
     return row
+
+
+def quarter(end: str, val: float, *, start: str | None = None) -> dict[str, object]:
+    """A figure from the 10-Q of the quarter ending `end`."""
+    accession, filed = TEN_QS[end]
+    return fact(end, val, accession, start=start, form="10-Q", filed=filed)
 
 
 def annual(values: Mapping[str, float], *, reported_in: list[str]) -> list[dict[str, object]]:
@@ -79,26 +93,22 @@ REVENUE = {
 }
 
 
-def apple_facts(**replaced: dict[str, object]) -> dict[str, object]:
-    """Apple's facts, with the us-gaap concepts in `replaced` added or replaced."""
+def apple_facts(
+    shares_outstanding: list[dict[str, object]] | None = None, /, **replaced: dict[str, object]
+) -> dict[str, object]:
+    """Apple's facts, with other cover-page share counts and the us-gaap concepts in `replaced`."""
     later = ["2023-09-30", "2024-09-28", "2025-09-27", "2026-09-26"]
-    q3_rows = [
-        fact(
-            "2026-06-27",
-            98_000_000_000,
-            Q3_2026,
-            start="2026-03-29",
-            form="10-Q",
-            filed="2026-07-31",
-        ),
-        fact(
-            "2026-06-27",
-            320_000_000_000,
-            Q3_2026,
-            start="2025-09-28",
-            form="10-Q",
-            filed="2026-07-31",
-        ),
+    quarter_rows = [
+        quarter(end, value, start=start)
+        for start, end, value in [
+            ("2025-03-30", "2025-06-28", 94_036_000_000),
+            ("2024-09-29", "2025-06-28", 313_695_000_000),
+            ("2025-09-28", "2025-12-27", 143_756_000_000),
+            ("2025-12-28", "2026-03-28", 111_184_000_000),
+            ("2025-09-28", "2026-03-28", 254_940_000_000),
+            ("2026-03-29", "2026-06-27", 109_417_000_000),
+            ("2025-09-28", "2026-06-27", 364_357_000_000),
+        ]
     ]
     gaap: dict[str, object] = {
         "SalesRevenueNet": concept(
@@ -110,7 +120,7 @@ def apple_facts(**replaced: dict[str, object]) -> dict[str, object]:
         "RevenueFromContractWithCustomerExcludingAssessedTax": concept(
             "Revenue from Contract with Customer, Excluding Assessed Tax",
             "USD",
-            annual(REVENUE, reported_in=later) + q3_rows,
+            annual(REVENUE, reported_in=later) + quarter_rows,
         ),
         "Assets": concept(
             "Assets",
@@ -118,7 +128,18 @@ def apple_facts(**replaced: dict[str, object]) -> dict[str, object]:
             [
                 fact("2025-09-27", 359_241_000_000, TEN_KS["2026-09-26"][0]),
                 fact("2026-09-26", 404_548_000_000, TEN_KS["2026-09-26"][0]),
-                fact("2026-06-27", 380_000_000_000, Q3_2026, form="10-Q", filed="2026-07-31"),
+                quarter("2026-06-27", 380_000_000_000),
+            ],
+        ),
+        "NetCashProvidedByUsedInOperatingActivities": concept(
+            "Net Cash Provided by (Used in) Operating Activities",
+            "USD",
+            [
+                fact("2025-09-27", 111_482_000_000, TEN_KS["2026-09-26"][0], start="2024-09-29"),
+                quarter("2025-12-27", 53_925_000_000, start="2025-09-28"),
+                quarter("2026-03-28", 82_627_000_000, start="2025-09-28"),
+                quarter("2026-06-27", 116_996_000_000, start="2025-09-28"),
+                fact("2026-09-26", 145_097_000_000, TEN_KS["2026-09-26"][0], start="2025-09-28"),
             ],
         ),
         "EarningsPerShareDiluted": concept(
@@ -130,7 +151,8 @@ def apple_facts(**replaced: dict[str, object]) -> dict[str, object]:
     shares = concept(
         "Entity Common Stock, Shares Outstanding",
         "shares",
-        [
+        shares_outstanding
+        or [
             fact("2026-10-17", 14_700_000_000, TEN_KS["2026-09-26"][0]),
             fact("2025-10-17", 14_840_000_000, TEN_KS["2025-09-27"][0], filed="2025-10-31"),
             fact("2026-07-18", 14_800_000_000, Q3_2026, form="10-Q", filed="2026-07-31"),

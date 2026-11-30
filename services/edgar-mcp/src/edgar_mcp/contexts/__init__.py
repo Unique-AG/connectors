@@ -20,6 +20,7 @@ from edgar_mcp.contexts.financials import FindMetricsResult
 from edgar_mcp.contexts.financials import get_financials
 from edgar_mcp.contexts.financials import GetFinancialsResult
 from edgar_mcp.contexts.financials import PeriodType
+from edgar_mcp.contexts.financials import Statement
 from edgar_mcp.contexts.financials import TooManyValuesError
 from edgar_mcp.contexts.financials import UnknownMetricError
 from edgar_mcp.contexts.holders import get_beneficial_owners
@@ -60,6 +61,7 @@ __all__ = [
     "PeriodType",
     "SearchFilingsResult",
     "SearchUnavailableError",
+    "Statement",
     "TooManyValuesError",
     "UnknownMetricError",
     "find_company",
