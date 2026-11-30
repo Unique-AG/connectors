@@ -977,7 +977,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "What an institutional investment manager reported holding on Form 13F-HR for one quarter,\nlargest positions first, with the filing's total value and number of positions.\n\nCall it for questions such as \"Berkshire's holdings at the end of Q3\". 13Fs list US-listed\nequities and some options and convertible debt; they are filed up to 45 days after the\nquarter. Cite the result by its filing's title and url.",
+    "description": "What a manager reported holding on Form 13F-HR for one quarter, largest positions first.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1188,7 +1188,7 @@
                 "type": "string"
               },
               "discretion": {
-                "description": "Investment discretion: `SOLE`, `DFND` (shared-defined) or `OTR` (other).",
+                "description": "Investment discretion: `SOLE`, `DFND` (shared-defined), `OTR` (shared-other).",
                 "type": "string"
               },
               "issuer": {
