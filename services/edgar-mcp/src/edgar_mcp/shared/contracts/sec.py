@@ -3,6 +3,7 @@ a pacer that keeps every process of the deployment within one SEC budget.
 """
 
 from contextlib import AbstractAsyncContextManager
+import math
 from typing import Protocol, runtime_checkable
 
 from pydantic import AwareDatetime
@@ -52,5 +53,9 @@ class SecBusyError(Exception):
     """No turn to send was free within the time budget, or the SEC throttled us lately."""
 
     def __init__(self, retry_after_seconds: float) -> None:
-        super().__init__(f"The SEC budget is spent for about {retry_after_seconds:.0f} seconds")
+        seconds = max(1, math.ceil(retry_after_seconds))
+        super().__init__(
+            "The SEC is busy: this server has used its share of the SEC's request limit. "
+            f"Try again in about {seconds} second{'' if seconds == 1 else 's'}."
+        )
         self.retry_after_seconds: float = retry_after_seconds

@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack
 from datetime import datetime
 from datetime import UTC
 from functools import partial
@@ -115,11 +116,7 @@ class Upstream:
         try:
             return await self._retry_policy.retrying()(partial(self._attempt, kind=kind), request)
         except SecBusyError as error:
-            seconds = max(1, round(error.retry_after_seconds))
-            raise UpstreamError(
-                "The SEC is busy: this server has used its share of the SEC's request limit. "
-                f"Try again in about {seconds} second{'' if seconds == 1 else 's'}."
-            ) from error
+            raise UpstreamError(str(error)) from error
         except httpx2.HTTPStatusError as error:
             url = error.request.url.copy_with(query=None)
             status = f"{error.response.status_code} {error.response.reason_phrase}"
@@ -140,33 +137,44 @@ class Upstream:
             ) from error
 
     async def _attempt(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
-        waiting_since = asyncio.get_running_loop().time()
-        async with self._pacer.hold(kind):
-            SEC_PACER_WAIT.labels(kind).observe(asyncio.get_running_loop().time() - waiting_since)
+        async with self._turn(kind):
             try:
                 response = await self._http.send(request)
             except httpx2.HTTPError:
                 SEC_REQUESTS.labels(kind, "0").inc()
                 raise
-        SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
-        if response.status_code in _THROTTLED:
-            SEC_THROTTLED.labels(kind).inc()
-            await self._pacer.pause(self._throttle_pause_seconds)
-            _LOGGER.error(
-                "The SEC throttled this server: every SEC request waits until the pause ends",
-                extra={
-                    "kind": kind,
-                    "status": response.status_code,
-                    "pause_seconds": self._throttle_pause_seconds,
-                },
-            )
-            raise SecBusyError(self._throttle_pause_seconds)
+            SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
+            # Paused while the turn is still held, so no waiting call takes it in between.
+            if response.status_code in _THROTTLED:
+                SEC_THROTTLED.labels(kind).inc()
+                await self._pacer.pause(self._throttle_pause_seconds)
+                _LOGGER.error(
+                    "The SEC throttled this server: every SEC request waits until the pause ends",
+                    extra={
+                        "kind": kind,
+                        "status": response.status_code,
+                        "pause_seconds": self._throttle_pause_seconds,
+                    },
+                )
+                raise SecBusyError(self._throttle_pause_seconds)
         response.raise_for_status()
         return CachedResponse(
             body=response.content,
             content_type=response.headers.get("content-type", ""),
             fetched_at=datetime.now(UTC),
         )
+
+    @asynccontextmanager
+    async def _turn(self, kind: str) -> AsyncGenerator[None]:
+        """The pacer's turn, with how long it took to get it, or to be refused it."""
+        loop = asyncio.get_running_loop()
+        waiting_since = loop.time()
+        async with AsyncExitStack() as turn:
+            try:
+                await turn.enter_async_context(self._pacer.hold(kind))
+            finally:
+                SEC_PACER_WAIT.labels(kind).observe(loop.time() - waiting_since)
+            yield
 
 
 @asynccontextmanager

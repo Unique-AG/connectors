@@ -63,9 +63,12 @@ class PostgresPacer:
 
     @asynccontextmanager
     async def hold(self, kind: str, /) -> AsyncGenerator[None]:
-        lease, wait = await self._acquire(kind)
+        deadline = asyncio.get_running_loop().time() + self._settings.tool_wait_seconds
+        lease, wait = await self._acquire(kind, deadline=deadline)
         try:
-            await asyncio.sleep(wait)
+            if wait > 0:
+                await asyncio.sleep(wait)
+                await self._wait_out_a_pause(deadline)
             yield
         finally:
             await self._release(lease)
@@ -83,12 +86,11 @@ class PostgresPacer:
                 )
             )
 
-    async def _acquire(self, kind: str) -> tuple[uuid.UUID, float]:
+    async def _acquire(self, kind: str, *, deadline: float) -> tuple[uuid.UUID, float]:
         """A lease in flight, and how long to wait before sending. Retries while every lease is
-        taken, until the time budget is spent.
+        taken, until `deadline`.
         """
         loop = asyncio.get_running_loop()
-        deadline = loop.time() + self._settings.tool_wait_seconds
         while True:
             acquired = await self._try_acquire(kind, budget=deadline - loop.time())
             if acquired is not None:
@@ -143,6 +145,23 @@ class PostgresPacer:
                 )
             )
         return lease, wait
+
+    async def _wait_out_a_pause(self, deadline: float) -> None:
+        """A pause set while this turn waited for its slot holds the turn back too, or makes the
+        call busy when it lasts past `deadline`.
+        """
+        async with self._database() as session:
+            paused_until, now = (
+                await session.execute(
+                    select(SecPacerRow.paused_until, _NOW).where(SecPacerRow.id == 1)
+                )
+            ).one()
+        if paused_until is None or paused_until <= now:
+            return
+        remaining = (paused_until - now).total_seconds()
+        if asyncio.get_running_loop().time() + remaining > deadline:
+            raise SecBusyError(remaining)
+        await asyncio.sleep(remaining)
 
     async def _release(self, lease: uuid.UUID) -> None:
         async with self._database.begin() as session:

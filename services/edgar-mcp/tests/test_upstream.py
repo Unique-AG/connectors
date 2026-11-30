@@ -135,7 +135,7 @@ async def test_answers_busy_without_a_request_when_the_budget_is_spent(
 
     async with open_sec(upstream_settings, answers) as sec:
         sec.pacer.busy_for = 12.4
-        with pytest.raises(UpstreamError, match="Try again in about 12 seconds"):
+        with pytest.raises(UpstreamError, match="Try again in about 13 seconds"):
             await sec.company()
 
     assert answers.requests == []

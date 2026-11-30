@@ -51,7 +51,8 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
   `SEC_MAX_CONCURRENT_REQUESTS` in flight. A call that would wait past `SEC_TOOL_WAIT_SECONDS`
   answers that the SEC is busy instead.
 - **Throttled means stop.** A 403 or 429 pauses every request of the deployment for
-  `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error.
+  `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error. A call already waiting for its turn
+  checks for a pause before it sends.
 - **One fetch per URL.** Calls in a process that want the same URL share one request.
 
 ## Routes

@@ -207,7 +207,8 @@ async def test_two_processes_keep_to_the_rate_and_the_in_flight_cap_together(
         sum(1 for later in starts if start <= later < start + 1) for start in starts
     )
     assert len(starts) == 200
-    assert (len(starts) - 1) / (starts[-1] - starts[0]) <= rate
+    # The slots are exact; the first start alone may wake a few milliseconds late.
+    assert starts[-1] - starts[0] >= (len(starts) - 1) / rate - 0.02
     # The database spaces the slots exactly; the event loop's wake-ups can bunch two of them.
     assert busiest_second <= rate * 1.1
     assert most_in_flight <= cap
@@ -236,6 +237,7 @@ async def test_reclaims_the_lease_of_a_process_that_died(persistence: Persistenc
     assert holders != [] and "a-pod-that-died" not in holders
 
 
+@pytest.mark.usefixtures("persistence")
 async def test_answers_busy_while_every_lease_is_held(open_one: OpenPersistence) -> None:
     async with (
         open_one(max_concurrent_requests=1, tool_wait_seconds=0.3) as persistence,
@@ -244,6 +246,28 @@ async def test_answers_busy_while_every_lease_is_held(open_one: OpenPersistence)
         with pytest.raises(SecBusyError):
             async with persistence.pacer.hold("document"):
                 pass
+
+
+@pytest.mark.usefixtures("persistence")
+async def test_a_pause_set_while_a_turn_waits_for_its_slot_holds_it_back(
+    open_one: OpenPersistence,
+) -> None:
+    async with open_one(requests_per_second=1, tool_wait_seconds=5) as persistence:
+        async with persistence.pacer.hold("document"):
+            pass
+
+        async def second_turn() -> None:
+            async with persistence.pacer.hold("document"):
+                pass
+
+        waiting = asyncio.create_task(second_turn())
+        await asyncio.sleep(0.2)
+        await persistence.pacer.pause(60)
+
+        with pytest.raises(SecBusyError) as busy:
+            await waiting
+
+    assert 55 < busy.value.retry_after_seconds <= 60
 
 
 async def test_a_pause_holds_back_every_process(
