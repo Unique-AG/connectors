@@ -126,9 +126,12 @@ answered in that one, with a note.
 
 Each alias lists its concepts from the most to the least exact. A fallback that measures
 something else, such as net income after preferred dividends or cash including restricted cash,
-adds a note. Banks: at a bank, contract revenue covers fees alone, so when net interest income
-beats contract revenue in any period asked for, `revenue` leaves the contract concepts out and,
-with nothing left, says to ask for net interest income and non-interest income.
+adds a note. Banks and lenders: contract revenue leaves out interest income (ASC 606), so at a
+bank it covers fees alone. In any period asked for, when interest income (operating, or net) is
+at least the contract revenue, or at least a quarter of it in a bank-format income statement,
+one that reports non-interest income, `revenue` leaves the contract concepts out. With nothing
+left, it says to ask for interest income and non-interest income. A company whose interest on
+its cash is large next to its revenue keeps it: it reports no non-interest income.
 
 #### Limits
 

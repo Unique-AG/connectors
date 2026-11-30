@@ -59,14 +59,16 @@ METRIC_ALIASES: dict[str, list[str]] = {
     "shares_outstanding": ["dei:EntityCommonStockSharesOutstanding"],
 }
 
-# At a bank, contract revenue is its fees alone: its revenue is mostly net interest income.
+# Contract revenue leaves out interest income (ASC 606): at a bank or lender, it is fees alone.
 BANK_FEES_ONLY = frozenset(
     {
         "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax",
         "us-gaap:RevenueFromContractWithCustomerIncludingAssessedTax",
     }
 )
-NET_INTEREST_INCOME = "us-gaap:InterestIncomeExpenseNet"
+INTEREST_INCOME = ("us-gaap:InterestAndDividendIncomeOperating", "us-gaap:InterestIncomeExpenseNet")
+# Only a bank-format income statement reports it.
+NONINTEREST_INCOME = "us-gaap:NoninterestIncome"
 
 # Concepts an alias falls back to that measure something else, and what.
 FALLBACK_CAVEATS = {

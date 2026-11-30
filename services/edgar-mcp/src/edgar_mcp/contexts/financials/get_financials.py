@@ -11,7 +11,8 @@ from edgar_mcp.contexts.companies import resolve_cik
 from edgar_mcp.contexts.financials.aliases import BANK_FEES_ONLY
 from edgar_mcp.contexts.financials.aliases import concepts_for
 from edgar_mcp.contexts.financials.aliases import FALLBACK_CAVEATS
-from edgar_mcp.contexts.financials.aliases import NET_INTEREST_INCOME
+from edgar_mcp.contexts.financials.aliases import INTEREST_INCOME
+from edgar_mcp.contexts.financials.aliases import NONINTEREST_INCOME
 from edgar_mcp.contexts.financials.facts_json import CompanyFactsJson
 from edgar_mcp.contexts.financials.facts_json import parse_company_facts
 from edgar_mcp.contexts.financials.models import FinancialValue
@@ -100,6 +101,8 @@ def _company_ref(cik: int, *, facts: CompanyFactsJson | None, ticker: str | None
     return CompanyRef(cik=cik, name=name, ticker=ticker)
 
 
+# In a bank-format income statement, interest income this share of contract revenue is a bank's.
+_BANK_INTEREST_SHARE = 0.25
 # A quarter apart, or two: the fourth quarter has no 10-Q.
 _TWO_QUARTERS_DAYS = range(160, 241)
 
@@ -146,9 +149,10 @@ def _company_financials(request: _Request) -> _Answer:
                     cik=request.cik,
                     metric=metric,
                     reason="metric_not_reported",
-                    message=f"{name} reports net interest income, and its contract revenue "
-                    "covers fees alone, so it has no single revenue figure: ask for "
-                    "us-gaap:InterestIncomeExpenseNet and us-gaap:NoninterestIncome.",
+                    message=f"{name} earns interest income, which its contract revenue leaves "
+                    "out: that contract revenue covers fees alone, so it has no single revenue "
+                    "figure. Ask for us-gaap:InterestIncomeExpenseNet or "
+                    "us-gaap:InterestAndDividendIncomeOperating, and us-gaap:NoninterestIncome.",
                 )
             )
             continue
@@ -204,16 +208,24 @@ def _value(figure: Reported, *, metric: str, company: str, cik: int) -> Financia
 def _contract_revenue_is_fees(
     facts: CompanyFactsJson, *, targets: list[FiscalPeriod], period_type: PeriodType
 ) -> bool:
-    """Whether net interest income beats contract revenue in one of `targets`, as at a bank."""
-    interest = reported_values(
-        facts, concepts=[NET_INTEREST_INCOME], period_type=period_type, periods=targets
-    )
-    contract = reported_values(
-        facts, concepts=sorted(BANK_FEES_ONLY), period_type=period_type, periods=targets
-    )
-    return any(
-        interest[end].fact.val > contract[end].fact.val for end in interest.keys() & contract.keys()
-    )
+    """Whether contract revenue leaves out a lender's interest income in one of `targets`."""
+
+    def by_end(concepts: list[str]) -> dict[date, float]:
+        values = reported_values(facts, concepts=concepts, period_type=period_type, periods=targets)
+        return {end: figure.fact.val for end, figure in values.items()}
+
+    contract = by_end(sorted(BANK_FEES_ONLY))
+    noninterest = by_end([NONINTEREST_INCOME])
+    interest_by_concept = [by_end([concept]) for concept in INTEREST_INCOME]
+    for end, fees in contract.items():
+        interest = max(
+            (values[end] for values in interest_by_concept if end in values), default=None
+        )
+        if interest is None:
+            continue
+        if interest >= fees or (end in noninterest and interest >= _BANK_INTEREST_SHARE * fees):
+            return True
+    return False
 
 
 def _period_notes(

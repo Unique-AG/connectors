@@ -420,3 +420,70 @@ async def test_says_find_metrics_has_nothing_before_the_first_load(
     result = await call_tool("find_metrics", {"company": "AAPL"})
 
     assert result["reason"] == "not_loaded"
+
+
+def with_fees_and(persistence: Persistence, fees: float, **reported: float) -> None:
+    """Apple's facts with only `fees` and each of `reported` for revenue's year, 2026."""
+    accession, filed = TEN_KS["2026-09-26"]
+
+    def latest(value: float) -> list[dict[str, object]]:
+        return [fact("2026-09-26", value, accession, start="2025-09-28", filed=filed)]
+
+    load(
+        persistence,
+        apple_facts(
+            Revenues=concept("Revenues", "USD", []),
+            SalesRevenueNet=concept("Sales", "USD", []),
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept(
+                "Contract revenue", "USD", latest(fees)
+            ),
+            **{name: concept(name, "USD", latest(value)) for name, value in reported.items()},
+        ),
+    )
+
+
+async def test_answers_no_revenue_for_a_bank_whose_fees_exceed_its_interest_income(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    with_fees_and(
+        persistence,
+        546_000_000,
+        InterestAndDividendIncomeOperating=413_000_000,
+        NoninterestIncome=133_000_000,
+    )
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert figures(result) == []
+    assert [m.reason for m in financials(result).missing] == ["metric_not_reported"]
+
+
+async def test_answers_no_revenue_for_a_credit_fund_whose_income_is_interest(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    with_fees_and(persistence, 400_000, InterestAndDividendIncomeOperating=73_000_000)
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert figures(result) == []
+    assert [m.reason for m in financials(result).missing] == ["metric_not_reported"]
+
+
+async def test_keeps_the_revenue_of_a_company_with_large_interest_on_its_cash(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    with_fees_and(persistence, 8_000_000, InterestAndDividendIncomeOperating=4_200_000)
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [(end, value) for _, end, value, _ in figures(result)] == [("2026-09-26", 8_000_000)]
+
+
+async def test_answers_no_revenue_for_a_bank_whose_contract_revenue_is_zero(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    with_fees_and(persistence, 0, InterestIncomeExpenseNet=36_000_000, NoninterestIncome=9_000_000)
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert figures(result) == []
