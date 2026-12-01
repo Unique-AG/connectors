@@ -20,9 +20,6 @@
 # NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
 # DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-#
-# edgartools reads the index from the HTML and slices HTML by page; here both work on the lines
-# the splitter already has, with the page breaks `html_lines` records.
 
 from bisect import bisect_right
 from collections import Counter
