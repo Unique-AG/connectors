@@ -411,10 +411,7 @@ async def _trust_found(
 
 
 def _several_funds(trust: CompanyRef, *, filings: list[FilingRef]) -> str | None:
-    """A note when the trust files for several funds: several originals for its newest period,
-    or more originals in 400 days than one fund files, for funds whose quarters end in other
-    months.
-    """
+    """A note when the trust files for several funds, by its newest period or its cadence."""
     originals = [filing for filing in filings if filing.form == _FORM]
     if not originals:
         return None
