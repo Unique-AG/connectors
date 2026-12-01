@@ -159,7 +159,7 @@ computed here, carries `derived: true`, and says how in `derivation`:
   of currency, another unit both parts were reported in.
 - **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
   and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
-  starting where the one before ends, and spanning a year.
+  starting where the one before ends, at most two days later, and spanning a year.
 - **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
   `not_derived`, also when no figure at all comes back, as for a count reported only in 10-Qs
   asked as a trailing twelve months. Per-share figures add up only roughly, and their `derivation` says so.

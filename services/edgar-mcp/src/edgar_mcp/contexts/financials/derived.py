@@ -28,9 +28,10 @@ from edgar_mcp.contexts.financials.periods import YEAR_DAYS
 _YEAR_TO_DATE_DAYS = range(150, 301)
 _EARLIER_YEAR_TO_DATE_DAYS = range(80, 230)
 _NINE_MONTHS_DAYS = range(240, 301)
-# A fiscal year and its nine months start on the same day, and a quarter the day after the one
-# before ends; a few filers tag them a day or two apart.
+# A fiscal year and its nine months start on the same day; a few filers tag them days apart.
 _SAME_START = timedelta(days=7)
+# A quarter starts the day after the one before ends; a few filers tag it a day or two later.
+_NEXT_START = timedelta(days=3)
 _APPROXIMATE = "; approximate, as per-share figures do not add up exactly"
 # Periods whose figures pick the concept that answers an alias, as in reported_values.
 _RECENT_PERIODS = 5
@@ -120,8 +121,8 @@ def _twelve_months(
 
 
 def _follows(later: Fact, earlier: Fact) -> bool:
-    """Whether `later` starts where `earlier` ends, so the two leave no gap and don't overlap."""
-    return later.start is not None and timedelta(0) <= later.start - earlier.end <= _SAME_START
+    """Whether `later` starts where `earlier` ends, at most two days left uncovered."""
+    return later.start is not None and timedelta(0) <= later.start - earlier.end <= _NEXT_START
 
 
 def _quarters(

@@ -834,6 +834,26 @@ async def test_sums_no_trailing_twelve_months_from_quarters_that_overlap(
     ]
 
 
+async def test_sums_no_trailing_twelve_months_from_quarters_that_leave_days_uncovered(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    rows = [
+        quarter("2026-03-28", 111_184_000_000, start="2026-01-02")
+        if row["end"] == "2026-03-28" and row.get("start") == "2025-12-28"
+        else row
+        for row in contract_revenue_rows()
+    ]
+    with_revenue_rows(persistence, rows)
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert [v.period_end.isoformat() for v in financials(result).values] == ["2026-09-26"]
+    assert [m.reason for m in financials(result).missing] == ["no_data_for_periods"]
+
+
 def eps_and_missing(result: dict[str, object]) -> tuple[list[tuple[str, float]], list[str]]:
     answer = financials(result)
     return (
