@@ -153,7 +153,7 @@ class _Live(BaseModel):
     """A company's live facts, read for filings the nightly file lacks: README, "Same day"."""
 
     filings: list[CurrentFiling]
-    # None when the SEC did not give them.
+    # None when the SEC did not give them, or gave facts that don't fit the model.
     response: CachedResponse | None
     # The SEC answered without a figure from one of `filings`, or with no facts at all.
     without_filing: bool
@@ -211,9 +211,12 @@ class _Answer(BaseModel):
 
 def _company_financials(request: _Request) -> _Answer:
     live = request.live
-    response = live.response if live is not None else None
-    facts = _parse_live(response.body) if response is not None else None
-    read_at = response.fetched_at if response is not None and facts is not None else None
+    facts = None
+    if live is not None and live.response is not None:
+        facts = _parse_live(live.response.body)
+        if facts is None:
+            live = live.model_copy(update={"response": None})
+    read_at = live.response.fetched_at if live is not None and live.response else None
     if facts is None and request.body is not None:
         facts = parse_company_facts(request.body)
     company = _company(
@@ -231,7 +234,7 @@ def _company_financials(request: _Request) -> _Answer:
     targets = history[: request.periods]
     answer = _Answer(company=company)
     if live is not None:
-        answer.notes += _live_notes(name, live=live, read_at=read_at, nightly=request.nightly)
+        answer.notes += _live_notes(name, live=live, nightly=request.nightly)
     fees_only = _is_lender(facts, history=history, targets=targets, period_type=request.period_type)
     splits = _splits(facts)
     for metric, asked_concepts in request.metrics.items():
@@ -333,15 +336,13 @@ def _parse_live(body: bytes) -> CompanyFactsJson | None:
         return None
 
 
-def _live_notes(
-    name: str, *, live: _Live, read_at: datetime | None, nightly: datetime
-) -> list[str]:
+def _live_notes(name: str, *, live: _Live, nightly: datetime) -> list[str]:
     filed = _filed(live.filings)
-    if read_at is not None and live.response is not None:
+    if live.response is not None:
         body = live.response.body
         return [
             f"{name} filed {filed} that the nightly file lacks: its figures were read live from "
-            f"the SEC at {read_at.isoformat()}."
+            f"the SEC at {live.response.fetched_at.isoformat()}."
         ] + [
             f"The SEC's live figures hold nothing from {name}'s {filing.form} at "
             f"{filing.accepted.isoformat()}: an amendment that changes no figures adds none."
