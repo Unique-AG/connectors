@@ -1,9 +1,4 @@
-"""An insider's Form 3, 4 or 5 as the SEC stores it: the ownership XML each such filing carries,
-`ownershipDocument`, with its issuer, its reporting owners and their transactions.
-
-Parsed with the standard library: Python's expat refuses entity expansion bombs, and
-ElementTree never fetches an external entity.
-"""
+"""Forms 3, 4 and 5's ownership XML; expat refuses entity bombs and fetches no external entity."""
 
 from datetime import date
 from xml.etree.ElementTree import Element
