@@ -83,7 +83,9 @@ _SEC_ERROR_PAGE = re.compile(
     rb"request rate threshold exceeded|undeclared automated tool", re.IGNORECASE
 )
 _SEC_ERROR_PAGE_BYTES = 4096
-_TEN_MINUTES = 10 * 60
+# The latest-filings feed, no longer than the shortest poll: a poll never reads a page an earlier
+# poll cached, which would hide the filings that moved onto it.
+_MINUTE = 60
 _HOUR = 60 * 60
 _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
@@ -367,13 +369,13 @@ class Upstream:
         return answer if answer.value.data else None
 
     async def current_filings(self, form: str, *, start: int) -> Fetched[CurrentFilingsPage]:
-        """The page of the latest filings of `form` from `start`, newest first, kept 10 minutes."""
+        """The page of the latest filings of `form` from `start`, newest first, kept a minute."""
         return await self._get(
             "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&owner=include"
             f"&type={form}&start={start}&count={CURRENT_FILINGS_PAGE}&output=atom",
             partial(_read_current_filings, form),
             kind="current_filings",
-            ttl_seconds=_TEN_MINUTES,
+            ttl_seconds=_MINUTE,
         )
 
     async def company_facts_live(self, cik: int, *, holding: list[str]) -> CachedResponse:

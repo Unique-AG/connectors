@@ -88,13 +88,14 @@ it.
 
 A company that filed a 10-K, 10-Q, 20-F or 40-F the nightly file lacks is answered from its live
 facts instead (see "Same day" below). The server finds such filings by reading the SEC's feed of
-the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes) for each of the four
-forms, amendments included, and keeps the list in memory: the server runs one replica, and a
-restart polls again at once. A poll reads each form back to the newest filing the last poll held,
-one request a form on most polls, and keeps the filings it held that have since left the feed,
-back to three days before the nightly file. The first poll after a start reads back that far, at
-most 20 pages (2,000 filings) a form, and logs a warning when it stops there. A page after the
-first that fails ends the read, and the next poll reads back as far again.
+the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes, at least 1) for each
+of the four forms, amendments included, and keeps the list in memory: the server runs one replica,
+and a restart polls again at once. A poll reads each form back to the newest filing the last poll
+held, one request a form on most polls, and keeps the filings it held that have since left the
+feed, back to three days before the nightly file. The first poll after a start reads back that
+far, at most 20 pages (2,000 filings) a form, and logs a warning when it stops there. A page after
+the first that fails ends the read, and the next poll reads back as far again. A page of the feed
+is cached a minute, so no poll reads one an earlier poll cached.
 
 ### How get_financials picks a figure
 

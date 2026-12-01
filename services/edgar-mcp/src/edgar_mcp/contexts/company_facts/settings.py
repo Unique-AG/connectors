@@ -29,4 +29,5 @@ class CompanyFactsSettings(BaseSettings):
     # Poll the SEC's feed of the latest filings, so a company that filed financial statements
     # after the nightly file is answered from its live facts.
     same_day_enabled: bool = True
-    same_day_poll_seconds: float = Field(default=600, gt=0)
+    # At least the minute the client keeps a page of the feed.
+    same_day_poll_seconds: float = Field(default=600, ge=60)

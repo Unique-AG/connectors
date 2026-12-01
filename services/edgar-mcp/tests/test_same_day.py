@@ -4,6 +4,7 @@ from datetime import timedelta
 from datetime import UTC
 
 import httpx2
+from pydantic import ValidationError
 import pytest
 
 from edgar_mcp import contexts
@@ -494,3 +495,16 @@ async def test_a_later_poll_reads_back_again_past_a_page_that_failed(
 
     assert accessions(recent, 320193)
 
+
+async def test_a_poll_never_reads_a_page_an_earlier_poll_cached(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    await recent_filers(upstream, sec, AMENDMENT)
+    cache = persistence.response_cache
+    assert isinstance(cache, FakeResponseCache)
+    _, kept_seconds = cache.ttls[current_filings_url("10-K")]
+
+    with pytest.raises(ValidationError):
+        contexts.CompanyFactsSettings(same_day_poll_seconds=kept_seconds - 1, _env_file=None)  # pyright: ignore[reportCallIssue]
+    shortest = contexts.CompanyFactsSettings(same_day_poll_seconds=kept_seconds, _env_file=None)  # pyright: ignore[reportCallIssue]
+    assert shortest.same_day_poll_seconds == kept_seconds
