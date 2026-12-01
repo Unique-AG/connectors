@@ -455,9 +455,7 @@ class TestNoOutboundRequestUrlReachesTheLog:
 
 
 class TestNoPayloadReachesTheLogAtDebug:
-    """`sse_starlette` logs every event it sends, which is the whole tool result, and `hpack` logs
-    every HTTP/2 header block, the request path and `Authorization` included. FastMCP logs every
-    tool call's arguments. All at DEBUG, so `LOG_LEVEL=debug` must not reach them."""
+    """At `LOG_LEVEL=debug`, no tool result, request header or tool argument gets into the log."""
 
     @pytest.fixture
     def debug_sink(self, sink: _Sink) -> _Sink:
@@ -507,10 +505,6 @@ class TestNoPayloadReachesTheLogAtDebug:
 
 
 class TestTheToolCallIsLoggedInItsOwnTrace:
-    """Driven over real HTTP: the wrong trace id is a property of the per-session asyncio task the
-    streamable-HTTP transport starts during `initialize`, and an in-process client has no session
-    task. See `src/office_365_mcp/tracing.py`."""
-
     def test_every_line_about_the_tool_call_is_in_the_tool_call_trace(
         self, lines: Sequence[Mapping[str, object]]
     ) -> None:
