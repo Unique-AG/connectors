@@ -10,8 +10,8 @@ from pydantic_settings import SettingsConfigDict
 
 
 class SecRetrySettings(RetrySettings):
-    """Retries the SEC's server errors only. A 403 or 429 means the SEC throttled us, and a
-    retry would only prolong it.
+    """Retries the SEC's server errors only. A 403 or 429 means the SEC throttled us, which
+    pauses every request rather than retrying one.
     """
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("SEC_RETRY_")
@@ -22,12 +22,16 @@ class SecRetrySettings(RetrySettings):
 
 
 class UpstreamSettings(BaseSettings):
-    """How the server calls the SEC."""
+    """How the server calls the SEC. Its pace, the deployment's share of the SEC's 10 requests a
+    second, is `persistence.PacerSettings`, since the limiter lives in Postgres.
+    """
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("SEC_")
 
     # The SEC refuses requests without a User-Agent naming the company and an admin contact:
     # "Company Name admin@company.com".
     user_agent: str = Field(min_length=1, pattern=r"^\S.*\s\S+@\S+\.\S+$")
+    # How long every request is held back after the SEC answers 403 or 429.
+    throttle_pause_seconds: float = Field(default=600, ge=0)
     timeout_seconds: float = Field(default=30, gt=0, le=120)
     retry: SecRetrySettings = Field(default_factory=SecRetrySettings)

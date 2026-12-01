@@ -71,11 +71,50 @@
               "pattern": "^(\\S.*\\s\\S+@\\S+\\.\\S+)?$",
               "description": "SEC_USER_AGENT. \"Company Name admin@company.com\", as the SEC's fair-access policy asks. The SEC refuses requests without it."
             },
+            "requestsPerSecond": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "maximum": 10,
+              "description": "SEC_REQUESTS_PER_SECOND. This deployment's share of the SEC's 10 requests a second, which counts every machine of a company together. App default: 2."
+            },
+            "maxConcurrentRequests": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "maximum": 20,
+              "description": "SEC_MAX_CONCURRENT_REQUESTS. SEC requests in flight at once across every process of the deployment. App default: 4."
+            },
+            "toolWaitSeconds": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "SEC_TOOL_WAIT_SECONDS. How long a request waits for its turn before the call answers that the SEC is busy. Keep it under the MCP Hub's 30 s per tool call. App default: 20."
+            },
+            "throttlePauseSeconds": {
+              "type": ["number", "null"],
+              "minimum": 0,
+              "description": "SEC_THROTTLE_PAUSE_SECONDS. How long every request is held back after the SEC answers 403 or 429. App default: 600."
+            },
+            "leaseSeconds": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "description": "SEC_LEASE_SECONDS. How long after its slot a turn left by a process that died is given back. Keep it above timeoutSeconds. App default: 90."
+            },
             "timeoutSeconds": {
               "type": ["number", "null"],
               "exclusiveMinimum": 0,
               "maximum": 120,
               "description": "SEC_TIMEOUT_SECONDS. App default: 30."
+            }
+          },
+          "additionalProperties": false
+        },
+        "responseCache": {
+          "type": "object",
+          "description": "The Postgres cache of the SEC's answers.",
+          "properties": {
+            "maxBytes": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "RESPONSE_CACHE_MAX_BYTES. Size of the cached bodies, gzipped, past which each cull deletes the least recently read. App default: 2000000000."
             }
           },
           "additionalProperties": false

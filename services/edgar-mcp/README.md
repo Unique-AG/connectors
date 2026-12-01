@@ -23,6 +23,8 @@ uv run alembic upgrade head
 uv run edgar-mcp       # http://127.0.0.1:8000/mcp, without sign-in
 ```
 
+Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
+
 ## Settings
 
 `.env.example` lists every variable. The ones particular to this server:
@@ -30,8 +32,32 @@ uv run edgar-mcp       # http://127.0.0.1:8000/mcp, without sign-in
 | Variable | Default | |
 |---|---|---|
 | `SEC_USER_AGENT` | none, required | `Company Name admin@company.com` |
+| `SEC_REQUESTS_PER_SECOND` | `2` | This deployment's share of the SEC's 10 a second |
+| `SEC_MAX_CONCURRENT_REQUESTS` | `4` | SEC requests in flight at once |
+| `SEC_TOOL_WAIT_SECONDS` | `20` | How long a request waits for its turn before the call answers that the SEC is busy. Keep it under the MCP Hub's 30 s per tool call |
+| `SEC_THROTTLE_PAUSE_SECONDS` | `600` | How long every request waits after the SEC answers 403 or 429 |
+| `SEC_LEASE_SECONDS` | `90` | How long after its slot a turn left by a process that died is given back |
+| `RESPONSE_CACHE_MAX_BYTES` | `2000000000` | Size of the Postgres cache of SEC answers, gzipped |
 | `MCP_TOOLS` | the five core tools | The tools to register, comma-separated |
 | `MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW` | `30` | Tool calls per user per window |
+
+## How it calls the SEC
+
+- **Cache first.** Every answer is cached in Postgres (`sec_response_cache`), gzipped, for as
+  long as its kind of URL allows: a filing never changes, a filing list does. A cull every 15
+  minutes deletes what expired and keeps the cache under `RESPONSE_CACHE_MAX_BYTES`.
+- **One budget per deployment.** The limiter lives in Postgres (`sec_pacer`,
+  `sec_request_leases`), so every process and pod shares it: request starts are spaced
+  `1 / SEC_REQUESTS_PER_SECOND` apart by the database's clock, with at most
+  `SEC_MAX_CONCURRENT_REQUESTS` in flight. A call that would wait past `SEC_TOOL_WAIT_SECONDS`
+  answers that the SEC is busy instead.
+- **Throttled means stop.** A 403 or 429 pauses every request of the deployment for
+  `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error. A call already waiting for its turn
+  answers busy instead of sending.
+- **A crashed process blocks briefly.** A process that dies mid-request leaves its leases
+  behind. The next request reclaims them after `SEC_LEASE_SECONDS` (90), 3 times the 30 s
+  timeout, since that timeout bounds each read rather than the whole answer.
+- **One fetch per URL.** Calls in a process that want the same URL share one request.
 
 ## Routes
 

@@ -19,6 +19,8 @@ from edgar_mcp.mcp import ToolsSettings
 from edgar_mcp.persistence import Base
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PostgresSignInStateTable
+from edgar_mcp.shared import CachedResponse
+from edgar_mcp.shared import SecBusyError
 from edgar_mcp.upstream import SecRetrySettings
 from edgar_mcp.upstream import UpstreamSettings
 
@@ -52,6 +54,7 @@ def fake_upstream_settings() -> UpstreamSettings:
     """
     return UpstreamSettings(
         user_agent="Example Inc. admin@example.com",
+        throttle_pause_seconds=600,
         timeout_seconds=30,
         retry=SecRetrySettings(
             max_attempts=3, max_wait_seconds=0, statuses=frozenset({500, 502, 503, 504})
@@ -61,6 +64,48 @@ def fake_upstream_settings() -> UpstreamSettings:
 
 def unanswered_upstream() -> httpx2.MockTransport:
     return httpx2.MockTransport(lambda _request: httpx2.Response(404))
+
+
+class FakeResponseCache:
+    """An in-memory `ResponseCacheStore` that keeps every answer with its kind and TTL."""
+
+    def __init__(self) -> None:
+        self.responses: dict[str, CachedResponse] = {}
+        self.ttls: dict[str, tuple[str, float]] = {}
+        self.culls: int = 0
+
+    async def get(self, key: str, /) -> CachedResponse | None:
+        return self.responses.get(key)
+
+    async def put(
+        self, key: str, response: CachedResponse, /, *, kind: str, ttl_seconds: float
+    ) -> None:
+        self.responses[key] = response
+        self.ttls[key] = (kind, ttl_seconds)
+
+    async def cull(self) -> None:
+        self.culls += 1
+
+
+class FakePacer:
+    """A `RequestPacer` that never waits, records each turn and pause, and refuses every turn
+    while `busy_for` is set.
+    """
+
+    def __init__(self) -> None:
+        self.held: list[str] = []
+        self.pauses: list[float] = []
+        self.busy_for: float | None = None
+
+    @asynccontextmanager
+    async def hold(self, kind: str, /) -> AsyncGenerator[None]:
+        if self.busy_for is not None:
+            raise SecBusyError(self.busy_for)
+        self.held.append(kind)
+        yield
+
+    async def pause(self, seconds: float, /) -> None:
+        self.pauses.append(seconds)
 
 
 @asynccontextmanager
@@ -73,7 +118,12 @@ async def open_fake_persistence() -> AsyncGenerator[Persistence]:
         async with engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         database = async_sessionmaker(engine, expire_on_commit=False)
-        yield Persistence(database=database, sign_in_state=PostgresSignInStateTable(database))
+        yield Persistence(
+            database=database,
+            sign_in_state=PostgresSignInStateTable(database),
+            response_cache=FakeResponseCache(),
+            pacer=FakePacer(),
+        )
         await engine.dispose()
 
 

@@ -36,8 +36,26 @@ mcpConfig:
     # SEC_USER_AGENT, required: "Company Name admin@company.com", as the SEC's fair-access
     # policy asks. The SEC refuses requests without it.
     userAgent: ""
+    # SEC_REQUESTS_PER_SECOND, this deployment's share of the SEC's 10 a second, which counts
+    # every machine of a company together. App default: 2.
+    requestsPerSecond: null
+    # SEC_MAX_CONCURRENT_REQUESTS. App default: 4.
+    maxConcurrentRequests: null
+    # SEC_TOOL_WAIT_SECONDS. How long a request waits for its turn before the call answers that
+    # the SEC is busy. Keep it under the MCP Hub's 30 s per tool call. App default: 20.
+    toolWaitSeconds: null
+    # SEC_THROTTLE_PAUSE_SECONDS. How long every request is held back after the SEC answers 403
+    # or 429. App default: 600.
+    throttlePauseSeconds: null
+    # SEC_LEASE_SECONDS. How long after its slot a turn left by a process that died is given
+    # back. Keep it above timeoutSeconds. App default: 90.
+    leaseSeconds: null
     # SEC_TIMEOUT_SECONDS. App default: 30.
     timeoutSeconds: null
+  responseCache:
+    # RESPONSE_CACHE_MAX_BYTES. Size of the Postgres cache of SEC answers, gzipped, past which
+    # each cull deletes the least recently read. App default: 2000000000.
+    maxBytes: null
   # MCP_TOOLS. The tools the server registers; one left out is never listed to a client. Empty
   # keeps the app default: find_company, list_filings, find_metrics, get_financials, get_filing.
   tools: []
@@ -73,8 +91,8 @@ env:
 #   ZITADEL_CLIENT_SECRET for a confidential client
 envVars: []
 
-# One replica. The per-user tool-call limit is counted in each replica, so a second one would
-# double it.
+# One replica. The SEC rate limiter lives in Postgres, so a rolling update's second pod shares
+# the same budget rather than doubling it.
 replicaCount: 1
 
 image:

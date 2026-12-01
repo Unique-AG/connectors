@@ -32,14 +32,26 @@ other value when not null, so 0 and false still render.
 {{- end }}
 {{- end }}
 {{- $values := list
+  (list $config.sec.requestsPerSecond "SEC_REQUESTS_PER_SECOND")
+  (list $config.sec.maxConcurrentRequests "SEC_MAX_CONCURRENT_REQUESTS")
+  (list $config.sec.toolWaitSeconds "SEC_TOOL_WAIT_SECONDS")
+  (list $config.sec.throttlePauseSeconds "SEC_THROTTLE_PAUSE_SECONDS")
+  (list $config.sec.leaseSeconds "SEC_LEASE_SECONDS")
   (list $config.sec.timeoutSeconds "SEC_TIMEOUT_SECONDS")
+  (list $config.responseCache.maxBytes "RESPONSE_CACHE_MAX_BYTES")
   (list $config.rateLimit.toolCallsPerWindow "MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW")
   (list $config.rateLimit.windowSeconds "MCP_RATE_LIMIT_WINDOW_SECONDS")
 }}
 {{- range $pair := $values }}
-{{- if not (kindIs "invalid" (first $pair)) }}
+{{- $value := first $pair }}
+{{- if not (kindIs "invalid" $value) }}
 - name: {{ last $pair }}
-  value: {{ first $pair | toString | quote }}
+{{- /* YAML numbers arrive as floats, which toString writes as 2e+09 from a million up. */}}
+{{- if eq (float64 $value) (float64 (int64 $value)) }}
+  value: {{ int64 $value | toString | quote }}
+{{- else }}
+  value: {{ $value | toString | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 {{- if $config.logging.libraryLevels }}

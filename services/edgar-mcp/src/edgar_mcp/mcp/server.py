@@ -56,7 +56,9 @@ def create_server(
         await _warn_of_unknown_tools(provider, tools.tools)
         async with (
             open_persistence(persistence),
-            open_upstream(upstream, transport) as upstream_resource,
+            open_upstream(
+                upstream, transport, cache=persistence.response_cache, pacer=persistence.pacer
+            ) as upstream_resource,
             asyncio.TaskGroup() as background,
         ):
             culling = background.create_task(
