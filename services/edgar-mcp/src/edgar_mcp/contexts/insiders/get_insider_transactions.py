@@ -6,6 +6,7 @@ from pydantic import BaseModel
 
 from edgar_mcp.contexts.filings import cursor_after
 from edgar_mcp.contexts.filings import FilingRef
+from edgar_mcp.contexts.filings import FilingsRead
 from edgar_mcp.contexts.filings import read_filings
 from edgar_mcp.contexts.insiders.codes import TRANSACTION_CODES
 from edgar_mcp.contexts.insiders.models import GetInsiderTransactionsResult
@@ -41,15 +42,24 @@ async def get_insider_transactions(
         cursor=cursor,
         limit=filings,
     )
+    cik = read.listing.company.cik
+    documents = await _ownership_documents(upstream=upstream, cik=cik, filings=read.listing.filings)
+    candidates = [
+        _ReadFiling.of(filing, document, cik=cik)
+        for filing, document in zip(read.listing.filings, documents, strict=True)
+    ]
+    # The rows alone estimate the size; the whole answer, notes and numbered titles included, is
+    # what must fit, so a filing more is dropped while it doesn't.
+    keep = len(_within_size_cap(candidates))
+    while True:
+        result = _result(read, answered=candidates[:keep])
+        if keep <= 1 or len(result.model_dump_json()) <= _MAX_ANSWER_BYTES:
+            return result
+        keep -= 1
+
+
+def _result(read: FilingsRead, *, answered: list[_ReadFiling]) -> GetInsiderTransactionsResult:
     listed = read.listing
-    cik = listed.company.cik
-    documents = await _ownership_documents(upstream=upstream, cik=cik, filings=listed.filings)
-    answered = _within_size_cap(
-        [
-            _ReadFiling.of(filing, document, cik=cik)
-            for filing, document in zip(listed.filings, documents, strict=True)
-        ]
-    )
     cut_by_size = len(answered) < len(listed.filings)
     next_cursor = cursor_after(answered[-1].filing) if cut_by_size else listed.next_cursor
     transactions = _unique_titles([row for filing in answered for row in filing.transactions])
@@ -139,7 +149,7 @@ async def _ownership_documents(
 
 
 def _within_size_cap(filings: list[_ReadFiling]) -> list[_ReadFiling]:
-    """The filings, newest first, up to the last whole one under the cap; always the first."""
+    """The filings, newest first, whose rows fit under the cap; always the first."""
     kept: list[_ReadFiling] = []
     total = 0
     for filing in filings:
