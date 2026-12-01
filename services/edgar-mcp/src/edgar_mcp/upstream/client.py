@@ -352,7 +352,11 @@ class Upstream:
             absent = CachedResponse(
                 body=_NO_FRAME, content_type="application/json", fetched_at=datetime.now(UTC)
             )
-            await self._cache.put(url, absent, kind="frame", ttl_seconds=_DAY)
+            # Under the URL's lock, and only over nothing: a call that fetched the frame since
+            # keeps its answer.
+            async with self._lock(url):
+                if await self._cache.get(url) is None:
+                    await self._cache.put(url, absent, kind="frame", ttl_seconds=_DAY)
             return None
         return answer if answer.value.data else None
 
@@ -402,11 +406,7 @@ class Upstream:
         parsed = _sec_url(url)
         if cached := await self._cached(url, kind=kind):
             return await read(cached)
-        lock = self._fetching.get(url)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._fetching[url] = lock
-        async with lock:
+        async with self._lock(url):
             # Another call may have fetched it while this one waited.
             if cached := await self._cached(url, kind=kind):
                 return await read(cached)
@@ -415,6 +415,14 @@ class Upstream:
             value = await read(response)
             await self._cache.put(url, response, kind=kind, ttl_seconds=ttl_seconds)
             return value
+
+    def _lock(self, url: str) -> asyncio.Lock:
+        """The lock of `url`, which a caller must hold a reference to while it uses it."""
+        lock = self._fetching.get(url)
+        if lock is None:
+            lock = asyncio.Lock()
+            self._fetching[url] = lock
+        return lock
 
     async def download_companyfacts(self, destination: Path) -> datetime:
         """Streams the SEC's nightly companyfacts.zip, about 1.4 GB of every company's XBRL

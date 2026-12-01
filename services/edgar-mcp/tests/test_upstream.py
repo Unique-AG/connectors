@@ -3,6 +3,8 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import datetime
+from datetime import UTC
 from pathlib import Path
 from typing import ClassVar, override
 
@@ -12,6 +14,7 @@ from pydantic import ConfigDict
 from pydantic import TypeAdapter
 import pytest
 
+from edgar_mcp.shared import CachedResponse
 from edgar_mcp.shared import call_deadline
 from edgar_mcp.upstream import open_upstream
 from edgar_mcp.upstream import Upstream
@@ -296,6 +299,34 @@ async def test_does_not_cache_an_sec_error_sent_as_a_document(
 
         assert sec.cache.responses == {}
         assert len(answers.requests) == 2
+
+
+async def test_keeps_a_frame_fetched_while_a_late_not_found_was_on_its_way(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    url = "https://data.sec.gov/api/xbrl/frames/us-gaap/Revenues/USD/CY2025.json"
+    fetched = CachedResponse(
+        body=b'{"taxonomy": "us-gaap", "label": "Revenues", "data": []}',
+        content_type="application/json",
+        fetched_at=datetime.now(UTC),
+    )
+
+    class _FetchedMeanwhile(Answers):
+        cache: FakeResponseCache | None = None
+
+        @override
+        async def __call__(self, request: httpx2.Request) -> httpx2.Response:
+            assert self.cache is not None
+            # Another call fetched the frame and cached it while this one's 404 came back.
+            self.cache.responses[url] = fetched
+            return await super().__call__(request)
+
+    answers = _FetchedMeanwhile(404)
+    async with open_sec(upstream_settings, answers) as sec:
+        answers.cache = sec.cache
+        assert await sec.upstream.frame("us-gaap:Revenues", unit="USD", period="CY2025") is None
+
+        assert sec.cache.responses[url] == fetched
 
 
 @pytest.mark.parametrize("user_agent", ["", "Example Inc.", "admin@example.com"])
