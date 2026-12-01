@@ -61,9 +61,10 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 
 ## Financials: the nightly companyfacts load
 
-`get_financials` and `find_metrics` answer financial figures from Postgres, never from the SEC per
-question. The only SEC files they read are the daily ticker files, to turn a ticker into a CIK:
-`company_tickers.json`, and `company_tickers_mf.json` for a fund-shaped ticker the first lacks. A
+`get_financials` and `find_metrics` answer financial figures from Postgres. Beside the daily
+ticker files, which turn a ticker into a CIK (`company_tickers.json`, and
+`company_tickers_mf.json` for a fund-shaped ticker the first lacks), `get_financials` reads the
+SEC per question only for a company with a filing the nightly file lacks (see "Same day"). A
 deployment serves them only when `MCP_TOOLS` lists them. This section covers the load that fills
 the tables, then how `get_financials` picks a figure.
 
@@ -88,7 +89,7 @@ it.
 
 A company that filed a 10-K, 10-Q, 20-F or 40-F the nightly file lacks is answered from its live
 facts instead (see "Same day" below). The server finds such filings by reading the SEC's feed of
-the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes, at least 1) for each
+the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes, at least 60 seconds) for each
 of the four forms, amendments included, and keeps the list in memory: the server runs one replica,
 and a restart polls again at once. A poll reads each form back to the newest filing the last poll
 held, one request a form on most polls, and keeps the filings it held that have since left the
