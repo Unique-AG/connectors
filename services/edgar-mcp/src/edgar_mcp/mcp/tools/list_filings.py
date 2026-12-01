@@ -50,7 +50,9 @@ async def list_filings(
     limit: Annotated[int, Field(ge=1, le=50, description="How many filings to list.")] = 20,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.ListFilingsResult:
-    """List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links."""
+    """List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.
+    A form lists its amendments too, so the last two `10-K` may be a 10-K/A and a 10-K: see `form`.
+    """
     try:
         return await contexts.list_filings(
             upstream=upstream,
