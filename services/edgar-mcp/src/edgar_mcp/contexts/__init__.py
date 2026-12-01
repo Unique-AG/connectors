@@ -6,6 +6,12 @@ from edgar_mcp.contexts.companies import FindCompanyResult
 from edgar_mcp.contexts.company_facts import CompanyFactsSettings
 from edgar_mcp.contexts.company_facts import keep_company_facts_loaded
 from edgar_mcp.contexts.company_facts import load_company_facts_when_due
+from edgar_mcp.contexts.documents import DocumentNotFoundError
+from edgar_mcp.contexts.documents import FilingNotFoundError
+from edgar_mcp.contexts.documents import get_filing
+from edgar_mcp.contexts.documents import GetFilingResult
+from edgar_mcp.contexts.documents import NotReadableError
+from edgar_mcp.contexts.documents import PhraseNotSearchableError
 from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.contexts.filings import ListFilingsResult
@@ -20,16 +26,22 @@ from edgar_mcp.contexts.financials import UnknownMetricError
 __all__ = [
     "CompanyFactsSettings",
     "CompanyNotFoundError",
+    "DocumentNotFoundError",
+    "FilingNotFoundError",
     "FindCompanyResult",
     "FindMetricsResult",
+    "GetFilingResult",
     "GetFinancialsResult",
     "InvalidCursorError",
     "ListFilingsResult",
+    "NotReadableError",
+    "PhraseNotSearchableError",
     "PeriodType",
     "TooManyValuesError",
     "UnknownMetricError",
     "find_company",
     "find_metrics",
+    "get_filing",
     "get_financials",
     "keep_company_facts_loaded",
     "list_filings",

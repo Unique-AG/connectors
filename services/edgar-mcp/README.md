@@ -141,6 +141,51 @@ revenue.
 One call gives at most 150 figures, companies × metrics × periods, which keeps an answer near
 80 kB. Each company's JSON is parsed in a worker thread: the 25 largest take about a second.
 
+## get_filing: reading a filing
+
+`get_filing` reads one filing from its index page and documents on sec.gov, through the same
+cache and pacer as every SEC request. The index page gives the form, dates, 8-K items and each
+document's type. The main document is split into Items (10-K, 10-Q and 8-K); any other document,
+such as an exhibit, is read whole, and `documents` lists only the files that can be read as text.
+
+- Without `section`, `document` or `find` it lists the sections and documents.
+- A page holds 20,000 characters. `next_cursor` continues the section and a match's `cursor`
+  opens the page that holds it. A cursor is stateless: it holds the accession, file, section and
+  offset, so the same cursor always opens the same page.
+- The page read is the one record of `pages`, and each match is a record too, each with a title
+  that names the filing, the part and the page, and the document's URL. Unique's citation
+  extractor cites a titled, linked record of a list, so each page and match is its own source.
+- A section that is not in the document answers `reason: section_not_found`, not an error, and
+  `find` given with it searches nothing.
+- A section holds an Item's text where it really is. Many banks and energy companies file 10-Ks
+  whose Items 7 and 8 only point to a "Financial Section" or to page numbers. The Items are found
+  so:
+  1. In a 10-K, a `Form 10-K Cross-Reference Index` table: each Item is the pages it lists, and
+     the next two steps are skipped. A printed page number is matched to the document's
+     own page breaks (a `break-before` or `break-after` style, in any case) by the page footers,
+     and only when at least 10 footers, and 60% of them, agree on one offset.
+  2. The Item headings in the body. A heading for several Items, such as `Items 1 and 2. Business
+     and Properties`, is one section, which `section` finds by any of its Items. A body that never
+     says `Item` (Morgan Stanley) is split where its table of contents rows, which give an Item,
+     link to.
+  3. Then, in a 10-K, a short Item (1,500 characters or less) that says `incorporated by
+     reference`, `reference is made to`, `set forth in`, `refer to … page N` and the like: its
+     section is its own text, then the pages it names, or, for Items 7 and 8, the page the
+     contents list gives for the MD&A or the auditor's report. Those lines leave the Item they
+     were filed under, so Item 16 no longer holds the whole Financial Section.
+- An Item that points to the annual report filed as Exhibit 13, or to the proxy statement, gets a
+  note that says where to read it. Another short Item gets a note that names the longest section.
+- `find` matches a straight or curly quote as either, a dash as any dash or none, and any run of
+  spaces as one. A phrase that would match empty text, such as `--`, is refused. With `section`
+  it searches only that section; without it, it searches the whole document, text before the
+  first Item included, and names the section that holds each match. The first 10 matches are
+  listed, and a note says when nothing matched or how many did past 10.
+- A page's URL ends with the last anchor the document links to from inside itself, such as a
+  table of contents entry, between the start of the part of the section that holds the page and
+  the page, so a citation opens at its part. Without one there, it is the document's URL.
+- A tool argument that fails answers a `ToolError` with `from None`, and the tool does not trace
+  its arguments, so an accession, section or file name never reaches a span or a log line.
+
 ## find_company: finding a filer
 
 `find_company` is a lookup, not a source: it turns a name into the ticker or CIK the other tools

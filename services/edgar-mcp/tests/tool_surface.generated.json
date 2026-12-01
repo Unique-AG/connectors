@@ -314,6 +314,399 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "Read an SEC filing by Item, exhibit or phrase, a page at a time; cite a page by title.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "accession": {
+          "description": "The filing's accession number, e.g. `0000320193-26-000026`, from list_filings.",
+          "pattern": "^\\d{10}-\\d{2}-\\d{6}$",
+          "type": "string"
+        },
+        "company": {
+          "description": "The filer's ticker or CIK. Needed to locate the filing: an accession number's prefix is often the filing agent, not the company.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 500,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A `next_cursor` or a match's `cursor`, unchanged."
+        },
+        "document": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file from `documents` to read whole, such as an exhibit: the press release (EX-99.1), a contract (EX-10.x), the subsidiaries (EX-21)."
+        },
+        "find": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 2,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A word or phrase to locate, in the main document or in `document`. Returns where it occurs, with a cursor to each page."
+        },
+        "section": {
+          "anyOf": [
+            {
+              "maxLength": 20,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "An Item to read: `1A` (risk factors) or `7` (MD&A) in a 10-K, `2` (MD&A) or `1A` in a 10-Q, `2.02` in an 8-K. Leave it out to list the sections."
+        }
+      },
+      "required": [
+        "company",
+        "accession"
+      ],
+      "type": "object"
+    },
+    "name": "get_filing",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "description": "The filer.",
+          "properties": {
+            "cik": {
+              "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+              "type": "integer"
+            },
+            "name": {
+              "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "type": "string"
+            },
+            "ticker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+            }
+          },
+          "required": [
+            "cik",
+            "name",
+            "ticker"
+          ],
+          "type": "object"
+        },
+        "documents": {
+          "description": "The readable files: XBRL data, images and the full submission are left out.",
+          "items": {
+            "properties": {
+              "description": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The filer's description, when it gives one."
+              },
+              "file": {
+                "description": "The file name, which `document` takes, e.g. `ex99-1.htm`.",
+                "type": "string"
+              },
+              "size_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its size."
+              },
+              "type": {
+                "description": "The SEC's type: the form for the main document, `EX-99.1` for a press release, `EX-10.1` for a contract, `EX-21.1` for subsidiaries.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "file",
+              "type",
+              "description",
+              "size_bytes"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "filing": {
+          "description": "The filing.",
+          "properties": {
+            "accession": {
+              "description": "The filing's accession number, e.g. `0000320193-26-000026`, which get_filing takes.",
+              "type": "string"
+            },
+            "description": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The SEC's description of its main document, when it gives one."
+            },
+            "document_url": {
+              "description": "Its main document on sec.gov.",
+              "type": "string"
+            },
+            "filed": {
+              "description": "When it was filed.",
+              "format": "date",
+              "type": "string"
+            },
+            "form": {
+              "description": "The form, e.g. `10-K`, `10-K/A`, `8-K`, `4`.",
+              "type": "string"
+            },
+            "items": {
+              "description": "For an 8-K, the items it reports; else empty.",
+              "items": {
+                "properties": {
+                  "code": {
+                    "description": "The 8-K item, e.g. `2.02`.",
+                    "type": "string"
+                  },
+                  "title": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; null for a code today's form does not list, such as the numbered items 8-Ks used before August 2004."
+                  }
+                },
+                "required": [
+                  "code",
+                  "title"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "period": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The period it reports on, e.g. the fiscal year's end for a 10-K; null when the SEC gives none."
+            },
+            "title": {
+              "description": "The filer, form and date, e.g. `Apple Inc. 10-K, 2026-11-03`.",
+              "type": "string"
+            },
+            "url": {
+              "description": "The filing's index page on sec.gov, listing every document.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "title",
+            "accession",
+            "form",
+            "filed",
+            "period",
+            "items",
+            "description",
+            "url",
+            "document_url"
+          ],
+          "type": "object"
+        },
+        "matches": {
+          "description": "Where `find` occurs, up to 10.",
+          "items": {
+            "properties": {
+              "cursor": {
+                "description": "Pass it as `cursor` to read the page that holds it.",
+                "type": "string"
+              },
+              "excerpt": {
+                "description": "About 300 characters around the phrase.",
+                "type": "string"
+              },
+              "section": {
+                "description": "The section the phrase is in.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The page that holds the phrase, titled as in `pages`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The page's link, as in `pages`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "section",
+              "excerpt",
+              "url",
+              "cursor"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when the section continues: pass it as `cursor` for the next page."
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "pages": {
+          "description": "The page asked for, alone in the list; empty when none was asked for or it was not found.",
+          "items": {
+            "description": "One page of a section or document.",
+            "properties": {
+              "section": {
+                "description": "The section read.",
+                "type": "string"
+              },
+              "text": {
+                "description": "The page's text, up to 20,000 characters.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The filing, the part and the page read, e.g. `Apple Inc. 10-K, 2026-11-03, Item 1A Risk Factors, page 2 of 5`; cite the page by it.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The document on sec.gov, at the page's part when it links there.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "section",
+              "text",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`section_not_found` when the section asked for is not in the document; `sections` lists what is. Otherwise null."
+        },
+        "sections": {
+          "description": "The parts of the document read: its Items in order, or `document`.",
+          "items": {
+            "properties": {
+              "characters": {
+                "description": "The length of its text.",
+                "type": "integer"
+              },
+              "section": {
+                "description": "What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a 10-Q's Part II, or `document` for a document without Items.",
+                "type": "string"
+              },
+              "title": {
+                "description": "The Item's title, e.g. `Risk Factors`.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "section",
+              "title",
+              "characters"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "company",
+        "filing",
+        "sections",
+        "documents",
+        "pages",
+        "matches",
+        "next_cursor",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Filing"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "Figures companies reported to the SEC, per fiscal year or quarter: cite each by its link.",
     "inputSchema": {
       "additionalProperties": false,

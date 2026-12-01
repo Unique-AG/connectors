@@ -1,7 +1,7 @@
 # mcp-scaffold-commit: 4133954aa0a2, timestamp: 2026-11-30T10:39:20+00:00
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from contextlib import AsyncExitStack
 from datetime import datetime
@@ -10,6 +10,7 @@ from email.utils import parsedate_to_datetime
 from functools import partial
 import logging
 from pathlib import Path
+import re
 from weakref import WeakValueDictionary
 
 from fastmcp.exceptions import ToolError
@@ -29,6 +30,8 @@ from edgar_mcp.telemetry import SEC_CACHE_LOOKUPS
 from edgar_mcp.telemetry import SEC_PACER_WAIT
 from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
+from edgar_mcp.upstream.filing_index import FilingIndex
+from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import Fetched
 from edgar_mcp.upstream.responses import FilingColumns
@@ -45,7 +48,14 @@ _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
 _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
 _DAY = 24 * 60 * 60
+# A filing never changes: its pages are kept until the cache's size cap evicts them.
+_YEAR = 365 * _DAY
+_FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HALF_HOUR = 30 * 60
+_SEC_ERROR_PAGE = re.compile(
+    rb"request rate threshold exceeded|undeclared automated tool", re.IGNORECASE
+)
+_SEC_ERROR_PAGE_BYTES = 4096
 _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
 _SUBMISSIONS = TypeAdapter(Submissions)
@@ -131,22 +141,30 @@ class Upstream:
             ttl_seconds=_HALF_HOUR,
         )
 
+    async def filing_index(self, cik: int, accession: str) -> Fetched[FilingIndex]:
+        """A filing's form, dates, 8-K items and documents; an accession not filed is a 404."""
+        return await self._get(
+            f"{_archive(cik, accession)}/{accession}-index.htm",
+            _read_filing_index,
+            kind="filing_index",
+            ttl_seconds=_YEAR,
+        )
+
+    async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
+        """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
+        if not _FILE_NAME.fullmatch(file):
+            raise ValueError(f"{file} is not a document name")
+        return await self._get(
+            f"{_archive(cik, accession)}/{file}", _read_document, kind="document", ttl_seconds=_YEAR
+        )
+
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
     ) -> Fetched[T]:
-        """`get`, with the JSON body parsed by `adapter`. A body that does not fit is an
-        UpstreamError.
-        """
-        response = await self.get(url, kind=kind, ttl_seconds=ttl_seconds)
-        try:
-            value = adapter.validate_json(response.body)
-            return Fetched(value=value, fetched_at=response.fetched_at)
-        except ValidationError as error:
-            problems = "; ".join(
-                f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
-                for problem in error.errors()[:5]
-            )
-            raise UpstreamError(f"Unexpected answer from the SEC: {problems}") from error
+        """`get`, with the JSON body parsed by `adapter`; a body that does not fit is not cached."""
+        return await self._get(
+            url, partial(_read_json, adapter), kind=kind, ttl_seconds=ttl_seconds
+        )
 
     async def get(self, url: str, *, kind: str, ttl_seconds: float) -> CachedResponse:
         """The SEC's answer to a GET of `url`, from the cache when it holds one.
@@ -155,9 +173,22 @@ class Upstream:
         names the sort of URL, such as `submissions`, for the metrics and the cache. An error
         status, a transport error, or no turn under the SEC budget is an UpstreamError.
         """
+        return await self._get(url, _as_is, kind=kind, ttl_seconds=ttl_seconds)
+
+    async def _get[T](
+        self,
+        url: str,
+        read: Callable[[CachedResponse], T],
+        *,
+        kind: str,
+        ttl_seconds: float,
+    ) -> T:
+        """`read` of the answer to `url`; a body it refuses with an UpstreamError is not cached."""
+        # The SEC sometimes reports an error in a 200. `read` runs on the event loop, on cache hits
+        # too, so it only checks what is cheap: a large body is parsed in a worker thread.
         parsed = _sec_url(url)
         if cached := await self._cached(url, kind=kind):
-            return cached
+            return read(cached)
         lock = self._fetching.get(url)
         if lock is None:
             lock = asyncio.Lock()
@@ -165,11 +196,12 @@ class Upstream:
         async with lock:
             # Another call may have fetched it while this one waited.
             if cached := await self._cached(url, kind=kind):
-                return cached
+                return read(cached)
             SEC_CACHE_LOOKUPS.labels(kind, "miss").inc()
             response = await self._send(self._http.build_request("GET", parsed), kind=kind)
+            value = read(response)
             await self._cache.put(url, response, kind=kind, ttl_seconds=ttl_seconds)
-            return response
+            return value
 
     async def download_companyfacts(self, destination: Path) -> datetime:
         """Streams the SEC's nightly companyfacts.zip, about 1.4 GB of every company's XBRL
@@ -273,6 +305,43 @@ async def _stream_to(response: httpx2.Response, destination: Path) -> None:
     with destination.open("wb") as file:
         async for chunk in response.aiter_bytes(_DOWNLOAD_CHUNK_BYTES):
             await asyncio.to_thread(file.write, chunk)
+
+
+def _as_is(response: CachedResponse) -> CachedResponse:
+    return response
+
+
+def _read_json[T](adapter: TypeAdapter[T], response: CachedResponse) -> Fetched[T]:
+    try:
+        value = adapter.validate_json(response.body)
+    except ValidationError as error:
+        problems = "; ".join(
+            f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
+            for problem in error.errors()[:5]
+        )
+        raise UpstreamError(f"Unexpected answer from the SEC: {problems}") from error
+    return Fetched(value=value, fetched_at=response.fetched_at)
+
+
+def _read_document(response: CachedResponse) -> CachedResponse:
+    # A document is HTML, text or XML: a JSON body, or the SEC's rate-limit page, is its error.
+    if response.content_type.startswith("application/json") or _SEC_ERROR_PAGE.search(
+        response.body[:_SEC_ERROR_PAGE_BYTES]
+    ):
+        raise UpstreamError("Unexpected answer from the SEC: an error, not the document")
+    return response
+
+
+def _read_filing_index(response: CachedResponse) -> Fetched[FilingIndex]:
+    try:
+        index = parse_filing_index(response.body)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a filing index") from error
+    return Fetched(value=index, fetched_at=response.fetched_at)
+
+
+def _archive(cik: int, accession: str) -> str:
+    return f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
 
 
 def _sec_url(url: str) -> httpx2.URL:
