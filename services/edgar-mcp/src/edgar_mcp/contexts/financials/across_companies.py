@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from edgar_mcp.contexts.companies import CompanyRef
-from edgar_mcp.contexts.companies import main_tickers
+from edgar_mcp.contexts.companies import listed_companies
 from edgar_mcp.contexts.financials.aliases import BANK_FEES_ONLY
 from edgar_mcp.contexts.financials.aliases import concepts_for
 from edgar_mcp.contexts.financials.aliases import INTEREST_INCOME
@@ -116,9 +116,9 @@ async def get_metric_across_companies(
     ranked = sorted(
         answers.values(), key=lambda answer: answer.fact.val, reverse=order is Order.DESC
     )
-    tickers = await main_tickers(upstream=upstream) if ranked else {}
+    listed = await listed_companies(upstream=upstream) if ranked else {}
     values = [
-        _ranked(rank, answer=answer, metric=metric, ticker=tickers.get(answer.fact.cik))
+        _ranked(rank, answer=answer, metric=metric, listed=listed.get(answer.fact.cik))
         for rank, answer in enumerate(ranked[:limit], start=1)
     ]
     return MetricAcrossCompaniesResult(
@@ -145,8 +145,9 @@ async def get_metric_across_companies(
     )
 
 
-def _ranked(rank: int, *, answer: _Answer, metric: str, ticker: str | None) -> RankedValue:
+def _ranked(rank: int, *, answer: _Answer, metric: str, listed: CompanyRef | None) -> RankedValue:
     fact = answer.fact
+    company = listed or CompanyRef(cik=fact.cik, name=fact.entity_name, ticker=None)
     period = (
         f"{fact.start.isoformat()} to {fact.end.isoformat()}"
         if fact.start
@@ -154,9 +155,9 @@ def _ranked(rank: int, *, answer: _Answer, metric: str, ticker: str | None) -> R
     )
     folder = fact.accn.replace("-", "")
     return RankedValue(
-        title=f"{fact.entity_name} {metric}, {period}",
+        title=f"{company.name} {metric}, {period}",
         rank=rank,
-        company=CompanyRef(cik=fact.cik, name=fact.entity_name, ticker=ticker),
+        company=company,
         concept=answer.concept,
         value=fact.val,
         period_start=fact.start,

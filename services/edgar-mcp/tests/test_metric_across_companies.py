@@ -122,6 +122,20 @@ async def test_leaves_out_a_bank_whose_contract_revenue_is_its_fees(
     )
 
 
+async def test_names_a_listed_company_as_the_sec_ticker_file_does(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    co_registrant = APPLE | {"entityName": "Apple Finance LLC"}
+    serve(sec, "Revenues", frame(co_registrant | FISCAL_2025 | {"val": 416_161_000_000}))
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert result.values[0].company.name == "Apple Inc."
+    assert result.values[0].title.startswith("Apple Inc. revenue,")
+
+
 async def test_reads_per_share_figures_from_their_frame(call_tool: CallTool, sec: FakeSec) -> None:
     serve(
         sec,
