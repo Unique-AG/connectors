@@ -155,11 +155,14 @@ computed here, carries `derived: true`, and says how in `derivation`:
   start with it, each as last filed. A balance is the 10-K's, at the year end.
 - **A quarter a 10-Q gives only from the year's start**, as cash flows are, is its six or nine
   months less the previous 10-Q's three or six from the same start.
+- Both parts are in one unit: the main one, or for a period it can't derive, as before a change
+  of currency, another unit both parts were reported in.
 - **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
   and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
   starting where the one before ends, and spanning a year.
 - **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
-  `not_derived`. Per-share figures add up only roughly, and their `derivation` says so.
+  `not_derived`, also when no figure at all comes back, as for a count reported only in 10-Qs
+  asked as a trailing twelve months. Per-share figures add up only roughly, and their `derivation` says so.
 
 A derived figure links to the filing of the longer period, or of the latest quarter it sums,
 which shows a different figure than the one served. So its title ends in "(derived)", and its
@@ -170,8 +173,9 @@ trailing twelve months that sums one:
 
 - **One part was restated after the other was filed**: the longer period as last filed by the
   shorter one's last filing differs from it as last filed, or the shorter period as last filed by
-  the longer one's last filing does. Figures within 0.1% of each other are the same figure,
-  rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
+  the longer one's last filing does. A version of a period counts when it starts within 7 days
+  of the other, as the nine months a fourth quarter takes may. Figures within 0.1% of each other
+  are the same figure, rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
   months come from 10-Qs filed before, or the other way round.
 - **A per-share figure whose parts were filed on both sides of a jump in shares outstanding**
   (see "Stock splits"), as reported quarters filed before and after a split are.

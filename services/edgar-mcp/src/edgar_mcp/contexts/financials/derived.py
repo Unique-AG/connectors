@@ -130,44 +130,70 @@ def _quarters(
     """`name`'s quarters as reported, with those in `wanted` that no filing reports derived."""
     reported = concept_values(facts, name=name, period_type=PeriodType.QUARTERLY, periods=periods)
     concept = find_concept(facts, name)
-    if concept is None or not concept.units or name.startswith("dei:"):
+    if concept is None or not concept.units or name.startswith("dei:") or holds_instants(concept):
         return reported
-    unit = main_unit(concept.units)
-    durations = [fact for fact in concept.units[unit] if fact.start is not None]
-    if unit in NOT_ADDITIVE or not durations or holds_instants(concept):
-        return reported
+    # The main unit first; a period it can't derive, as before a change of currency, is derived
+    # in another unit when both its parts are in that one.
+    main = main_unit(concept.units)
+    by_unit = {
+        unit: durations
+        for unit in sorted(concept.units, key=lambda unit: unit != main)
+        if unit not in NOT_ADDITIVE
+        and (durations := [fact for fact in concept.units[unit] if fact.start is not None])
+    }
     derived = dict(reported)
     for period in periods:
         if period.end in reported or period.end not in wanted:
             continue
-        difference = (
-            _fourth_quarter(durations, end=period.end)
-            if period.fourth_quarter
-            else _quarter_from_year_to_date(durations, end=period.end)
-        )
-        if difference is None:
-            continue
-        whole, part = difference.whole, difference.part
-        derived[period.end] = Reported(
-            concept=name,
-            label=concept.label or name,
-            unit=unit,
-            fact=whole.model_copy(
-                update={"start": part.end + timedelta(days=1), "val": whole.val - part.val}
-            ),
-            reporters=1,
-            derivation=f"{_span(whole)} to {whole.end} − {_span(part)} to {part.end} from "
-            f"{part.accn}" + (_APPROXIMATE if "/shares" in unit else ""),
-            parts=[whole, part],
-            restated=_differs_as_of(durations, latest=whole, day=part.filed)
-            or _differs_as_of(durations, latest=part, day=whole.filed),
-        )
+        for unit, durations in by_unit.items():
+            difference = (
+                _fourth_quarter(durations, end=period.end)
+                if period.fourth_quarter
+                else _quarter_from_year_to_date(durations, end=period.end)
+            )
+            if difference is not None:
+                derived[period.end] = _derived_quarter(
+                    difference,
+                    name=name,
+                    label=concept.label or name,
+                    unit=unit,
+                    durations=durations,
+                )
+                break
     return derived
+
+
+def _derived_quarter(
+    difference: _Difference, *, name: str, label: str, unit: str, durations: list[Fact]
+) -> Reported:
+    whole, part = difference.whole, difference.part
+    return Reported(
+        concept=name,
+        label=label,
+        unit=unit,
+        fact=whole.model_copy(
+            update={"start": part.end + timedelta(days=1), "val": whole.val - part.val}
+        ),
+        reporters=1,
+        derivation=f"{_span(whole)} to {whole.end} − {_span(part)} to {part.end} from "
+        f"{part.accn}" + (_APPROXIMATE if "/shares" in unit else ""),
+        parts=[whole, part],
+        restated=_differs_as_of(durations, latest=whole, day=part.filed)
+        or _differs_as_of(durations, latest=part, day=whole.filed),
+    )
 
 
 def _differs_as_of(durations: list[Fact], *, latest: Fact, day: date) -> bool:
     """Whether `latest`'s period, as last filed by `day` or else as first filed, differs from it."""
-    versions = [fact for fact in durations if (fact.start, fact.end) == (latest.start, latest.end)]
+    assert latest.start is not None, "only durations are derived"
+    # The same start within `_SAME_START`, as `_fourth_quarter` accepts a nine months.
+    versions = [
+        fact
+        for fact in durations
+        if fact.end == latest.end
+        and fact.start is not None
+        and abs(fact.start - latest.start) <= _SAME_START
+    ]
     by_then = [fact for fact in versions if fact.filed <= day]
     then = max(by_then, key=_filing) if by_then else min(versions, key=_filing)
     return not math.isclose(then.val, latest.val, rel_tol=_SAME_FIGURE)

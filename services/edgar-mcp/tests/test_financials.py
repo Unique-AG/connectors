@@ -7,6 +7,8 @@ import pytest
 
 from edgar_mcp.contexts import FindMetricsResult
 from edgar_mcp.contexts import GetFinancialsResult
+from edgar_mcp.contexts.financials.derived import _differs_as_of
+from edgar_mcp.contexts.financials.facts_json import Fact
 from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
@@ -1056,4 +1058,103 @@ async def test_says_a_share_count_is_not_derived_for_a_fourth_quarter_or_a_ttm(
             "periods, as it doesn't add up. `annual` gives each fiscal year's, and `quarterly` "
             "each 10-Q quarter's."
         ],
+    )
+
+
+async def test_derives_a_fourth_quarter_in_the_currency_its_parts_were_reported_in(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    year_2025, filed_2025 = TEN_KS["2025-09-27"]
+    nine_months, filed_nine_months = TEN_QS["2025-06-28"]
+    in_pounds = [
+        fact("2025-09-27", 300_000_000_000, year_2025, start="2024-09-29", filed=filed_2025),
+        fact(
+            "2025-06-28",
+            225_000_000_000,
+            nine_months,
+            start="2024-09-29",
+            form="10-Q",
+            filed=filed_nine_months,
+        ),
+        fact(
+            "2025-06-28",
+            70_000_000_000,
+            nine_months,
+            start="2025-03-30",
+            form="10-Q",
+            filed=filed_nine_months,
+        ),
+    ]
+    in_dollars = [
+        row
+        for row in contract_revenue_rows()
+        if row["end"] != "2025-06-28" and (row["end"], row["accn"]) != ("2025-09-27", year_2025)
+    ]
+    load(
+        persistence,
+        apple_facts(
+            RevenueFromContractWithCustomerExcludingAssessedTax={
+                "label": "Revenue",
+                "units": {"USD": in_dollars, "GBP": in_pounds},
+            }
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "quarterly", "periods": 5},
+    )
+
+    old_fourth = next(
+        value for value in financials(result).values if value.period_end == date(2025, 9, 27)
+    )
+    assert (old_fourth.value, old_fourth.unit) == (75_000_000_000, "GBP")
+    assert old_fourth.derivation == (
+        f"fiscal year to 2025-09-27 − 9 months to 2025-06-28 from {nine_months}"
+    )
+
+
+def test_counts_a_nine_months_restated_a_few_days_off_its_start_as_restated() -> None:
+    original = Fact(
+        start=date(2025, 9, 28),
+        end=date(2026, 6, 27),
+        val=364_357_000_000,
+        accn="0000320193-26-000020",
+        form="10-Q",
+        filed=date(2026, 7, 31),
+    )
+    restated = original.model_copy(
+        update={"start": date(2025, 9, 29), "val": 350_000_000_000, "filed": date(2027, 7, 30)}
+    )
+
+    assert _differs_as_of([original, restated], latest=restated, day=date(2026, 11, 3))
+
+
+async def test_says_a_share_count_reported_only_in_10_qs_is_not_derived_for_a_ttm(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    counts = [
+        quarter("2026-06-27", 14_948_500_000, start="2026-03-29"),
+        quarter("2026-03-28", 14_994_082_000, start="2025-12-28"),
+        quarter("2025-12-27", 15_150_865_000, start="2025-09-28"),
+    ]
+    load(
+        persistence,
+        apple_facts(
+            WeightedAverageNumberOfDilutedSharesOutstanding=concept(
+                "Weighted average diluted shares", "shares", counts
+            )
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["shares_diluted"], "period_type": "ttm", "periods": 2},
+    )
+
+    reasons = [missing.reason for missing in financials(result).missing]
+    assert "not_derived" in reasons
+    assert any(
+        "2026-06-27" in missing.message and "not derived" in missing.message
+        for missing in financials(result).missing
     )
