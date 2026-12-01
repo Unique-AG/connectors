@@ -29,6 +29,7 @@ type Json = dict[str, JsonValue]
 _JSON = TypeAdapter(dict[str, JsonValue])
 _SERVER = "edgar"
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
+_JSON_VALUE: TypeAdapter[JsonValue] = TypeAdapter(JsonValue)
 _SEC_LINK = re.compile(r"https?://(?:www\.)?sec\.gov/[^\s)\]>\"'`]+")
 # Cursor's own way of finding an MCP tool's schema, not a call to the server.
 _DISCOVERY = "getMcpToolsToolCall"
@@ -247,7 +248,12 @@ def grade(case: UseCase, run: AgentRun) -> Grade:
     links = [_link(match.group(0)) for match in _SEC_LINK.finditer(run.answer)]
     if case.cites and not links:
         failures.append("answer links no filing on sec.gov")
-    returned = {_link(match.group(0)) for c in edgar for match in _SEC_LINK.finditer(c.result)}
+    returned = {
+        _link(match.group(0))
+        for c in edgar
+        for text in _texts(c.result)
+        for match in _SEC_LINK.finditer(text)
+    }
     invented = sorted({link for link in links if link not in returned})
     if invented:
         failures.append(f"links no tool result gave: {invented[:3]}")
@@ -255,8 +261,29 @@ def grade(case: UseCase, run: AgentRun) -> Grade:
 
 
 def _link(url: str) -> str:
-    """`url` without the punctuation, JSON escapes or trailing slash around it in text."""
-    return url.rstrip(".,;:\\").rstrip("/")
+    """`url` without the punctuation or trailing slash around it in text."""
+    return url.rstrip(".,;:").rstrip("/")
+
+
+def _texts(result: str) -> list[str]:
+    """Every string in a tool result, decoded, with the JSON held in a string decoded in turn,
+    so a link is read as the tool wrote it rather than with its JSON escapes.
+    """
+    try:
+        value = _JSON_VALUE.validate_json(result)
+    except ValidationError:
+        return [result]
+    return list(_strings(value))
+
+
+def _strings(value: JsonValue) -> list[str]:
+    if isinstance(value, str):
+        return [value, *(_texts(value) if value.lstrip().startswith(("{", "[")) else [])]
+    if isinstance(value, list):
+        return [text for item in value for text in _strings(item)]
+    if isinstance(value, dict):
+        return [text for item in value.values() for text in _strings(item)]
+    return []
 
 
 def _matches(expected: ExpectedCall, made: McpCall) -> bool:

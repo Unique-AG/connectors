@@ -205,3 +205,14 @@ def test_selects_ids_and_ranges() -> None:
 def test_refuses_a_selection_of_cases_that_do_not_exist(spec: str) -> None:
     with pytest.raises(CaseSelectionError):
         selected(spec)
+
+
+def test_grade_reads_a_link_a_tool_ended_with_a_new_line_as_the_link() -> None:
+    text = f"See {FILING_URL}\n"
+    result = json.dumps({"content": [{"type": "text", "text": text}]})
+    run = run_with(
+        f"Fiscal year, see {FILING_URL}.",
+        [made("list_filings", {"forms": ["10-K"], "company": "x"}, result)],
+    )
+
+    assert grade(CASE, run).failures == []
