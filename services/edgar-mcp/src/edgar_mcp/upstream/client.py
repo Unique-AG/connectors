@@ -197,7 +197,7 @@ class Upstream:
     async def filing_summary(self, cik: int, accession: str) -> list[FilingReport]:
         """The reports the SEC renders from a filing's XBRL; a filing without them is a 404."""
         response = await self._get(
-            self._document_url(cik, accession, "FilingSummary.xml"),
+            _document(cik, accession, "FilingSummary.xml"),
             _read_filing_summary,
             kind="filing_summary",
             ttl_seconds=_YEAR,
