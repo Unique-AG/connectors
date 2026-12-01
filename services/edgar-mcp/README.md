@@ -228,8 +228,8 @@ answers, as in `get_financials`, except:
 
 - **Part tagged as the whole**: for `revenue`, the same rule as `get_financials` (see "Which concept
   answers").
-- **Net income rescaled**: a later concept's net income that is the first's times 1,000 or
-  1,000,000, within 1%, answers instead. A proxy statement's pay-versus-performance table tags net
+- **Net income rescaled**: a later concept's net income that is the first's times or divided by
+  1,000 or 1,000,000, within 1% inclusive, answers instead. A proxy statement's pay-versus-performance table tags net
   income in thousands or millions where the 10-K has units, and a frame takes the last figure filed.
 - **Repeated figures**: a subsidiary that files with its parent gets the parent's figure under the
   parent's name in the frame. Of the companies with the same name, date and figure, the listed one,
@@ -240,8 +240,9 @@ net incomes for 2025 come from proxy statements, some a thousand times off (Medl
 trillion). So from the top of the order down, each company's figure is replaced by the one
 `get_financials` takes from its loaded company facts for the same fiscal period, its 10-K, 10-Q,
 20-F or 40-F, and carries `checked: true`. A figure that changes goes back into the order, so the
-walk goes on until `limit` figures hold. A company `get_financials` counts as a bank (see
-"Aliases") has no revenue and is left out. A figure stays the frame's, with `checked: false`, when
+walk goes on until `limit` figures hold, and they are ranked by their final figures. A company
+`get_financials` counts as a bank (see "Aliases") has no revenue and is left out of a revenue
+ranking; for any other metric, a bank without a figure stays in, unchecked. A figure stays the frame's, with `checked: false`, when
 company facts are not loaded yet, the company is not in them, they have no figure for that period,
 they are in another unit (a foreign filer's own currency), or fewer than 3 seconds of the call are
 left. Only the figures shown are checked, so a company whose frame figure is too small can be

@@ -20,6 +20,7 @@ from pydantic import Field
 
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.companies import listed_companies
+from edgar_mcp.contexts.financials.aliases import BANK_FEES_ONLY
 from edgar_mcp.contexts.financials.aliases import concepts_for
 from edgar_mcp.contexts.financials.aliases import holds_parts
 from edgar_mcp.contexts.financials.aliases import is_scale_slip
@@ -310,6 +311,8 @@ async def _check_from_the_top(
             heapq.heappush(heap, (sign * check.answer.val, index, check.answer))
         else:
             shown.append(check.answer)
+    # A corrected figure goes back into the order after those already shown: rank by the final.
+    shown.sort(key=lambda answer: sign * answer.val)
     return _Walk(shown=shown, corrected=corrected, lenders=lenders, not_positive=not_positive)
 
 
@@ -332,7 +335,8 @@ def _check(body: bytes, *, answer: _Answer, concepts: list[str], period: str, un
         picked = period_figure(facts, concepts=concepts, period_type=period_type, end=answer.end)
         if picked is None:
             continue
-        if picked.lender:
+        # Only a fees-only revenue makes a lender drop out; any other metric stays unchecked.
+        if picked.lender and not BANK_FEES_ONLY.isdisjoint(concepts):
             return _Check(answer=answer, lender=True)
         if picked.figure is None:
             break

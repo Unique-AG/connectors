@@ -8,6 +8,7 @@ import pytest
 
 from edgar_mcp.contexts import MetricAcrossCompaniesResult
 from edgar_mcp.contexts.financials.across_companies import _filings_still_open
+from edgar_mcp.contexts.financials.aliases import is_scale_slip
 from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
@@ -418,3 +419,68 @@ def test_filings_stay_open_three_months_after_a_period(
     period: str, today: date, open_: bool
 ) -> None:
     assert _filings_still_open(period, today=today) is open_
+
+
+async def test_ranks_a_figure_the_check_moves_above_one_shown_before_it(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    proxy = {"accn": "0000320193-26-000011", "cik": 320193, "entityName": "Apple Inc."}
+    serve(
+        sec,
+        "Revenues",
+        frame(
+            MICROSOFT | CALENDAR_2025 | {"val": 305_453_000_000},
+            proxy | FISCAL_2025 | {"val": 300_000_000_000},
+        ),
+    )
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert [(row.rank, row.company.name, row.value) for row in result.values] == [
+        (1, "Apple Inc.", 416_161_000_000),
+        (2, "MICROSOFT CORP", 305_453_000_000),
+    ]
+
+
+async def test_keeps_a_bank_without_the_figure_unchecked_outside_a_revenue_ranking(
+    call_tool: CallTool, sec: FakeSec, loaded: FakeCompanyFactsStore
+) -> None:
+    filed = "2026-02-20"
+    fees = fact("2025-12-31", 1_660_000_000, BANK_10_K, start="2025-01-01", filed=filed)
+    interest = fact("2025-12-31", 6_950_000_000, BANK_10_K, start="2025-01-01", filed=filed)
+    loaded.entries[1341317] = entry(
+        1341317,
+        {
+            "cik": 1341317,
+            "entityName": "Bridgewater Bancshares Inc",
+            "facts": {
+                "us-gaap": {
+                    "RevenueFromContractWithCustomerExcludingAssessedTax": concept(
+                        "Fees", "USD", [fees]
+                    ),
+                    "InterestIncomeExpenseNet": concept("Net interest income", "USD", [interest]),
+                }
+            },
+        },
+    )
+    sec.answers[f"{FRAMES}/us-gaap/Assets/USD/CY2025Q4I.json"] = lambda: frame(
+        BANK | {"end": "2025-12-31", "val": 5_000_000_000}
+    )
+
+    result = ranked(
+        await call_tool(
+            "get_metric_across_companies", {"metric": "total_assets", "period": "CY2025Q4I"}
+        )
+    )
+
+    assert rows(result) == [("Bridgewater Bancshares Inc", 5_000_000_000, False)]
+
+
+@pytest.mark.parametrize(
+    ("one", "other", "slip"),
+    [(990, 1, True), (1010, 1, True), (990_000, 1, True), (1_010_000, 1, True), (989, 1, False)],
+)
+def test_counts_a_scale_slip_at_the_one_percent_edge(one: float, other: float, slip: bool) -> None:
+    assert is_scale_slip(one, other) is slip

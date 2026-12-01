@@ -254,4 +254,4 @@ def is_scale_slip(one: float, other: float) -> bool:
     if one == 0 or other == 0 or (one > 0) != (other > 0):
         return False
     ratio = max(abs(one), abs(other)) / min(abs(one), abs(other))
-    return any(abs(ratio / slip - 1) <= _SCALE_SLIP_TOLERANCE for slip in _SCALE_SLIPS)
+    return any(abs(ratio - slip) <= slip * _SCALE_SLIP_TOLERANCE for slip in _SCALE_SLIPS)
