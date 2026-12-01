@@ -243,8 +243,9 @@ trillion). So from the top of the order down, each company's figure is replaced 
 `get_financials` takes from its loaded company facts for the same fiscal period, its 10-K, 10-Q,
 20-F or 40-F, and carries `checked: true`. A figure that changes goes back into the order, so the
 walk goes on until `limit` figures hold, and they are ranked by their final figures. A company
-`get_financials` counts as a bank (see "Aliases") has no revenue and is left out of a revenue
-ranking; for any other metric, a bank without a figure stays in, unchecked. A figure stays the frame's, with `checked: false`, when
+`get_financials` counts as a bank (see "Aliases") is left out of a revenue ranking only when no
+revenue is left once its fee-only concepts are set aside; a net-of-interest revenue is checked and
+shown. For any other metric, a bank without a figure stays in, unchecked. A figure stays the frame's, with `checked: false`, when
 company facts are not loaded yet, the company is not in them, they have no figure for that period,
 they are in another unit (a foreign filer's own currency), or fewer than 3 seconds of the call are
 left. Only the figures shown are checked, so a company whose frame figure is too small can be
