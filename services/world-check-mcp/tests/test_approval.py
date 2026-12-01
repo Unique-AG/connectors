@@ -7,6 +7,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from key_value.aio.stores.memory import MemoryStore
 from mcp_configs import ElicitationSettings
+from mcp_observability import identifiable_value
 from mcp_types import ElicitRequest
 from mcp_types import ElicitResult
 from mcp_types import InputRequiredResult
@@ -160,7 +161,7 @@ async def _take(
         await gate.take(answered, request=request, actor="ada", plan_type=PassportVerificationPlan)
 
 
-async def test_every_approval_outcome_is_logged_with_its_case(
+async def test_every_approval_outcome_is_logged_with_its_case_pseudonymised(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO, logger="world_check_mcp.mcp.approval")
@@ -170,11 +171,16 @@ async def test_every_approval_outcome_is_logged_with_its_case(
     await _take(_gate(ttl_seconds=0), answer=approve, request=_request())
     await _take(_gate(ttl_seconds=120), answer=approve, request=_request(matched=False))
     answered = [record for record in caplog.records if record.message == "Approval answered"]
-    assert [_extra(record, "outcome", "case") for record in answered] == [
-        ("approved", "sys-1"),
-        ("declined", "sys-1"),
-        ("expired", "sys-1"),
-        ("invalid", "sys-1"),
+    case = str(identifiable_value("sys-1"))
+    assert case != "sys-1"
+    assert [
+        (outcome, str(logged))
+        for outcome, logged in (_extra(record, "outcome", "case") for record in answered)
+    ] == [
+        ("approved", case),
+        ("declined", case),
+        ("expired", case),
+        ("invalid", case),
     ]
 
 

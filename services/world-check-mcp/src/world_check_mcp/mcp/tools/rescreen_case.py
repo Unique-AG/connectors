@@ -27,7 +27,7 @@ PageSize = Annotated[int, Field(ge=1, le=100, description="Matches to return.")]
         read_only_hint=False, idempotent_hint=True, destructive_hint=False, open_world_hint=True
     ),
 )
-@trace_arguments("case", "delta", "limit")
+@trace_arguments("delta", "limit", identifying=("case",))
 async def rescreen_case(
     case: CaseArgument,
     delta: Annotated[
