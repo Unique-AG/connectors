@@ -1,4 +1,3 @@
-import json
 import ssl
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
@@ -370,21 +369,6 @@ class TestAuthConfig:
 
         assert sorted(config.allowed_redirect_hosts) == sorted(DEFAULT_ALLOWED_REDIRECT_HOSTS)
         assert sorted(config.allowed_redirect_schemes) == sorted(DEFAULT_ALLOWED_REDIRECT_SCHEMES)
-
-    def test_the_chart_requires_each_deployment_to_name_its_chat_host(self) -> None:
-        chart_dir = Path(__file__).parents[1] / "deploy/helm-charts/backstop-mcp"
-        values = cast(
-            "Mapping[str, Mapping[str, Mapping[str, object]]]",
-            yaml.safe_load((chart_dir / "values.yaml").read_text(encoding="utf-8")),
-        )
-        schema = cast(
-            "Mapping[str, Mapping[str, Mapping[str, Mapping[str, Mapping[str, object]]]]]",
-            json.loads((chart_dir / "values.additional.schema.json").read_text(encoding="utf-8")),
-        )
-        auth_schema = schema["properties"]["mcpConfig"]["properties"]["auth"]
-
-        assert "extraRedirectHosts" not in values["mcpConfig"]["auth"]
-        assert auth_schema["required"] == ["extraRedirectHosts"]
 
 
 class TestPublicBaseUrl:

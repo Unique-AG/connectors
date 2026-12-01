@@ -46,7 +46,7 @@ The settings that differ per firm, and logging, have typed values under `mcpConf
 | `mcpConfig.employment.formerRelationshipTypeIds` | `BACKSTOP_FORMER_EMPLOYMENT_RELATIONSHIP_TYPE_IDS` | List |
 | `mcpConfig.employment.formerRelationshipTypeMarkers` | `BACKSTOP_FORMER_EMPLOYMENT_RELATIONSHIP_TYPE_MARKERS` | List |
 | `mcpConfig.auth.allowedRedirectHosts` | `AUTH_ALLOWED_REDIRECT_HOSTS` | List of hosts. The chart ships the app default. A list is the whole allowlist, and `null` returns to the default in the code. See [Authentication: Which clients can connect](./authentication.md#Which-Clients-Can-Connect) |
-| `mcpConfig.auth.extraRedirectHosts` | `AUTH_EXTRA_REDIRECT_HOSTS` | Hosts appended to `allowedRedirectHosts`, whichever list is in effect. Required, with no chart default: the Unique chat host this deployment is used from, or `[]` when none is. See [Authentication: Unique chat and admin](./authentication.md#Unique-Chat-and-Admin) |
+| `mcpConfig.auth.extraRedirectHosts` | `AUTH_EXTRA_REDIRECT_HOSTS` | Hosts appended to `allowedRedirectHosts`, whichever list is in effect, such as a single tenant's chat host. Empty adds nothing |
 | `mcpConfig.auth.allowedRedirectSchemes` | `AUTH_ALLOWED_REDIRECT_SCHEMES` | List of URI schemes. The chart ships the app default `[cursor]`, and `null` returns to the default in the code |
 | `mcpConfig.tenantGuidance` | `BACKSTOP_MCP_TENANT_GUIDANCE` | Object, rendered as JSON. See [Tenant guidance](#Tenant-Guidance) |
 | `mcpConfig.logging.level` | `LOG_LEVEL` | Level. Chart default `info` |
@@ -83,9 +83,8 @@ mcpConfig:
   lists: `[]` replaces their defaults, `null` keeps them. See
   [Departed-contact detection](#Departed-Contact-Detection). The redirect allowlists differ: the
   chart ships the default lists, a list in an overlay replaces one of them, and `null` returns to
-  the default in the code. Every overlay sets `mcpConfig.auth.extraRedirectHosts` to its chat host
-  rather than copying the default list into `allowedRedirectHosts`. The value has no chart default
-  and the schema requires it, so an overlay without it fails to render.
+  the default in the code. To add a tenant's chat host, set `mcpConfig.auth.extraRedirectHosts`
+  rather than copying the default list into `allowedRedirectHosts`.
 - `mcpConfig.tenantGuidance` and every `mcpConfig.logging` value are rendered only when they are
   not empty, so an empty value keeps the app default.
 - `mcpConfig.enabled: false` renders none of these variables, tenant guidance and logging
@@ -301,7 +300,7 @@ Migrations (`alembic upgrade head`) read the same variables as the server.
 | `AUTH_UNUSED_CLIENT_RETENTION_HOURS` | `24` | How long a registered OAuth client that nothing references is kept |
 | `AUTH_CLEANUP_INTERVAL_HOURS` | `6` | How often the cleanup sweep runs |
 | `AUTH_ALLOWED_REDIRECT_HOSTS` | Hosted clients in [Which clients can connect](./authentication.md#Which-Clients-Can-Connect) | Hosts an `https` redirect URI may point at when a client registers. Exact match, comma-separated. Setting it replaces the default. In Helm, set `mcpConfig.auth.allowedRedirectHosts` |
-| `AUTH_EXTRA_REDIRECT_HOSTS` | empty | Hosts appended to the allowlist in effect, the default or `AUTH_ALLOWED_REDIRECT_HOSTS`. A deployment sets its Unique chat host here and keeps the default clients. In Helm, set `mcpConfig.auth.extraRedirectHosts`, which the chart requires |
+| `AUTH_EXTRA_REDIRECT_HOSTS` | empty | Hosts appended to the allowlist in effect, the default or `AUTH_ALLOWED_REDIRECT_HOSTS`. A single tenant sets its chat host here and keeps the default clients. In Helm, set `mcpConfig.auth.extraRedirectHosts` |
 | `AUTH_ALLOWED_REDIRECT_SCHEMES` | `cursor` | Schemes other than `http` and `https` a redirect URI may use, such as a desktop app's own scheme. `http`, `https`, `javascript`, `data`, `file`, `vbscript`, `blob` and `about` stop startup. In Helm, set `mcpConfig.auth.allowedRedirectSchemes` |
 
 Token lifetimes (15-minute access, 30-day refresh) are fixed in code. See

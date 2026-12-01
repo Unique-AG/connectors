@@ -51,11 +51,9 @@ mcpConfig:
     # AUTH_ALLOWED_REDIRECT_SCHEMES.
     allowedRedirectSchemes:
       - cursor
-    # AUTH_EXTRA_REDIRECT_HOSTS. Appended to allowedRedirectHosts, whichever list is in effect.
-    # Required, with no chart default: every overlay names the Unique chat host its users connect
-    # from (e.g. [next.qa.unique.app]), or [] when none does. The schema refuses a missing value,
-    # so a deployment without it fails to render instead of refusing Unique's client registration.
-    # extraRedirectHosts: []
+    # AUTH_EXTRA_REDIRECT_HOSTS. Appended to allowedRedirectHosts, whichever list is in effect,
+    # such as a single tenant's chat host.
+    extraRedirectHosts: []
 
 # Overlay secrets: WITH_INTELLIGENCE_MCP_ENCRYPTION_KEY, PUBLIC_BASE_URL, and DB_URL unless postgresql.enabled injects DATABASE_URL.
 envVars: []

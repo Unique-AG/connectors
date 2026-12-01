@@ -119,10 +119,8 @@ Unique chat and admin are the clients that sign in on this server today. They re
 cannot be taken from `PUBLIC_BASE_URL`.
 
 That host is not in the default list. Add it without copying the list:
-`AUTH_EXTRA_REDIRECT_HOSTS`, which both charts set from `mcpConfig.auth.extraRedirectHosts`. Those
-hosts are appended to the allowlist in effect. Both charts require the value and ship no default, so
-an overlay that leaves it out fails to render instead of refusing Unique's registration at the first
-login. Set it to `[]` for a deployment no Unique app connects to. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
+`AUTH_EXTRA_REDIRECT_HOSTS` (Helm: `mcpConfig.auth.extraRedirectHosts` on both charts). Those hosts
+are appended to the allowlist in effect. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
 that names only the chat host in `AUTH_ALLOWED_REDIRECT_HOSTS` drops every client below.
 
 The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `mcp-credential-auth`), and the

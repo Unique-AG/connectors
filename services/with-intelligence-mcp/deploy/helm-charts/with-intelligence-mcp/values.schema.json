@@ -2227,18 +2227,12 @@
                 "minLength": 1,
                 "pattern": "^[A-Za-z0-9.-]+$"
               },
-              "description": "AUTH_EXTRA_REDIRECT_HOSTS. Hosts appended to whichever allowedRedirectHosts is in effect. Required, with no chart default: name the Unique chat host this deployment is used from (e.g. next.qa.unique.app), whose /chat and /admin MCP OAuth callbacks Unique registers, or set [] when no Unique app connects. Without it, Unique's client registration is refused with invalid_redirect_uri."
+              "description": "AUTH_EXTRA_REDIRECT_HOSTS. Hosts appended to whichever allowedRedirectHosts is in effect, such as a single tenant's chat host. Empty adds nothing."
             }
           },
-          "required": [
-            "extraRedirectHosts"
-          ],
           "additionalProperties": false
         }
       },
-      "required": [
-        "auth"
-      ],
       "additionalProperties": false
     }
   },
