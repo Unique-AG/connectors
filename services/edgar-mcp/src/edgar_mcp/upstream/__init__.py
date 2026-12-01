@@ -44,7 +44,6 @@ __all__ = [
     "FilingDocument",
     "FilingIndex",
     "FilingReport",
-    "Frame",
     "FrameFact",
     "FundTicker",
     "NportHolding",
