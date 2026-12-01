@@ -20,6 +20,7 @@ _ERRORS = (
     contexts.DocumentNotFoundError,
     contexts.NotReadableError,
     contexts.InvalidCursorError,
+    contexts.PhraseNotSearchableError,
 )
 
 

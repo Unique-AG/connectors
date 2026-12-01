@@ -207,6 +207,19 @@ async def test_answers_a_missing_section_with_a_reason_not_an_error(call_tool: C
     assert filing.pages == []
 
 
+async def test_searches_nothing_when_the_section_passed_with_find_is_missing(
+    call_tool: CallTool,
+) -> None:
+    filing = await read(call_tool, accession=TEN_K, section="9A", find="supply chain")
+
+    assert filing.reason == "section_not_found"
+    assert filing.matches == []
+    assert (
+        "No section '9A' in this document, so `find` searched nothing; `sections` lists those "
+        "it has."
+    ) in filing.notes
+
+
 async def test_parses_a_document_once(call_tool: CallTool, sec: FakeSec) -> None:
     await read(call_tool, accession=TEN_K, section="1A")
     await read(call_tool, accession=TEN_K, section="7")
@@ -231,6 +244,7 @@ async def test_parses_a_document_once(call_tool: CallTool, sec: FakeSec) -> None
             "not a text document",
         ),
         ({"company": "AAPL", "accession": TEN_K, "cursor": "not-a-cursor"}, "cursor"),
+        ({"company": "AAPL", "accession": TEN_K, "find": "--"}, "would match empty text"),
     ],
 )
 async def test_refuses_what_it_cannot_read(

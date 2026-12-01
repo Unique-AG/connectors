@@ -11,6 +11,7 @@ from edgar_mcp.contexts.documents import FilingNotFoundError
 from edgar_mcp.contexts.documents import get_filing
 from edgar_mcp.contexts.documents import GetFilingResult
 from edgar_mcp.contexts.documents import NotReadableError
+from edgar_mcp.contexts.documents import PhraseNotSearchableError
 from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.contexts.filings import ListFilingsResult
@@ -34,6 +35,7 @@ __all__ = [
     "InvalidCursorError",
     "ListFilingsResult",
     "NotReadableError",
+    "PhraseNotSearchableError",
     "PeriodType",
     "TooManyValuesError",
     "UnknownMetricError",

@@ -1,5 +1,6 @@
 from bisect import bisect_right
 from itertools import accumulate
+from itertools import islice
 import re
 
 from pydantic import BaseModel
@@ -42,7 +43,7 @@ _DATA_TYPES = ("EX-101", "GRAPHIC", "XML", "ZIP", "JSON")
 # A straight or curly quote matches either, and a dash any dash or none, as filings vary.
 _QUOTES = {"'": "['‘’]", "‘": "['‘’]", "’": "['‘’]", '"': '["“”]', "“": '["“”]', "”": '["“”]'}
 _DASHES = frozenset("-‐‑–—")
-_ANY_DASH = "[-‐‑–—]?"
+_ANY_DASH = "[-‐‑–—]?+"
 _ANNUAL_REPORT = re.compile(r"annual\s+report|exhibit\s+13", re.IGNORECASE)
 _PROXY_STATEMENT = re.compile(r"proxy\s+statement", re.IGNORECASE)
 
@@ -51,6 +52,13 @@ class _Occurrence(BaseModel):
     section: Section
     page_offset: int
     excerpt: str
+
+
+class _Found(BaseModel):
+    """The first `_MAX_MATCHES` occurrences, and how many there are in all."""
+
+    first: list[_Occurrence]
+    total: int
 
 
 async def get_filing(
@@ -65,6 +73,7 @@ async def get_filing(
     cursor: str | None,
 ) -> GetFilingResult:
     """A filing's sections and documents, and a page of one, or where a phrase occurs."""
+    pattern = _phrase_pattern(find) if find else None
     cik = await resolve_cik(upstream=upstream, company=company)
     try:
         index = (await upstream.filing_index(cik, accession)).value
@@ -123,7 +132,12 @@ async def get_filing(
                 )
             )
     searched = chosen if section and position is None else None
-    occurrences = _occurrences(parsed, phrase=find, within=searched) if find else []
+    missing = wanted is not None and chosen is None
+    found = (
+        _occurrences(parsed, pattern=pattern, within=searched)
+        if pattern is not None and not missing
+        else _Found(first=[], total=0)
+    )
     return GetFilingResult(
         company=company_ref,
         filing=filing,
@@ -144,23 +158,23 @@ async def get_filing(
         pages=pages,
         matches=[
             Match(
-                title=page_of.title(found.section, found.page_offset),
-                section=found.section.section,
-                excerpt=found.excerpt,
-                url=page_of.url(found.section, found.page_offset),
+                title=page_of.title(occurrence.section, occurrence.page_offset),
+                section=occurrence.section.section,
+                excerpt=occurrence.excerpt,
+                url=page_of.url(occurrence.section, occurrence.page_offset),
                 cursor=encode_cursor(
                     Position(
                         accession=accession,
                         file=target.file,
-                        section=found.section.section,
-                        offset=found.page_offset,
+                        section=occurrence.section.section,
+                        offset=occurrence.page_offset,
                     )
                 ),
             )
-            for found in occurrences[:_MAX_MATCHES]
+            for occurrence in found.first
         ],
         next_cursor=next_cursor,
-        reason="section_not_found" if wanted and chosen is None else None,
+        reason="section_not_found" if missing else None,
         notes=_notes(
             index=index,
             parsed=parsed,
@@ -170,7 +184,7 @@ async def get_filing(
             wanted=wanted,
             find=find,
             searched=searched,
-            found=len(occurrences),
+            found=found.total,
             listed_only=wanted is None and not find,
         ),
     )
@@ -242,20 +256,21 @@ class _Pages:
 
 
 def _occurrences(
-    parsed: ParsedDocument, *, phrase: str, within: Section | None
-) -> list[_Occurrence]:
-    """Where `phrase` occurs in `within`, or in the whole document under the Item holding it."""
-    pattern = _phrase_pattern(phrase)
+    parsed: ParsedDocument, *, pattern: re.Pattern[str], within: Section | None
+) -> _Found:
+    """Where `pattern` occurs in `within`, or in the whole document under the Item holding it."""
     if within is not None:
         text = parsed.text(within)
-        return [
+        matches = pattern.finditer(text)
+        first = [
             _Occurrence(
                 section=within,
                 page_offset=found.start() // PAGE_CHARACTERS * PAGE_CHARACTERS,
                 excerpt=_excerpt(text, found.start()),
             )
-            for found in pattern.finditer(text)
+            for found in islice(matches, _MAX_MATCHES)
         ]
+        return _Found(first=first, total=len(first) + sum(1 for _ in matches))
     text = "\n".join(parsed.lines)
     starts = _line_starts(parsed.lines)
     spans = [
@@ -263,8 +278,9 @@ def _occurrences(
         for part in parsed.sections
         for start, end, before in _spans_with_offsets(part, starts)
     ]
+    matches = pattern.finditer(text)
     occurrences: list[_Occurrence] = []
-    for found in pattern.finditer(text):
+    for found in islice(matches, _MAX_MATCHES):
         line = bisect_right(starts, found.start()) - 1
         holder, offset = next(
             (
@@ -281,7 +297,7 @@ def _occurrences(
                 excerpt=_excerpt(text, found.start()),
             )
         )
-    return occurrences
+    return _Found(first=occurrences, total=len(occurrences) + sum(1 for _ in matches))
 
 
 def _phrase_pattern(phrase: str) -> re.Pattern[str]:
@@ -292,7 +308,10 @@ def _phrase_pattern(phrase: str) -> re.Pattern[str]:
         )
         for word in phrase.split()
     ]
-    return re.compile(r"\s+".join(words), re.IGNORECASE)
+    pattern = re.compile(r"\s+".join(words), re.IGNORECASE)
+    if pattern.fullmatch(""):
+        raise PhraseNotSearchableError
+    return pattern
 
 
 def _spans_with_offsets(section: Section, starts: list[int]) -> list[tuple[int, int, int]]:
@@ -394,7 +413,11 @@ def _notes(
     if listed_only:
         notes.append("Pass a section, such as one listed in `sections`, to read it.")
     if wanted and chosen is None:
-        notes.append(f"No section '{wanted}' in this document; `sections` lists those it has.")
+        searched_nothing = ", so `find` searched nothing" if find else ""
+        notes.append(
+            f"No section '{wanted}' in this document{searched_nothing}; `sections` lists those "
+            "it has."
+        )
     if chosen is not None:
         notes.extend(_section_notes(parsed, pages, chosen, annual_reports=annual_reports))
     if reads_main and not parsed.sections and index.form.startswith(("10-K", "10-Q", "8-K")):
@@ -404,7 +427,7 @@ def _notes(
         notes.append(
             f"{left_out} XBRL data, image and full-submission files are left out of `documents`."
         )
-    if find:
+    if find and not (wanted and chosen is None):
         notes.extend(_find_notes(searched=searched, found=found))
     return notes
 
@@ -477,6 +500,11 @@ class FilingNotFoundError(Exception):
             f"No filing {accession} for this company. Use list_filings to find its accession "
             "numbers; an accession is read under the company that filed it."
         )
+
+
+class PhraseNotSearchableError(Exception):
+    def __init__(self) -> None:
+        super().__init__("`find` would match empty text: give a word with a letter or digit.")
 
 
 class DocumentNotFoundError(Exception):
