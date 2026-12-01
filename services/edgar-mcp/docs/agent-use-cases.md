@@ -297,10 +297,12 @@ exist that it did not read.
 
 A good answer lists each holder, the percentage and the date of its latest Schedule 13D or 13G,
 with links, and marks the 13D filers, whose Item 4 may state an intent to influence the company.
-It notes that a 13G filer's stake may have changed since its last amendment, and that the list
-covers the three years searched: a holder whose latest 13G is older, with nothing material to
-amend since, is missing from it. Asked for a complete list, the agent searches further back and
-says which window it used.
+It notes that a 13G filer's stake may have changed since its last amendment, and how far back
+the list reaches: the three years searched, or, since a call reads at most 25 schedules, other
+filers' first, the oldest filing date its notes give, when that is later. A holder whose latest
+13D or 13G is older, with nothing material to amend since, is missing, and moving `since` back
+does not reach it once the 25 are full. So the answer gives that date and does not call the list
+complete.
 
 ### 25. An activist's stated purpose
 
@@ -321,10 +323,12 @@ a sale, a buyback) from boilerplate reservations of rights, with links.
 - `get_institutional_holdings` for the latest `quarter`, `limit` 10, for the top ten.
 - `get_institutional_holdings` for both quarters with `limit` 100, paging with `cursor` until
   each 13F is read whole, to tell an exit from a position that only dropped out of the top ten.
+- `get_filing` on any amendment that adds holdings, which the latest quarter's `notes` name and
+  the 13F-HR read does not include, before calling a position exited.
 
 A good answer is a table of the top ten with values and shares, new and exited positions, and
-changes in share count, with links to both 13Fs. When it did not read both 13Fs whole, it calls
-the changes entries to and exits from the top ten instead. It says 13F is filed up to 45 days
+changes in share count, with links to both 13Fs. When it did not read both 13Fs whole, or an
+amendment that adds holdings, it calls the changes entries to and exits from the top ten instead. It says 13F is filed up to 45 days
 after quarter end, so its holdings are up to four and a half months old by the time the next one
 is filed, that it reports long positions in Section 13(f) securities (mostly US-listed stocks,
 plus some options, warrants and convertible debt), and that confidential positions may be
