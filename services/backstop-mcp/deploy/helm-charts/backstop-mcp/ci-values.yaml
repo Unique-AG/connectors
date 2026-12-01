@@ -18,6 +18,8 @@ mcpConfig:
     relationshipTypeMarkers: [employ]
     formerRelationshipTypeIds: ["201"]
     formerRelationshipTypeMarkers: []
+  auth:
+    extraRedirectHosts: [chat.example.com]
   tenantGuidance:
     server_instructions: Fund short names are upper case.
   logging:

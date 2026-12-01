@@ -5,3 +5,7 @@ postgresql:
 hooks:
   migration:
     enabled: false
+
+mcpConfig:
+  auth:
+    extraRedirectHosts: [chat.example.com]

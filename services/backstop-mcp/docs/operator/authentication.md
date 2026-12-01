@@ -119,27 +119,27 @@ Unique chat and admin are the clients that sign in on this server today. They re
 cannot be taken from `PUBLIC_BASE_URL`.
 
 That host is not in the default list. Add it without copying the list:
-`AUTH_EXTRA_REDIRECT_HOSTS` (Helm: `mcpConfig.auth.extraRedirectHosts` on backstop,
-`env.AUTH_EXTRA_REDIRECT_HOSTS` on with-intelligence). Those hosts are appended to the allowlist in
-effect. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
+`AUTH_EXTRA_REDIRECT_HOSTS`, which both charts set from `mcpConfig.auth.extraRedirectHosts`. Those
+hosts are appended to the allowlist in effect. Both charts require the value and ship no default, so
+an overlay that leaves it out fails to render instead of refusing Unique's registration at the first
+login. Set it to `[]` for a deployment no Unique app connects to. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
 that names only the chat host in `AUTH_ALLOWED_REDIRECT_HOSTS` drops every client below.
 
 The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `mcp-credential-auth`), and the
 backstop and with-intelligence charts ship the same list in their `values.yaml`, which a test keeps
 equal. A client that every deployment needs belongs in all three. An overlay changes the list for
 one deployment. Helm replaces a list instead of merging it, so the overlay names every host. Setting
-`mcpConfig.auth.allowedRedirectHosts` (backstop) or `env.AUTH_ALLOWED_REDIRECT_HOSTS`
-(with-intelligence) to `null` returns to the default in the code. The server reads the list at
+`mcpConfig.auth.allowedRedirectHosts` to `null` returns to the default in the code. The server reads the list at
 startup, so a change takes a rollout.
 
-Hosts seen on `/authorize` in the 30 days before this restriction:
+Chat host per deployment:
 
 | Deployment | Chat host |
 |---|---|
 | backstop-mcp, burger prod | `capstone.unique.app` |
-| with-intelligence-mcp, unique prod | `next.unique.app` |
-| with-intelligence-mcp, qa | `next.qa.unique.app` |
-| both, uat01 | `uat1.unique.app` |
+| both, unique prod | `next.unique.app` |
+| both, unique qa | `next.qa.unique.app` |
+| both, unique uat01 | `uat1.unique.app` |
 
 A tenant that is not in that window, including one that registered and has not signed in since,
 needs its own host added the same way. Set this before upgrading. A client whose only redirect

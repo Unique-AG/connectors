@@ -105,6 +105,12 @@ Unique chat and admin are not in the default. They register
 way. Set `AUTH_EXTRA_REDIRECT_HOSTS` to that host. It is appended to the allowlist in effect.
 `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list.
 
+In Helm these are `mcpConfig.auth.extraRedirectHosts`, `mcpConfig.auth.allowedRedirectHosts` and
+`mcpConfig.auth.allowedRedirectSchemes`. The chart ships the default lists and requires
+`extraRedirectHosts` with no default, so an overlay that leaves out its chat host fails to render
+instead of refusing Unique's registration at the first login. Set it to `[]` for a deployment no
+Unique app connects to.
+
 | Variable | Default | Why |
 |---|---|---|
 | `AUTH_ALLOWED_REDIRECT_HOSTS` | Hosted MCP clients | Setting it replaces the default with exactly this list |

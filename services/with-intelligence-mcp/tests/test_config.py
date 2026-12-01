@@ -1,7 +1,8 @@
 """Config parsing, and the failures it turns into startup errors."""
 
+import json
 import ssl
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -195,17 +196,34 @@ class TestAuthConfig:
             Path(__file__).parents[1] / "deploy/helm-charts/with-intelligence-mcp/values.yaml"
         )
         values = cast(
-            "Mapping[str, Mapping[str, str]]",
+            "Mapping[str, Mapping[str, Mapping[str, Sequence[str]]]]",
             yaml.safe_load(chart_values.read_text(encoding="utf-8")),
         )
-        chart_env = values["env"]
+        chart_auth = values["mcpConfig"]["auth"]
         monkeypatch.delenv("AUTH_EXTRA_REDIRECT_HOSTS", raising=False)
-        monkeypatch.setenv("AUTH_ALLOWED_REDIRECT_HOSTS", chart_env["AUTH_ALLOWED_REDIRECT_HOSTS"])
         monkeypatch.setenv(
-            "AUTH_ALLOWED_REDIRECT_SCHEMES", chart_env["AUTH_ALLOWED_REDIRECT_SCHEMES"]
+            "AUTH_ALLOWED_REDIRECT_HOSTS", ",".join(chart_auth["allowedRedirectHosts"])
+        )
+        monkeypatch.setenv(
+            "AUTH_ALLOWED_REDIRECT_SCHEMES", ",".join(chart_auth["allowedRedirectSchemes"])
         )
 
         config = AuthConfig()
 
         assert sorted(config.allowed_redirect_hosts) == sorted(DEFAULT_ALLOWED_REDIRECT_HOSTS)
         assert sorted(config.allowed_redirect_schemes) == sorted(DEFAULT_ALLOWED_REDIRECT_SCHEMES)
+
+    def test_the_chart_requires_each_deployment_to_name_its_chat_host(self) -> None:
+        chart_dir = Path(__file__).parents[1] / "deploy/helm-charts/with-intelligence-mcp"
+        values = cast(
+            "Mapping[str, Mapping[str, Mapping[str, object]]]",
+            yaml.safe_load((chart_dir / "values.yaml").read_text(encoding="utf-8")),
+        )
+        schema = cast(
+            "Mapping[str, Mapping[str, Mapping[str, Mapping[str, Mapping[str, object]]]]]",
+            json.loads((chart_dir / "values.additional.schema.json").read_text(encoding="utf-8")),
+        )
+        auth_schema = schema["properties"]["mcpConfig"]["properties"]["auth"]
+
+        assert "extraRedirectHosts" not in values["mcpConfig"]["auth"]
+        assert auth_schema["required"] == ["extraRedirectHosts"]
