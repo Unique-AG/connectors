@@ -231,6 +231,66 @@ async def test_gives_the_trailing_twelve_months_as_four_quarters_or_the_fiscal_y
     assert (trailing.period_start.isoformat() if trailing.period_start else None) == "2025-06-29"
 
 
+async def test_sums_a_trailing_twelve_months_across_a_change_of_concept(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    moved = {"2026-03-28", "2026-06-27"}
+    rows = contract_revenue_rows()
+    load(
+        persistence,
+        apple_facts(
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept(
+                "Revenue from Contract with Customer",
+                "USD",
+                [row for row in rows if row["end"] not in moved],
+            ),
+            Revenues=concept(
+                "Revenues",
+                "USD",
+                annual(REVENUE, reported_in=["2018-09-29"])
+                + [row for row in rows if row["end"] in moved],
+            ),
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    trailing = financials(result).values[1]
+    assert (trailing.period_end.isoformat(), trailing.value) == ("2026-06-27", 466_823_000_000)
+    assert trailing.derivation is not None
+    assert trailing.derivation.endswith(
+        "reported as us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax then "
+        "us-gaap:Revenues"
+    )
+
+
+async def test_leaves_out_a_trailing_twelve_months_whose_quarters_a_later_year_to_date_restated(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    nine_months_restated = fact(
+        "2026-06-27",
+        350_000_000_000,
+        "0000320193-26-000025",
+        start="2025-09-28",
+        form="10-Q/A",
+        filed="2026-08-15",
+    )
+    with_revenue_rows(persistence, [*contract_revenue_rows(), nine_months_restated])
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert [v.period_end.isoformat() for v in financials(result).values] == ["2026-09-26"]
+    assert [m.message.split(" is left out")[0] for m in financials(result).missing] == [
+        "Apple Inc. revenue for the trailing twelve months ending 2026-06-27"
+    ]
+
+
 async def test_gives_a_balance_as_at_the_end_of_the_trailing_twelve_months(
     call_tool: CallTool,
 ) -> None:
@@ -1258,7 +1318,32 @@ def test_counts_a_nine_months_restated_a_few_days_off_its_start_as_restated() ->
         update={"start": date(2025, 9, 29), "val": 350_000_000_000, "filed": date(2027, 7, 30)}
     )
 
-    assert _differs_as_of([original, restated], latest=restated, day=date(2026, 11, 3))
+    assert _differs_as_of(
+        [original, restated], latest=restated, day=date(2026, 11, 3), start=date(2025, 9, 28)
+    )
+
+
+def test_counts_nine_months_tagged_on_either_side_of_the_year_start_as_one_period() -> None:
+    original = Fact(
+        start=date(2025, 12, 28),
+        end=date(2026, 9, 30),
+        val=900,
+        accn="0001000001-26-000030",
+        form="10-Q",
+        filed=date(2026, 10, 30),
+    )
+    restated = original.model_copy(
+        update={
+            "start": date(2026, 1, 5),
+            "val": 800,
+            "accn": "0001000001-27-000010",
+            "filed": date(2027, 3, 1),
+        }
+    )
+
+    assert _differs_as_of(
+        [original, restated], latest=restated, day=date(2027, 2, 15), start=date(2026, 1, 1)
+    )
 
 
 async def test_says_a_share_count_reported_only_in_10_qs_is_not_derived_for_a_ttm(

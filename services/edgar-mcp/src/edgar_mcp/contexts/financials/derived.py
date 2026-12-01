@@ -68,20 +68,61 @@ def ttm_values(
         for quarter in ends
         if quarter.fourth_quarter
     ]
-    by_concept: dict[str, dict[date, Reported]] = {}
-    for name in concepts:
-        quarterly = _quarters(facts, name=name, periods=quarters, wanted=in_windows)
-        annual = concept_values(facts, name=name, period_type=PeriodType.ANNUAL, periods=years)
-        by_concept[name] = {}
-        for index, quarter in enumerate(ends):
-            window = quarters[index : index + 4]
-            if (figure := _twelve_months(window, quarterly=quarterly, years=annual)) is not None:
-                by_concept[name][quarter.end] = figure
-    return merge_concepts(concepts, by_concept, periods=quarters)
+    quarterly = {
+        name: _quarters(facts, name=name, periods=quarters, wanted=in_windows) for name in concepts
+    }
+    annual = {
+        name: concept_values(facts, name=name, period_type=PeriodType.ANNUAL, periods=years)
+        for name in concepts
+    }
+    by_concept = {
+        name: _windows(
+            facts, ends=ends, quarters=quarters, quarterly=quarterly[name], years=annual[name]
+        )
+        for name in concepts
+    }
+    merged = merge_concepts(concepts, by_concept, periods=quarters)
+    if all(quarter.end in merged for quarter in ends):
+        return merged
+    # A company that changed concept inside a window has the whole window under neither: the
+    # quarters and years as merged across concepts, as quarterly answers show them, sum it.
+    across = _windows(
+        facts,
+        ends=ends,
+        quarters=quarters,
+        quarterly=merge_concepts(concepts, quarterly, periods=quarters),
+        years=merge_concepts(concepts, annual, periods=quarters),
+    )
+    return merged | {end: figure for end, figure in across.items() if end not in merged}
+
+
+def _windows(
+    facts: CompanyFactsJson,
+    *,
+    ends: list[FiscalPeriod],
+    quarters: list[FiscalPeriod],
+    quarterly: dict[date, Reported],
+    years: dict[date, Reported],
+) -> dict[date, Reported]:
+    """The trailing twelve months to each of `ends` that `quarterly` and `years` answer."""
+    return {
+        quarter.end: figure
+        for index, quarter in enumerate(ends)
+        if (
+            figure := _twelve_months(
+                facts, window=quarters[index : index + 4], quarterly=quarterly, years=years
+            )
+        )
+        is not None
+    }
 
 
 def _twelve_months(
-    window: list[FiscalPeriod], *, quarterly: dict[date, Reported], years: dict[date, Reported]
+    facts: CompanyFactsJson,
+    *,
+    window: list[FiscalPeriod],
+    quarterly: dict[date, Reported],
+    years: dict[date, Reported],
 ) -> Reported | None:
     """A balance at the window's end, a flow as its fiscal year or the sum of its four quarters."""
     end = window[0].end
@@ -106,6 +147,8 @@ def _twelve_months(
     ends = ", ".join(figure.fact.end.isoformat() for figure in reversed(four))
     parts = [part for figure in four for part in figure.parts or [figure.fact]]
     filings = ", ".join(dict.fromkeys(part.accn for part in sorted(parts, key=_filing)))
+    names = list(dict.fromkeys(figure.concept for figure in reversed(four)))
+    tagged = f", reported as {' then '.join(names)}" if len(names) > 1 else ""
     return latest.model_copy(
         update={
             "fact": latest.fact.model_copy(
@@ -113,11 +156,46 @@ def _twelve_months(
             ),
             "reporters": 1,
             "derivation": f"sum of the 4 quarters ending {ends}, from the filings {filings}"
+            + tagged
             + (_APPROXIMATE if "/shares" in latest.unit else ""),
             "parts": parts,
-            "restated": any(figure.restated for figure in four),
+            "restated": any(figure.restated for figure in four)
+            or _disagrees_with_year_to_date(facts, four=four),
         }
     )
+
+
+def _disagrees_with_year_to_date(facts: CompanyFactsJson, *, four: list[Reported]) -> bool:
+    """Whether the quarters inside the latest's six or nine months, as last filed, sum to other
+    than it: a 10-Q can restate the year to date without restating the quarters before it.
+    """
+    latest = four[0]
+    concept = find_concept(facts, latest.concept)
+    if concept is None or "/shares" in latest.unit:
+        return False
+    to_date = [
+        fact
+        for fact in concept.units.get(latest.unit, [])
+        if fact.end == latest.fact.end
+        and fact.start is not None
+        and fact.form in QUARTERLY_FORMS
+        and _days(fact) in _YEAR_TO_DATE_DAYS
+    ]
+    if not to_date:
+        return False
+    whole = max(to_date, key=_filing)
+    assert whole.start is not None, "a year to date is a duration"
+    inside = [
+        figure
+        for figure in four
+        if figure.fact.start is not None and figure.fact.start >= whole.start - _NEXT_START
+    ]
+    # Only quarters that cover the year to date from its start compare with it.
+    first = inside[-1].fact.start if inside else None
+    if first is None or abs(first - whole.start) > _NEXT_START:
+        return False
+    total = sum(figure.fact.val for figure in inside)
+    return not math.isclose(total, whole.val, rel_tol=_SAME_FIGURE)
 
 
 def _follows(later: Fact, earlier: Fact) -> bool:
@@ -179,21 +257,23 @@ def _derived_quarter(
         derivation=f"{_span(whole)} to {whole.end} − {_span(part)} to {part.end} from "
         f"{part.accn}" + (_APPROXIMATE if "/shares" in unit else ""),
         parts=[whole, part],
-        restated=_differs_as_of(durations, latest=whole, day=part.filed)
-        or _differs_as_of(durations, latest=part, day=whole.filed),
+        restated=_differs_as_of(durations, latest=whole, day=part.filed, start=whole.start)
+        or _differs_as_of(durations, latest=part, day=whole.filed, start=whole.start),
     )
 
 
-def _differs_as_of(durations: list[Fact], *, latest: Fact, day: date) -> bool:
-    """Whether `latest`'s period, as last filed by `day` or else as first filed, differs from it."""
-    assert latest.start is not None, "only durations are derived"
-    # The same start within `_SAME_START`, as `_fourth_quarter` accepts a nine months.
+def _differs_as_of(durations: list[Fact], *, latest: Fact, day: date, start: date | None) -> bool:
+    """Whether `latest`'s period, as last filed by `day` or else as first filed, differs from it.
+    Its versions start within `_SAME_START` of `start`, the fiscal year's, as `_fourth_quarter`
+    accepts a nine months: two versions tagged days apart on either side of it are one period.
+    """
+    assert start is not None, "only durations are derived"
     versions = [
         fact
         for fact in durations
         if fact.end == latest.end
         and fact.start is not None
-        and abs(fact.start - latest.start) <= _SAME_START
+        and abs(fact.start - start) <= _SAME_START
     ]
     by_then = [fact for fact in versions if fact.filed <= day]
     then = max(by_then, key=_filing) if by_then else min(versions, key=_filing)

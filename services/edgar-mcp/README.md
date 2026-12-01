@@ -216,7 +216,9 @@ computed here, carries `derived: true`, and says how in `derivation`:
   of currency, another unit both parts were reported in.
 - **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
   and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
-  starting where the one before ends, at most two days later, and spanning a year.
+  starting where the one before ends, at most two days later, and spanning a year. When a company
+  changed concept inside the year, so that no one concept has all four quarters, the quarters as
+  merged across concepts sum it, and `derivation` names the concepts in order.
 - **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
   `not_derived`, also when no figure at all comes back, as for a count reported only in 10-Qs
   asked as a trailing twelve months. Per-share figures add up only roughly, and their `derivation` says so.
@@ -231,9 +233,13 @@ trailing twelve months that sums one:
 - **One part was restated after the other was filed**: the longer period as last filed by the
   shorter one's last filing differs from it as last filed, or the shorter period as last filed by
   the longer one's last filing does. A version of a period counts when it starts within 7 days
-  of the other, as the nine months a fourth quarter takes may. Figures within 0.1% of each other
+  of the fiscal year's, as the nine months a fourth quarter takes may. Figures within 0.1% of each other
   are the same figure, rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
   months come from 10-Qs filed before, or the other way round.
+- **A trailing twelve months whose quarters disagree with the year to date**: the quarters inside
+  the latest quarter's six or nine months, as last filed, don't sum to it within 0.1%, since a
+  10-Q can restate the year to date without restating the quarters before it. Per-share figures
+  are not checked, as they don't add up exactly.
 - **A per-share figure whose parts were filed on both sides of a jump in shares outstanding**
   (see "Stock splits"), as reported quarters filed before and after a split are.
 
@@ -314,7 +320,9 @@ answers, as in `get_financials`, except:
 net incomes for 2025 come from proxy statements, some a thousand times off (Medline at $1.157
 trillion). So from the top of the order down, each company's figure is replaced by the one
 `get_financials` takes from its loaded company facts for the same fiscal period, its 10-K, 10-Q,
-20-F or 40-F, and carries `checked: true`. A figure that changes goes back into the order, so the
+20-F or 40-F, and carries `checked: true`. A quarter `get_financials` derives, as a cash flow
+from the year to date, keeps its `derived` and `derivation`, and its title ends in "(derived)",
+since its filing shows the longer period. A figure that changes goes back into the order, so the
 walk goes on until `limit` figures hold, and they are ranked by their final figures. A company
 `get_financials` counts as a bank (see "Aliases") is left out of a revenue ranking only when no
 revenue is left once its fee-only concepts are set aside; a net-of-interest revenue is checked and
