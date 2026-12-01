@@ -7,6 +7,13 @@ answer links to the filing on sec.gov.
 EDGAR data is public and needs no API key. The SEC asks every client to name itself in its
 User-Agent and to stay under 10 requests a second, counted across every machine a company runs.
 
+## Who uses it, and for what
+
+[`docs/how-firms-use-edgar.md`](docs/how-firms-use-edgar.md) describes how banks, hedge funds and
+asset managers use EDGAR filings. [`docs/agent-use-cases.md`](docs/agent-use-cases.md) turns that
+into questions an agent should answer with this server's tools, each with what a good answer
+contains, so they double as a test plan.
+
 ## Run it locally
 
 ```bash
