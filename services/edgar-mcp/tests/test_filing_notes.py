@@ -1,3 +1,5 @@
+import logging
+
 from fastmcp.exceptions import ToolError
 import pytest
 
@@ -110,6 +112,24 @@ async def test_lists_the_items_when_the_notes_cannot_be_listed_and_lists_them_on
     assert "could not be listed this time; try again" in str(degraded.notes)
     assert [part.section for part in recovered.sections[4:]] == ["note:1", "note:2", "note:3"]
     assert sec.urls().count(f"{FOLDER}/FilingSummary.xml") == 2
+
+
+async def test_logs_that_the_notes_could_not_be_listed_without_naming_the_filing(
+    call_tool: CallTool, sec: FakeSec, caplog: pytest.LogCaptureFixture
+) -> None:
+    sec.pages[f"{FOLDER}/FilingSummary.xml"] = b"<html><body>The SEC is busy.</body></html>"
+    caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.WARNING, logger="httpx2")
+
+    await read(call_tool, accession=TEN_K, section="1A")
+
+    warnings = [record for record in caplog.records if record.name.endswith("get_filing")]
+    assert [record.getMessage() for record in warnings] == [
+        "Answered a filing without its notes, which the SEC failed to list"
+    ]
+    logged = " ".join(caplog.handler.format(record) for record in caplog.records)
+    assert FOLDER not in logged
+    assert TEN_K not in logged
 
 
 async def test_does_not_keep_a_summary_whole_at_its_edges_that_does_not_parse(

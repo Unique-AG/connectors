@@ -1,6 +1,7 @@
 from bisect import bisect_right
 from itertools import accumulate
 from itertools import islice
+import logging
 import re
 
 from pydantic import BaseModel
@@ -38,6 +39,7 @@ from edgar_mcp.upstream import FilingIndex
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
+_logger = logging.getLogger(__name__)
 PAGE_CHARACTERS = 20_000
 _MAX_MATCHES = 10
 _EXCERPT_CHARACTERS = 300
@@ -119,10 +121,15 @@ async def get_filing(
                 accession=accession,
                 form=index.form,
             )
-        except UpstreamError:
+        except UpstreamError as error:
             # The Items are in hand: only a note asked for needs the list.
             if is_note(wanted):
                 raise
+            # Not the error itself: its message can name the SEC URL, which holds the CIK.
+            _logger.warning(
+                "Answered a filing without its notes, which the SEC failed to list",
+                extra={"status": error.status, "error": type(error).__name__},
+            )
             statement_notes = None
     ticker = (await main_tickers(upstream=upstream)).get(cik)
     company_ref = CompanyRef(cik=cik, name=filer.name, ticker=ticker)
