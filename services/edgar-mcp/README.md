@@ -186,6 +186,23 @@ such as an exhibit, is read whole, and `documents` lists only the files that can
 - A tool argument that fails answers a `ToolError` with `from None`, and the tool does not trace
   its arguments, so an accession, section or file name never reaches a span or a log line.
 
+### Notes to the financial statements
+
+A 10-K, 10-Q, 20-F or 40-F with XBRL lists its notes after its Items, as `note:1`, `note:2` and
+on, and `section="note:3"` reads one. Each is the SEC's page for that note, `R{n}.htm`, listed in
+the filing's `FilingSummary.xml`, without the SEC's wrapper around the page.
+
+- A note is a `Notes` report of `FilingSummary.xml`. The SEC files its own disclosures there
+  too: pay versus performance, insider trading, cybersecurity and the clawback of compensation.
+  Those under an `http://xbrl.sec.gov/` role, those with the SEC's title under the filer's own
+  role (Microsoft), and reports that render a part of another (a `ParentRole`) are left out.
+- `note:N` is the Nth note in the SEC's list. That is often, but not always, the filing's own
+  Note N (a lettered note, a note in two parts, a schedule such as Nvidia's Schedule II), so a
+  note's page is titled by its title only, and a listing note says to cite it so.
+- A note's length is null in `sections`: it is known only once the note is read.
+- The list is kept a year per filing (`notes:{accession}:v2`), and so is an empty list, for a
+  filing without a `FilingSummary.xml`.
+
 ## find_company: finding a filer
 
 `find_company` is a lookup, not a source: it turns a name into the ticker or CIK the other tools

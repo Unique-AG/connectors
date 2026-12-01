@@ -972,7 +972,7 @@
                 "description": "The length of its text; null for a note, until it is read."
               },
               "section": {
-                "description": "What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a 10-Q's Part II, `document` for a document without Items, or a note to the financial statements such as `note:3`.",
+                "description": "What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a 10-Q's Part II, `document` for a document without Items, or a note to the financial statements such as `note:3`, the third in the SEC's list of them.",
                 "type": "string"
               },
               "title": {

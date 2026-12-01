@@ -1,10 +1,9 @@
-"""The notes to a filing's financial statements, as the SEC renders them from its XBRL: one
-page, `R{n}.htm`, per note, listed in `FilingSummary.xml`. `note:3` is the third.
-"""
+"""The notes to a filing's financial statements: the SEC's page of each, `R{n}.htm`."""
 
 import asyncio
 from datetime import datetime
 from datetime import UTC
+import re
 
 from pydantic import BaseModel
 from pydantic import TypeAdapter
@@ -15,13 +14,22 @@ from edgar_mcp.contexts.documents.sections import Section
 from edgar_mcp.contexts.documents.text import html_lines
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.shared import CachedResponse
+from edgar_mcp.upstream import FilingReport
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
-NOTE_PREFIX = "note:"
+_PREFIX = "note:"
 # Forms whose filings carry XBRL financial statements, amendments included.
 _WITH_STATEMENTS = ("10-K", "10-Q", "20-F", "40-F")
 _YEAR = 365 * 24 * 60 * 60
+# The SEC files its own disclosures, such as insider trading or cybersecurity, under "Notes":
+# under its roles, or under the filer's own role with the SEC's title.
+_SEC_ROLES = "http://xbrl.sec.gov/"
+_SEC_DISCLOSURE = re.compile(
+    r"pay\s+(?:vs\.?|versus)\s+performance|insider\s+trading\s+(?:arrangements|policies)"
+    r"|cybersecurity|erroneously\s+awarded\s+compensation",
+    re.IGNORECASE,
+)
 
 
 class Note(BaseModel):
@@ -34,18 +42,20 @@ _NOTES = TypeAdapter(list[Note])
 
 
 def is_note(section: str | None) -> bool:
-    return section is not None and section.strip().lower().startswith(NOTE_PREFIX)
+    return section is not None and section.strip().lower().startswith(_PREFIX)
+
+
+def note_number(section: str) -> str:
+    return section.strip().lower().removeprefix(_PREFIX).strip()
 
 
 async def filing_notes(
     *, upstream: Upstream, persistence: Persistence, cik: int, accession: str, form: str
 ) -> list[Note]:
-    """The filing's notes in order; none for a form without financial statements, or a filing
-    without XBRL. Kept beside the filing's other pages, so a filing without them is asked once.
-    """
+    """The filing's notes in the SEC's order; none for a form without XBRL statements."""
     if not form.startswith(_WITH_STATEMENTS):
         return []
-    key = f"notes:{accession}:v1"
+    key = f"notes:{accession}:v2"
     if (cached := await persistence.response_cache.get(key)) is not None:
         return _NOTES.validate_json(cached.body)
     try:
@@ -55,10 +65,8 @@ async def filing_notes(
             raise
         reports = []
     notes = [
-        Note(section=f"{NOTE_PREFIX}{number}", title=report.title, file=report.file)
-        for number, report in enumerate(
-            (report for report in reports if report.category == "Notes"), start=1
-        )
+        Note(section=f"{_PREFIX}{number}", title=report.title, file=report.file)
+        for number, report in enumerate(filter(_is_statement_note, reports), start=1)
     ]
     await persistence.response_cache.put(
         key,
@@ -74,8 +82,8 @@ async def filing_notes(
 
 
 def find_note(notes: list[Note], requested: str) -> Note | None:
-    wanted = requested.strip().lower().replace(" ", "")
-    return next((note for note in notes if note.section == wanted), None)
+    wanted = note_number(requested)
+    return next((note for note in notes if note_number(note.section) == wanted), None)
 
 
 async def read_note(*, upstream: Upstream, cik: int, accession: str, note: Note) -> ParsedDocument:
@@ -85,6 +93,16 @@ async def read_note(*, upstream: Upstream, cik: int, accession: str, note: Note)
         lines=lines,
         sections=[Section(section=note.section, title=note.title, spans=[(0, len(lines))])],
         anchors=[],
+    )
+
+
+def _is_statement_note(report: FilingReport) -> bool:
+    """A note to the financial statements, not a part of one nor one of the SEC's disclosures."""
+    return (
+        report.category == "Notes"
+        and report.parent_role is None
+        and not report.role.startswith(_SEC_ROLES)
+        and not _SEC_DISCLOSURE.match(report.title)
     )
 
 

@@ -9,7 +9,7 @@ class SectionRef(BaseModel):
     section: str = Field(
         description="What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a "
         "10-Q's Part II, `document` for a document without Items, or a note to the financial "
-        "statements such as `note:3`."
+        "statements such as `note:3`, the third in the SEC's list of them."
     )
     title: str = Field(description="The Item's or note's title, e.g. `Risk Factors`, `Leases`.")
     characters: int | None = Field(

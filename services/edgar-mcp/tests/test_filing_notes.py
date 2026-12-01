@@ -20,7 +20,9 @@ async def read(call_tool: CallTool, **arguments: object) -> GetFilingResult:
     return GetFilingResult.model_validate(result)
 
 
-async def test_lists_the_notes_after_the_items(call_tool: CallTool) -> None:
+async def test_lists_the_notes_after_the_items_without_the_secs_own_disclosures(
+    call_tool: CallTool,
+) -> None:
     filing = await read(call_tool, accession=TEN_K)
 
     assert [(part.section, part.title, part.characters) for part in filing.sections[4:]] == [
@@ -37,13 +39,15 @@ async def test_reads_a_note_in_pages_without_the_sec_wrapper(call_tool: CallTool
     second = await read(call_tool, accession=TEN_K, cursor=first.next_cursor)
 
     [page] = first.pages
-    assert page.title == "Apple Inc. 10-K, 2026-11-03, Note 3 Leases, page 1 of 2"
+    assert page.title == (
+        "Apple Inc. 10-K, 2026-11-03, notes to the financial statements: Leases, page 1 of 2"
+    )
     assert page.text.startswith("Leases 12 Months Ended\nLeases The Company leases")
     assert "XBRL DOCUMENT" not in page.text
-    assert page.url == f"{FOLDER}/R5.htm"
+    assert page.url == f"{FOLDER}/R7.htm"
     [following] = second.pages
     assert following.section == "note:3"
-    assert following.title == "Apple Inc. 10-K, 2026-11-03, Note 3 Leases, page 2 of 2"
+    assert following.title.endswith("notes to the financial statements: Leases, page 2 of 2")
     assert len(page.text) + len(following.text) > len(LEASE_SENTENCE) * 400
 
 

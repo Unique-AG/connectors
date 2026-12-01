@@ -289,7 +289,8 @@ class _Pages:
         if self._target.file != self._main.file:
             return f"{self._target.type or 'document'} {self._target.file}"
         if is_note(section.section):
-            return f"Note {section.section.removeprefix('note:')} {section.title}"
+            # Not "Note N": the SEC's order is not always the filing's own numbering.
+            return f"notes to the financial statements: {section.title}"
         if section.section == WHOLE_DOCUMENT:
             return "main document"
         codes = [code.removeprefix("II-") for code in (section.section, *section.also)]
@@ -458,8 +459,9 @@ def _notes(
         notes.append("Pass a section, such as one listed in `sections`, to read it.")
     if listed_only and statement_notes:
         notes.append(
-            "The `note:` sections are the notes to the financial statements, one at a time; the "
-            "financial statements' Item holds them all."
+            "The `note:` sections are the notes to the financial statements, one at a time, "
+            "numbered in the SEC's list of them, which may differ from the filing's own note "
+            "numbers: cite a note by its title. The financial statements hold them all."
         )
     if wanted and chosen is None:
         searched_nothing = ", so `find` searched nothing" if find else ""

@@ -15,6 +15,10 @@ class FilingReport(BaseModel):
     title: str
     # `Cover`, `Statements`, `Notes`, `Policies`, `Tables` or `Details`.
     category: str
+    # The XBRL role it renders, such as `http://www.apple.com/role/Leases`.
+    role: str
+    # Set when it renders a part of another report.
+    parent_role: str | None
 
 
 def parse_filing_summary(raw: bytes) -> list[FilingReport]:
@@ -30,6 +34,8 @@ def parse_filing_summary(raw: bytes) -> list[FilingReport]:
             file=file,
             title=(report.findtext("ShortName") or "").strip(),
             category=(report.findtext("MenuCategory") or "").strip(),
+            role=(report.findtext("Role") or "").strip(),
+            parent_role=(report.findtext("ParentRole") or "").strip() or None,
         )
         for report in root.iterfind("MyReports/Report")
         if (file := (report.findtext("HtmlFileName") or "").strip())
