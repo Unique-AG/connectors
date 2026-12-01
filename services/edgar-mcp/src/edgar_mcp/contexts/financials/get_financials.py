@@ -544,10 +544,13 @@ def _splits(facts: CompanyFactsJson) -> list[_Split]:
     """Each jump in shares outstanding between two cover pages: README, "Stock splits"."""
     concept = find_concept(facts, _SHARES_OUTSTANDING)
     rows: list[Fact] = [fact for rows in concept.units.values() for fact in rows] if concept else []
+    # A cover date's count as last filed, which corrects it, and when it was first filed.
     by_day: dict[date, _Cover] = {}
-    for fact in sorted(rows, key=lambda fact: fact.filed, reverse=True):
+    for fact in sorted(rows, key=lambda fact: (fact.filed, fact.accn)):
         if fact.val > 0:
-            by_day[fact.end] = _Cover(day=fact.end, shares=fact.val, filed=fact.filed)
+            first = by_day.get(fact.end)
+            filed = first.filed if first else fact.filed
+            by_day[fact.end] = _Cover(day=fact.end, shares=fact.val, filed=filed)
     covers = sorted(by_day.values(), key=lambda cover: cover.day)
     low, high = _SPLIT_FACTORS
     return [

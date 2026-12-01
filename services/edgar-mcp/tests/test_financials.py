@@ -8,7 +8,9 @@ import pytest
 from edgar_mcp.contexts import FindMetricsResult
 from edgar_mcp.contexts import GetFinancialsResult
 from edgar_mcp.contexts.financials.derived import _differs_as_of
+from edgar_mcp.contexts.financials.facts_json import CompanyFactsJson
 from edgar_mcp.contexts.financials.facts_json import Fact
+from edgar_mcp.contexts.financials.get_financials import _splits
 from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
@@ -516,6 +518,33 @@ async def test_notes_a_jump_in_shares_outstanding_among_the_filings_of_per_share
         "adjusted for it."
     ) in financials(quarterly).notes
     assert not any("stock split" in note for note in financials(annual).notes)
+
+
+def test_takes_a_cover_page_s_corrected_share_count_and_when_it_was_first_filed() -> None:
+    def covers(*rows: tuple[str, float, str]) -> CompanyFactsJson:
+        return CompanyFactsJson.model_validate(
+            apple_facts(
+                [
+                    fact(day, shares, f"0000320193-26-00000{number}", form="10-Q", filed=filed)
+                    for number, (day, shares, filed) in enumerate(rows)
+                ]
+            )
+        )
+
+    corrected = covers(
+        ("2026-01-16", 14_800_000_000, "2026-01-30"),
+        ("2026-01-16", 59_200_000_000, "2026-03-02"),
+        ("2026-04-17", 59_200_000_000, "2026-05-01"),
+    )
+    jump = covers(
+        ("2026-01-16", 14_000_000_000, "2026-01-30"),
+        ("2026-01-16", 14_800_000_000, "2026-03-02"),
+        ("2026-04-17", 59_200_000_000, "2026-05-01"),
+    )
+
+    assert _splits(corrected) == []
+    [split] = _splits(jump)
+    assert (split.before.shares, split.before.filed.isoformat()) == (14_800_000_000, "2026-01-30")
 
 
 async def test_says_the_company_facts_are_not_loaded_yet(

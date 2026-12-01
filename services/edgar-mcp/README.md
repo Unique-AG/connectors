@@ -201,8 +201,10 @@ So a note names the jump with its ratio, as any of the three, when the filings o
 per-share figures fall on both sides of it. The tag for a split's ratio is not used: filers
 repeat it on every later period that mentions an old split.
 
-A filing falls before a jump when it was filed no later than the filing of the earlier cover
-page, and after it when filed no earlier than that of the later one.
+A cover date's count is the one last filed for it, which corrects it, and its filing is the first
+that gave it. A filing may fall before a jump when it was filed before the filing of the later
+cover page, and after it when filed after that of the earlier one, so a filing made between the
+two counts as either side.
 
 #### Limits
 
