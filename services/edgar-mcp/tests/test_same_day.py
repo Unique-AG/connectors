@@ -423,3 +423,47 @@ async def test_drops_a_filing_from_before_a_later_cutoff(
     await recent.poll(upstream=upstream, since=datetime(2026, 12, 1, tzinfo=UTC))
 
     assert not accessions(recent, 320193)
+
+
+def eight_ks(first: int, accepted: str) -> list[tuple[str, int, str, str]]:
+    return [
+        ("8-K", 2_000_000 + n, f"0002000000-26-{n:06}", accepted) for n in range(first, first + 100)
+    ]
+
+
+async def test_a_later_poll_stops_at_the_last_poll_on_pages_without_the_form(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(
+        *ten_qs(0, 1, "2026-11-30T09:00:00-05:00")
+    )
+    recent = contexts.RecentFilers()
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+    forget_cached_feeds(persistence)
+    for page, accepted in enumerate(["10:00", "08:00", "07:00"]):
+        sec.pages[current_filings_url("10-Q", start=page * 100)] = current_filings_feed(
+            *eight_ks(page * 100, f"2026-11-30T{accepted}:00-05:00")
+        )
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert current_filings_url("10-Q", start=100) in sec.urls()
+    assert current_filings_url("10-Q", start=200) not in sec.urls()
+
+
+async def test_a_later_poll_stops_at_a_page_that_ends_on_the_last_poll_s_newest_filing(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    newest = ten_qs(0, 1, "2026-11-30T09:00:00-05:00")
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(*newest)
+    recent = contexts.RecentFilers()
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+    forget_cached_feeds(persistence)
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(
+        *ten_qs(1, 99, "2026-11-30T10:00:00-05:00"), *newest
+    )
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert accessions(recent, 1_000_099)
+    assert current_filings_url("10-Q", start=100) not in sec.urls()

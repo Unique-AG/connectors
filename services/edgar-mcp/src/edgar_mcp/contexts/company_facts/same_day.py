@@ -65,9 +65,12 @@ async def _read_back(
         if page is None:
             break
         filings += page.filings
-        oldest = min((filing.accepted for filing in page.filings), default=None)
-        if page.entries < CURRENT_FILINGS_PAGE or (
-            oldest is not None and (oldest <= since or (to is not None and oldest < to))
+        # The oldest entry of any form: a page may hold none of `form`, as when the SEC ignored it.
+        if (
+            page.entries < CURRENT_FILINGS_PAGE
+            or page.oldest is None
+            or page.oldest <= since
+            or (to is not None and page.oldest <= to)
         ):
             break
         number += 1

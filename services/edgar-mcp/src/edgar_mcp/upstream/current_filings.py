@@ -26,9 +26,10 @@ class CurrentFiling(BaseModel):
 
 
 class CurrentFilingsPage(BaseModel):
-    """A page of the feed: its filings of the form asked for, and how many entries it had."""
+    """A page of the feed: its filings of the form asked for, and its entries' count and oldest."""
 
     entries: int
+    oldest: AwareDatetime | None
     filings: list[CurrentFiling]
 
 
@@ -44,7 +45,10 @@ def parse_current_filings(atom: bytes, *, form: str) -> CurrentFilingsPage:
         for entry in entries
         if (filing := _filing(entry)) is not None and filing.form.startswith(form)
     ]
-    return CurrentFilingsPage(entries=len(entries), filings=filings)
+    times = [time for entry in entries if (time := _updated(entry)) is not None]
+    return CurrentFilingsPage(
+        entries=len(entries), oldest=min(times, default=None), filings=filings
+    )
 
 
 def _filing(entry: LexborNode) -> CurrentFiling | None:
@@ -52,11 +56,10 @@ def _filing(entry: LexborNode) -> CurrentFiling | None:
     link = _first(entry, "link")
     category = _first(entry, "category")
     identifier = _first(entry, "id")
-    updated = _first(entry, "updated")
     cik = _FILER_CIK.search((link.attributes.get("href") or "") if link else "")
     accession = _ACCESSION.search(identifier.text() if identifier else "")
     form = (category.attributes.get("term") or "") if category else ""
-    accepted = _time(updated.text().strip()) if updated else None
+    accepted = _updated(entry)
     if not (cik and accession and form and accepted):
         return None
     return CurrentFiling(
@@ -64,9 +67,10 @@ def _filing(entry: LexborNode) -> CurrentFiling | None:
     )
 
 
-def _time(text: str) -> datetime | None:
+def _updated(entry: LexborNode) -> datetime | None:
+    updated = _first(entry, "updated")
     try:
-        moment = datetime.fromisoformat(text)
+        moment = datetime.fromisoformat(updated.text().strip() if updated else "")
     except ValueError:
         return None
     return moment if moment.tzinfo is not None else None
