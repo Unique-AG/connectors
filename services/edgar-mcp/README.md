@@ -302,7 +302,8 @@ The server registers it only when `MCP_TOOLS` lists it.
 - A filing without a structured information table (before 2013, or on paper) answers
   `not_structured`; `get_filing` reads it.
 - The cursor holds the filing's accession number and the next offset. It opens the same page of
-  the same filing.
+  the same filing. A restatement filed since then replaces that filing as the quarter's report,
+  so the cursor is refused, and the call must start again without it.
 
 ## Routes
 
