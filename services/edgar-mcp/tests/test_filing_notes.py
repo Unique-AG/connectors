@@ -54,6 +54,21 @@ async def test_reads_a_note_in_pages_without_the_sec_wrapper(call_tool: CallTool
     assert len(page.text) + len(following.text) > len(LEASE_SENTENCE) * 400
 
 
+async def test_continues_a_note_with_its_cursor_when_document_names_an_exhibit(
+    call_tool: CallTool,
+) -> None:
+    first = await read(call_tool, accession=TEN_K, section="note:3")
+    second = await read(
+        call_tool,
+        accession=TEN_K,
+        document="a10-kexhibit21109262026.htm",
+        cursor=first.next_cursor,
+    )
+
+    assert second.reason is None
+    assert [page.section for page in second.pages] == ["note:3"]
+
+
 async def test_answers_a_missing_note_with_a_reason(call_tool: CallTool) -> None:
     filing = await read(call_tool, accession=TEN_K, section="note:9")
 

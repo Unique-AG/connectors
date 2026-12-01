@@ -93,9 +93,12 @@ async def get_filing(
         raise FilingNotFoundError(accession)
     position = decode_cursor(cursor, accession=accession) if cursor else None
     main = _main_document(index)
-    # A note's page is the SEC's rendering beside the main document, which it belongs to.
-    file = None if position is None or is_note(position.section) else position.file
-    target = _document(index, file or document, main=main)
+    # A note's page is the SEC's rendering beside the main document, which it belongs to, so a
+    # note's cursor reads the main document whatever `document` says.
+    if position is not None and is_note(position.section):
+        target = main
+    else:
+        target = _document(index, position.file if position else document, main=main)
     reads_main = target.file == main.file
     parsed = await parsed_document(
         upstream=upstream,
