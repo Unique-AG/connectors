@@ -258,16 +258,12 @@ class Upstream:
 
     async def nport_report(self, cik: int, accession: str) -> NportReport:
         """A fund's N-PORT report, its XML primary document."""
-        body = await self._get(
+        return await self._get_parsed(
             _document(cik, accession, "primary_doc.xml"),
-            _check_nport,
+            _read_nport,
             kind="nport_report",
             ttl_seconds=_YEAR,
         )
-        try:
-            return await asyncio.to_thread(parse_nport, body)
-        except ValueError as error:
-            raise UpstreamError(_NOT_AN_NPORT) from error
 
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
@@ -483,11 +479,15 @@ async def _read_thirteen_f_table(response: CachedResponse) -> list[ThirteenFHold
         raise UpstreamError(_NOT_A_TABLE) from error
 
 
-def _check_nport(response: CachedResponse) -> bytes:
-    # About 0.5 MB for an index fund, more for a bond fund: parsed in a worker thread.
+async def _read_nport(response: CachedResponse) -> NportReport:
+    # About 0.5 MB for an index fund, more for a bond fund: parsed in a worker thread, before
+    # caching.
     if not looks_like_nport(response.body):
         raise UpstreamError(_NOT_AN_NPORT)
-    return response.body
+    try:
+        return await asyncio.to_thread(parse_nport, response.body)
+    except ValueError as error:
+        raise UpstreamError(_NOT_AN_NPORT) from error
 
 
 def _document(cik: int, accession: str, file: str) -> str:
