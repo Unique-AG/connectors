@@ -14,6 +14,8 @@ from pydantic import Field
 from edgar_mcp.contexts.companies import CompanyNotFoundError
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.companies import resolve_cik
+from edgar_mcp.contexts.companies import succession
+from edgar_mcp.contexts.companies import succession_note
 from edgar_mcp.contexts.filings.eight_k_items import EIGHT_K_ITEM_TITLES
 from edgar_mcp.contexts.filings.models import EightKItem
 from edgar_mcp.contexts.filings.models import FilingRef
@@ -108,7 +110,8 @@ async def read_filings(
             form_counts=form_counts,
             reader=reader,
             unread_matches=not listed and next_cursor is not None,
-        ),
+        )
+        + _succession_notes(cik, submissions),
     )
     return FilingsRead(
         listing=listing,
@@ -182,6 +185,11 @@ def _eight_k_items(row: _Row) -> list[EightKItem]:
         return []
     codes = (code.strip() for code in row.items.split(","))
     return [EightKItem(code=code, title=EIGHT_K_ITEM_TITLES.get(code)) for code in codes if code]
+
+
+def _succession_notes(cik: int, submissions: Submissions) -> list[str]:
+    found = succession(cik, submissions)
+    return [succession_note(submissions.name, found)] if found else []
 
 
 def _notes(

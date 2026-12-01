@@ -438,6 +438,22 @@ filing dates.
 - A filing's `items` are the 8-K items it reports, with a null `title` for a code the SEC's 8-K
   table doesn't list. Other forms' codes, such as a Form D's exemptions, are left out.
 
+### Successor issuers
+
+A holding-company reorganization can move a ticker to a new CIK: in 2026 `XOM` moved from Exxon
+Mobil Corp (CIK 34088) to ExxonMobil Holdings Corp (CIK 2115436). The new filer's filings and
+figures start at the reorganization, and everything before stays under the old CIK, which keeps
+no ticker. EDGAR's data names no predecessor, and the filing's text names it in words that don't
+resolve to a CIK ("the successor registrant of ExxonMobil's common stock").
+
+So a filer is taken for a new registrant by succession when it filed an 8-K12B or 8-K12G3 and no
+10-K, 10-Q, 20-F or 40-F before it, and all its filings fit in the `submissions` file. Most
+reorganizations keep the old CIK, which has reports from before and isn't one. For such a filer,
+`list_filings` adds a note that links the form and says the earlier history is under the
+predecessor's CIK, which `find_company` finds by name. `get_financials` adds the same note for a
+company with fewer periods than asked for, at the cost of one `submissions` request each, cached
+for half an hour.
+
 ## search_filings: full-text search
 
 `search_filings` reads EDGAR full-text search (`efts.sec.gov`), which covers filings since 2001.
