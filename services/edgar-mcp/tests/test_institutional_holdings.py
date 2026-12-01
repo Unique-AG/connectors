@@ -366,6 +366,20 @@ async def test_fails_on_an_error_page_in_place_of_the_table_and_reads_it_next_ti
     assert result["positions_count"] == 3
 
 
+async def test_does_not_keep_a_cut_table_that_starts_like_a_table(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    table = document_url(Q3_2026, "table.xml")
+    sec.pages = {**HOLDINGS_PAGES, table: HOLDINGS_PAGES[table][:-40]}
+
+    with pytest.raises(ToolError, match="not a 13F information table"):
+        await call_tool("get_institutional_holdings", {"manager": MANAGER})
+    sec.pages = HOLDINGS_PAGES
+    result = await call_tool("get_institutional_holdings", {"manager": MANAGER})
+
+    assert result["positions_count"] == 3
+
+
 async def test_fails_on_an_error_page_in_place_of_an_amendment_s_cover_and_reads_it_next_time(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
