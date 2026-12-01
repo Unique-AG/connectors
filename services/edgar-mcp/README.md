@@ -336,7 +336,8 @@ The server registers it only when `MCP_TOOLS` lists it.
   the quarter comes before the fund's first report, or the series files no N-PORT-P at all, as a
   money market fund files Form N-MFP instead. `no_matching_filings` only follows a read of every
   filing in range. A series' feed holds its 40 newest filings, so a quarter before them is
-  `not_searched`, with the date the feed reached.
+  `not_searched`, with the date the feed reached, as is a feed of 40 amendments, whose original
+  is older.
 - The original report is returned. An NPORT-P/A for the same period, filed later or on the same
   day, is named in `notes`. Its period comes from a trust's filing list, or from the index page of each of the
   series' first 3 later amendments. Any more are named as unchecked.

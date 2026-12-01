@@ -5,6 +5,7 @@ from edgar_mcp.contexts.holdings.funds import _titles
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream.nport import parse_nport
 from tests.conftest import CallTool
+from tests.fake_funds import AMENDED_FEED_SERIES
 from tests.fake_funds import BROKEN_REPORT
 from tests.fake_funds import BROKEN_REPORT_SERIES
 from tests.fake_funds import feed_url
@@ -421,6 +422,19 @@ async def test_does_not_answer_no_report_before_the_feed_s_oldest_filing(
 
     assert result["reason"] == "not_searched"
     assert "go back to 2026-10-11; older ones were not read" in notes(result)[0]
+
+
+async def test_answers_not_searched_when_the_feed_read_holds_only_amendments(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": AMENDED_FEED_SERIES})
+
+    assert result["reason"] == "not_searched"
+    assert notes(result) == [
+        f"The series {AMENDED_FEED_SERIES} of VANGUARD INDEX FUNDS: its 40 newest N-PORT filings, "
+        "back to 2026-10-11, are all amendments; older ones, its N-PORT-P among them, were not "
+        "read."
+    ]
 
 
 async def test_points_a_money_market_series_to_n_mfp(call_tool: CallTool, sec: FakeSec) -> None:

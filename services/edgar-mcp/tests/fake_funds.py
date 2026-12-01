@@ -22,6 +22,7 @@ BROKEN_REPORT_SERIES = "S000006666"
 BROKEN_REPORT = "0000036405-26-000660"
 MONEY_MARKET = "S000007777"
 FULL_FEED_SERIES = "S000008888"
+AMENDED_FEED_SERIES = "S000009999"
 SPY_CIK = 884394
 SPY_Q3 = "0001410368-26-123764"
 SPY_Q2 = "0001410368-26-089410"
@@ -170,6 +171,18 @@ FUND_PAGES: dict[str, bytes] = {
                 f"0000036405-26-{number:06}",
                 (date(2026, 11, 20) - timedelta(days=number)).isoformat(),
                 "NPORT-P",
+            )
+            for number in range(1, 41)
+        ],
+    ),
+    feed_url(AMENDED_FEED_SERIES): _feed(
+        VANGUARD_CIK,
+        "VANGUARD INDEX FUNDS",
+        [
+            (
+                f"0000036405-26-{number:06}",
+                (date(2026, 11, 20) - timedelta(days=number)).isoformat(),
+                "NPORT-P/A",
             )
             for number in range(1, 41)
         ],

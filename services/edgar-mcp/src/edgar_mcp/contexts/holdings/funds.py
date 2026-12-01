@@ -169,6 +169,17 @@ async def _series_report(
     )
     if not originals:
         label = f"The series {series_id}{f' ({", ".join(tickers)})' if tickers else ''}"
+        if len(feed.filings) >= _FILINGS_READ:
+            return found.model_copy(
+                update={
+                    "reason": "not_searched",
+                    "notes": [
+                        f"{label} of {trust.name}: its {_FILINGS_READ} newest N-PORT filings, "
+                        f"back to {feed.filings[-1].filed.isoformat()}, are all amendments; "
+                        "older ones, its N-PORT-P among them, were not read."
+                    ],
+                }
+            )
         return found.model_copy(
             update={
                 "notes": [
