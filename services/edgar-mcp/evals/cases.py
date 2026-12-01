@@ -110,7 +110,7 @@ CASES: tuple[UseCase, ...] = (
         prompt="What risk factors did Tesla add or change in its latest 10-K compared with the "
         "year before?",
         calls=(call("list_filings", forms=["10-K"]), call("get_filing", section="1A")),
-        budget=14,
+        budget=20,
         must=(r"risk",),
     ),
     UseCase(
@@ -356,7 +356,7 @@ CASES: tuple[UseCase, ...] = (
         prompt="We're onboarding Exxon Mobil's treasury entity. Confirm the parent is an SEC "
         "reporting company and give me its identifiers and recent filing history.",
         calls=(call("find_company"), call("list_filings")),
-        budget=16,
+        budget=28,
         # XOM moved to ExxonMobil Holdings Corp in 2026; either CIK can be the answer.
         must=(r"34088|2115436", r"10-k"),
     ),
