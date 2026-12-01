@@ -331,11 +331,12 @@ def _company_financials(request: _Request) -> _Answer:
 
 
 def _parse_live(body: bytes) -> CompanyFactsJson | None:
-    """None for a body that doesn't fit the model: the nightly file answers instead."""
+    """None for a body that doesn't fit the model or holds no facts: the nightly file answers."""
     try:
-        return parse_company_facts_json(body)
+        facts = parse_company_facts_json(body)
     except ValidationError:
         return None
+    return facts if facts.facts else None
 
 
 def _live_notes(name: str, *, live: _Live, nightly: datetime) -> list[str]:

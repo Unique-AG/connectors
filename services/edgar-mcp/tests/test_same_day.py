@@ -244,10 +244,15 @@ async def test_answers_live_without_an_amendment_that_adds_no_figures(
     ) in result.notes
 
 
+@pytest.mark.parametrize(
+    "body",
+    [{"facts": ["not", "a", "taxonomy"]}, {"cik": 320193, "entityName": "Apple Inc."}],
+    ids=["not_parsing", "without_facts"],
+)
 async def test_answers_from_the_nightly_file_when_the_live_facts_do_not_parse(
-    upstream: Upstream, persistence: Persistence, sec: FakeSec
+    upstream: Upstream, persistence: Persistence, sec: FakeSec, *, body: dict[str, object]
 ) -> None:
-    sec.answers[LIVE_URL] = lambda: {"facts": ["not", "a", "taxonomy"]}
+    sec.answers[LIVE_URL] = lambda: body
     recent = await recent_filers(upstream, sec, AMENDMENT)
 
     result = await eps(upstream, persistence, recent)
