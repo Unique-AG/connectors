@@ -65,6 +65,7 @@ def test_reads_utf8_as_utf8() -> None:
         "DISPLAY: NONE",
         "color: red; display :  none !important",
         "display:none; /* display:block */",
+        "display:none; display:bogus",
     ],
 )
 def test_drops_hidden_content_however_its_style_is_written(style: str) -> None:
@@ -80,6 +81,7 @@ def test_drops_hidden_content_however_its_style_is_written(style: str) -> None:
         "display:none-ish",
         "display : none; display: block",
         "display: block !important; display: none",
+        "display: n/**/one",
     ],
 )
 def test_keeps_content_whose_winning_display_is_not_none(style: str) -> None:

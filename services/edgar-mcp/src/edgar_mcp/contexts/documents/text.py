@@ -18,6 +18,45 @@ _STYLED_DISPLAY = '[style*="display" i]'
 _DISPLAY = re.compile(r"(?<![\w-])display\s*:\s*([^;]*)", re.IGNORECASE)
 _IMPORTANT = re.compile(r"!\s*important\s*$", re.IGNORECASE)
 _CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
+# The keywords a `display` value is made of; a declaration with any other word is invalid, and
+# CSS ignores it.
+_DISPLAY_KEYWORDS = frozenset(
+    {
+        "none",
+        "contents",
+        "block",
+        "inline",
+        "run-in",
+        "flow",
+        "flow-root",
+        "table",
+        "flex",
+        "grid",
+        "ruby",
+        "list-item",
+        "inline-block",
+        "inline-table",
+        "inline-flex",
+        "inline-grid",
+        "table-row-group",
+        "table-header-group",
+        "table-footer-group",
+        "table-row",
+        "table-cell",
+        "table-column-group",
+        "table-column",
+        "table-caption",
+        "ruby-base",
+        "ruby-text",
+        "ruby-base-container",
+        "ruby-text-container",
+        "inherit",
+        "initial",
+        "unset",
+        "revert",
+        "revert-layer",
+    }
+)
 _PAGE_BREAK = '[style*="break-after" i], [style*="break-before" i]'
 _BREAK_STYLE = re.compile(r"(?:page-)?break-(after|before)\s*:\s*(?:always|page)", re.IGNORECASE)
 _CONTENTS_ITEM = re.compile(r"(?:item\s+)?(\d{1,2}[a-c]?)\.?", re.IGNORECASE)
@@ -118,10 +157,19 @@ def _hidden(style: str) -> bool:
     """Whether the `display` that wins in `style` is `none`: the last one, or the last
     `!important` one when any is.
     """
-    values = [found.group(1).strip() for found in _DISPLAY.finditer(_CSS_COMMENT.sub("", style))]
-    important = [value for value in values if _IMPORTANT.search(value)]
-    winning = (important or values or [""])[-1]
-    return _IMPORTANT.sub("", winning).strip().lower() == "none"
+    # A comment separates the words around it, as a space does.
+    declared = [found.group(1) for found in _DISPLAY.finditer(_CSS_COMMENT.sub(" ", style))]
+    values = [
+        (_IMPORTANT.sub("", value).strip().lower(), bool(_IMPORTANT.search(value)))
+        for value in declared
+    ]
+    valid = [
+        (value, important)
+        for value, important in values
+        if value and set(value.split()) <= _DISPLAY_KEYWORDS
+    ]
+    winners = [value for value, important in valid if important] or [value for value, _ in valid]
+    return bool(winners) and winners[-1] == "none"
 
 
 def _decode(raw: bytes) -> str:
