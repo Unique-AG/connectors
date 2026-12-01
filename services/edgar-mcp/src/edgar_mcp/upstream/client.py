@@ -271,7 +271,7 @@ class Upstream:
         """A Schedule 13D or 13G's `primary_doc.xml`; None when the body is not one."""
         try:
             return await self._get(
-                self._document_url(cik, accession, "primary_doc.xml"),
+                _document(cik, accession, "primary_doc.xml"),
                 _read_schedule_xml,
                 kind="beneficial_ownership",
                 ttl_seconds=_YEAR,
