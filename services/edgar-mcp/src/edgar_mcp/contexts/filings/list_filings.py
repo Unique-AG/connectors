@@ -203,7 +203,7 @@ def _base_form(form: str) -> str:
 
 
 class _Cursor(BaseModel):
-    """The last filing a call looked at; the next call starts after it."""
+    """The last filing listed, or read when no more matched; the next call starts after it."""
 
     filed: date
     accession: str = Field(pattern=r"^\d{10}-\d{2}-\d{6}$")

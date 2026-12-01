@@ -107,8 +107,9 @@ filing dates.
   `SC 13D` and `SCHEDULE 13D`, the name since December 2024, list each other, as do the 13G names.
 - A call reads the newest filings, then older pages, newest first, only while `since` and `until`
   reach into them, and at most 3 of them. It stops at the first matching filing past `limit`.
-- `next_cursor` names the last filing a call looked at, by filing date and accession number. The
-  next call skips every filing up to and including it, so filings filed on the same day are
+- `next_cursor` names a filing by filing date and accession number: the last one listed when the
+  call stopped at `limit`, otherwise the last one read. The next call skips every filing up to and
+  including it, so filings filed on the same day are
   neither listed twice nor skipped. An older page it skips whole does not count against the 3, so
   each call moves on.
 - `form_counts` counts every form in the filings read, whatever the filters. A note says when
