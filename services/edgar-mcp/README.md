@@ -88,8 +88,12 @@ it.
 
 A company that filed a 10-K, 10-Q, 20-F or 40-F after the nightly file is answered from its live
 facts instead, one request cached for an hour. The server finds such companies by reading the
-SEC's feed of the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes), four
-requests a poll, and keeps the list in memory. Each company's `as_of` says which it is.
+SEC's feed of the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes) for
+each of the four forms, and keeps the list in memory. A poll reads each form back to the newest
+filing the last poll held, one request a form on most polls, and keeps the filings it held
+that have since left the feed. The first poll after a start reads back to the nightly file, at
+most 20 pages (2,000 filings) a form, and logs a warning when it stops there. Each company's
+`as_of` says which it is.
 
 ### How get_financials picks a figure
 

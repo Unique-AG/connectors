@@ -20,6 +20,7 @@ from tests.fake_sec import current_filings_url
 from tests.fake_sec import FakeSec
 from tests.offline_server import fake_upstream_settings
 from tests.offline_server import FakeCompanyFactsStore
+from tests.offline_server import FakeResponseCache
 
 NIGHTLY = datetime(2026, 11, 28, 6, 12, tzinfo=UTC)
 LIVE_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"
@@ -222,5 +223,81 @@ async def test_leaves_out_a_form_the_feed_was_not_asked_for(
     recent = contexts.RecentFilers()
 
     await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(320193, NIGHTLY) is None
+
+
+def ten_qs(first: int, count: int, accepted: str) -> list[tuple[str, int, str, str]]:
+    return [
+        ("10-Q", 1_000_000 + n, f"0001000000-26-{n:06}", accepted)
+        for n in range(first, first + count)
+    ]
+
+
+def forget_cached_feeds(persistence: Persistence) -> None:
+    cache = persistence.response_cache
+    assert isinstance(cache, FakeResponseCache)
+    cache.responses.clear()
+
+
+async def test_a_later_poll_reads_back_only_to_the_newest_filing_the_last_one_held(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    newest = ten_qs(0, 1, "2026-11-30T09:00:00-05:00")
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(
+        *newest, *ten_qs(1, 99, "2026-11-30T08:30:00-05:00")
+    )
+    sec.pages[current_filings_url("10-Q", start=100)] = current_filings_feed(
+        *ten_qs(100, 50, "2026-11-30T08:00:00-05:00")
+    )
+    recent = contexts.RecentFilers()
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+    forget_cached_feeds(persistence)
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(
+        ("10-Q", 320193, "0000320193-26-000040", "2026-11-30T10:00:00-05:00"),
+        *newest,
+        *ten_qs(1, 98, "2026-11-30T08:30:00-05:00"),
+    )
+    sec.requests.clear()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(320193, NIGHTLY) is not None
+    assert recent.filed_after(1_000_120, NIGHTLY) is not None
+    assert current_filings_url("10-Q", start=100) not in sec.urls()
+
+
+async def test_the_first_poll_stops_at_its_page_limit(upstream: Upstream, sec: FakeSec) -> None:
+    for page in range(25):
+        sec.pages[current_filings_url("10-Q", start=page * 100)] = current_filings_feed(
+            *ten_qs(page * 100, 100, "2026-11-30T09:00:00-05:00")
+        )
+    recent = contexts.RecentFilers()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert current_filings_url("10-Q", start=1900) in sec.urls()
+    assert current_filings_url("10-Q", start=2000) not in sec.urls()
+
+
+async def test_keeps_a_filing_that_left_the_feed(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    recent = await recent_filers(upstream, sec, AMENDMENT)
+    forget_cached_feeds(persistence)
+    sec.pages[current_filings_url("10-K")] = current_filings_feed()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(320193, NIGHTLY) is not None
+
+
+async def test_drops_a_filing_from_before_a_later_cutoff(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    recent = await recent_filers(upstream, sec, AMENDMENT)
+    forget_cached_feeds(persistence)
+
+    await recent.poll(upstream=upstream, since=datetime(2026, 12, 1, tzinfo=UTC))
 
     assert recent.filed_after(320193, NIGHTLY) is None

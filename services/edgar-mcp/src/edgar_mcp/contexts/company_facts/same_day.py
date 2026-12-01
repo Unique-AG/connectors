@@ -22,42 +22,68 @@ from edgar_mcp.upstream import UpstreamError
 _logger = logging.getLogger(__name__)
 # Each matches its amendments, and `10-K` a transition report's `10-KT`.
 FINANCIAL_FORMS = ("10-K", "10-Q", "20-F", "40-F")
-# The feed spans about three business days; in the busiest weeks a form fills a few pages.
-_MAX_PAGES = 5
+# The first poll reads back to its cutoff, at most this many pages a form: 2,000 filings, about
+# four peak days of 10-Qs. Later polls read back to the newest filing the last one held.
+_STARTUP_PAGES = 20
 # The SEC compiles companyfacts.zip from filings processed some time before the file's
 # Last-Modified: a filing accepted shortly before it may be missing from the file.
 SAME_DAY_MARGIN = timedelta(hours=2)
 
 
 class RecentFilers:
-    """The latest 10-K, 10-Q, 20-F or 40-F of each company that filed one after a given time."""
+    """The 10-K, 10-Q, 20-F and 40-F filings and amendments the feed listed since a cutoff."""
 
     def __init__(self) -> None:
-        self._latest: dict[int, CurrentFiling] = {}
+        self._filings: dict[int, list[CurrentFiling]] = {}
+        # Per form, the newest filing the last poll read: the next poll reads back to it.
+        self._newest: dict[str, datetime] = {}
 
     def filed_after(self, cik: int, moment: datetime) -> CurrentFiling | None:
         """The company's latest financial filing if EDGAR accepted it after `moment`."""
-        filing = self._latest.get(cik)
+        filing = next(iter(self._filings.get(cik, [])), None)
         return filing if filing is not None and filing.accepted > moment else None
 
     async def poll(self, *, upstream: Upstream, since: datetime) -> None:
-        """Replaces the list with the filings the SEC's feed holds from after `since`."""
-        latest: dict[int, CurrentFiling] = {}
+        """Adds the filings the feed lists from after `since` and drops those from before it."""
+        read: list[CurrentFiling] = []
+        newest = dict(self._newest)
         for form in FINANCIAL_FORMS:
-            for number in range(_MAX_PAGES):
-                page = await _page(upstream, form=form, number=number)
-                if page is None:
-                    break
-                for filing in page.filings:
-                    known = latest.get(filing.cik)
-                    if filing.accepted > since and (
-                        known is None or filing.accepted > known.accepted
-                    ):
-                        latest[filing.cik] = filing
-                oldest = min((filing.accepted for filing in page.filings), default=None)
-                if page.entries < CURRENT_FILINGS_PAGE or (oldest and oldest <= since):
-                    break
-        self._latest = latest
+            filings = await _read_back(upstream, form=form, since=since, to=self._newest.get(form))
+            read += filings
+            if filings:
+                newest[form] = max(filing.accepted for filing in filings)
+        kept = [filing for filings in self._filings.values() for filing in filings] + read
+        unique = {filing.accession: filing for filing in kept if filing.accepted > since}
+        by_company: dict[int, list[CurrentFiling]] = {}
+        for filing in sorted(unique.values(), key=lambda filing: filing.accepted, reverse=True):
+            by_company.setdefault(filing.cik, []).append(filing)
+        self._filings = by_company
+        self._newest = newest
+
+
+async def _read_back(
+    upstream: Upstream, *, form: str, since: datetime, to: datetime | None
+) -> list[CurrentFiling]:
+    """The feed's filings of `form`, newest first, back to `since` and to `to` when given."""
+    filings: list[CurrentFiling] = []
+    number = 0
+    while to is not None or number < _STARTUP_PAGES:
+        page = await _page(upstream, form=form, number=number)
+        if page is None:
+            break
+        filings += page.filings
+        oldest = min((filing.accepted for filing in page.filings), default=None)
+        if page.entries < CURRENT_FILINGS_PAGE or (
+            oldest is not None and (oldest <= since or (to is not None and oldest < to))
+        ):
+            break
+        number += 1
+    else:
+        _logger.warning(
+            "The first poll of the SEC's latest filings stopped at its page limit",
+            extra={"form": form, "pages": _STARTUP_PAGES},
+        )
+    return filings
 
 
 async def _page(upstream: Upstream, *, form: str, number: int) -> CurrentFilingsPage | None:
