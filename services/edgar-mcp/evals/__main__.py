@@ -65,13 +65,25 @@ class AgentCaseResult(BaseModel):
     run: AgentRun
 
 
+class CaseSelectionError(ValueError):
+    """`--cases` names a case that doesn't exist, a reversed range, or nothing."""
+
+
 def selected(spec: str | None) -> list[UseCase]:
     if spec is None:
         return list(CASES)
+    known = {case.id for case in CASES}
     ids: set[int] = set()
     for part in spec.split(","):
-        first, _, last = part.partition("-")
-        ids.update(range(int(first), int(last or first) + 1))
+        first, _, last = part.strip().partition("-")
+        if not first.isdigit() or (last and not last.isdigit()):
+            raise CaseSelectionError(f"{part!r} is not an id or a range such as 4-7")
+        start, end = int(first), int(last or first)
+        if end < start:
+            raise CaseSelectionError(f"{part!r} runs backwards")
+        if unknown := sorted(set(range(start, end + 1)) - known):
+            raise CaseSelectionError(f"no case has the id {unknown[0]}; ids run 1 to {max(known)}")
+        ids.update(range(start, end + 1))
     return [case for case in CASES if case.id in ids]
 
 
@@ -86,8 +98,8 @@ async def run_tools(cases: list[UseCase], url: str, limits: Limits) -> list[Tool
                 probe.expect(False, str(aborted))
             except (McpError, httpx2.HTTPError) as failed:
                 probe.expect(False, f"the call failed: {type(failed).__name__}: {failed}")
-            except AssertionError as shape:
-                probe.expect(False, f"unexpected result shape: {shape}")
+            except (AssertionError, KeyError, TypeError) as shape:
+                probe.expect(False, f"unexpected result shape: {type(shape).__name__}: {shape}")
             results.append(
                 ToolCaseResult(
                     case_id=case.id,
@@ -182,7 +194,12 @@ def main() -> int:
         help="the agent's workspace, where only edgar is enabled",
     )
     options = Options.model_validate(vars(parser.parse_args()))
-    cases = selected(options.cases)
+    if options.concurrency < 1:
+        parser.error("--concurrency must be 1 or more")
+    try:
+        cases = selected(options.cases)
+    except CaseSelectionError as error:
+        parser.error(f"--cases: {error}")
     out = RUNS / f"{datetime.now(UTC):%Y%m%dT%H%M%SZ}-{options.mode}"
     out.mkdir(parents=True)
 

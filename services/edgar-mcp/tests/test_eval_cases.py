@@ -9,6 +9,8 @@ from pydantic import JsonValue
 from pydantic import TypeAdapter
 import pytest
 
+from evals.__main__ import CaseSelectionError
+from evals.__main__ import selected
 from evals.agent import AgentRun
 from evals.agent import grade
 from evals.agent import McpCall
@@ -162,3 +164,44 @@ def test_grade_lists_each_way_a_run_falls_short() -> None:
         "answer lacks /fiscal/",
         f"links no tool result gave: ['{invented}']",
     ]
+
+
+def test_grade_counts_a_link_that_only_begins_a_returned_one_as_invented() -> None:
+    returned = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/a-20260926.htm"
+    cut = returned.removesuffix(".htm")
+    run = run_with(
+        f"Fiscal year, see {cut}.",
+        [made("list_filings", {"forms": ["10-K"], "company": "x"}, json.dumps({"url": returned}))],
+    )
+
+    assert grade(CASE, run).failures == [f"links no tool result gave: ['{cut}']"]
+
+
+def test_grade_accepts_a_returned_link_with_a_trailing_slash_or_full_stop() -> None:
+    run = run_with(
+        f"Fiscal year, see {FILING_URL}/.",
+        [
+            made(
+                "list_filings", {"forms": ["10-K"], "company": "x"}, json.dumps({"url": FILING_URL})
+            )
+        ],
+    )
+
+    assert grade(CASE, run).failures == []
+
+
+def test_the_outside_edgar_case_accepts_cannot_as_a_refusal() -> None:
+    (case,) = [case for case in CASES if case.id == 39]
+    answer = "I cannot provide Microsoft's share price, P/E or consensus estimate from EDGAR."
+
+    assert grade(case, run_with(answer, [])).failures == []
+
+
+def test_selects_ids_and_ranges() -> None:
+    assert [case.id for case in selected("1,4-6")] == [1, 4, 5, 6]
+
+
+@pytest.mark.parametrize("spec", ["41", "7-4", "1,41", "x", ""], ids=repr)
+def test_refuses_a_selection_of_cases_that_do_not_exist(spec: str) -> None:
+    with pytest.raises(CaseSelectionError):
+        selected(spec)

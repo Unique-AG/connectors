@@ -244,14 +244,19 @@ def grade(case: UseCase, run: AgentRun) -> Grade:
         for pattern in case.must_not
         if re.search(pattern, run.answer, re.I)
     ]
-    links = [match.group(0).rstrip(".,;:") for match in _SEC_LINK.finditer(run.answer)]
+    links = [_link(match.group(0)) for match in _SEC_LINK.finditer(run.answer)]
     if case.cites and not links:
         failures.append("answer links no filing on sec.gov")
-    results = "".join(c.result for c in edgar)
-    invented = sorted({link for link in links if link.rstrip("/") not in results})
+    returned = {_link(match.group(0)) for c in edgar for match in _SEC_LINK.finditer(c.result)}
+    invented = sorted({link for link in links if link not in returned})
     if invented:
         failures.append(f"links no tool result gave: {invented[:3]}")
     return Grade(case_id=case.id, passed=not failures, failures=failures)
+
+
+def _link(url: str) -> str:
+    """`url` without the punctuation, JSON escapes or trailing slash around it in text."""
+    return url.rstrip(".,;:\\").rstrip("/")
 
 
 def _matches(expected: ExpectedCall, made: McpCall) -> bool:
