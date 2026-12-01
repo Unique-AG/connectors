@@ -129,6 +129,9 @@ class FakeCompanyFactsStore:
     async def upsert(self, entries: list[CompanyFactsEntry], /) -> None:
         self.entries |= {entry.cik: entry for entry in entries}
 
+    async def bodies(self, ciks: list[int], /) -> dict[int, bytes]:
+        return {cik: self.entries[cik].body for cik in ciks if cik in self.entries}
+
     async def last_load(self) -> CompanyFactsLoad:
         return self.load
 

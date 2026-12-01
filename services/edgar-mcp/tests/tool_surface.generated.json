@@ -121,6 +121,468 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "List get_financials' metrics: its aliases and a company's XBRL concepts. Do not cite it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "anyOf": [
+            {
+              "description": "A ticker such as `AAPL`, `BRK.B` or the fund `VTSAX`, or a CIK such as `320193`. find_company gives both for a name.",
+              "maxLength": 20,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A ticker or CIK. Leave it out to list only the aliases."
+        },
+        "limit": {
+          "default": 25,
+          "description": "How many concepts to list.",
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Words to match in names and labels, e.g. `research`, `lease`."
+        }
+      },
+      "type": "object"
+    },
+    "name": "find_metrics",
+    "outputSchema": {
+      "properties": {
+        "aliases": {
+          "description": "The aliases matching `query`, or all.",
+          "items": {
+            "properties": {
+              "alias": {
+                "description": "The name get_financials takes, e.g. `revenue`.",
+                "type": "string"
+              },
+              "concepts": {
+                "description": "The XBRL concepts that can answer it, most exact first. The first that answers the company's latest period, unless it is a stray fact, answers every period it has; the others fill only the periods it lacks.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "alias",
+              "concepts"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "company": {
+          "anyOf": [
+            {
+              "description": "A company, fund or other filer in EDGAR.",
+              "properties": {
+                "cik": {
+                  "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                  "type": "integer"
+                },
+                "name": {
+                  "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                  "type": "string"
+                },
+                "ticker": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+                }
+              },
+              "required": [
+                "cik",
+                "name",
+                "ticker"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The company, when one was asked for."
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`company_not_found`, `not_loaded` (the nightly company facts are not loaded yet) or `no_financial_data` when the company's concepts can't be listed; otherwise null."
+        },
+        "reported": {
+          "description": "The concepts the company reports matching `query`, most recent first.",
+          "items": {
+            "properties": {
+              "aliases": {
+                "description": "The aliases that use it, e.g. `r_and_d`.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "concept": {
+                "description": "The XBRL concept, e.g. `us-gaap:ResearchAndDevelopmentExpense`, which get_financials takes as a metric.",
+                "type": "string"
+              },
+              "first_period_end": {
+                "description": "The end of the earliest period it covers.",
+                "format": "date",
+                "type": "string"
+              },
+              "label": {
+                "description": "The SEC's label for it.",
+                "type": "string"
+              },
+              "last_period_end": {
+                "description": "The end of the latest period it covers.",
+                "format": "date",
+                "type": "string"
+              },
+              "units": {
+                "description": "The units it is reported in, e.g. `USD`.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "concept",
+              "label",
+              "units",
+              "first_period_end",
+              "last_period_end",
+              "aliases"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "aliases",
+        "company",
+        "reported",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Find Metrics"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Figures companies reported to the SEC, per fiscal year or quarter: cite each by its link.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "companies": {
+          "description": "1 to 25 tickers or CIKs.",
+          "items": {
+            "description": "A ticker such as `AAPL`, `BRK.B` or the fund `VTSAX`, or a CIK such as `320193`. find_company gives both for a name.",
+            "maxLength": 20,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 25,
+          "minItems": 1,
+          "type": "array"
+        },
+        "metrics": {
+          "description": "1 to 10 metrics: an alias (revenue, net_income, operating_income, gross_profit, eps_diluted, eps_basic, total_assets, total_liabilities, equity, cash, operating_cash_flow, capex, r_and_d, shares_outstanding) or an XBRL concept such as `us-gaap:ResearchAndDevelopmentExpense`, which find_metrics lists.",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 10,
+          "minItems": 1,
+          "type": "array"
+        },
+        "period_type": {
+          "default": "annual",
+          "description": "`annual` for fiscal years, from 10-K, 20-F and 40-F filings; `quarterly` for fiscal quarters as reported in 10-Qs, which have no fourth quarter.",
+          "enum": [
+            "annual",
+            "quarterly"
+          ],
+          "type": "string"
+        },
+        "periods": {
+          "default": 3,
+          "description": "How many of the most recent periods to return. One call gives at most 150 figures: companies \u00d7 metrics \u00d7 periods.",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "companies",
+        "metrics"
+      ],
+      "type": "object"
+    },
+    "name": "get_financials",
+    "outputSchema": {
+      "properties": {
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The date of the SEC's companyfacts file the last completed load read; null before the first. A load in progress may already have newer figures for some companies."
+        },
+        "companies": {
+          "description": "The companies found, as asked.",
+          "items": {
+            "description": "A company, fund or other filer in EDGAR.",
+            "properties": {
+              "cik": {
+                "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                "type": "integer"
+              },
+              "name": {
+                "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                "type": "string"
+              },
+              "ticker": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+              }
+            },
+            "required": [
+              "cik",
+              "name",
+              "ticker"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "missing": {
+          "description": "What could not be answered, and why.",
+          "items": {
+            "properties": {
+              "cik": {
+                "description": "The company's CIK.",
+                "type": "integer"
+              },
+              "message": {
+                "description": "One sentence for the reader.",
+                "type": "string"
+              },
+              "metric": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The metric; null when the whole company is missing."
+              },
+              "reason": {
+                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for this kind of period.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "cik",
+              "metric",
+              "reason",
+              "message"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "not_found": {
+          "description": "The companies not found.",
+          "items": {
+            "properties": {
+              "company": {
+                "description": "The company as asked for.",
+                "type": "string"
+              },
+              "reason": {
+                "description": "`company_not_found`: no such ticker or CIK in EDGAR.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "company",
+              "reason"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "description": "How to read the figures.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "values": {
+          "description": "The figures: per company and metric, the most recent period first.",
+          "items": {
+            "description": "One figure a company reported, with the filing that reported it.",
+            "properties": {
+              "accession": {
+                "description": "That filing's accession number.",
+                "type": "string"
+              },
+              "cik": {
+                "description": "The company's CIK; `companies` has its name and ticker.",
+                "type": "integer"
+              },
+              "concept": {
+                "description": "The XBRL concept that answered it, e.g. `us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`.",
+                "type": "string"
+              },
+              "filed": {
+                "description": "When that filing was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "form": {
+                "description": "The form of the filing that reported it, e.g. `10-K`.",
+                "type": "string"
+              },
+              "label": {
+                "description": "The SEC's label for that concept.",
+                "type": "string"
+              },
+              "metric": {
+                "description": "The metric as asked for, e.g. `revenue`.",
+                "type": "string"
+              },
+              "period_end": {
+                "description": "The period's last day, or the figure's date.",
+                "format": "date",
+                "type": "string"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The period's first day; null for a figure at one date, such as a balance-sheet figure."
+              },
+              "title": {
+                "description": "What the figure is, e.g. `Apple Inc. revenue, 2025-09-28 to 2026-09-26`.",
+                "type": "string"
+              },
+              "unit": {
+                "description": "The unit, e.g. `USD`, `USD/shares`, `shares`, `EUR`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "That filing's index page on sec.gov.",
+                "type": "string"
+              },
+              "value": {
+                "description": "The figure, in `unit`, unscaled: 478834000000 is $478.8B.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "title",
+              "cik",
+              "metric",
+              "concept",
+              "label",
+              "unit",
+              "period_start",
+              "period_end",
+              "value",
+              "form",
+              "filed",
+              "accession",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "values",
+        "companies",
+        "missing",
+        "not_found",
+        "as_of",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Financials"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.",
     "inputSchema": {
       "additionalProperties": false,

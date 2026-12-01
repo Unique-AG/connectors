@@ -9,14 +9,28 @@ from edgar_mcp.contexts.company_facts import load_company_facts_when_due
 from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.contexts.filings import ListFilingsResult
+from edgar_mcp.contexts.financials import find_metrics
+from edgar_mcp.contexts.financials import FindMetricsResult
+from edgar_mcp.contexts.financials import get_financials
+from edgar_mcp.contexts.financials import GetFinancialsResult
+from edgar_mcp.contexts.financials import PeriodType
+from edgar_mcp.contexts.financials import TooManyValuesError
+from edgar_mcp.contexts.financials import UnknownMetricError
 
 __all__ = [
     "CompanyFactsSettings",
     "CompanyNotFoundError",
     "FindCompanyResult",
+    "FindMetricsResult",
+    "GetFinancialsResult",
     "InvalidCursorError",
     "ListFilingsResult",
+    "PeriodType",
+    "TooManyValuesError",
+    "UnknownMetricError",
     "find_company",
+    "find_metrics",
+    "get_financials",
     "keep_company_facts_loaded",
     "list_filings",
     "load_company_facts_when_due",

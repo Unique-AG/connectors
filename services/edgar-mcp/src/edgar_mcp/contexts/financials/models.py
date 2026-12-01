@@ -1,0 +1,99 @@
+from datetime import date
+
+from pydantic import BaseModel
+from pydantic import Field
+
+from edgar_mcp.contexts.companies import CompanyRef
+
+
+class FinancialValue(BaseModel):
+    """One figure a company reported, with the filing that reported it."""
+
+    title: str = Field(
+        description="What the figure is, e.g. `Apple Inc. revenue, 2025-09-28 to 2026-09-26`."
+    )
+    cik: int = Field(description="The company's CIK; `companies` has its name and ticker.")
+    metric: str = Field(description="The metric as asked for, e.g. `revenue`.")
+    concept: str = Field(
+        description="The XBRL concept that answered it, e.g. "
+        "`us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`."
+    )
+    label: str = Field(description="The SEC's label for that concept.")
+    unit: str = Field(description="The unit, e.g. `USD`, `USD/shares`, `shares`, `EUR`.")
+    period_start: date | None = Field(
+        description="The period's first day; null for a figure at one date, such as a "
+        "balance-sheet figure."
+    )
+    period_end: date = Field(description="The period's last day, or the figure's date.")
+    value: float = Field(description="The figure, in `unit`, unscaled: 478834000000 is $478.8B.")
+    form: str = Field(description="The form of the filing that reported it, e.g. `10-K`.")
+    filed: date = Field(description="When that filing was filed.")
+    accession: str = Field(description="That filing's accession number.")
+    url: str = Field(description="That filing's index page on sec.gov.")
+
+
+class Missing(BaseModel):
+    cik: int = Field(description="The company's CIK.")
+    metric: str | None = Field(description="The metric; null when the whole company is missing.")
+    reason: str = Field(
+        description="`not_loaded`: the nightly company facts are not loaded yet; "
+        "`no_financial_data`: the company files no XBRL financials; "
+        "`metric_not_reported`: it reports none of the metric's concepts; "
+        "`no_data_for_periods`: it reports the metric, but not for this kind of period."
+    )
+    message: str = Field(description="One sentence for the reader.")
+
+    @classmethod
+    def not_loaded(cls, *, cik: int) -> Missing:
+        return cls(
+            cik=cik,
+            metric=None,
+            reason="not_loaded",
+            message="The SEC's company facts are not loaded yet; try again later.",
+        )
+
+    @classmethod
+    def no_financial_data(cls, *, cik: int, name: str) -> Missing:
+        """For a company the loaded file lacks, which has every company that files XBRL data."""
+        return cls(
+            cik=cik,
+            metric=None,
+            reason="no_financial_data",
+            message=f"{name} files no XBRL financial data with the SEC, as many funds, shells "
+            "and foreign issuers do, or no filer has this CIK. list_filings shows what it files.",
+        )
+
+
+class NotFound(BaseModel):
+    company: str = Field(description="The company as asked for.")
+    reason: str = Field(description="`company_not_found`: no such ticker or CIK in EDGAR.")
+
+
+class GetFinancialsResult(BaseModel):
+    values: list[FinancialValue] = Field(
+        description="The figures: per company and metric, the most recent period first."
+    )
+    companies: list[CompanyRef] = Field(description="The companies found, as asked.")
+    missing: list[Missing] = Field(description="What could not be answered, and why.")
+    not_found: list[NotFound] = Field(description="The companies not found.")
+    as_of: date | None = Field(
+        description="The date of the SEC's companyfacts file the last completed load read; null "
+        "before the first. A load in progress may already have newer figures for some companies."
+    )
+    notes: list[str] = Field(description="How to read the figures.")
+
+
+class TooManyValuesError(Exception):
+    def __init__(self, asked: int, most: int) -> None:
+        super().__init__(
+            f"That asks for up to {asked} figures (companies × metrics × periods); one call gives "
+            f"at most {most}. Ask for fewer, or split the question into several calls."
+        )
+
+
+class UnknownMetricError(Exception):
+    def __init__(self, metric: str) -> None:
+        super().__init__(
+            f"'{metric}' is neither a metric alias nor an XBRL concept such as "
+            "`us-gaap:ResearchAndDevelopmentExpense`. Use find_metrics to list both."
+        )
