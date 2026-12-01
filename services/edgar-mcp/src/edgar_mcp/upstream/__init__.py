@@ -12,6 +12,8 @@ from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.nport import NportHolding
 from edgar_mcp.upstream.nport import NportReport
 from edgar_mcp.upstream.nport import SERIES_ID
+from edgar_mcp.upstream.ownership import OwnershipDocument
+from edgar_mcp.upstream.ownership import ReportingOwner
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityHit
 from edgar_mcp.upstream.responses import Fetched
@@ -34,12 +36,14 @@ __all__ = [
     "CompanyTicker",
     "EntityHit",
     "Fetched",
+    "FilingColumns",
     "FilingDocument",
     "FilingIndex",
-    "FilingColumns",
     "FundTicker",
     "NportHolding",
     "NportReport",
+    "OwnershipDocument",
+    "ReportingOwner",
     "SearchHit",
     "SearchPage",
     "SearchSource",

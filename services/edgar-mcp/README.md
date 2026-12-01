@@ -361,6 +361,31 @@ The server registers it only when `MCP_TOOLS` lists it.
   parsed in a worker thread before it is cached.
 - `pct_of_net_assets` is in percent. A holding without a value in the report has a null
   `value_usd`.
+## get_insider_transactions: insider trades
+
+`get_insider_transactions` reads the Forms 3, 4 and 5 that `list_filings` finds for a company, one
+request each, newest first. A call reads up to `filings` forms. `next_cursor` is `list_filings`'
+cursor, so filings filed on the same day are neither repeated nor skipped.
+
+- Each row is one citation: its title names the insiders, code, shares and date, and is unique
+  with its link, the form's URL, which together make the citation. `filings` holds each form once, with its insiders, remarks and the texts of the
+  footnotes its rows point to.
+- Above about 80 kB, measured in UTF-8 bytes on the whole answer, it stops at the last whole form under it, with
+  `next_cursor` and a note. The forms it read past that point are cached, so the next call reads them without a
+  request.
+- A form in which the company is the insider, not the issuer, is left out and counted in the notes.
+- A form with no ownership XML, such as one filed on paper, or one whose XML does not parse, is
+  counted in the notes. A body without an `<ownershipDocument>` element is not cached. One that
+  has it but does not parse stays cached for a year and is counted on every call that reads it.
+- An amendment has `amends_filed`, the filing date of the form it amends. It replaces the rows it
+  restates in that form of the same insiders; rows it does not restate still stand.
+- `owned_after` is what one ownership line holds after the row, not the insider's total.
+  Holdings reported without a transaction are left out and counted in the notes.
+- `filings_matching` counts the Forms 3, 4 and 5 in the dates asked in the filing list pages read.
+  It is a lower bound when older pages were not read, and a note says so.
+- Codes: `S` sale, `P` purchase, `A` grant, `M` exercise, `F` shares withheld to pay an exercise
+  price or tax, `G` gift. `code_meaning` spells out every code.
+- `as_of` is when the filing list was fetched; it is reused for up to 30 minutes.
 
 ## Routes
 

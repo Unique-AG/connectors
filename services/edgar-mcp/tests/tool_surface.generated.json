@@ -1468,6 +1468,492 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "List insider trades a company's officers, directors and 10% owners reported on Forms 3, 4\nand 5, newest first, with each code, shares, price and a link to the form.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "The company whose stock was traded: ticker or CIK.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A `next_cursor` from a previous call, unchanged, with the same other arguments."
+        },
+        "filings": {
+          "default": 10,
+          "description": "How many Form 3, 4 and 5 filings to read in this call, newest first. Each is one request to the SEC.",
+          "maximum": 20,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only forms filed on or after this day, `YYYY-MM-DD`."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only forms filed on or before this day."
+        }
+      },
+      "required": [
+        "company"
+      ],
+      "type": "object"
+    },
+    "name": "get_insider_transactions",
+    "outputSchema": {
+      "properties": {
+        "as_of": {
+          "description": "When the filing list was fetched from the SEC; it is reused for 30 minutes.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "company": {
+          "description": "The company whose stock was traded.",
+          "properties": {
+            "cik": {
+              "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+              "type": "integer"
+            },
+            "name": {
+              "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "type": "string"
+            },
+            "ticker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+            }
+          },
+          "required": [
+            "cik",
+            "name",
+            "ticker"
+          ],
+          "type": "object"
+        },
+        "filings": {
+          "description": "The forms the transactions come from, with their insiders and footnotes.",
+          "items": {
+            "description": "A Form 3, 4 or 5 whose transactions are in the result.",
+            "properties": {
+              "accession": {
+                "description": "The filing's accession number.",
+                "type": "string"
+              },
+              "amends_filed": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "On an amendment: the filing date of the same insiders' form it amends."
+              },
+              "filed": {
+                "description": "When the form was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "footnotes": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "The texts of the footnotes its rows point to, by id.",
+                "type": "object"
+              },
+              "form": {
+                "description": "`3`, `4` or `5`, or an amendment such as `4/A`.",
+                "type": "string"
+              },
+              "insiders": {
+                "description": "Its reporting owners; several for a joint filing.",
+                "items": {
+                  "description": "A reporting owner of a Form 3, 4 or 5.",
+                  "properties": {
+                    "cik": {
+                      "description": "Their CIK.",
+                      "type": "integer"
+                    },
+                    "name": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Their name as filed, e.g. `Doe Jane`."
+                    },
+                    "relationship": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "Their relationship to the company, e.g. `Director, CEO, 10% owner`; null when the form ticks none."
+                    }
+                  },
+                  "required": [
+                    "cik",
+                    "name",
+                    "relationship"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "remarks": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The filer's remarks, e.g. what an amendment corrects."
+              },
+              "title": {
+                "description": "Who filed it and when, e.g. `Doe Jane, Form 4 filed 2026-11-25`.",
+                "type": "string"
+              },
+              "under_10b5_1_plan": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The form's box for trades under a Rule 10b5-1 plan, which footnotes tie to rows; null on forms from before April 2023, which had no box."
+              },
+              "url": {
+                "description": "The form on sec.gov, as the SEC renders it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "accession",
+              "form",
+              "filed",
+              "amends_filed",
+              "insiders",
+              "under_10b5_1_plan",
+              "footnotes",
+              "remarks",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "filings_matching": {
+          "description": "How many Form 3, 4 and 5 filings in the dates asked the SEC's filing list holds; a lower bound when notes say older pages of it were not read.",
+          "type": "integer"
+        },
+        "filings_read": {
+          "description": "How many Form 3, 4 and 5 filings this answer covers, including those left out.",
+          "type": "integer"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when older matching filings exist: pass it as `cursor` to read them."
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matching_filings` when the company has no Form 3, 4 or 5 in the dates asked; otherwise null."
+        },
+        "transactions": {
+          "description": "The transactions in the filings read, newest filing first.",
+          "items": {
+            "description": "One transaction an insider reported, with the filing that reported it.",
+            "properties": {
+              "accession": {
+                "description": "The filing's accession number, as in `filings`.",
+                "type": "string"
+              },
+              "acquired": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "True when acquired, false when disposed of; null when the form gives neither."
+              },
+              "amends_filed": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "On an amendment: the filing date of the same insiders' form it amends."
+              },
+              "code": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The form's transaction code: `S` sale, `P` purchase, `A` grant, `M` exercise, `F` shares withheld to pay an exercise price or tax, `G` gift."
+              },
+              "code_meaning": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the code means, e.g. `Open-market or private sale`."
+              },
+              "derivative": {
+                "description": "True for an option, a restricted stock unit or another derivative; its price is that of the derivative, not of the stock.",
+                "type": "boolean"
+              },
+              "direct": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "True when held directly, false when indirectly, such as through a trust."
+              },
+              "exercise_price": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For a derivative, its exercise or conversion price."
+              },
+              "filed": {
+                "description": "When the form was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "footnotes": {
+                "description": "Ids of the footnotes on this row, e.g. `F1`; their texts are in the filing's `footnotes`.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "form": {
+                "description": "`3`, `4` or `5`, or an amendment such as `4/A`.",
+                "type": "string"
+              },
+              "owned_after": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What the insiders held of this security after the transaction, in this line only (direct, or this one indirect holding): not their total."
+              },
+              "ownership_nature": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For an indirect holding, how it is held, e.g. `By Trust`."
+              },
+              "price": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The price per share or unit, as reported."
+              },
+              "security": {
+                "description": "The security, e.g. `Common Stock` or `Stock Option`.",
+                "type": "string"
+              },
+              "shares": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How many shares or units."
+              },
+              "title": {
+                "description": "Who, what and when, unique with its link, e.g. `Doe Jane: S 400 sh on 2026-11-21, Form 4 filed 2026-11-25`.",
+                "type": "string"
+              },
+              "transaction_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the transaction took place."
+              },
+              "underlying_shares": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "For a derivative, how many shares of the underlying security it covers."
+              },
+              "url": {
+                "description": "The form on sec.gov, as the SEC renders it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "accession",
+              "form",
+              "filed",
+              "amends_filed",
+              "transaction_date",
+              "code",
+              "code_meaning",
+              "security",
+              "derivative",
+              "shares",
+              "price",
+              "exercise_price",
+              "underlying_shares",
+              "acquired",
+              "owned_after",
+              "direct",
+              "ownership_nature",
+              "footnotes",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "company",
+        "transactions",
+        "filings",
+        "filings_read",
+        "filings_matching",
+        "next_cursor",
+        "reason",
+        "as_of",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Insider Transactions"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "What a manager reported holding on Form 13F-HR for one quarter, largest positions first.",
     "inputSchema": {
       "additionalProperties": false,

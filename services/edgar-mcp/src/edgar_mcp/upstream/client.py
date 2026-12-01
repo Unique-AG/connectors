@@ -39,6 +39,9 @@ from edgar_mcp.upstream.nport import parse_nport
 from edgar_mcp.upstream.nport import parse_series_filings
 from edgar_mcp.upstream.nport import SERIES_ID
 from edgar_mcp.upstream.nport import SeriesFilings
+from edgar_mcp.upstream.ownership import OwnershipDocument
+from edgar_mcp.upstream.ownership import parse_ownership
+from edgar_mcp.upstream.ownership import ROOT_TAG
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityPage
 from edgar_mcp.upstream.responses import Fetched
@@ -92,6 +95,11 @@ class UpstreamError(ToolError):
     def __init__(self, message: str, *, status: int | None = None) -> None:
         super().__init__(message)
         self.status: int | None = status
+
+
+class _NotOwnershipXmlError(UpstreamError):
+    def __init__(self) -> None:
+        super().__init__("Unexpected answer from the SEC: not an ownership XML")
 
 
 class Upstream:
@@ -231,6 +239,24 @@ class Upstream:
             kind="entity_search",
             ttl_seconds=_DAY,
         )
+
+    async def ownership(self, cik: int, accession: str, file: str) -> OwnershipDocument | None:
+        """A Form 3, 4 or 5's ownership XML, such as `form4.xml`; None when the body is not one
+        or does not parse as one. A file the filing does not have is a 404 UpstreamError.
+        """
+        try:
+            response = await self._get(
+                _document(cik, accession, file),
+                _read_ownership_xml,
+                kind="ownership",
+                ttl_seconds=_YEAR,
+            )
+        except _NotOwnershipXmlError:
+            return None
+        try:
+            return await asyncio.to_thread(parse_ownership, response.body)
+        except ValueError:
+            return None
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
@@ -514,6 +540,12 @@ def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | No
     except ValueError as error:
         raise UpstreamError("Unexpected answer from the SEC: not a filing feed") from error
     return Fetched(value=filings, fetched_at=response.fetched_at)
+
+
+def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
+    if ROOT_TAG not in response.body:
+        raise _NotOwnershipXmlError
+    return response
 
 
 def _archive(cik: int, accession: str) -> str:
