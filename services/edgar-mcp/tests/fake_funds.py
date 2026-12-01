@@ -306,9 +306,7 @@ FUND_SUBMISSIONS = {
 
 
 def quarterly_trust(cik: int, name: str, *, quarters: int) -> tuple[dict[str, object], str]:
-    """A trust that is one fund and has filed a report each quarter back from 2026-Q3, and the
-    accession of its oldest, which is the only one with a document.
-    """
+    """A one-fund trust reporting each quarter back from 2026-Q3, and its oldest, documented."""
     rows: list[tuple[str, str, str, str]] = []
     year, quarter = 2026, 3
     for number in range(quarters):

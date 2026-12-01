@@ -209,8 +209,7 @@ async def _series_report(
     if first_day <= latest.period <= period:
         # Filed after the window: a late report is still the quarter's.
         return await _series_found(upstream, found, candidates, chosen=originals[0], report=latest)
-    # A report filed late comes before the next quarter's is due: the oldest original after the
-    # window is read, and any other left unread means the quarter's may be among them.
+    # A late report is read from the oldest original filed after the window.
     late = sorted(
         (
             candidate
@@ -338,9 +337,7 @@ async def _trust_report(
     period: date | None,
     pinned: str | None,
 ) -> _Found:
-    """The report of a trust that is one fund, found through its filing list, which gives
-    each filing's period.
-    """
+    """The report of a trust that is one fund, found through its filing list."""
     latest = await find_latest_filings(
         upstream=upstream,
         company=fund,
@@ -590,9 +587,7 @@ def _holdings(
 
 
 def _titles(rows: list[NportHolding], *, prefix: str) -> list[str]:
-    """A title per holding, unique within the report, since Unique merges citations by title
-    and link: the issuer and its identifier, then its row number when that still repeats.
-    """
+    """Unique titles per holding: issuer and identifier, then its row number if that repeats."""
     names = [
         f"{row.name or row.title or 'Unnamed holding'}"
         f"{f' ({row.identifier})' if row.identifier else ''}"

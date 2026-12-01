@@ -75,10 +75,7 @@ async def find_period_filings(
     due_within: timedelta,
     period_from: date | None = None,
 ) -> PeriodFilings:
-    """The filings of `forms` for `period`: its due window first, then later amendments. With
-    `period_from`, a filing's period may be any day from it to `period`, as a fund's fiscal
-    quarter ends in any month of a calendar quarter.
-    """
+    """The filings of `forms` for `period`, or from `period_from` to it: due window first."""
     window_from = period_from or period
     due_by = period + due_within
     window = await _read(upstream, company=company, forms=forms, since=window_from, until=due_by)
