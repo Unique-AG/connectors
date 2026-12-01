@@ -261,10 +261,12 @@ The server registers it only when `MCP_TOOLS` lists it.
 
 ### How get_institutional_holdings picks a 13F
 
-- A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the quarter of the
-  manager's latest 13F-HR is read: its newest 13F-HR and 13F-NT filings are listed until one is an
-  original 13F-HR. When the filings read hold only amendments and older ones were not read, the
-  answer is `not_searched`: an amendment can be for an older quarter than the latest original.
+- A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the latest quarter
+  a 13F-HR reports, amendments included, is read. The manager's newest 13F-HR and 13F-NT filings
+  are listed, 4 a call and at most 2 calls, until the oldest one read was filed before the end of
+  the quarter after that latest quarter, so no older filing can report a later one. An original
+  or an amendment filed late for an old quarter does not end the read. When the 2 calls end
+  first, the answer is `not_searched`.
 - A 13F-HR is due 45 days after the quarter. The filings from the quarter's end to 50 days later
   are read first, which reaches a bank's report of years ago in a few submissions pages. The
   filings since then are read newest first for later amendments, at most 2 list_filings calls of

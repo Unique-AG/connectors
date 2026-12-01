@@ -355,6 +355,40 @@ AMENDER_FILES: dict[str, object] = _filer(
     + [_bank_row(AMENDER_CIK, date(2026, 2, 13), 1, form="13F-HR", period="2025-12-31")],
     pages=[],
 )
+LATE_CIK = 1234900
+LATE_Q3_2026 = "0001234900-26-000030"
+# An original for a quarter of two years ago, filed after the latest quarter's report and the
+# amendments that followed it.
+LATE_FILES: dict[str, object] = _filer(
+    LATE_CIK,
+    "Example Late Filer LLC",
+    recent=[
+        (
+            "0001234900-26-000040",
+            "2026-11-20",
+            "2024-12-31",
+            "13F-HR",
+            "",
+            "primary_doc.xml",
+            "13F-HR",
+        ),
+        *(
+            _bank_row(LATE_CIK, date(2026, 11, day), day, form="13F-HR/A", period="2023-03-31")
+            for day in (18, 17, 16)
+        ),
+        (LATE_Q3_2026, "2026-11-13", "2026-09-30", "13F-HR", "", "primary_doc.xml", "13F-HR"),
+    ],
+    pages=[],
+)
+LATE_PAGES: dict[str, bytes] = {
+    **_filing(LATE_Q3_2026, form="13F-HR", filed="2026-11-13", period="2026-09-30", cik=LATE_CIK),
+    **_documents(
+        LATE_Q3_2026,
+        _cover("09-30-2026"),
+        _table(_row("CONTOSO LTD", "987654321", value=1_000_000, shares=10_000)),
+        cik=LATE_CIK,
+    ),
+}
 BANK_PAGES: dict[str, bytes] = {
     **_filing(BANK_Q3_2024, form="13F-HR", filed="2024-11-08", period="2024-09-30", cik=BANK_CIK),
     **_documents(

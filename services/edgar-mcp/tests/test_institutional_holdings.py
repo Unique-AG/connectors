@@ -15,6 +15,10 @@ from tests.fake_holdings import BUSY_CIK
 from tests.fake_holdings import BUSY_FILES
 from tests.fake_holdings import document_url
 from tests.fake_holdings import HOLDINGS_PAGES
+from tests.fake_holdings import LATE_CIK
+from tests.fake_holdings import LATE_FILES
+from tests.fake_holdings import LATE_PAGES
+from tests.fake_holdings import LATE_Q3_2026
 from tests.fake_holdings import MANAGER_CIK
 from tests.fake_holdings import manager_submissions
 from tests.fake_holdings import Q1_2026_RESTATED
@@ -33,9 +37,9 @@ SEC_ERROR_PAGE = b"<html><body>Your request originates from an undeclared tool.<
 @pytest.fixture(autouse=True)
 def manager_filings(sec: FakeSec) -> None:
     sec.answers[f"https://data.sec.gov/submissions/CIK{MANAGER_CIK:010}.json"] = manager_submissions
-    for url, answer in {**BANK_FILES, **BUSY_FILES, **AMENDER_FILES}.items():
+    for url, answer in {**BANK_FILES, **BUSY_FILES, **AMENDER_FILES, **LATE_FILES}.items():
         sec.answers[url] = lambda answer=answer: answer
-    sec.pages = {**HOLDINGS_PAGES, **BANK_PAGES}
+    sec.pages = {**HOLDINGS_PAGES, **BANK_PAGES, **LATE_PAGES}
 
 
 def positions(result: dict[str, object]) -> list[dict[str, object]]:
@@ -186,6 +190,15 @@ async def test_names_an_amendment_whose_cover_names_no_type_rather_than_saying_i
     assert f"The amendment {Q2_2026_NEW_HOLDINGS}, filed 2026-09-01, adds holdings" not in notes
 
 
+async def test_answers_the_latest_quarter_rather_than_an_old_one_filed_late(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_institutional_holdings", {"manager": str(LATE_CIK)})
+
+    assert result["quarter"] == "2026-Q3"
+    assert filing(result)["accession"] == LATE_Q3_2026
+
+
 async def test_answers_not_searched_when_the_newest_filings_read_are_all_amendments(
     call_tool: CallTool,
 ) -> None:
@@ -194,8 +207,8 @@ async def test_answers_not_searched_when_the_newest_filings_read_are_all_amendme
     assert result["reason"] == "not_searched"
     assert result["filing"] is None
     assert result["notes"] == [
-        "Example Amending Advisers's filings back to 2026-04-06 hold no original 13F-HR, only "
-        "amendments, which can be for an older quarter; older ones were not read. Pass a quarter "
+        "Example Amending Advisers's filings back to 2026-04-06 report quarters up to 2024-Q3, "
+        "but an older filing can report a later quarter; older ones were not read. Pass a quarter "
         "to read that quarter's."
     ]
 
@@ -436,6 +449,6 @@ async def test_never_answers_no_latest_report_over_filings_it_did_not_read(
 
     assert result["reason"] == "not_searched"
     assert result["notes"] == [
-        "Example Busy Holdings's filings back to 2025-04-11 hold no original 13F-HR; older ones "
-        "were not read. Pass a quarter to read that quarter's."
+        "Example Busy Holdings's filings back to 2025-04-11 hold no 13F-HR; older ones were not "
+        "read. Pass a quarter to read that quarter's."
     ]

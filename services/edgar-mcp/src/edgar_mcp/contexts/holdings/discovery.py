@@ -97,9 +97,13 @@ async def find_period_filings(
 
 
 async def find_latest_filings(
-    *, upstream: Upstream, company: str, forms: list[str], report_form: str
+    *,
+    upstream: Upstream,
+    company: str,
+    forms: list[str],
+    enough: Callable[[list[FilingRef]], bool],
 ) -> LatestFilings:
-    """The newest filings of `forms`, read until one is an unamended `report_form`."""
+    """The newest filings of `forms`, read until `enough` holds of them."""
     found = await _read(
         upstream,
         company=company,
@@ -107,7 +111,7 @@ async def find_latest_filings(
         since=None,
         until=None,
         limit=_LATEST_LISTED,
-        enough=lambda filings: any(filing.form == report_form for filing in filings),
+        enough=enough,
     )
     return LatestFilings(
         company=found.company, filings=found.filings, unread_until=found.unread_until

@@ -48,11 +48,13 @@ async def get_institutional_holdings(
     notes: list[str] = []
     if quarter is None:
         latest = await find_latest_filings(
-            upstream=upstream, company=manager, forms=_FORMS, report_form=_REPORT
+            upstream=upstream, company=manager, forms=_FORMS, enough=_latest_quarter_known
         )
-        period = _latest_reported(latest)
-        if period is None or (latest.unread_until is not None and not _has_original(latest)):
-            return _no_latest_report(latest)
+        period = _latest_reported(latest.filings)
+        if period is None or (
+            latest.unread_until is not None and not _latest_quarter_known(latest.filings)
+        ):
+            return _no_latest_report(latest, reported=period)
         company = str(latest.company.cik)
         notes.extend(_notices_since(latest, period))
     else:
@@ -171,21 +173,22 @@ def _rows(count: int) -> str:
     return f"{count:,} row{'' if count == 1 else 's'}"
 
 
-def _latest_reported(latest: LatestFilings) -> date | None:
+def _latest_reported(filings: list[FilingRef]) -> date | None:
     """The latest quarter among the 13F-HR filings read, amendments included."""
     return max(
-        (
-            filing.period
-            for filing in latest.filings
-            if filing.form.startswith(_REPORT) and filing.period
-        ),
+        (filing.period for filing in filings if filing.form.startswith(_REPORT) and filing.period),
         default=None,
     )
 
 
-def _has_original(latest: LatestFilings) -> bool:
-    """Whether an original 13F-HR was read: amendments alone may be for an older quarter."""
-    return any(filing.form == _REPORT for filing in latest.filings)
+def _latest_quarter_known(filings: list[FilingRef]) -> bool:
+    """Whether no older filing, filed before the next quarter ended, can report a later quarter."""
+    reported = _latest_reported(filings)
+    return reported is not None and filings[-1].filed < _next_quarter_end(reported)
+
+
+def _next_quarter_end(day: date) -> date:
+    return quarter_end(quarter_name(day + timedelta(days=1)))
 
 
 def _notices_since(latest: LatestFilings, period: date) -> list[str]:
@@ -333,7 +336,7 @@ async def _no_report(
             upstream=upstream,
             company=str(found.company.cik),
             forms=_FORMS,
-            report_form=_REPORT,
+            enough=_latest_quarter_known,
         )
         lead = _not_filed(name, period=found.period, latest=latest)
     unread = found.window_unread_until is not None or found.later_unread_until is not None
@@ -347,7 +350,7 @@ async def _no_report(
 
 def _not_filed(name: str, *, period: date, latest: LatestFilings) -> str:
     quarter = quarter_name(period)
-    reported = _latest_reported(latest)
+    reported = _latest_reported(latest.filings)
     if reported is None:
         if latest.unread_until is not None:
             return (
@@ -364,23 +367,26 @@ def _not_filed(name: str, *, period: date, latest: LatestFilings) -> str:
     return f"{name} filed no 13F-HR for {quarter}. Its latest is {quarter_name(reported)}."
 
 
-def _no_latest_report(latest: LatestFilings) -> InstitutionalHoldingsResult:
+def _no_latest_report(
+    latest: LatestFilings, *, reported: date | None
+) -> InstitutionalHoldingsResult:
     name = latest.company.name
     noticed = any(filing.form.startswith(_NOTICE) for filing in latest.filings)
-    amended = any(filing.form.startswith(_REPORT) for filing in latest.filings)
     if latest.unread_until is not None:
-        only = ""
-        if amended:
-            only = ", only amendments, which can be for an older quarter"
-        elif noticed:
-            only = ", only 13F-NT notices"
+        if reported is not None:
+            held = (
+                f"report quarters up to {quarter_name(reported)}, but an older filing can report "
+                "a later quarter"
+            )
+        else:
+            held = f"hold no 13F-HR{', only 13F-NT notices' if noticed else ''}"
         return _empty(
             latest.company,
             quarter=None,
             reason="not_searched",
             notes=[
-                f"{name}'s filings back to {latest.unread_until.isoformat()} hold no original "
-                f"13F-HR{only}; older ones were not read. Pass a quarter to read that quarter's."
+                f"{name}'s filings back to {latest.unread_until.isoformat()} {held}; older ones "
+                "were not read. Pass a quarter to read that quarter's."
             ],
         )
     note = (
