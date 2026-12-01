@@ -4,8 +4,10 @@
 does `uv run poe architecture`, which lists its tools.
 """
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
+from datetime import datetime
+from datetime import UTC
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -14,9 +16,14 @@ import httpx2
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from edgar_mcp.contexts import CompanyFactsSettings
 from edgar_mcp.mcp import create_server
 from edgar_mcp.mcp import ToolsSettings
 from edgar_mcp.persistence import Base
+from edgar_mcp.persistence import CompanyFactsEntry
+from edgar_mcp.persistence import CompanyFactsLoad
+from edgar_mcp.persistence import CompletedLoad
+from edgar_mcp.persistence import LoadDueRule
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import PostgresSignInStateTable
 from edgar_mcp.shared import CachedResponse
@@ -45,6 +52,12 @@ ALL_TOOLS = tools_settings(
     "get_institutional_holdings",
     "get_beneficial_owners",
     "get_fund_holdings",
+)
+
+# The tests load company facts themselves, never from the server's lifespan.
+COMPANY_FACTS_OFF = CompanyFactsSettings(
+    load_enabled=False,
+    _env_file=None,  # pyright: ignore[reportCallIssue]
 )
 
 
@@ -108,6 +121,50 @@ class FakePacer:
         self.pauses.append(seconds)
 
 
+class FakeCompanyFactsStore:
+    """An in-memory `CompanyFactsStore`. `claimed_elsewhere` stands for another process that
+    claims each due load first.
+    """
+
+    def __init__(self) -> None:
+        self.entries: dict[int, CompanyFactsEntry] = {}
+        self.load: CompanyFactsLoad = CompanyFactsLoad()
+        self.claimed_elsewhere: bool = False
+
+    async def entry_dates(self) -> dict[int, datetime]:
+        return {cik: entry.zip_entry_date for cik, entry in self.entries.items()}
+
+    async def upsert(self, entries: list[CompanyFactsEntry], /) -> None:
+        self.entries |= {entry.cik: entry for entry in entries}
+
+    async def last_load(self) -> CompanyFactsLoad:
+        return self.load
+
+    async def claim_load(self, rule: LoadDueRule, /, *, started_at: datetime) -> bool:
+        if self.claimed_elsewhere or not rule.is_due(self.load):
+            return False
+        self.load = self.load.model_copy(
+            update={
+                "attempt_started_at": started_at,
+                "attempt_finished_at": None,
+                "attempt_error": None,
+            }
+        )
+        return True
+
+    async def finish_load(self, completed: CompletedLoad, /, *, started_at: datetime) -> None:
+        self._end_attempt(started_at, completed.model_dump() | {"loaded_at": started_at})
+
+    async def fail_load(self, error: str, /, *, started_at: datetime) -> None:
+        self._end_attempt(started_at, {"attempt_error": error})
+
+    def _end_attempt(self, started_at: datetime, values: Mapping[str, object]) -> None:
+        if self.load.attempt_started_at == started_at:
+            self.load = self.load.model_copy(
+                update={**values, "attempt_finished_at": datetime.now(UTC)}
+            )
+
+
 @asynccontextmanager
 async def open_fake_persistence() -> AsyncGenerator[Persistence]:
     """SQLite in place of Postgres, which the offline server runs without. A file rather than
@@ -123,6 +180,7 @@ async def open_fake_persistence() -> AsyncGenerator[Persistence]:
             sign_in_state=PostgresSignInStateTable(database),
             response_cache=FakeResponseCache(),
             pacer=FakePacer(),
+            company_facts=FakeCompanyFactsStore(),
         )
         await engine.dispose()
 
@@ -137,7 +195,13 @@ def build_server(
     """Every client of the server shares `persistence`, as the server's clients share the real
     stores.
     """
-    return create_server(upstream_settings, persistence, upstream_transport, tools=tools)
+    return create_server(
+        upstream_settings,
+        persistence,
+        upstream_transport,
+        tools=tools,
+        company_facts=COMPANY_FACTS_OFF,
+    )
 
 
 @asynccontextmanager

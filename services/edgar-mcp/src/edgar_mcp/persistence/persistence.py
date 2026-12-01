@@ -12,6 +12,8 @@ from pydantic import ConfigDict
 from pydantic import Field
 from sqlalchemy import text
 
+from edgar_mcp.persistence.company_facts import CompanyFactsStore
+from edgar_mcp.persistence.company_facts import PostgresCompanyFactsStore
 from edgar_mcp.persistence.database import create_database
 from edgar_mcp.persistence.database import Database
 from edgar_mcp.persistence.database import DatabaseSettings
@@ -56,6 +58,7 @@ class Persistence(BaseModel):
     sign_in_state: SignInStateTable
     response_cache: ResponseCacheStore
     pacer: RequestPacer
+    company_facts: CompanyFactsStore
 
 
 def create_persistence(settings: PersistenceSettings) -> Persistence:
@@ -65,6 +68,7 @@ def create_persistence(settings: PersistenceSettings) -> Persistence:
         sign_in_state=PostgresSignInStateTable(database),
         response_cache=PostgresResponseCache(database, settings.response_cache),
         pacer=PostgresPacer(database, settings.pacer),
+        company_facts=PostgresCompanyFactsStore(database),
     )
 
 

@@ -6,8 +6,10 @@ from contextlib import asynccontextmanager
 from contextlib import AsyncExitStack
 from datetime import datetime
 from datetime import UTC
+from email.utils import parsedate_to_datetime
 from functools import partial
 import logging
+from pathlib import Path
 from weakref import WeakValueDictionary
 
 from fastmcp.exceptions import ToolError
@@ -29,7 +31,11 @@ from edgar_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
 _THROTTLED = frozenset({403, 429})
+_DOWNLOAD_CHUNK_BYTES = 1 << 20
+# A 1.4 GB file: no limit on the whole read, only on each wait for bytes.
+_DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
+_COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
 
 
 class UpstreamError(ToolError):
@@ -88,9 +94,7 @@ class Upstream:
         names the sort of URL, such as `submissions`, for the metrics and the cache. An error
         status, a transport error, or no turn under the SEC budget is an UpstreamError.
         """
-        parsed = httpx2.URL(url)
-        if parsed.scheme != "https" or parsed.host not in SEC_HOSTS:
-            raise ValueError(f"{url} is not an SEC URL")
+        parsed = _sec_url(url)
         if cached := await self._cached(url, kind=kind):
             return cached
         lock = self._fetching.get(url)
@@ -106,6 +110,26 @@ class Upstream:
             await self._cache.put(url, response, kind=kind, ttl_seconds=ttl_seconds)
             return response
 
+    async def download_companyfacts(self, destination: Path) -> datetime:
+        """Streams the SEC's nightly companyfacts.zip, about 1.4 GB of every company's XBRL
+        facts, to `destination`, uncached, and returns its Last-Modified. It is one request: it
+        holds a turn of the pacer until the SEC answers, then streams outside it. An error status
+        or a transport error is an UpstreamError, and what was written stays for the caller to
+        delete.
+        """
+        kind = "bulk_zip"
+        request = self._http.build_request("GET", _COMPANYFACTS_ZIP_URL, timeout=_DOWNLOAD_TIMEOUT)
+        try:
+            response = await self._start_stream(request, kind=kind)
+            try:
+                await _stream_to(response, destination)
+            finally:
+                await response.aclose()
+        except (SecBusyError, httpx2.HTTPError) as error:
+            raise _upstream_error(error) from error
+        modified = response.headers.get("last-modified")
+        return parsedate_to_datetime(modified) if modified else datetime.now(UTC)
+
     async def _cached(self, url: str, *, kind: str) -> CachedResponse | None:
         cached = await self._cache.get(url)
         if cached is not None:
@@ -115,26 +139,8 @@ class Upstream:
     async def _send(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
         try:
             return await self._retry_policy.retrying()(partial(self._attempt, kind=kind), request)
-        except SecBusyError as error:
-            raise UpstreamError(str(error)) from error
-        except httpx2.HTTPStatusError as error:
-            url = error.request.url.copy_with(query=None)
-            status = f"{error.response.status_code} {error.response.reason_phrase}"
-            message = f"The SEC answered {status} for GET {url}"
-            # Not the body: a full-text search error can repeat the query, which may name a client.
-            _LOGGER.warning(
-                "%s",
-                message,
-                extra={
-                    "content_type": error.response.headers.get("content-type", ""),
-                    "body_bytes": len(error.response.content),
-                },
-            )
-            raise UpstreamError(message) from error
-        except httpx2.HTTPError as error:
-            raise UpstreamError(
-                f"The SEC did not answer: {type(error).__name__}. Try again shortly."
-            ) from error
+        except (SecBusyError, httpx2.HTTPError) as error:
+            raise _upstream_error(error) from error
 
     async def _attempt(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
         async with self._turn(kind):
@@ -146,23 +152,34 @@ class Upstream:
             SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
             # Paused while the turn is still held, so no waiting call takes it in between.
             if response.status_code in _THROTTLED:
-                SEC_THROTTLED.labels(kind).inc()
-                await self._pacer.pause(self._throttle_pause_seconds)
-                _LOGGER.error(
-                    "The SEC throttled this server: every SEC request waits until the pause ends",
-                    extra={
-                        "kind": kind,
-                        "status": response.status_code,
-                        "pause_seconds": self._throttle_pause_seconds,
-                    },
-                )
-                raise SecBusyError(self._throttle_pause_seconds)
+                await self._throttled(kind, response.status_code)
         response.raise_for_status()
         return CachedResponse(
             body=response.content,
             content_type=response.headers.get("content-type", ""),
             fetched_at=datetime.now(UTC),
         )
+
+    async def _start_stream(self, request: httpx2.Request, *, kind: str) -> httpx2.Response:
+        """Sends `request` in a turn of the pacer and gives the turn back once the SEC has
+        answered with its status and headers: the SEC limits how often requests start, not how
+        long a body takes, so a long download holds none of the deployment's turns. The response
+        is open, its body unread, and the caller closes it.
+        """
+        response: httpx2.Response | None = None
+        try:
+            async with self._turn(kind):
+                response = await self._http.send(request, stream=True)
+                SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
+                if response.status_code in _THROTTLED:
+                    await self._throttled(kind, response.status_code)
+                response.raise_for_status()
+        except BaseException:
+            # Also when giving the turn back fails, after the SEC answered.
+            if response is not None:
+                await response.aclose()
+            raise
+        return response
 
     @asynccontextmanager
     async def _turn(self, kind: str) -> AsyncGenerator[None]:
@@ -175,6 +192,50 @@ class Upstream:
             finally:
                 SEC_PACER_WAIT.labels(kind).observe(loop.time() - waiting_since)
             yield
+
+    async def _throttled(self, kind: str, status: int) -> None:
+        """Pauses every request of the deployment, then raises `SecBusyError`."""
+        SEC_THROTTLED.labels(kind).inc()
+        await self._pacer.pause(self._throttle_pause_seconds)
+        _LOGGER.error(
+            "The SEC throttled this server: every SEC request waits until the pause ends",
+            extra={"kind": kind, "status": status, "pause_seconds": self._throttle_pause_seconds},
+        )
+        raise SecBusyError(self._throttle_pause_seconds)
+
+
+async def _stream_to(response: httpx2.Response, destination: Path) -> None:
+    with destination.open("wb") as file:
+        async for chunk in response.aiter_bytes(_DOWNLOAD_CHUNK_BYTES):
+            await asyncio.to_thread(file.write, chunk)
+
+
+def _sec_url(url: str) -> httpx2.URL:
+    parsed = httpx2.URL(url)
+    if parsed.scheme != "https" or parsed.host not in SEC_HOSTS:
+        raise ValueError(f"{url} is not an SEC URL")
+    return parsed
+
+
+def _upstream_error(error: SecBusyError | httpx2.HTTPError) -> UpstreamError:
+    if isinstance(error, SecBusyError):
+        return UpstreamError(str(error))
+    if isinstance(error, httpx2.HTTPStatusError):
+        url = error.request.url.copy_with(query=None)
+        status = f"{error.response.status_code} {error.response.reason_phrase}"
+        message = f"The SEC answered {status} for GET {url}"
+        # Not the body: a full-text search error can repeat the query, which may name a client.
+        headers = error.response.headers
+        _LOGGER.warning(
+            "%s",
+            message,
+            extra={
+                "content_type": headers.get("content-type", ""),
+                "body_bytes": headers.get("content-length"),
+            },
+        )
+        return UpstreamError(message)
+    return UpstreamError(f"The SEC did not answer: {type(error).__name__}. Try again shortly.")
 
 
 @asynccontextmanager

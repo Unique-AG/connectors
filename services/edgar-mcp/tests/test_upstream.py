@@ -3,7 +3,8 @@
 import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import ClassVar
+from pathlib import Path
+from typing import ClassVar, override
 
 import httpx2
 from pydantic import BaseModel
@@ -222,3 +223,42 @@ async def test_reports_a_body_that_does_not_fit_the_model(
 def test_refuses_a_user_agent_without_a_company_and_a_contact(user_agent: str) -> None:
     with pytest.raises(ValueError, match="user_agent"):
         UpstreamSettings(user_agent=user_agent, _env_file=None)  # pyright: ignore[reportCallIssue]
+
+
+class _PacerFailingToGiveBack(FakePacer):
+    """Gives a turn, then fails to give it back, as a lost database connection would."""
+
+    @asynccontextmanager
+    @override
+    async def hold(self, kind: str, /) -> AsyncGenerator[None]:
+        async with super().hold(kind):
+            yield
+        raise ConnectionError
+
+
+class _TrackedBody(httpx2.AsyncByteStream):
+    def __init__(self) -> None:
+        self.closed: bool = False
+
+    @override
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
+        yield b"zip"
+
+    @override
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+async def test_closes_the_download_when_its_turn_fails_to_end(
+    upstream_settings: UpstreamSettings, tmp_path: Path
+) -> None:
+    body = _TrackedBody()
+    sec = httpx2.MockTransport(lambda _: httpx2.Response(200, stream=body))
+
+    async with open_upstream(
+        upstream_settings, sec, cache=FakeResponseCache(), pacer=_PacerFailingToGiveBack()
+    ) as upstream:
+        with pytest.raises(ConnectionError):
+            await upstream.download_companyfacts(tmp_path / "companyfacts.zip")
+
+    assert body.closed

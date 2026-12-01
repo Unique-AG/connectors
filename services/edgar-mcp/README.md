@@ -59,6 +59,30 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
   timeout, since that timeout bounds each read rather than the whole answer.
 - **One fetch per URL.** Calls in a process that want the same URL share one request.
 
+## Financials: the nightly companyfacts load
+
+Financial figures will be answered from Postgres, never fetched from the SEC per question; the
+tools that read them come in a later change. This section covers the load that fills the tables.
+
+The SEC recompiles `companyfacts.zip` (about 1.4 GB, every company's XBRL facts) nightly. After
+03:30 New York time, and at startup when no load has succeeded since, one process claims the load
+in `company_facts_load`, downloads the file to `COMPANY_FACTS_DOWNLOAD_DIR`, writes each company
+whose entry changed into `company_facts`, and deletes the file. A failed load is tried again an
+hour later. The `edgar_mcp_company_facts_last_success_timestamp_seconds` metric says when one last
+succeeded.
+
+The download is one SEC request: it takes a turn of the pacer like any other, and gives it back
+once the SEC answers, so the minutes the body takes to stream hold none of the deployment's turns.
+
+Companies are walked one at a time from the ZIP's directory, and read and written a chunk of about
+8 MB at a time, so memory never holds the file. Each entry's CRC-32 is checked before it is
+stored. A deflated entry is stored as a gzip body that copies its deflate stream, rather than
+compressing it again, and the few stored (uncompressed) entries are gzipped. The first load of all
+20,629 companies takes seconds, and the table is about the ZIP's size.
+
+Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
+it.
+
 ## Routes
 
 | Path | |
