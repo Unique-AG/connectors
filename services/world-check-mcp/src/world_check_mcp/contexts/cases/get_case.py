@@ -11,7 +11,7 @@ from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import UpstreamError
 
 
-@traced(arguments=("case",), result=lambda d: {"entity_type": d.entity_type})
+@traced(identifying=("case",), result=lambda d: {"entity_type": d.entity_type})
 async def get_case(*, upstream: Upstream, case: str) -> CaseDetails:
     """Case details for an internal caseSystemId, or an external caseId when that misses."""
     resolved_system_id = case

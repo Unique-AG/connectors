@@ -22,7 +22,7 @@ _GUIDANCE = (
 )
 
 
-@traced(arguments=("request.case", "request.mrz_matched"))
+@traced(arguments=("request.mrz_matched",), identifying=("request.case",))
 async def prepare_passport_verification(
     *,
     upstream: Upstream,
@@ -66,7 +66,8 @@ async def prepare_passport_verification(
 
 
 @traced(
-    arguments=("request.case", "request.mrz_matched"),
+    arguments=("request.mrz_matched",),
+    identifying=("request.case",),
     result=lambda r: {"recorded": r.recorded},
 )
 async def apply_passport_verification(

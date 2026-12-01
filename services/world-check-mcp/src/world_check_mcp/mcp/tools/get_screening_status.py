@@ -15,7 +15,7 @@ from world_check_mcp.upstream import Upstream
     description="Check WATCHLIST and Passport Check progress without screening the case again.",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("case")
+@trace_arguments(identifying=("case",))
 async def get_screening_status(
     case: CaseArgument, upstream: Upstream = Depends(get_upstream)
 ) -> contexts.ScreeningStatus:

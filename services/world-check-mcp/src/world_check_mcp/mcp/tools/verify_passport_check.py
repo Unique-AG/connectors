@@ -39,7 +39,7 @@ Note = Annotated[
         read_only_hint=False, idempotent_hint=False, destructive_hint=True, open_world_hint=True
     ),
 )
-@trace_arguments("case", "mrz_matched")
+@trace_arguments("mrz_matched", identifying=("case",))
 async def verify_passport_check(
     case: CaseArgument,
     mrz_matched: Annotated[

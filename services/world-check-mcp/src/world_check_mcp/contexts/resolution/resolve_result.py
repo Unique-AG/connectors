@@ -22,7 +22,9 @@ from world_check_mcp.upstream import StatusResolutionField
 from world_check_mcp.upstream import Upstream
 
 
-@traced(arguments=("request.case", "request.result_id", "request.status", "request.risk"))
+@traced(
+    arguments=("request.result_id", "request.status", "request.risk"), identifying=("request.case",)
+)
 async def prepare_resolution(
     *,
     upstream: Upstream,
@@ -90,7 +92,8 @@ async def prepare_resolution(
 
 
 @traced(
-    arguments=("request.case", "request.result_id", "request.status", "request.risk"),
+    arguments=("request.result_id", "request.status", "request.risk"),
+    identifying=("request.case",),
     result=lambda r: {"resolved": r.resolved},
 )
 async def apply_resolution(
