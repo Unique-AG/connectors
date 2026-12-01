@@ -24,9 +24,5 @@ async def find_company(
     ],
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.FindCompanyResult:
-    """Find SEC filers, companies and funds, by name, ticker or CIK, best match first.
-
-    Call it to turn a name into the ticker or CIK every other tool takes, or when a tool says a
-    company was not found. This is a lookup, not a source: do not cite its results.
-    """
+    """Find SEC filers by name, ticker or CIK, for the CIK other tools take; do not cite it."""
     return await contexts.find_company(upstream=upstream, query=query)

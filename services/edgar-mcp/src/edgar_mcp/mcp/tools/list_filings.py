@@ -50,12 +50,7 @@ async def list_filings(
     limit: Annotated[int, Field(ge=1, le=50, description="How many filings to list.")] = 20,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.ListFilingsResult:
-    """List a company's SEC filings, newest first, each with its form, dates, 8-K items and
-    links on sec.gov.
-
-    Call it for questions such as "Apple's 8-Ks this year" or "Tesla's latest 10-K", and to find
-    the accession number get_filing takes. `form_counts` counts every form in the filings read.
-    """
+    """List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links."""
     try:
         return await contexts.list_filings(
             upstream=upstream,

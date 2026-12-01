@@ -5,7 +5,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Find SEC filers, companies and funds, by name, ticker or CIK, best match first.\n\nCall it to turn a name into the ticker or CIK every other tool takes, or when a tool says a\ncompany was not found. This is a lookup, not a source: do not cite its results.",
+    "description": "Find SEC filers by name, ticker or CIK, for the CIK other tools take; do not cite it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -121,7 +121,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List a company's SEC filings, newest first, each with its form, dates, 8-K items and\nlinks on sec.gov.\n\nCall it for questions such as \"Apple's 8-Ks this year\" or \"Tesla's latest 10-K\", and to find\nthe accession number get_filing takes. `form_counts` counts every form in the filings read.",
+    "description": "List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
