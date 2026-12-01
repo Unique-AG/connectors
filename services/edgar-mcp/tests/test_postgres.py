@@ -10,6 +10,7 @@ from datetime import timedelta
 from datetime import UTC
 import os
 from pathlib import Path
+import time
 import uuid
 
 from alembic import command
@@ -39,6 +40,7 @@ from edgar_mcp.persistence.models import KeyValueRow
 from edgar_mcp.persistence.models import SecRequestLeaseRow
 from edgar_mcp.persistence.models import SecResponseRow
 from edgar_mcp.shared import CachedResponse
+from edgar_mcp.shared import call_deadline
 from edgar_mcp.shared import SecBusyError
 from edgar_mcp.upstream import open_upstream
 from edgar_mcp.upstream import UpstreamSettings
@@ -114,10 +116,13 @@ def open_one(database_url: str) -> OpenPersistence:
         requests_per_second: float = 10,
         max_concurrent_requests: int = 4,
         tool_wait_seconds: float = 15,
+        pool_size: int = 5,
     ) -> AsyncGenerator[Persistence]:
         settings = PersistenceSettings(
             database=DatabaseSettings(
                 url=SecretStr(database_url),
+                pool_size=pool_size,
+                max_overflow=0,
                 _env_file=None,  # pyright: ignore[reportCallIssue]
             ),
             response_cache=ResponseCacheSettings(
@@ -262,6 +267,52 @@ async def test_answers_busy_while_every_lease_is_held(open_one: OpenPersistence)
         with pytest.raises(SecBusyError):
             async with persistence.pacer.hold("document"):
                 pass
+
+
+@pytest.mark.usefixtures("persistence")
+async def test_waits_for_a_turn_no_longer_than_the_call_has_left(open_one: OpenPersistence) -> None:
+    async with (
+        open_one(max_concurrent_requests=1, tool_wait_seconds=15) as persistence,
+        persistence.pacer.hold("document"),
+    ):
+        started = time.monotonic()
+        with call_deadline(0.3), pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+
+    assert time.monotonic() - started < 2
+
+
+async def test_waits_for_the_pacer_row_no_longer_than_the_call_has_left(
+    persistence: Persistence,
+) -> None:
+    async with persistence.database.begin() as stalled:
+        await stalled.execute(text("SELECT 1 FROM sec_pacer WHERE id = 1 FOR UPDATE"))
+        started = time.monotonic()
+        with call_deadline(0.3), pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+        waited = time.monotonic() - started
+
+    async with persistence.database() as session:
+        leases = list(await session.scalars(select(SecRequestLeaseRow.id)))
+    assert waited < 1
+    assert leases == []
+
+
+@pytest.mark.usefixtures("persistence")
+async def test_waits_for_a_pooled_connection_no_longer_than_the_call_has_left(
+    open_one: OpenPersistence,
+) -> None:
+    async with open_one(pool_size=1) as persistence, persistence.database() as holding:
+        await holding.connection()
+        started = time.monotonic()
+        with call_deadline(0.3), pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+        waited = time.monotonic() - started
+
+    assert waited < 1
 
 
 @pytest.mark.usefixtures("persistence")

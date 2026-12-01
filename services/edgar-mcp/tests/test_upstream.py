@@ -12,6 +12,7 @@ from pydantic import ConfigDict
 from pydantic import TypeAdapter
 import pytest
 
+from edgar_mcp.shared import call_deadline
 from edgar_mcp.upstream import open_upstream
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
@@ -56,7 +57,8 @@ class Sec(BaseModel):
     pacer: FakePacer
 
     async def company(self, url: str = URL) -> Company:
-        return await self.upstream.get_json(url, COMPANY, kind="submissions", ttl_seconds=1800)
+        answer = await self.upstream.get_json(url, COMPANY, kind="submissions", ttl_seconds=1800)
+        return answer.value
 
 
 @asynccontextmanager
@@ -205,10 +207,57 @@ async def test_keeps_the_error_body_out_of_the_error_and_the_log(
             await sec.company()
 
     assert str(error.value) == f"The SEC answered 400 Bad Request for GET {URL}"
-    assert [record.getMessage() for record in caplog.records] == [
-        f"The SEC answered 400 Bad Request for GET {URL}"
-    ]
     assert "Acme" not in caplog.text
+
+
+async def test_logs_an_error_status_without_the_company_in_the_url(
+    upstream_settings: UpstreamSettings, caplog: pytest.LogCaptureFixture
+) -> None:
+    async with open_sec(upstream_settings, Answers(404)) as sec:
+        with pytest.raises(UpstreamError):
+            await sec.company()
+
+    [record] = caplog.records
+    assert record.getMessage() == "The SEC answered with an error status"
+    fields = vars(record)
+    assert (fields["kind"], fields["status"], fields["host"]) == (
+        "submissions",
+        404,
+        "data.sec.gov",
+    )
+    assert "320193" not in str(fields)
+
+
+class _SlowAnswers(Answers):
+    @override
+    async def __call__(self, request: httpx2.Request) -> httpx2.Response:
+        await asyncio.sleep(1)
+        return await super().__call__(request)
+
+
+async def test_gives_a_request_only_the_time_its_call_has_left(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    async with open_sec(upstream_settings, _SlowAnswers(200)) as sec:
+        with (
+            call_deadline(0.1),
+            pytest.raises(UpstreamError, match="did not answer in the time this call has"),
+        ):
+            await sec.company()
+
+        assert sec.cache.responses == {}
+
+
+async def test_does_not_retry_when_the_wait_would_outlast_the_call(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    answers = Answers(503, 200, headers={"Retry-After": "5"})
+
+    async with open_sec(upstream_settings, answers) as sec:
+        with call_deadline(2), pytest.raises(UpstreamError, match="503 Service Unavailable"):
+            await sec.company()
+
+    assert len(answers.requests) == 1
 
 
 async def test_reports_a_body_that_does_not_fit_the_model(

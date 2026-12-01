@@ -4,16 +4,24 @@ from typing import override
 
 from fastmcp import FastMCP
 from fastmcp.server.http import HostOriginGuardMiddleware
+from fastmcp.server.middleware import CallNext
+from fastmcp.server.middleware import Middleware as McpMiddleware
+from fastmcp.server.middleware import MiddlewareContext
+from fastmcp.tools import ToolResult
 from mcp_configs import ServerSettings
+import mcp_types as mt
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import Receive
 from starlette.types import Scope
 from starlette.types import Send
 
+from edgar_mcp.shared import call_deadline
 from edgar_mcp.telemetry import instrument
 
 OPS_PATHS = frozenset({"/probe", "/health", "/metrics", "/ready"})
+# The MCP Hub stops a tool call at 30 s. Ending ours sooner leaves time to answer why.
+_TOOL_CALL_SECONDS = 25
 
 
 def http_middleware(mcp: FastMCP, settings: ServerSettings) -> list[Middleware]:
@@ -57,3 +65,16 @@ class _OpsExemptGuard(HostOriginGuardMiddleware):
             await self.app(scope, receive, send)
         else:
             await super().__call__(scope, receive, send)
+
+
+class CallDeadlineMiddleware(McpMiddleware):
+    """Gives each tool call `_TOOL_CALL_SECONDS`, which its SEC requests keep to together."""
+
+    @override
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[mt.CallToolRequestParams],
+        call_next: CallNext[mt.CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        with call_deadline(_TOOL_CALL_SECONDS):
+            return await call_next(context)

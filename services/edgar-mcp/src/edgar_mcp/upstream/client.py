@@ -18,15 +18,23 @@ from mcp_openapi.retry import RetryAfterPolicy
 from mcp_openapi.retry import RetryPolicy
 from pydantic import TypeAdapter
 from pydantic import ValidationError
+import tenacity
 
 from edgar_mcp.shared import CachedResponse
 from edgar_mcp.shared import RequestPacer
 from edgar_mcp.shared import ResponseCache
 from edgar_mcp.shared import SecBusyError
+from edgar_mcp.shared import seconds_left
 from edgar_mcp.telemetry import SEC_CACHE_LOOKUPS
 from edgar_mcp.telemetry import SEC_PACER_WAIT
 from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
+from edgar_mcp.upstream.responses import CompanyTicker
+from edgar_mcp.upstream.responses import Fetched
+from edgar_mcp.upstream.responses import FilingColumns
+from edgar_mcp.upstream.responses import FundTicker
+from edgar_mcp.upstream.responses import FundTickersFile
+from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
@@ -36,12 +44,22 @@ _DOWNLOAD_CHUNK_BYTES = 1 << 20
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
 _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
+_DAY = 24 * 60 * 60
+_HALF_HOUR = 30 * 60
+_COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
+_FUND_TICKERS = TypeAdapter(FundTickersFile)
+_SUBMISSIONS = TypeAdapter(Submissions)
+_FILING_COLUMNS = TypeAdapter(FilingColumns)
 
 
 class UpstreamError(ToolError):
     """The SEC failed, is busy, or sent a body that does not fit the model. It reaches the MCP
-    client.
+    client. `status` is the SEC's HTTP status, when it answered with an error.
     """
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status: int | None = status
 
 
 class Upstream:
@@ -71,15 +89,58 @@ class Upstream:
         # One lock per URL being fetched, dropped once no caller holds it.
         self._fetching: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
+    async def company_tickers(self) -> Fetched[list[CompanyTicker]]:
+        """Every company with a listed ticker. Refreshed daily."""
+        answer = await self.get_json(
+            "https://www.sec.gov/files/company_tickers.json",
+            _COMPANY_TICKERS,
+            kind="company_tickers",
+            ttl_seconds=_DAY,
+        )
+        return Fetched(value=list(answer.value.values()), fetched_at=answer.fetched_at)
+
+    async def fund_tickers(self) -> Fetched[list[FundTicker]]:
+        """Every mutual fund and ETF share class with a ticker. Refreshed daily."""
+        answer = await self.get_json(
+            "https://www.sec.gov/files/company_tickers_mf.json",
+            _FUND_TICKERS,
+            kind="fund_tickers",
+            ttl_seconds=_DAY,
+        )
+        funds = [
+            FundTicker(cik=cik, series_id=series, class_id=share_class, symbol=symbol)
+            for cik, series, share_class, symbol in answer.value.data
+        ]
+        return Fetched(value=funds, fetched_at=answer.fetched_at)
+
+    async def submissions(self, cik: int) -> Fetched[Submissions]:
+        """A company's identity and its newest filings. An unknown CIK is a 404 UpstreamError."""
+        return await self.get_json(
+            f"https://data.sec.gov/submissions/CIK{cik:010}.json",
+            _SUBMISSIONS,
+            kind="submissions",
+            ttl_seconds=_HALF_HOUR,
+        )
+
+    async def submissions_page(self, name: str) -> Fetched[FilingColumns]:
+        """A page of a company's older filings, named by its `Submissions` files."""
+        return await self.get_json(
+            f"https://data.sec.gov/submissions/{name}",
+            _FILING_COLUMNS,
+            kind="submissions_page",
+            ttl_seconds=_HALF_HOUR,
+        )
+
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
-    ) -> T:
+    ) -> Fetched[T]:
         """`get`, with the JSON body parsed by `adapter`. A body that does not fit is an
         UpstreamError.
         """
         response = await self.get(url, kind=kind, ttl_seconds=ttl_seconds)
         try:
-            return adapter.validate_json(response.body)
+            value = adapter.validate_json(response.body)
+            return Fetched(value=value, fetched_at=response.fetched_at)
         except ValidationError as error:
             problems = "; ".join(
                 f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
@@ -126,7 +187,7 @@ class Upstream:
             finally:
                 await response.aclose()
         except (SecBusyError, httpx2.HTTPError) as error:
-            raise _upstream_error(error) from error
+            raise _upstream_error(error, kind=kind) from error
         modified = response.headers.get("last-modified")
         return parsedate_to_datetime(modified) if modified else datetime.now(UTC)
 
@@ -137,16 +198,20 @@ class Upstream:
         return cached
 
     async def _send(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
+        retrying = self._retry_policy.retrying()
+        stop = retrying.stop
+        retrying = retrying.copy(stop=lambda state: stop(state) or _sleep_outlasts_the_call(state))
         try:
-            return await self._retry_policy.retrying()(partial(self._attempt, kind=kind), request)
-        except (SecBusyError, httpx2.HTTPError) as error:
-            raise _upstream_error(error) from error
+            return await retrying(partial(self._attempt, kind=kind), request)
+        except (SecBusyError, httpx2.HTTPError, TimeoutError) as error:
+            raise _upstream_error(error, kind=kind) from error
 
     async def _attempt(self, request: httpx2.Request, *, kind: str) -> CachedResponse:
         async with self._turn(kind):
             try:
-                response = await self._http.send(request)
-            except httpx2.HTTPError:
+                async with asyncio.timeout(seconds_left()):
+                    response = await self._http.send(request)
+            except httpx2.HTTPError, TimeoutError:
                 SEC_REQUESTS.labels(kind, "0").inc()
                 raise
             SEC_REQUESTS.labels(kind, str(response.status_code)).inc()
@@ -217,24 +282,37 @@ def _sec_url(url: str) -> httpx2.URL:
     return parsed
 
 
-def _upstream_error(error: SecBusyError | httpx2.HTTPError) -> UpstreamError:
+def _sleep_outlasts_the_call(state: tenacity.RetryCallState) -> bool:
+    """Stops retrying when the wait before the next attempt would use up the call's time."""
+    call_left = seconds_left()
+    return call_left is not None and state.upcoming_sleep >= call_left
+
+
+def _upstream_error(
+    error: SecBusyError | httpx2.HTTPError | TimeoutError, *, kind: str
+) -> UpstreamError:
     if isinstance(error, SecBusyError):
         return UpstreamError(str(error))
+    if isinstance(error, TimeoutError):
+        return UpstreamError("The SEC did not answer in the time this call has. Try again shortly.")
     if isinstance(error, httpx2.HTTPStatusError):
         url = error.request.url.copy_with(query=None)
-        status = f"{error.response.status_code} {error.response.reason_phrase}"
-        message = f"The SEC answered {status} for GET {url}"
-        # Not the body: a full-text search error can repeat the query, which may name a client.
+        status = error.response.status_code
+        # Neither the URL's path, which names the company asked about, nor the body: a full-text
+        # search error can repeat the query, which may name a client.
         headers = error.response.headers
         _LOGGER.warning(
-            "%s",
-            message,
+            "The SEC answered with an error status",
             extra={
+                "kind": kind,
+                "status": status,
+                "host": url.host,
                 "content_type": headers.get("content-type", ""),
                 "body_bytes": headers.get("content-length"),
             },
         )
-        return UpstreamError(message)
+        reason = error.response.reason_phrase
+        return UpstreamError(f"The SEC answered {status} {reason} for GET {url}", status=status)
     return UpstreamError(f"The SEC did not answer: {type(error).__name__}. Try again shortly.")
 
 

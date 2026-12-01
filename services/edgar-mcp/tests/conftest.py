@@ -1,7 +1,8 @@
 # mcp-scaffold-commit: 4133954aa0a2, timestamp: 2026-11-30T10:39:20+00:00
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 
+from fastmcp import Client
 from fastmcp import FastMCP
 import httpx2
 from mcp_configs import ServerSettings
@@ -10,10 +11,10 @@ import pytest
 
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream import UpstreamSettings
+from tests.fake_sec import FakeSec
 from tests.offline_server import build_server
 from tests.offline_server import fake_upstream_settings
 from tests.offline_server import open_fake_persistence
-from tests.offline_server import unanswered_upstream
 
 
 @pytest.fixture
@@ -33,12 +34,14 @@ def upstream_settings() -> UpstreamSettings:
 
 
 @pytest.fixture
-def upstream_transport() -> httpx2.MockTransport:
-    """Stands in for the SEC.
+def sec() -> FakeSec:
+    return FakeSec()
 
-    Answer each route the tools call with fixed data.
-    """
-    return unanswered_upstream()
+
+@pytest.fixture
+def upstream_transport(sec: FakeSec) -> httpx2.MockTransport:
+    """Stands in for the SEC, with `sec`'s answers."""
+    return httpx2.MockTransport(sec)
 
 
 @pytest.fixture
@@ -54,3 +57,21 @@ def server(
     upstream_transport: httpx2.MockTransport,
 ) -> FastMCP:
     return build_server(upstream_settings, persistence, upstream_transport)
+
+
+type CallTool = Callable[[str, dict[str, object]], Awaitable[dict[str, object]]]
+
+
+@pytest.fixture
+async def call_tool(server: FastMCP) -> AsyncGenerator[CallTool]:
+    """Calls a tool through a real client and returns its structured result. A tool error
+    raises `ToolError`.
+    """
+    async with Client(server) as client:
+
+        async def call(name: str, arguments: dict[str, object]) -> dict[str, object]:
+            result = await client.call_tool(name, arguments)
+            assert isinstance(result.structured_content, dict)
+            return result.structured_content
+
+        yield call
