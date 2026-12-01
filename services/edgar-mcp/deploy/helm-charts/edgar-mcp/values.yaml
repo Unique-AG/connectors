@@ -34,7 +34,9 @@ mcpConfig:
       orgId: ""
   sec:
     # SEC_USER_AGENT, required: "Company Name admin@company.com", as the SEC's fair-access
-    # policy asks. The SEC refuses requests without it.
+    # policy asks. The SEC refuses requests without it. Name the deployment too, such as
+    # "Company Name edgar-mcp-prod admin@company.com", so each deployment's requests can be told
+    # apart, and for a deployment run for another company, name that company and its contact.
     userAgent: ""
     # SEC_REQUESTS_PER_SECOND, this deployment's share of the SEC's 10 a second, which counts
     # every machine of a company together. App default: 2.

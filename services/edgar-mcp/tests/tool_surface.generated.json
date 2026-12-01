@@ -5,12 +5,12 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Find companies, funds and managers by name, ticker or CIK, for the CIK; do not cite it.",
+    "description": "Find a filer's CIK by name, ticker or CIK; a fund by ticker or trust name. Do not cite it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "query": {
-          "description": "A company, fund or other filer's name, ticker or CIK, e.g. `Alphabet`, `NVDA`, `Bridgewater Associates`.",
+          "description": "A filer's name, ticker or CIK, e.g. `Alphabet`, `NVDA`, `Bridgewater Associates`. A fund is found by its ticker, e.g. `VFIAX`, or by its trust's name, not by the fund's own name.",
           "maxLength": 100,
           "minLength": 1,
           "type": "string"

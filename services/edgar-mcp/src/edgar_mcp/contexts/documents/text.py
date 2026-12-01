@@ -12,8 +12,10 @@ _BLOCKS = frozenset(
 )
 _CELLS = frozenset({"td", "th"})
 _SPACE = re.compile(r"\s+")
-# Inline XBRL keeps its machine-readable header in a hidden block.
-_HIDDEN = '[style*="display:none"], [style*="display: none"], script, style, head'
+_HIDDEN = "script, style, head"
+# Inline XBRL keeps its machine-readable header in a hidden block, styled in any case and spacing.
+_STYLED_DISPLAY = '[style*="display" i]'
+_DISPLAY_NONE = re.compile(r"(?<![\w-])display\s*:\s*none(?![\w-])", re.IGNORECASE)
 _PAGE_BREAK = '[style*="break-after" i], [style*="break-before" i]'
 _BREAK_STYLE = re.compile(r"(?:page-)?break-(after|before)\s*:\s*(?:always|page)", re.IGNORECASE)
 _CONTENTS_ITEM = re.compile(r"(?:item\s+)?(\d{1,2}[a-c]?)\.?", re.IGNORECASE)
@@ -55,6 +57,9 @@ def html_lines(raw: bytes) -> DocumentText:
     tree = LexborHTMLParser(text[html_start:] if html_start > 0 else text)
     for hidden in tree.css(_HIDDEN):
         hidden.decompose()
+    for styled in tree.css(_STYLED_DISPLAY):
+        if _DISPLAY_NONE.search(styled.attributes.get("style") or ""):
+            styled.decompose()
     root = tree.body or tree.root
     if root is None:
         return DocumentText(lines=[], page_starts=[], anchors=[])
@@ -154,6 +159,9 @@ def _tokens(root: LexborNode, marks: dict[int, _Mark]) -> Iterator[str | _Mark |
             yield child.text(deep=False) or ""
             continue
         mark = marks.get(child.mem_id, _NO_MARK)
+        if tag in _BLOCKS:
+            # Text before a nested block, as in `<div>Overview<p>Revenue…`, is a line of its own.
+            yield None
         if mark.page_break_before:
             yield _Mark(page_break=True)
         if mark.anchor is not None:
