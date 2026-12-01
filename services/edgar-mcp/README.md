@@ -85,8 +85,9 @@ answer.
 - **One User-Agent per deployment.** The SEC's 10 a second is per company, across all its
   machines, and it throttles by IP. Give each deployment its own `SEC_USER_AGENT`, naming the
   company and the deployment, such as `Example Corp edgar-mcp-prod admin@example.com`, with a
-  mailbox someone reads, so the SEC can tell which deployment sent a request. Keep the sum of a
-  company's `SEC_REQUESTS_PER_SECOND` at 10 or below. A deployment run for another company names
+  mailbox someone reads, so the SEC can tell which deployment sent a request. Keep all of a
+  company's SEC traffic at 10 a second or below: every deployment's `SEC_REQUESTS_PER_SECOND`
+  plus whatever else the company sends the SEC. A deployment run for another company names
   that company and its contact: its requests are that company's, not ours.
 - **Throttled means stop.** A 403 or 429 pauses every request of the deployment for
   `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error. A call already waiting for its turn
@@ -448,10 +449,11 @@ filing dates.
 
 A holding-company reorganization can move a ticker to a new CIK: in 2026 `XOM` moved from Exxon
 Mobil Corp (CIK 34088) to ExxonMobil Holdings Corp (CIK 2115436). Most of the new filer's
-history starts at the reorganization, and everything before stays under the old CIK, which keeps
-no ticker. Not all of it: a successor can file a registration statement before its succession
-report, and its first reports can carry the predecessor's figures as comparatives. EDGAR's data names no predecessor, and the filing's text names it in words that don't
-resolve to a CIK ("the successor registrant of ExxonMobil's common stock").
+history starts at the reorganization, and most of what came before is under the old CIK, which
+keeps no ticker. Not all of it: a successor can file a registration statement before its
+succession report, and its first reports can carry the predecessor's figures as comparatives.
+EDGAR's data names no predecessor, and the filing's text names it in words that don't resolve to
+a CIK ("the successor registrant of ExxonMobil's common stock").
 
 So a filer is taken for a new registrant by succession when it filed an 8-K12B or 8-K12G3 and no
 10-K, 10-Q, 20-F or 40-F before it, and all its filings fit in the `submissions` file. Most

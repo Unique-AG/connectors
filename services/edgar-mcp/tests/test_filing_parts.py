@@ -67,10 +67,19 @@ def test_drops_hidden_content_however_its_style_is_written(style: str) -> None:
     assert html_lines(raw).lines == ["shown"]
 
 
-def test_keeps_content_whose_display_is_not_none() -> None:
-    raw = b'<div style="display: block">shown</div><div style="display:none-ish">kept</div>'
+@pytest.mark.parametrize(
+    "style",
+    [
+        "display: block",
+        "display:none-ish",
+        "display : none; display: block",
+        "display: block !important; display: none",
+    ],
+)
+def test_keeps_content_whose_winning_display_is_not_none(style: str) -> None:
+    raw = f'<div style="{style}">shown</div>'.encode()
 
-    assert html_lines(raw).lines == ["shown", "kept"]
+    assert html_lines(raw).lines == ["shown"]
 
 
 def test_ends_the_line_before_a_nested_block() -> None:

@@ -15,7 +15,8 @@ _SPACE = re.compile(r"\s+")
 _HIDDEN = "script, style, head"
 # Inline XBRL keeps its machine-readable header in a hidden block, styled in any case and spacing.
 _STYLED_DISPLAY = '[style*="display" i]'
-_DISPLAY_NONE = re.compile(r"(?<![\w-])display\s*:\s*none(?![\w-])", re.IGNORECASE)
+_DISPLAY = re.compile(r"(?<![\w-])display\s*:\s*([^;]*)", re.IGNORECASE)
+_IMPORTANT = re.compile(r"!\s*important\s*$", re.IGNORECASE)
 _PAGE_BREAK = '[style*="break-after" i], [style*="break-before" i]'
 _BREAK_STYLE = re.compile(r"(?:page-)?break-(after|before)\s*:\s*(?:always|page)", re.IGNORECASE)
 _CONTENTS_ITEM = re.compile(r"(?:item\s+)?(\d{1,2}[a-c]?)\.?", re.IGNORECASE)
@@ -58,7 +59,7 @@ def html_lines(raw: bytes) -> DocumentText:
     for hidden in tree.css(_HIDDEN):
         hidden.decompose()
     for styled in tree.css(_STYLED_DISPLAY):
-        if _DISPLAY_NONE.search(styled.attributes.get("style") or ""):
+        if _hidden(styled.attributes.get("style") or ""):
             styled.decompose()
     root = tree.body or tree.root
     if root is None:
@@ -110,6 +111,16 @@ def text_lines(raw: bytes) -> DocumentText:
     text = _decode(raw)
     lines = [line for line in (_SPACE.sub(" ", line).strip() for line in text.splitlines()) if line]
     return DocumentText(lines=lines, page_starts=[], anchors=[])
+
+
+def _hidden(style: str) -> bool:
+    """Whether the `display` that wins in `style` is `none`: the last one, or the last
+    `!important` one when any is.
+    """
+    values = [found.group(1).strip() for found in _DISPLAY.finditer(style)]
+    important = [value for value in values if _IMPORTANT.search(value)]
+    winning = (important or values or [""])[-1]
+    return _IMPORTANT.sub("", winning).strip().lower() == "none"
 
 
 def _decode(raw: bytes) -> str:
