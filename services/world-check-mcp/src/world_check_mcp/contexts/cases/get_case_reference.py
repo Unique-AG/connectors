@@ -9,7 +9,7 @@ from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import UpstreamError
 
 
-@traced(arguments=("case_id",))
+@traced(identifying=("case_id",))
 async def get_case_reference(*, upstream: Upstream, case_id: str) -> CaseReferenceDetails:
     """The internal caseSystemId for an external caseId."""
     try:

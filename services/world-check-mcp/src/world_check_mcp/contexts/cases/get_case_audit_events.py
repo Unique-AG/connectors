@@ -14,7 +14,11 @@ from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import WebApp
 
 
-@traced(arguments=("case", "limit", "page_reference"), result=lambda r: {"events": len(r.events)})
+@traced(
+    arguments=("limit", "page_reference"),
+    identifying=("case",),
+    result=lambda r: {"events": len(r.events)},
+)
 async def get_case_audit_events(
     *,
     upstream: Upstream,

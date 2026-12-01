@@ -8,7 +8,7 @@ from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import WebApp
 
 
-@traced(arguments=("case",))
+@traced(identifying=("case",))
 async def get_screening_status(
     *, upstream: Upstream, web_app: WebApp, case: str
 ) -> ScreeningStatus:

@@ -32,7 +32,7 @@ PageReference = Annotated[str | None, Field(description="next_page from the prev
     ),
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("group_id", "case", "limit", "page_reference")
+@trace_arguments("group_id", "limit", "page_reference", identifying=("case",))
 async def get_ogs_updates(
     since: When = None,
     until: When = None,

@@ -22,7 +22,7 @@ from world_check_mcp.upstream import WebApp
     ),
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("case")
+@trace_arguments(identifying=("case",))
 async def get_case(
     case: CaseArgument,
     upstream: Upstream = Depends(get_upstream),

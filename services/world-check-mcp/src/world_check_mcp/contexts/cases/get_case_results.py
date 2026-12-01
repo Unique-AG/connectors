@@ -13,7 +13,11 @@ from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import WebApp
 
 
-@traced(arguments=("case", "limit", "page_reference"), result=lambda r: {"matches": len(r.matches)})
+@traced(
+    arguments=("limit", "page_reference"),
+    identifying=("case",),
+    result=lambda r: {"matches": len(r.matches)},
+)
 async def get_case_results(
     *,
     upstream: Upstream,

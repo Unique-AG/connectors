@@ -12,7 +12,9 @@ _ALLOWED = frozenset({"WATCHLIST", "PASSPORT_CHECK"})
 
 
 @traced(
-    arguments=("case", "delta", "limit"), result=lambda r: {"matches_returned": r.matches_returned}
+    arguments=("delta", "limit"),
+    identifying=("case",),
+    result=lambda r: {"matches_returned": r.matches_returned},
 )
 async def rescreen_case(
     *, upstream: Upstream, web_app: WebApp, case: str, delta: bool = False, limit: int = 20
