@@ -37,6 +37,8 @@ _APPROXIMATE = "; approximate, as per-share figures do not add up exactly"
 _RECENT_PERIODS = 5
 # Two filings' figures for one period closer than this share are the same figure, rounded.
 _SAME_FIGURE = 0.001
+# Filers present figures rounded, to the million at most.
+_LARGEST_ROUNDING = 1_000_000
 
 
 class _Difference(BaseModel):
@@ -195,7 +197,19 @@ def _disagrees_with_year_to_date(facts: CompanyFactsJson, *, four: list[Reported
     if first is None or abs(first - whole.start) > _NEXT_START:
         return False
     total = sum(figure.fact.val for figure in inside)
-    return not math.isclose(total, whole.val, rel_tol=_SAME_FIGURE)
+    # Each figure is rounded as presented, so the sum can be off by a rounding unit a quarter.
+    unit = _rounding([whole.val, *(figure.fact.val for figure in inside)])
+    return not math.isclose(total, whole.val, rel_tol=_SAME_FIGURE, abs_tol=unit * len(inside))
+
+
+def _rounding(values: list[float]) -> int:
+    """The largest power of ten, up to a million, that every value is a whole multiple of."""
+    unit = 1
+    while unit < _LARGEST_ROUNDING and all(
+        value.is_integer() and int(value) % (unit * 10) == 0 for value in values
+    ):
+        unit *= 10
+    return unit
 
 
 def _follows(later: Fact, earlier: Fact) -> bool:
@@ -246,6 +260,7 @@ def _derived_quarter(
     difference: _Difference, *, name: str, label: str, unit: str, durations: list[Fact]
 ) -> Reported:
     whole, part = difference.whole, difference.part
+    assert whole.start is not None, "only durations are derived"
     return Reported(
         concept=name,
         label=label,
@@ -262,12 +277,11 @@ def _derived_quarter(
     )
 
 
-def _differs_as_of(durations: list[Fact], *, latest: Fact, day: date, start: date | None) -> bool:
+def _differs_as_of(durations: list[Fact], *, latest: Fact, day: date, start: date) -> bool:
     """Whether `latest`'s period, as last filed by `day` or else as first filed, differs from it.
     Its versions start within `_SAME_START` of `start`, the fiscal year's, as `_fourth_quarter`
     accepts a nine months: two versions tagged days apart on either side of it are one period.
     """
-    assert start is not None, "only durations are derived"
     versions = [
         fact
         for fact in durations

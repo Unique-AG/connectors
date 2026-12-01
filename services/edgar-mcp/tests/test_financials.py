@@ -291,6 +291,35 @@ async def test_leaves_out_a_trailing_twelve_months_whose_quarters_a_later_year_t
     ]
 
 
+async def test_sums_a_trailing_twelve_months_whose_quarters_miss_the_year_to_date_by_rounding(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    # A thousandth of Apple's revenue, presented in millions: the nine months to 2026-06-27 are
+    # 366 where the quarters, each rounded, add up to 364.
+    in_millions = [
+        {**row, "val": round(float(str(row["val"])) / 1e9) * 1_000_000}
+        for row in contract_revenue_rows()
+    ]
+    rounded = [
+        {**row, "val": 366_000_000}
+        if row["end"] == "2026-06-27" and row.get("start") == "2025-09-28"
+        else row
+        for row in in_millions
+    ]
+    with_revenue_rows(persistence, rounded)
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert [v.period_end.isoformat() for v in financials(result).values] == [
+        "2026-09-26",
+        "2026-06-27",
+    ]
+    assert financials(result).missing == []
+
+
 async def test_gives_a_balance_as_at_the_end_of_the_trailing_twelve_months(
     call_tool: CallTool,
 ) -> None:

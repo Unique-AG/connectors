@@ -237,7 +237,8 @@ trailing twelve months that sums one:
   are the same figure, rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
   months come from 10-Qs filed before, or the other way round.
 - **A trailing twelve months whose quarters disagree with the year to date**: the quarters inside
-  the latest quarter's six or nine months, as last filed, don't sum to it within 0.1%, since a
+  the latest quarter's six or nine months, as last filed, don't sum to it within 0.1%, or within
+  a rounding unit a quarter (up to a million, as the figures are presented), since a
   10-Q can restate the year to date without restating the quarters before it. Per-share figures
   are not checked, as they don't add up exactly.
 - **A per-share figure whose parts were filed on both sides of a jump in shares outstanding**
