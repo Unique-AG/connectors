@@ -50,7 +50,7 @@ _NO_MARK = _Mark()
 
 
 def html_lines(raw: bytes) -> DocumentText:
-    text = raw.decode("utf-8", errors="replace")
+    text = _decode(raw)
     html_start = text.lower().find("<html")
     tree = LexborHTMLParser(text[html_start:] if html_start > 0 else text)
     for hidden in tree.css(_HIDDEN):
@@ -102,9 +102,17 @@ def html_lines(raw: bytes) -> DocumentText:
 
 def text_lines(raw: bytes) -> DocumentText:
     """A plain-text or XML document, one line per line that holds text."""
-    text = raw.decode("utf-8", errors="replace")
+    text = _decode(raw)
     lines = [line for line in (_SPACE.sub(" ", line).strip() for line in text.splitlines()) if line]
     return DocumentText(lines=lines, page_starts=[], anchors=[])
+
+
+def _decode(raw: bytes) -> str:
+    """UTF-8, else Windows-1252, the encoding of older filings."""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("cp1252", errors="replace")
 
 
 def _contents(tree: LexborHTMLParser) -> list[ContentsEntry]:

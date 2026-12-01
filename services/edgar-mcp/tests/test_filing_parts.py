@@ -11,6 +11,7 @@ from edgar_mcp.contexts.documents.sections import find_section
 from edgar_mcp.contexts.documents.sections import ParsedDocument
 from edgar_mcp.contexts.documents.sections import split_document
 from edgar_mcp.contexts.documents.text import html_lines
+from edgar_mcp.contexts.documents.text import text_lines
 from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from tests.fake_filings import index_page
@@ -43,8 +44,18 @@ def test_round_trips_a_cursor() -> None:
     assert decode_cursor(encode_cursor(position), accession="a") == position
 
 
-def test_reads_bytes_that_are_not_utf8() -> None:
-    assert html_lines(b"<html><body><p>caf\xe9 \x92 \xae</p></body></html>").lines == ["caf� � �"]
+def test_reads_a_document_that_is_not_utf8_as_windows_1252() -> None:
+    raw = b"<html><body><p>the company\x92s caf\xe9 \xae</p></body></html>"
+
+    assert html_lines(raw).lines == ["the company\u2019s caf\xe9 \xae"]
+
+
+def test_reads_a_text_document_that_is_not_utf8_as_windows_1252() -> None:
+    assert text_lines(b"the company\x92s\n").lines == ["the company\u2019s"]
+
+
+def test_reads_utf8_as_utf8() -> None:
+    assert html_lines("<p>café ’</p>".encode()).lines == ["café ’"]
 
 
 def test_drops_the_sgml_wrapper_before_the_html() -> None:
