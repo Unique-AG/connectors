@@ -4,6 +4,8 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from world_check_mcp.contexts.links import CASE_MATCHES_PAGE
+
 
 class ResolutionRequest(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
@@ -56,8 +58,7 @@ class ResolutionOutcome(BaseModel):
     result_id: str | None = Field(default=None, description="ID of the resolved result.")
     url: str | None = Field(
         default=None,
-        description="Page that opens the case's World-Check matches in World-Check One, for a "
-        "user signed in to it, or null when cancelled.",
+        description=f"{CASE_MATCHES_PAGE} Null when cancelled.",
     )
     status_id: str | None = Field(default=None, description="Applied resolution status ID.")
     risk_id: str | None = Field(default=None, description="Applied risk rating ID.")

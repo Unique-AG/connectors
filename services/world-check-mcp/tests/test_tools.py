@@ -1078,8 +1078,8 @@ async def test_get_screening_status_reports_watchlist_progress() -> None:
     assert status is not None
     assert status["screening_status"] == "SCREENED"
     assert status["providers"][0]["total_matches"] == 1
-    assert status["name"] == "Ada Lovelace"
-    assert status["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fworldcheck")
+    assert "name" not in status
+    assert status["matches_page"] == _world_check_one("case%2Fsys-1%2Fview%2Fworldcheck")
 
 
 async def test_get_case_audit_events_returns_the_newest_event() -> None:

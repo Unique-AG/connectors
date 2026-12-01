@@ -19,21 +19,18 @@ async def get_screening_status(
         screeningStatusRequests=[{"caseSystemId": resolved.case_system_id}],
         providerTypes=["WATCHLIST", "PASSPORT_CHECK"],
     )
-    name = resolved.name
-    url = web_app.matches_page(resolved.case_system_id)
+    matches_page = web_app.matches_page(resolved.case_system_id)
     status = next((item for item in found if item.case_system_id == resolved.case_system_id), None)
     if status is None:
         return ScreeningStatus(
             case_system_id=resolved.case_system_id,
-            name=name,
-            url=url,
+            matches_page=matches_page,
             screening_status=None,
             providers=[],
         )
     return ScreeningStatus(
         case_system_id=status.case_system_id,
-        name=name,
-        url=url,
+        matches_page=matches_page,
         screening_status=status.screening_status,
         providers=[
             ProviderSummary(

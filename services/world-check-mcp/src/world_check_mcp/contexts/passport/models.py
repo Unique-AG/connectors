@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
 
+from world_check_mcp.contexts.links import CASE_PAGE
 from world_check_mcp.contexts.screening import DateOfBirth
 from world_check_mcp.contexts.screening import Gender
 from world_check_mcp.contexts.screening import ScreeningMatch
@@ -38,9 +39,7 @@ class PassportCheck(BaseModel):
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
     name: str | None = Field(description="Screened entity name.")
     group_id: str | None = Field(description="ID of the group that owns the case.")
-    url: str = Field(
-        description="Page that opens the case in World-Check One, for a user signed in to it."
-    )
+    url: str = Field(description=CASE_PAGE)
     passport_matches: list[ScreeningMatch] = Field(description="Passport-check matches, if any.")
     watchlist_matches: list[ScreeningMatch] = Field(
         description="WATCHLIST matches, truncated to the requested limit."
@@ -90,8 +89,7 @@ class PassportVerification(BaseModel):
     )
     url: str | None = Field(
         default=None,
-        description="Page that opens the case in World-Check One, for a user signed in to it, or "
-        "null when cancelled.",
+        description=f"{CASE_PAGE} Null when cancelled.",
     )
     mrz_matched: bool | None = Field(
         default=None, description="Whether the reviewer confirmed the MRZ matched."

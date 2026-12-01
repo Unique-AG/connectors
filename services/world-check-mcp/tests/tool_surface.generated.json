@@ -1470,8 +1470,8 @@
           "description": "LSEG-generated internal case ID (caseSystemId).",
           "type": "string"
         },
-        "name": {
-          "description": "Screened entity name.",
+        "matches_page": {
+          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it.",
           "type": "string"
         },
         "providers": {
@@ -1536,16 +1536,11 @@
             }
           ],
           "description": "Overall screening status, or null when the case has not been screened."
-        },
-        "url": {
-          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it.",
-          "type": "string"
         }
       },
       "required": [
         "case_system_id",
-        "name",
-        "url",
+        "matches_page",
         "screening_status",
         "providers"
       ],
@@ -2907,7 +2902,7 @@
             }
           ],
           "default": null,
-          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it, or null when cancelled."
+          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it. Null when cancelled."
         }
       },
       "required": [
@@ -3799,7 +3794,7 @@
             }
           ],
           "default": null,
-          "description": "Page that opens the case in World-Check One, for a user signed in to it, or null when cancelled."
+          "description": "Page that opens the case in World-Check One, for a user signed in to it. Null when cancelled."
         }
       },
       "required": [

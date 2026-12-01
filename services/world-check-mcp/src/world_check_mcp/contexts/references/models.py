@@ -3,12 +3,12 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import Field
 
+from world_check_mcp.contexts.links import RECORD_PAGE
+
 
 class Profile(BaseModel):
     name: str | None = Field(description="Primary name of the record.")
-    url: str = Field(
-        description="Page that opens the record in World-Check One, for a user signed in to it."
-    )
+    url: str = Field(description=RECORD_PAGE)
     reference_id: str = Field(description="World-Check record reference ID.")
     entity_type: str = Field(description="Entity type, INDIVIDUAL or ORGANISATION.")
     names: list[str] = Field(description="Names on the record, primary first.")
