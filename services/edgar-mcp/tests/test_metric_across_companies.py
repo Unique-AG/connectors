@@ -1,9 +1,11 @@
 from collections.abc import Mapping
+from datetime import date
 
 from fastmcp.exceptions import ToolError
 import pytest
 
 from edgar_mcp.contexts import MetricAcrossCompaniesResult
+from edgar_mcp.contexts.financials.across_companies import _filings_still_open
 from tests.conftest import CallTool
 from tests.fake_sec import FakeSec
 
@@ -112,7 +114,12 @@ async def test_leaves_out_a_bank_whose_contract_revenue_is_its_fees(
     )
 
     assert [row.company.name for row in result.values] == ["Apple Inc."]
-    assert any(note.startswith("Left out as banks: 1 company") for note in result.notes)
+    assert any(
+        note.startswith(
+            "Left out as banks and others whose interest income exceeds contract revenue: 1 company"
+        )
+        for note in result.notes
+    )
 
 
 async def test_reads_per_share_figures_from_their_frame(call_tool: CallTool, sec: FakeSec) -> None:
@@ -180,3 +187,20 @@ async def test_refuses_a_metric_or_period_it_cannot_read(
 ) -> None:
     with pytest.raises(ToolError, match=message):
         await call_tool("get_metric_across_companies", arguments)
+
+
+@pytest.mark.parametrize(
+    ("period", "today", "open_"),
+    [
+        ("CY2025", date(2026, 9, 30), True),
+        ("CY2025", date(2026, 10, 1), False),
+        ("CY2026Q3", date(2026, 12, 31), True),
+        ("CY2026Q3", date(2027, 1, 1), False),
+        ("CY2025Q4I", date(2026, 3, 31), True),
+        ("CY2025Q4I", date(2026, 4, 1), False),
+    ],
+)
+def test_filings_stay_open_three_months_after_a_period(
+    period: str, today: date, open_: bool
+) -> None:
+    assert _filings_still_open(period, today=today) is open_

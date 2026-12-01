@@ -212,6 +212,20 @@ One call gives at most 150 figures, companies × metrics × periods, a statement
 metrics, which keeps an answer near 80 kB. Each company's JSON is parsed in a worker thread: the
 25 largest take about a second.
 
+### How get_metric_across_companies picks a figure
+
+The SEC's frames hold one concept's figure for every company for a calendar period. An alias reads
+one frame per concept, and per company the first of its concepts answers.
+
+- **Part tagged as the whole**: a later concept's figure at least 3 times the first's answers
+  instead, since the first is a part tagged with the wrong concept.
+- **Banks and others**: a company whose answer is a contract-revenue concept that covers fees
+  alone, and whose net interest income is larger, is left out, and the note counts them.
+- **Calendar fit**: the SEC fits each company's own fiscal year or quarter to the calendar period,
+  so a fiscal year ending from late June of that year to late June of the next counts.
+- **Filings still due**: while a period's filing deadline has not passed, a note says companies that
+  have not filed yet are missing.
+
 ## get_filing: reading a filing
 
 `get_filing` reads one filing from its index page and documents on sec.gov, through the same
