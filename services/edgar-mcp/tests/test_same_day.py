@@ -10,6 +10,7 @@ from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream import open_upstream
 from edgar_mcp.upstream import Upstream
+from edgar_mcp.upstream import UpstreamError
 from tests.fake_facts import annual
 from tests.fake_facts import apple_facts
 from tests.fake_facts import concept
@@ -141,6 +142,83 @@ async def test_reads_the_next_page_of_a_full_feed(upstream: Upstream, sec: FakeS
 async def test_skips_a_feed_entry_without_an_accession(upstream: Upstream, sec: FakeSec) -> None:
     feed = current_filings_feed(AMENDMENT).replace(b"accession-number=", b"filing=")
     sec.pages[current_filings_url("10-K")] = feed
+    recent = contexts.RecentFilers()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(320193, NIGHTLY) is None
+
+
+async def test_reads_past_a_full_page_with_a_malformed_entry(
+    upstream: Upstream, sec: FakeSec
+) -> None:
+    others = [
+        ("10-Q", 1_000_000 + n, f"0001000000-26-{n:06}", "2026-11-30T09:00:00-05:00")
+        for n in range(100)
+    ]
+    feed = current_filings_feed(*others).replace(b"accession-number=", b"filing=", 1)
+    sec.pages[current_filings_url("10-Q")] = feed
+    sec.pages[current_filings_url("10-Q", start=100)] = current_filings_feed(
+        ("10-Q", 320193, "0000320193-26-000040", "2026-11-30T08:00:00-05:00")
+    )
+    recent = contexts.RecentFilers()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(320193, NIGHTLY) is not None
+
+
+async def test_ends_the_feed_at_a_page_that_is_no_feed(upstream: Upstream, sec: FakeSec) -> None:
+    others = [
+        ("10-Q", 1_000_000 + n, f"0001000000-26-{n:06}", "2026-11-30T09:00:00-05:00")
+        for n in range(100)
+    ]
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(*others)
+    sec.pages[current_filings_url("10-Q", start=100)] = b"<html>No more filings</html>"
+    recent = contexts.RecentFilers()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(1_000_042, NIGHTLY) is not None
+
+
+async def test_reads_the_feed_again_after_a_first_page_that_is_no_feed(
+    upstream: Upstream, sec: FakeSec
+) -> None:
+    sec.pages[current_filings_url("10-K")] = b"<html>Try again later</html>"
+    recent = contexts.RecentFilers()
+    with pytest.raises(UpstreamError):
+        await recent.poll(upstream=upstream, since=NIGHTLY)
+    sec.pages[current_filings_url("10-K")] = current_filings_feed(AMENDMENT)
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(320193, NIGHTLY) is not None
+
+
+async def test_skips_a_feed_entry_whose_time_does_not_parse(
+    upstream: Upstream, sec: FakeSec
+) -> None:
+    sec.pages[current_filings_url("10-K")] = current_filings_feed(
+        ("10-K", 1_000_001, "0001000001-26-000001", "30 Nov 2026 06:00"),
+        ("10-K", 1_000_002, "0001000002-26-000001", "2026-11-30T06:00:00"),
+        AMENDMENT,
+    )
+    recent = contexts.RecentFilers()
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert recent.filed_after(1_000_001, NIGHTLY) is None
+    assert recent.filed_after(1_000_002, NIGHTLY) is None
+    assert recent.filed_after(320193, NIGHTLY) is not None
+
+
+async def test_leaves_out_a_form_the_feed_was_not_asked_for(
+    upstream: Upstream, sec: FakeSec
+) -> None:
+    sec.pages[current_filings_url("10-K")] = current_filings_feed(
+        ("8-K", 320193, "0000320193-26-000050", "2026-11-30T16:30:00-05:00")
+    )
     recent = contexts.RecentFilers()
 
     await recent.poll(upstream=upstream, since=NIGHTLY)

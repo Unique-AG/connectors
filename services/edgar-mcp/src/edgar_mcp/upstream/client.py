@@ -33,7 +33,7 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
-from edgar_mcp.upstream.current_filings import CurrentFiling
+from edgar_mcp.upstream.current_filings import CurrentFilingsPage
 from edgar_mcp.upstream.current_filings import parse_current_filings
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
@@ -360,21 +360,15 @@ class Upstream:
             return None
         return answer if answer.value.data else None
 
-    async def current_filings(self, form: str, *, start: int = 0) -> Fetched[list[CurrentFiling]]:
-        """The latest filings of `form` and its amendments, newest first, 100 from `start`.
-        Refreshed every 10 minutes.
-        """
-        response = await self.get(
+    async def current_filings(self, form: str, *, start: int) -> Fetched[CurrentFilingsPage]:
+        """The page of the latest filings of `form` from `start`, newest first, kept 10 minutes."""
+        return await self._get(
             "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&owner=include"
             f"&type={form}&start={start}&count={CURRENT_FILINGS_PAGE}&output=atom",
+            partial(_read_current_filings, form),
             kind="current_filings",
             ttl_seconds=_TEN_MINUTES,
         )
-        try:
-            filings = parse_current_filings(response.body)
-        except ValueError as error:
-            raise UpstreamError("Unexpected answer from the SEC: not a feed of filings") from error
-        return Fetched(value=filings, fetched_at=response.fetched_at)
 
     async def company_facts_live(self, cik: int) -> CachedResponse:
         """A company's XBRL facts as the SEC's API serves them now, JSON. Refreshed hourly: for
@@ -665,6 +659,14 @@ def _read_schedule_xml(response: CachedResponse) -> BeneficialOwnershipReport:
         return parse_beneficial_ownership(response.body)
     except ValueError as error:
         raise _NotScheduleXmlError from error
+
+
+def _read_current_filings(form: str, response: CachedResponse) -> Fetched[CurrentFilingsPage]:
+    try:
+        page = parse_current_filings(response.body, form=form)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a feed of filings") from error
+    return Fetched(value=page, fetched_at=response.fetched_at)
 
 
 def _archive(cik: int, accession: str) -> str:

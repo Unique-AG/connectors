@@ -25,33 +25,50 @@ class CurrentFiling(BaseModel):
     accepted: AwareDatetime
 
 
-def parse_current_filings(atom: bytes) -> list[CurrentFiling]:
-    """The feed's filings, newest first. An entry without a filer, form, accession or time is
-    skipped; a body that is no Atom feed is a ValueError.
-    """
+class CurrentFilingsPage(BaseModel):
+    """A page of the feed: its filings of the form asked for, and how many entries it had."""
+
+    entries: int
+    filings: list[CurrentFiling]
+
+
+def parse_current_filings(atom: bytes, *, form: str) -> CurrentFilingsPage:
+    """The page's filings of `form` and its amendments; a ValueError when it is no Atom feed."""
     tree = LexborHTMLParser(atom)
     if not tree.css("feed"):
         raise ValueError("not an Atom feed")
-    filings: list[CurrentFiling] = []
-    for entry in tree.css("entry"):
-        link = _first(entry, "link")
-        category = _first(entry, "category")
-        identifier = _first(entry, "id")
-        updated = _first(entry, "updated")
-        cik = _FILER_CIK.search((link.attributes.get("href") or "") if link else "")
-        accession = _ACCESSION.search(identifier.text() if identifier else "")
-        form = (category.attributes.get("term") or "") if category else ""
-        if not (cik and accession and form and updated):
-            continue
-        filings.append(
-            CurrentFiling(
-                cik=int(cik.group(1)),
-                form=form,
-                accession=accession.group(1),
-                accepted=datetime.fromisoformat(updated.text().strip()),
-            )
-        )
-    return filings
+    entries = tree.css("entry")
+    filings = [
+        filing
+        for entry in entries
+        if (filing := _filing(entry)) is not None and filing.form.startswith(form)
+    ]
+    return CurrentFilingsPage(entries=len(entries), filings=filings)
+
+
+def _filing(entry: LexborNode) -> CurrentFiling | None:
+    """None for an entry without a filer, form, accession or time with its offset."""
+    link = _first(entry, "link")
+    category = _first(entry, "category")
+    identifier = _first(entry, "id")
+    updated = _first(entry, "updated")
+    cik = _FILER_CIK.search((link.attributes.get("href") or "") if link else "")
+    accession = _ACCESSION.search(identifier.text() if identifier else "")
+    form = (category.attributes.get("term") or "") if category else ""
+    accepted = _time(updated.text().strip()) if updated else None
+    if not (cik and accession and form and accepted):
+        return None
+    return CurrentFiling(
+        cik=int(cik.group(1)), form=form, accession=accession.group(1), accepted=accepted
+    )
+
+
+def _time(text: str) -> datetime | None:
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else None
 
 
 def _first(entry: LexborNode, selector: str) -> LexborNode | None:

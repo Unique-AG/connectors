@@ -10,6 +10,7 @@ from edgar_mcp.upstream.client import SEARCH_WINDOW
 from edgar_mcp.upstream.client import Upstream
 from edgar_mcp.upstream.client import UpstreamError
 from edgar_mcp.upstream.current_filings import CurrentFiling
+from edgar_mcp.upstream.current_filings import CurrentFilingsPage
 from edgar_mcp.upstream.filing_index import FilingDocument
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_summary import FilingReport
@@ -42,6 +43,7 @@ __all__ = [
     "BeneficialOwnershipReport",
     "CompanyTicker",
     "CurrentFiling",
+    "CurrentFilingsPage",
     "EntityHit",
     "Fetched",
     "FilingColumns",

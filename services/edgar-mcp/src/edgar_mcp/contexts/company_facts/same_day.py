@@ -15,7 +15,9 @@ from edgar_mcp.contexts.company_facts.settings import CompanyFactsSettings
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream import CURRENT_FILINGS_PAGE
 from edgar_mcp.upstream import CurrentFiling
+from edgar_mcp.upstream import CurrentFilingsPage
 from edgar_mcp.upstream import Upstream
+from edgar_mcp.upstream import UpstreamError
 
 _logger = logging.getLogger(__name__)
 # Each matches its amendments, and `10-K` a transition report's `10-KT`.
@@ -42,19 +44,30 @@ class RecentFilers:
         """Replaces the list with the filings the SEC's feed holds from after `since`."""
         latest: dict[int, CurrentFiling] = {}
         for form in FINANCIAL_FORMS:
-            for page in range(_MAX_PAGES):
-                filings = (
-                    await upstream.current_filings(form, start=page * CURRENT_FILINGS_PAGE)
-                ).value
-                for filing in filings:
+            for number in range(_MAX_PAGES):
+                page = await _page(upstream, form=form, number=number)
+                if page is None:
+                    break
+                for filing in page.filings:
                     known = latest.get(filing.cik)
                     if filing.accepted > since and (
                         known is None or filing.accepted > known.accepted
                     ):
                         latest[filing.cik] = filing
-                if len(filings) < CURRENT_FILINGS_PAGE or filings[-1].accepted <= since:
+                oldest = min((filing.accepted for filing in page.filings), default=None)
+                if page.entries < CURRENT_FILINGS_PAGE or (oldest and oldest <= since):
                     break
         self._latest = latest
+
+
+async def _page(upstream: Upstream, *, form: str, number: int) -> CurrentFilingsPage | None:
+    """The feed's page `number` of `form`; None past its end, where the SEC answers no feed."""
+    try:
+        return (await upstream.current_filings(form, start=number * CURRENT_FILINGS_PAGE)).value
+    except UpstreamError:
+        if number == 0:
+            raise
+        return None
 
 
 async def keep_recent_filers(
