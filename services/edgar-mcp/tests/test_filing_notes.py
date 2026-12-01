@@ -128,3 +128,15 @@ async def test_says_when_a_10_k_lists_no_notes(call_tool: CallTool, sec: FakeSec
     assert "lists no notes to the financial statements" in str(listing.notes)
     assert asked.reason == "section_not_found"
     assert "lists no notes to the financial statements" in str(asked.notes)
+
+
+async def test_finds_a_phrase_in_a_note_and_opens_its_page(call_tool: CallTool) -> None:
+    found = await read(call_tool, accession=TEN_K, section="note:2", find="by category")
+    [match] = found.matches
+    opened = await read(call_tool, accession=TEN_K, cursor=match.cursor)
+
+    assert match.section == "note:2"
+    assert match.url == f"{FOLDER}/R6.htm"
+    assert [page.title for page in opened.pages] == [
+        "Apple Inc. 10-K, 2026-11-03, notes to the financial statements: Revenue"
+    ]
