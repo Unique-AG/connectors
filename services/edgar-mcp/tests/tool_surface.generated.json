@@ -315,7 +315,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List who reported owning over 5% of a company on Schedule 13D or 13G, largest stake first.",
+    "description": "List each 5% holder's latest Schedule 13D or 13G on a company, an exit too, largest first.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

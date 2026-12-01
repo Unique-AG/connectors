@@ -32,7 +32,7 @@ async def get_beneficial_owners(
     limit: Annotated[int, Field(ge=1, le=25, description="How many holders to list.")] = 20,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.GetBeneficialOwnersResult:
-    """List who reported owning over 5% of a company on Schedule 13D or 13G, largest stake first."""
+    """List each 5% holder's latest Schedule 13D or 13G on a company, an exit too, largest first."""
     try:
         return await contexts.get_beneficial_owners(
             upstream=upstream,

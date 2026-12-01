@@ -40,7 +40,7 @@ class _Read(BaseModel):
 async def get_beneficial_owners(
     *, upstream: Upstream, company: str, since: date | None, limit: int
 ) -> GetBeneficialOwnersResult:
-    """The latest Schedule 13D or 13G of each holder of the company, from the newest 25."""
+    """Each holder's latest Schedule 13D or 13G, of at most 25 read, other filers' filings first."""
     listed = await list_filings(
         upstream=upstream,
         company=company,
