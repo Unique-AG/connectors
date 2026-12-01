@@ -218,6 +218,7 @@ def _quarter_from_year_to_date(durations: list[Fact], *, end: date) -> _Differen
         fact
         for fact in durations
         if fact.start == whole.start
+        and fact.form in QUARTERLY_FORMS
         and fact.end < end
         and _days(fact) in _EARLIER_YEAR_TO_DATE_DAYS
         and (end - fact.end).days in QUARTER_DAYS

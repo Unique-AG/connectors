@@ -161,6 +161,50 @@ async def test_derives_quarterly_cash_flows_from_the_year_to_date_figures(
     ]
 
 
+async def test_subtracts_only_a_10_q_s_year_to_date_figure_from_the_next_10_q_s(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    accession, _ = TEN_QS["2026-03-28"]
+    eight_k = fact(
+        "2026-03-28",
+        82_627_000_000,
+        "0000320193-26-000015",
+        start="2025-09-28",
+        form="8-K",
+        filed="2026-06-15",
+    )
+    cash_flows = [
+        quarter("2025-12-27", 53_925_000_000, start="2025-09-28"),
+        quarter("2026-03-28", 82_627_000_000, start="2025-09-28"),
+        eight_k,
+        quarter("2026-06-27", 116_996_000_000, start="2025-09-28"),
+    ]
+    load(
+        persistence,
+        apple_facts(
+            NetCashProvidedByUsedInOperatingActivities=concept(
+                "Operating cash flow", "USD", cash_flows
+            )
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials",
+        {
+            "companies": ["AAPL"],
+            "metrics": ["operating_cash_flow"],
+            "period_type": "quarterly",
+            "periods": 3,
+        },
+    )
+
+    assert derivations(result)[0] == (
+        "2026-06-27",
+        34_369_000_000,
+        f"9 months to 2026-06-27 − 6 months to 2026-03-28 from {accession}",
+    )
+
+
 async def test_gives_the_trailing_twelve_months_as_four_quarters_or_the_fiscal_year(
     call_tool: CallTool,
 ) -> None:
