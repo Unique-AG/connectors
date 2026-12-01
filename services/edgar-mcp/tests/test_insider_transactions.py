@@ -216,7 +216,26 @@ async def test_keeps_the_whole_answer_under_the_size_cap_not_only_its_rows(
 
     result = await read(call_tool)
 
-    assert len(result.model_dump_json()) <= 80_000
+    assert len(result.model_dump_json().encode()) <= 80_000
+    assert [filing.accession for filing in result.filings] == accessions[:1]
+    assert result.next_cursor is not None
+
+
+async def test_measures_the_size_cap_in_bytes_not_characters(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    accessions = [f"0001140361-26-0500{number:02}" for number in range(2)]
+    sec.serve_apple([insider_filing_row(accession, "2026-11-25", "4") for accession in accessions])
+    # Two forms of 20,000 characters each, 60,000 bytes in UTF-8.
+    rows = [stock_row("2026-11-21", "S", "10", price="250", acquired="D", footnotes=("F1",))]
+    for accession in accessions:
+        sec.pages[ownership_url(accession)] = ownership_xml(
+            form="4", owners=[CFO], rows=rows, footnotes={"F1": "\u20ac" * 20_000}
+        )
+
+    result = await read(call_tool)
+
+    assert len(result.model_dump_json().encode()) <= 80_000
     assert [filing.accession for filing in result.filings] == accessions[:1]
     assert result.next_cursor is not None
 

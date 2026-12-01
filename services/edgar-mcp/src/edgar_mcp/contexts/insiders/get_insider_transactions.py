@@ -53,7 +53,7 @@ async def get_insider_transactions(
     keep = len(_within_size_cap(candidates))
     while True:
         result = _result(read, answered=candidates[:keep])
-        if keep <= 1 or len(result.model_dump_json()) <= _MAX_ANSWER_BYTES:
+        if keep <= 1 or len(result.model_dump_json().encode()) <= _MAX_ANSWER_BYTES:
             return result
         keep -= 1
 
@@ -118,8 +118,8 @@ class _ReadFiling(BaseModel):
         )
 
     def size(self) -> int:
-        return sum(len(row.model_dump_json()) for row in self.transactions) + (
-            len(self.record.model_dump_json()) if self.record is not None else 0
+        return sum(len(row.model_dump_json().encode()) for row in self.transactions) + (
+            len(self.record.model_dump_json().encode()) if self.record is not None else 0
         )
 
 

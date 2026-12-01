@@ -370,7 +370,7 @@ cursor, so filings filed on the same day are neither repeated nor skipped.
 - Each row is one citation: its title names the insiders, code, shares and date, and is unique
   with its link, the form's URL, which together make the citation. `filings` holds each form once, with its insiders, remarks and the texts of the
   footnotes its rows point to.
-- Above about 80 kB, measured on the whole answer, it stops at the last whole form under it, with
+- Above about 80 kB, measured in UTF-8 bytes on the whole answer, it stops at the last whole form under it, with
   `next_cursor` and a note. The forms it read past that point are cached, so the next call reads them without a
   request.
 - A form in which the company is the insider, not the issuer, is left out and counted in the notes.
