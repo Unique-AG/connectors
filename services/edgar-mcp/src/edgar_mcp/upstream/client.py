@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from contextlib import AsyncExitStack
+from datetime import date
 from datetime import datetime
 from datetime import UTC
 from email.utils import parsedate_to_datetime
@@ -33,10 +34,12 @@ from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.responses import CompanyTicker
+from edgar_mcp.upstream.responses import EntityPage
 from edgar_mcp.upstream.responses import Fetched
 from edgar_mcp.upstream.responses import FilingColumns
 from edgar_mcp.upstream.responses import FundTicker
 from edgar_mcp.upstream.responses import FundTickersFile
+from edgar_mcp.upstream.responses import SearchPage
 from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.settings import UpstreamSettings
 
@@ -60,6 +63,12 @@ _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
 _SUBMISSIONS = TypeAdapter(Submissions)
 _FILING_COLUMNS = TypeAdapter(FilingColumns)
+_SEARCH_PAGE = TypeAdapter(SearchPage)
+_ENTITY_PAGE = TypeAdapter(EntityPage)
+_SEARCH_URL = "https://efts.sec.gov/LATEST/search-index"
+# Full-text search pages 100 documents at a time, and none past the 10,000th.
+SEARCH_PAGE_SIZE = 100
+SEARCH_WINDOW = 10_000
 
 
 class UpstreamError(ToolError):
@@ -148,6 +157,45 @@ class Upstream:
             _read_filing_index,
             kind="filing_index",
             ttl_seconds=_YEAR,
+        )
+
+    async def full_text_search(
+        self,
+        query: str,
+        *,
+        ciks: list[int],
+        forms: list[str],
+        since: date | None,
+        until: date | None,
+        offset: int,
+    ) -> Fetched[SearchPage]:
+        """A page of full-text search from `offset`, kept 30 min."""
+        assert offset % SEARCH_PAGE_SIZE == 0 and 0 <= offset < SEARCH_WINDOW, offset
+        parameters = [("q", query)]
+        if ciks:
+            parameters.append(("ciks", ",".join(f"{cik:010}" for cik in sorted(ciks))))
+        if forms:
+            parameters.append(("forms", ",".join(sorted(forms))))
+        assert until or not since, "the caller fixes an open end date"
+        if until:
+            parameters.append(("startdt", (since or date(2001, 1, 1)).isoformat()))
+            parameters.append(("enddt", until.isoformat()))
+        if offset:
+            parameters.append(("from", str(offset)))
+        return await self.get_json(
+            str(httpx2.URL(_SEARCH_URL, params=parameters)),
+            _SEARCH_PAGE,
+            kind="full_text_search",
+            ttl_seconds=_HALF_HOUR,
+        )
+
+    async def entity_search(self, name: str) -> Fetched[EntityPage]:
+        """The 10 filers whose name best matches every word of `name`, kept for a day."""
+        return await self.get_json(
+            str(httpx2.URL(_SEARCH_URL, params={"keysTyped": name})),
+            _ENTITY_PAGE,
+            kind="entity_search",
+            ttl_seconds=_DAY,
         )
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:

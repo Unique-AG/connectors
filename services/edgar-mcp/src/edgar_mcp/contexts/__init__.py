@@ -22,6 +22,10 @@ from edgar_mcp.contexts.financials import GetFinancialsResult
 from edgar_mcp.contexts.financials import PeriodType
 from edgar_mcp.contexts.financials import TooManyValuesError
 from edgar_mcp.contexts.financials import UnknownMetricError
+from edgar_mcp.contexts.search import MixedFormsError
+from edgar_mcp.contexts.search import search_filings
+from edgar_mcp.contexts.search import SearchFilingsResult
+from edgar_mcp.contexts.search import SearchUnavailableError
 
 __all__ = [
     "CompanyFactsSettings",
@@ -34,9 +38,12 @@ __all__ = [
     "GetFinancialsResult",
     "InvalidCursorError",
     "ListFilingsResult",
+    "MixedFormsError",
     "NotReadableError",
     "PhraseNotSearchableError",
     "PeriodType",
+    "SearchFilingsResult",
+    "SearchUnavailableError",
     "TooManyValuesError",
     "UnknownMetricError",
     "find_company",
@@ -46,4 +53,5 @@ __all__ = [
     "keep_company_facts_loaded",
     "list_filings",
     "load_company_facts_when_due",
+    "search_filings",
 ]

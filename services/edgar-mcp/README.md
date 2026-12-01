@@ -195,7 +195,11 @@ take, and its records carry no link.
   the query, then one that contains it. Case and punctuation are ignored. A fund's share-class
   ticker matches too, and since the SEC lists no fund names, a fund is named after the trust that
   files for it.
-- At most 10 filers are answered, and a note says when more matched.
+- Unless a ticker or CIK matched exactly, or more than 10 listed filers matched, the SEC's name
+  lookup (EDGAR full-text search's `keysTyped`) adds filers without a listed ticker, such as
+  investment managers, private companies and people, after the listed ones. It gives at most 10.
+- At most 10 filers are answered. A note says when more matched, when filers without a ticker
+  were not searched, and when the name lookup failed.
 
 ## list_filings: a company's filings
 
@@ -219,6 +223,41 @@ filing dates.
   older pages were not read.
 - A filing's `items` are the 8-K items it reports, with a null `title` for a code the SEC's 8-K
   table doesn't list. Other forms' codes, such as a Form D's exemptions, are left out.
+
+## search_filings: full-text search
+
+`search_filings` reads EDGAR full-text search (`efts.sec.gov`), which covers filings since 2001.
+The server registers it only when `MCP_TOOLS` lists it.
+
+- `query`: `"a phrase"` in quotes, `OR` between alternatives, `-word` to leave one out; every
+  other word must occur.
+- A hit is a document, the main one or an exhibit, most relevant first, not newest first. The SEC
+  pages 100 at a time and only the first 10,000: past that `total_is_exact` is false and a note
+  says to narrow the search. A call answers at most 50 hits.
+- `companies` matches any entity a filing lists, so an insider's Form 4 or a holder's Schedule 13G
+  about the company comes back too. A hit's `company` is the asked company the filing lists;
+  without `companies` it is the first entity the SEC lists, which can be the insider, the holder
+  or the subject company. `filers` lists every entity, with `role` null, since the search does not
+  say which filed. The ticker comes from the SEC's ticker file by CIK, and the name is the one the
+  search lists, without the tickers it adds.
+- `forms` matches a form's amendments too. A form listed with its own amendment (`10-K` and
+  `10-K/A`) is searched as the form alone, since the SEC would otherwise answer the amendments
+  only. An amendment listed with another form (`10-K` and `8-K/A`) is refused: the SEC answers
+  nothing for it.
+- With `since` and no `until`, the search ends on the day, in UTC, of its first page, and its
+  cursor keeps that day.
+- An XML document (Forms 3, 4 and 5, Schedules 13D and 13G, N-PORT) is cited by the page the SEC
+  renders from it, and `document` stays the raw file, which `get_filing` reads.
+- The cursor holds the next offset, the end date and a fingerprint of the search, never the
+  query.
+- A failed search answers that the search is unavailable, never `no_matches`.
+- Search pages are cached 30 minutes and name lookups 24 hours, in `sec_response_cache`. The typed
+  query or name sits in plain text in the cache key, which is the URL, and in the cached body,
+  where the SEC repeats it, until it expires and the next cull, at most 15 minutes later. No log
+  line or span carries it: the tool traces no arguments, raises an argument error `from None`,
+  and the SEC error warning logs only the kind, status, host, content type and body size. A
+  failed search answers a `ToolError` raised `from None`, so the SEC error under it, whose URL
+  holds the query, is in no exception chain a log line or span could carry.
 
 ## Routes
 

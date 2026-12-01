@@ -3,6 +3,7 @@
 from datetime import date
 from typing import Annotated, ClassVar
 
+from pydantic import AfterValidator
 from pydantic import AliasChoices
 from pydantic import AwareDatetime
 from pydantic import BaseModel
@@ -17,6 +18,10 @@ def _empty_as_none(value: object) -> object:
 
 
 OptionalDate = Annotated[date | None, BeforeValidator(_empty_as_none)]
+
+
+def _decimal_only(ciks: list[str]) -> list[str]:
+    return [cik for cik in ciks if cik.isascii() and cik.isdecimal()]
 
 
 class _SecModel(BaseModel):
@@ -91,3 +96,63 @@ class Submissions(_SecModel):
     sic_description: str | None = None
     fiscal_year_end: str | None = None
     filings: SubmissionsFilings
+
+
+class SearchTotal(BaseModel):
+    value: int
+    relation: str = Field(description="`eq` when `value` is exact, `gte` past 10,000.")
+
+
+class SearchSource(BaseModel):
+    """What full-text search keeps of a matching document. The SEC's names, in snake case."""
+
+    # A malformed CIK is dropped, so a hit left without one is skipped rather than failing.
+    ciks: Annotated[list[str], AfterValidator(_decimal_only)]
+    display_names: list[str]
+    form: str
+    file_type: str | None = None
+    file_description: str | None = None
+    xsl: str | None = None
+    file_date: date
+    period_ending: OptionalDate = None
+    items: list[str] = []
+
+
+class SearchHit(BaseModel):
+    id: str = Field(
+        alias="_id",
+        description="`{accession}:{file}`, e.g. `0000320193-26-000026:aapl-20260926.htm`.",
+    )
+    source: SearchSource = Field(alias="_source")
+
+
+class SearchHits(BaseModel):
+    total: SearchTotal
+    hits: list[SearchHit]
+
+
+class SearchPage(BaseModel):
+    """A page of up to 100 documents from EDGAR full-text search, most relevant first."""
+
+    hits: SearchHits
+
+
+class EntitySource(BaseModel):
+    entity: str = Field(description="The name, with its tickers in brackets when it has any.")
+    tickers: str | None = None
+
+
+class EntityHit(BaseModel):
+    cik: int = Field(alias="_id")
+    source: EntitySource = Field(alias="_source")
+
+
+class EntityHits(BaseModel):
+    total: SearchTotal
+    hits: list[EntityHit]
+
+
+class EntityPage(BaseModel):
+    """The SEC's name lookup: the 10 filers that best match, people included."""
+
+    hits: EntityHits

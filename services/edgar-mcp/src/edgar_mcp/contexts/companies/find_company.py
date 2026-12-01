@@ -9,14 +9,16 @@ from edgar_mcp.contexts.companies.models import CompanyRef
 from edgar_mcp.contexts.companies.resolve_company import fund_with_ticker
 from edgar_mcp.contexts.companies.resolve_company import normalize_ticker
 from edgar_mcp.upstream import CompanyTicker
+from edgar_mcp.upstream import EntityHit
 from edgar_mcp.upstream import Upstream
+from edgar_mcp.upstream import UpstreamError
 
 _MAX_MATCHES = 10
 _PUNCTUATION = re.compile(r"[^0-9a-z]+")
 
 
 async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
-    """Companies and funds whose ticker, CIK or name matches `query`, best first."""
+    """Companies, funds and filers without a ticker that match `query`, best first."""
     ranked = _rank_companies((await upstream.company_tickers()).value, query=query)
     if not ranked or ranked[0][0] is not _Rank.TICKER:
         fund = await _fund_match(upstream=upstream, ticker=normalize_ticker(query))
@@ -24,14 +26,50 @@ async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
             ranked.insert(0, (_Rank.TICKER, fund))
     matches = [match for _, match in ranked]
     notes: list[str] = []
-    if not matches:
-        notes.append(
-            "Nothing matched. Only companies and funds with a listed ticker are searched: try "
-            "another spelling, the ticker or the CIK."
-        )
-    elif len(matches) > _MAX_MATCHES:
+    listed_too_many = len(matches) > _MAX_MATCHES
+    lookup_failed = False
+    if not listed_too_many and (not ranked or ranked[0][0] > _Rank.CIK):
+        listed = {match.company.cik for match in matches}
+        try:
+            looked_up = (await upstream.entity_search(query)).value.hits
+        except UpstreamError:
+            lookup_failed = True
+            notes.append(
+                "The SEC's name lookup is unavailable, so only filers with a listed ticker were "
+                "searched. Try again shortly."
+            )
+        else:
+            matches += [_filer(hit) for hit in looked_up.hits if hit.cik not in listed]
+            if looked_up.total.value > len(looked_up.hits):
+                notes.append(
+                    f"The SEC's name lookup found {looked_up.total.value} filers and gives the "
+                    f"best {len(looked_up.hits)}. Add more of the name to narrow it."
+                )
+    if len(matches) > _MAX_MATCHES:
         notes.append(f"{len(matches)} filers matched; the best {_MAX_MATCHES} are listed.")
+    if listed_too_many:
+        notes.append(
+            "Filers without a listed ticker were not searched: add more of the name to include "
+            "them."
+        )
+    if not matches and not lookup_failed:
+        notes.append("Nothing matched. Try another spelling, the full name, the ticker or the CIK.")
     return FindCompanyResult(companies=matches[:_MAX_MATCHES], notes=notes)
+
+
+def _filer(hit: EntityHit) -> CompanyMatch:
+    tickers = hit.source.tickers
+    name = hit.source.entity
+    if tickers:
+        name = name.removesuffix(f"({tickers})").strip()
+    return CompanyMatch(
+        company=CompanyRef(
+            cik=hit.cik,
+            name=name,
+            ticker=normalize_ticker(tickers.split(",")[0]) if tickers else None,
+        ),
+        kind=FilerKind.COMPANY if tickers else FilerKind.FILER,
+    )
 
 
 def _rank_companies(
@@ -95,6 +133,7 @@ class _Rank(IntEnum):
 class FilerKind(StrEnum):
     COMPANY = "company"
     FUND = "fund"
+    FILER = "filer"
 
 
 class CompanyMatch(BaseModel):
@@ -103,7 +142,8 @@ class CompanyMatch(BaseModel):
     )
     kind: FilerKind = Field(
         description="`company` for a listed company, `fund` for a mutual fund or ETF share "
-        "class, whose `company` is the trust that files for it."
+        "class, whose `company` is the trust that files for it, `filer` for any other filer "
+        "without a listed ticker, such as an investment manager, a private company or a person."
     )
     series_id: str | None = Field(
         default=None, description="For a fund, the SEC's id of the fund, e.g. `S000002848`."

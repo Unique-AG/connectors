@@ -1,4 +1,5 @@
 from fastmcp.exceptions import ToolError
+import httpx2
 import pytest
 
 from tests.conftest import CallTool
@@ -87,9 +88,101 @@ async def test_says_nothing_matched_without_raising(call_tool: CallTool) -> None
 
     assert result["companies"] == []
     assert result["notes"] == [
-        "Nothing matched. Only companies and funds with a listed ticker are searched: try "
-        "another spelling, the ticker or the CIK."
+        "Nothing matched. Try another spelling, the full name, the ticker or the CIK."
     ]
+
+
+async def test_finds_a_filer_without_a_ticker_by_its_name(call_tool: CallTool) -> None:
+    result = await call_tool("find_company", {"query": "Bridgewater Associates"})
+
+    assert names(result) == [
+        ("Bridgewater Associates, LP", None, "filer"),
+        ("Bridgewater Associates Holdings, LLC", None, "filer"),
+    ]
+    assert result["companies"][0]["company"]["cik"] == 1350694  # pyright: ignore[reportIndexIssue]
+
+
+async def test_lists_filers_without_a_ticker_after_listed_companies(call_tool: CallTool) -> None:
+    result = await call_tool("find_company", {"query": "Bridgewater"})
+
+    assert names(result) == [
+        ("Bridgewater Bancshares Inc", "BWB", "company"),
+        ("BRIDGEWATER B A JR", None, "filer"),
+    ]
+    assert result["notes"] == [
+        "The SEC's name lookup found 83 filers and gives the best 2. Add more of the name to "
+        "narrow it."
+    ]
+
+
+async def test_skips_the_name_lookup_for_an_exact_ticker(call_tool: CallTool, sec: FakeSec) -> None:
+    await call_tool("find_company", {"query": "AAPL"})
+
+    assert not [request for request in sec.requests if request.url.host == "efts.sec.gov"]
+
+
+async def test_answers_listed_companies_when_the_name_lookup_fails(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.lookup_failure = httpx2.Response(503)
+
+    result = await call_tool("find_company", {"query": "Bridgewater"})
+
+    assert names(result) == [("Bridgewater Bancshares Inc", "BWB", "company")]
+    assert "name lookup is unavailable" in str(result["notes"])
+
+
+async def test_says_only_that_the_name_lookup_failed_when_no_listed_filer_matched(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.lookup_failure = httpx2.Response(503)
+
+    result = await call_tool("find_company", {"query": "Northwind Holdings"})
+
+    assert result["companies"] == []
+    assert result["notes"] == [
+        "The SEC's name lookup is unavailable, so only filers with a listed ticker were "
+        "searched. Try again shortly."
+    ]
+
+
+async def test_counts_listed_and_looked_up_filers_together_before_cutting_to_ten(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.search.entities["bridgewater"] = [
+        {"_id": str(2_000_000 + number), "_source": {"entity": f"BRIDGEWATER FUND {number}"}}
+        for number in range(10)
+    ]
+
+    result = await call_tool("find_company", {"query": "Bridgewater"})
+
+    assert len(names(result)) == 10
+    assert names(result)[0] == ("Bridgewater Bancshares Inc", "BWB", "company")
+    notes = result["notes"]
+    assert isinstance(notes, list)
+    assert "11 filers matched; the best 10 are listed." in notes
+
+
+async def test_says_filers_without_a_ticker_were_not_searched_when_many_listed_ones_match(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.answers["https://www.sec.gov/files/company_tickers.json"] = lambda: {
+        str(number): {
+            "cik_str": 3_000_000 + number,
+            "ticker": f"NW{number}",
+            "title": f"Northwind {number}",
+        }
+        for number in range(12)
+    }
+
+    result = await call_tool("find_company", {"query": "Northwind"})
+
+    assert len(names(result)) == 10
+    assert result["notes"] == [
+        "12 filers matched; the best 10 are listed.",
+        "Filers without a listed ticker were not searched: add more of the name to include them.",
+    ]
+    assert not [request for request in sec.requests if request.url.host == "efts.sec.gov"]
 
 
 async def test_refuses_an_empty_query(call_tool: CallTool) -> None:
