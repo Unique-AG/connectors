@@ -10,12 +10,14 @@ from world_check_mcp.upstream import next_page
 from world_check_mcp.upstream import PaginationReferenceRequestInput
 from world_check_mcp.upstream import ResultsFilterRequestInput
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(arguments=("case", "limit", "page_reference"), result=lambda r: {"matches": len(r.matches)})
 async def get_case_results(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     case: str,
     limit: int = 50,
     page_reference: str | None = None,
@@ -37,13 +39,17 @@ async def get_case_results(
     )
     return CaseResults(
         case_system_id=resolved.case_system_id,
+        case_name=resolved.name,
+        matches_page=web_app.matches_page(resolved.case_system_id),
         matches=[
             Match(
                 result_id=result.result_id,
+                name=result.matched_term,
                 reference_id=result.reference_id,
                 provider_type=result.provider_type,
                 match_strength=result.match_strength,
                 submitted_term=result.submitted_term,
+                url=web_app.record_page(result.reference_id) if result.reference_id else None,
             )
             for result in found.results
         ],

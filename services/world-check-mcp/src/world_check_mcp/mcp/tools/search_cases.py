@@ -9,8 +9,10 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import GroupId
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 Expression = Annotated[
     str, Field(min_length=1, max_length=8000, description="LSEG FIQL expression.")
@@ -51,10 +53,12 @@ async def search_cases(
     limit: PageSize = 25,
     page_reference: PageReference = None,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.CasePage:
     try:
         return await contexts.search_cases(
             upstream=upstream,
+            web_app=web_app,
             group_id=group_id,
             query=query,
             expression=expression,

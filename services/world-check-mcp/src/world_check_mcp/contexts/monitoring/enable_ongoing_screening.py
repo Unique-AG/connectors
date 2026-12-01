@@ -7,10 +7,13 @@ from world_check_mcp.upstream import CaseSystemId
 from world_check_mcp.upstream import TOGGLE_ONGOING_SCREENING
 from world_check_mcp.upstream import ToggleOngoingScreeningByProviderTypesRequest
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(arguments=("case",), result=lambda r: {"enabled": r.enabled})
-async def enable_ongoing_screening(*, upstream: Upstream, case: str) -> OngoingScreening:
+async def enable_ongoing_screening(
+    *, upstream: Upstream, web_app: WebApp, case: str
+) -> OngoingScreening:
     """Turn on WATCHLIST monitoring. An HTTP 200 body lists the cases LSEG did not update."""
     found = await get_case(upstream=upstream, case=case)
     result = await upstream.call(
@@ -30,6 +33,7 @@ async def enable_ongoing_screening(*, upstream: Upstream, case: str) -> OngoingS
     if not failed_cases and not summary_rules_out_success:
         return OngoingScreening(
             case_system_id=found.case_system_id,
+            url=web_app.case_page(found.case_system_id),
             enabled=True,
             provider_type="WATCHLIST",
             failures=[],
@@ -41,6 +45,7 @@ async def enable_ongoing_screening(*, upstream: Upstream, case: str) -> OngoingS
     ]
     return OngoingScreening(
         case_system_id=found.case_system_id,
+        url=web_app.case_page(found.case_system_id),
         enabled=False,
         provider_type="WATCHLIST",
         failures=failures or ["LSEG did not enable monitoring."],

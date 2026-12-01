@@ -81,6 +81,7 @@ from world_check_mcp.upstream.queries import primary_name
 from world_check_mcp.upstream.queries import ResultWire
 from world_check_mcp.upstream.queries import SEARCH_CASES
 from world_check_mcp.upstream.settings import UpstreamSettings
+from world_check_mcp.upstream.web_app import WebApp
 
 __all__ = [
     "CaseBulkOngoingScreeningRequestInput",
@@ -148,6 +149,7 @@ __all__ = [
     "SortCriterionInput",
     "StatusResolutionField",
     "WatchlistResults",
+    "WebApp",
     "TOGGLE_ONGOING_SCREENING",
     "ToggleOngoingScreeningByProviderTypesRequest",
     "Upstream",

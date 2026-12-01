@@ -470,6 +470,7 @@ def _world_check(request: httpx2.Request) -> httpx2.Response:
                         "providerType": "WATCHLIST",
                         "matchStrength": "EXACT",
                         "submittedTerm": "Ada Lovelace",
+                        "matchedTerm": "Ada King",
                     }
                 ],
                 "pagination": {"pageReferences": {}},
@@ -541,7 +542,12 @@ def _world_check(request: httpx2.Request) -> httpx2.Response:
             200,
             _screened(
                 [
-                    {"resultId": "r1", "referenceId": "e_1", "providerType": "WATCHLIST"},
+                    {
+                        "resultId": "r1",
+                        "referenceId": "e_1",
+                        "providerType": "WATCHLIST",
+                        "matchedTerm": "Ada King",
+                    },
                     {"resultId": "r2", "referenceId": "e_2", "providerType": "WATCHLIST"},
                 ]
             ),
@@ -872,6 +878,15 @@ async def test_get_case_resolves_an_external_id_after_the_internal_lookup_misses
     assert details["matched_by"] == "case_id"
 
 
+async def test_get_case_links_the_case_page_of_the_resolved_case() -> None:
+    async with Client(_server()) as client:
+        result = await client.call_tool("get_case", {"case": "ext-1"})
+
+    details = result.structured_content
+    assert details is not None
+    assert details["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fsummary")
+
+
 async def test_get_case_reports_an_internal_id_match() -> None:
     async with Client(_server()) as client:
         result = await client.call_tool("get_case", {"case": "sys-1"})
@@ -908,24 +923,46 @@ async def test_get_profile_uses_the_record_reference_id() -> None:
     assert profile["categories"] == ["PEP"]
 
 
-async def test_get_profile_is_titled_by_the_primary_name_and_links_its_first_source_page() -> None:
+def _world_check_one(route: str) -> str:
+    return (
+        "https://risk.lseg.com/#/accelus/fsp/"
+        "%7B%22location%22%3A%22%3Flocale%3Den-US%23%2Ffsp%2F" + route + "%22%7D"
+    )
+
+
+async def test_get_profile_is_titled_by_the_primary_name_and_links_its_world_check_one_page() -> (
+    None
+):
     async with Client(_server()) as client:
         result = await client.call_tool("get_profile", {"reference_id": "e_1"})
 
     profile = result.structured_content
     assert profile is not None
     assert profile["name"] == "Ada Lovelace"
-    assert profile["url"] == "https://registry.example.org/officials/e_1"
+    assert profile["url"] == _world_check_one("quickid%2Fe_1")
 
 
-async def test_get_profile_has_no_link_when_lseg_cites_no_source_page() -> None:
+async def test_get_profile_lists_the_http_source_pages_lseg_cites() -> None:
+    async with Client(_server()) as client:
+        result = await client.call_tool("get_profile", {"reference_id": "e_1"})
+
+    profile = result.structured_content
+    assert profile is not None
+    assert profile["source_pages"] == [
+        "https://registry.example.org/officials/e_1",
+        "https://news.example.com/2026/ada-lovelace-appointed",
+    ]
+
+
+async def test_get_profile_links_its_page_when_lseg_cites_no_source_page() -> None:
     async with Client(_server()) as client:
         result = await client.call_tool("get_profile", {"reference_id": "e_2"})
 
     profile = result.structured_content
     assert profile is not None
     assert profile["name"] == "Grace Hopper"
-    assert profile["url"] is None
+    assert profile["url"] == _world_check_one("quickid%2Fe_2")
+    assert profile["source_pages"] == []
 
 
 async def test_get_profile_prefers_a_primary_name_part_to_an_aka_full_name() -> None:
@@ -937,13 +974,13 @@ async def test_get_profile_prefers_a_primary_name_part_to_an_aka_full_name() -> 
     assert profile["name"] == "Grace"
 
 
-async def test_get_profile_links_a_source_page_whose_scheme_is_uppercase() -> None:
+async def test_get_profile_lists_a_source_page_whose_scheme_is_uppercase() -> None:
     async with Client(_server()) as client:
         result = await client.call_tool("get_profile", {"reference_id": "e_3"})
 
     profile = result.structured_content
     assert profile is not None
-    assert profile["url"] == "HTTPS://registry.example.org/officials/e_3"
+    assert profile["source_pages"] == ["HTTPS://registry.example.org/officials/e_3"]
 
 
 def _texts(result: CallToolResult) -> list[TextContent]:
@@ -969,6 +1006,7 @@ async def test_list_cases_filters_to_the_group() -> None:
     page = result.structured_content
     assert page is not None
     assert page["cases"][0]["case_system_id"] == "sys-1"
+    assert page["cases"][0]["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fsummary")
     assert page["next_page"] == "page-2"
 
 
@@ -1018,6 +1056,18 @@ async def test_get_case_results_resolves_an_external_case_id() -> None:
     assert results is not None
     assert results["case_system_id"] == "sys-1"
     assert results["matches"][0]["reference_id"] == "e_1"
+    assert results["matches"][0]["url"] == _world_check_one("quickid%2Fe_1")
+
+
+async def test_get_case_results_names_each_match_and_links_the_case_matches() -> None:
+    async with Client(_server()) as client:
+        result = await client.call_tool("get_case_results", {"case": "sys-1"})
+
+    results = result.structured_content
+    assert results is not None
+    assert results["case_name"] == "Ada Lovelace"
+    assert results["matches_page"] == _world_check_one("case%2Fsys-1%2Fview%2Fworldcheck")
+    assert results["matches"][0]["name"] == "Ada King"
 
 
 async def test_get_screening_status_reports_watchlist_progress() -> None:
@@ -1028,6 +1078,8 @@ async def test_get_screening_status_reports_watchlist_progress() -> None:
     assert status is not None
     assert status["screening_status"] == "SCREENED"
     assert status["providers"][0]["total_matches"] == 1
+    assert status["name"] == "Ada Lovelace"
+    assert status["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fworldcheck")
 
 
 async def test_get_case_audit_events_returns_the_newest_event() -> None:
@@ -1038,6 +1090,8 @@ async def test_get_case_audit_events_returns_the_newest_event() -> None:
     assert page is not None
     assert page["events"][0]["action_type"] == "NEW_CASE"
     assert page["next_page"] is None
+    assert page["name"] == "Ada Lovelace"
+    assert page["url"] == _world_check_one("case%2Fsys-1%2Fview%2Faudit")
 
 
 async def test_get_reference_data_returns_country_codes() -> None:
@@ -1070,8 +1124,11 @@ async def test_screen_entity_persists_a_watchlist_case_and_truncates_matches() -
     outcome = result.structured_content
     assert outcome is not None
     assert outcome["case_system_id"] == "sys-new"
+    assert outcome["url"] == _world_check_one("case%2Fsys-new%2Fview%2Fsummary")
     assert outcome["watchlist_truncated"] is True
     assert outcome["watchlist_matches"][0]["result_id"] == "r1"
+    assert outcome["watchlist_matches"][0]["url"] == _world_check_one("quickid%2Fe_1")
+    assert outcome["watchlist_matches"][0]["name"] == "Ada King"
     assert outcome["watchlist_matches"][1:] == []
     assert outcome["passport_matches"] == []
 
@@ -1294,6 +1351,7 @@ async def test_enable_ongoing_screening_treats_an_empty_response_as_enabled() ->
     assert screening is not None
     assert screening["enabled"] is True
     assert screening["provider_type"] == "WATCHLIST"
+    assert screening["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fsummary")
 
 
 async def test_enable_ongoing_screening_treats_an_empty_failed_cases_list_as_enabled() -> None:
@@ -1372,6 +1430,7 @@ async def test_get_ogs_updates_returns_watchlist_counts() -> None:
     updates = cast(list[dict[str, object]], page["updates"])
     assert [update["case_system_id"] for update in updates] == ["sys-1"]
     assert page["updates"][0]["new_results"] == 1
+    assert page["updates"][0]["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fsummary")
     assert page["next_page"] == "page-2"
     assert page["window"]["until"] == _OGS_UNTIL_STAMP
 
@@ -1467,7 +1526,9 @@ async def test_passport_check_screens_without_media_check() -> None:
     check = result.structured_content
     assert check is not None
     assert check["case_system_id"] == "sys-new"
+    assert check["url"] == _world_check_one("case%2Fsys-new%2Fview%2Fsummary")
     assert check["passport_matches"][0]["mrz_line_1"] == "P<GBR"
+    assert check["passport_matches"][0]["url"] is None
     assert check["watchlist_truncated"] is True
     assert check["watchlist_matches"][1:] == []
 
@@ -1549,6 +1610,7 @@ async def test_verify_passport_check_saves_only_after_approval() -> None:
     saved = result.structured_content
     assert saved is not None
     assert saved["recorded"] is True
+    assert saved["url"] == _world_check_one("case%2Fsys-pass%2Fview%2Fsummary")
     assert saved["mrz_matched"] is True
     assert "MCP reviewer: local development (unauthenticated)" in saved["note"]
     assert "P<GBRLOVELACE<<ADA" in _messages[0]
@@ -1593,6 +1655,7 @@ async def test_resolve_result_saves_an_approved_watchlist_decision() -> None:
     saved = result.structured_content
     assert saved is not None
     assert saved["resolved"] is True
+    assert saved["url"] == _world_check_one("case%2Fsys-1%2Fview%2Fworldcheck")
     assert saved["status_id"] == "s1"
     assert saved["risk_id"] == "k1"
     assert "Positive match" in _messages[0]

@@ -54,6 +54,11 @@ class ResolutionOutcome(BaseModel):
         default=None, description="LSEG-generated internal case ID (caseSystemId)."
     )
     result_id: str | None = Field(default=None, description="ID of the resolved result.")
+    url: str | None = Field(
+        default=None,
+        description="Page that opens the case's World-Check matches in World-Check One, for a "
+        "user signed in to it, or null when cancelled.",
+    )
     status_id: str | None = Field(default=None, description="Applied resolution status ID.")
     risk_id: str | None = Field(default=None, description="Applied risk rating ID.")
     reason_id: str | None = Field(default=None, description="Applied resolution reason ID, if any.")

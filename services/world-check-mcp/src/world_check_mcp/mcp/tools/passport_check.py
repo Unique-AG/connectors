@@ -9,9 +9,11 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import ExternalId
 from world_check_mcp.mcp.inputs.identifiers import GroupId
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 PageSize = Annotated[int, Field(ge=1, le=100, description="WATCHLIST matches to return.")]
 
@@ -56,10 +58,12 @@ async def passport_check(
     ] = None,
     limit: PageSize = 20,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.PassportCheck:
     try:
         return await contexts.passport_check(
             upstream=upstream,
+            web_app=web_app,
             passport=passport,
             group_id=group_id,
             case_id=case_id,

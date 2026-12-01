@@ -11,7 +11,9 @@ from world_check_mcp.contexts.cases import get_case
 from world_check_mcp.contexts.cases import get_case_audit_events
 from world_check_mcp.contexts.cases import get_case_reference
 from world_check_mcp.contexts.cases import get_case_results
+from world_check_mcp.contexts.cases import get_linked_case
 from world_check_mcp.contexts.cases import get_screening_status
+from world_check_mcp.contexts.cases import LinkedCase
 from world_check_mcp.contexts.cases import ScreeningStatus
 from world_check_mcp.contexts.cases import search_cases
 from world_check_mcp.contexts.cases import SearchMode
@@ -62,6 +64,7 @@ from world_check_mcp.contexts.screening import ScreeningOutcome
 __all__ = [
     "AuditPage",
     "CaseDetails",
+    "LinkedCase",
     "CaseNotFoundError",
     "CaseSearchError",
     "CasePage",
@@ -105,6 +108,7 @@ __all__ = [
     "get_case_audit_events",
     "get_case_reference",
     "get_case_results",
+    "get_linked_case",
     "get_group_settings",
     "generate_passport_mrz",
     "get_ogs_updates",

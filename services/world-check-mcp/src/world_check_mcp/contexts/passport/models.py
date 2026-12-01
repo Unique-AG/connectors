@@ -38,6 +38,9 @@ class PassportCheck(BaseModel):
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
     name: str | None = Field(description="Screened entity name.")
     group_id: str | None = Field(description="ID of the group that owns the case.")
+    url: str = Field(
+        description="Page that opens the case in World-Check One, for a user signed in to it."
+    )
     passport_matches: list[ScreeningMatch] = Field(description="Passport-check matches, if any.")
     watchlist_matches: list[ScreeningMatch] = Field(
         description="WATCHLIST matches, truncated to the requested limit."
@@ -84,6 +87,11 @@ class PassportVerification(BaseModel):
     )
     case_system_id: str | None = Field(
         default=None, description="LSEG-generated internal case ID (caseSystemId)."
+    )
+    url: str | None = Field(
+        default=None,
+        description="Page that opens the case in World-Check One, for a user signed in to it, or "
+        "null when cancelled.",
     )
     mrz_matched: bool | None = Field(
         default=None, description="Whether the reviewer confirmed the MRZ matched."

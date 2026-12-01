@@ -4,6 +4,9 @@ from pydantic import Field
 
 class OngoingScreening(BaseModel):
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
+    url: str = Field(
+        description="Page that opens the case in World-Check One, for a user signed in to it."
+    )
     enabled: bool = Field(description="Whether WATCHLIST ongoing screening is now enabled.")
     provider_type: str = Field(description="Provider the monitoring applies to, WATCHLIST.")
     failures: list[str] = Field(description="Reasons LSEG did not enable monitoring, if any.")
@@ -20,6 +23,9 @@ class OgsUpdate(BaseModel):
     )
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
     group_id: str | None = Field(description="ID of the group that owns the case.")
+    url: str = Field(
+        description="Page that opens the case in World-Check One, for a user signed in to it."
+    )
     update_date: str | None = Field(description="When the update was recorded (ISO 8601).")
     new_results: int | None = Field(description="Number of new WATCHLIST results in the update.")
     updated_results: int | None = Field(
