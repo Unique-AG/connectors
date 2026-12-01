@@ -408,7 +408,8 @@ and lists each holder's latest, largest stake first.
 - A filing before 2024-12-18 is free text: it is listed with `structured: false` and no percent,
   and `get_filing` reads its stake. It may report an exit.
 - A holder keeps its newest filing per class of stock (the class title up to its par value, with
-  a class or series named after it, as in `Common Stock (Class A)`, kept). A note says when the
+  a class or series named after it, as in `Common Stock (Class A)`, kept, and the same class
+  whether it is named before or after the title, as in `Class A Common Stock`). A note says when the
   listed holders report on different classes. A holder whose name appears
   under two CIKs, such as after a reorganisation, is listed under both, with a note.
 - A joint filing is one record. `reporting_persons` lists each person with its own amount, and

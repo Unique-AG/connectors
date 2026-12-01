@@ -232,6 +232,26 @@ async def test_keeps_classes_named_after_the_class_title_apart(
     ]
 
 
+async def test_takes_a_class_named_before_or_after_the_title_as_one_class(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(
+        sec,
+        [
+            holder_13g(1, "2026-06-03", security="Common Stock (Class A)"),
+            holder_13g(1, "2026-06-02", security="Class B Common Stock"),
+            holder_13g(1, "2026-06-01", security="Class A Common Stock"),
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert [(owner.filed.isoformat(), owner.security) for owner in result.holders] == [
+        ("2026-06-03", "Common Stock (Class A)"),
+        ("2026-06-02", "Class B Common Stock"),
+    ]
+
+
 async def test_names_the_class_in_the_titles_of_a_holder_listed_for_several(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

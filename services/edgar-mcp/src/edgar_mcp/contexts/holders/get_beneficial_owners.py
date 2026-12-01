@@ -246,8 +246,15 @@ def _class_name(security: str | None) -> str | None:
 
 
 def _class_key(security: str | None) -> str | None:
+    """`Class A Common Stock` and `Common Stock (Class A)` alike: the designation, then the rest."""
     name = _class_name(security)
-    return name.lower() if name else None
+    if name is None:
+        return None
+    designation = _CLASS_DESIGNATION.search(name)
+    if designation is None:
+        return name.lower()
+    rest = " ".join(_CLASS_DESIGNATION.sub(" ", name, count=1).split())
+    return f"{' '.join(designation.group(0).split())} {rest}".strip().lower()
 
 
 def _name_key(name: str) -> str:
