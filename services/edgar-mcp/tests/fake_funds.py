@@ -287,6 +287,13 @@ SPY_NEXT_SUBMISSIONS = trust_submissions(
     ticker="SPY",
     rows=[(SPY_NEXT, "2026-12-01", "2026-10-31", "NPORT-P"), *_SPY_ROWS],
 )
+# An original for a period of last year, filed after the latest report.
+SPY_LATE_OLD_SUBMISSIONS = trust_submissions(
+    SPY_CIK,
+    "SPDR S&P 500 ETF TRUST",
+    ticker="SPY",
+    rows=[("0001410368-26-140003", "2026-11-30", "2025-03-31", "NPORT-P"), *_SPY_ROWS],
+)
 
 FUND_SUBMISSIONS = {
     SPY_SUBMISSIONS_URL: trust_submissions(

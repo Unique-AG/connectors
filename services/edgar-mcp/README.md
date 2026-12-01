@@ -312,8 +312,10 @@ The server registers it only when `MCP_TOOLS` lists it.
 - `fund` is a share class's ticker or a series id, read through the SEC's feed of that series'
   own filings (one request instead of one per fund a trust files), or the ticker or CIK of a
   trust that files for one fund, read through its filing list.
-- Without a quarter, the latest report is the newest original N-PORT-P. An amendment can correct
-  an old report, so it is not the latest.
+- Without a quarter, the latest report is the newest original N-PORT-P. On a trust's filing list
+  it is the original for the latest period, the later filed of a tie, so an original filed late
+  for an old period is not the latest. An amendment can correct an old report, so it is not the
+  latest.
 - The cursor holds the report's accession number and the next offset, and opens the same page of
   the same report. A cursor from an answer without a quarter keeps its report when a newer
   original is filed between pages: the later page reads the report the first page read, found

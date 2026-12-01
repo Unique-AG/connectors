@@ -359,7 +359,12 @@ async def _trust_report(
     several = _several_funds(trust, filings=latest.filings)
     if several is not None:
         return found.model_copy(update={"reason": "several_funds", "notes": [several]})
-    originals = [filing for filing in latest.filings if filing.form == _FORM]
+    # Latest period first: an original filed late for an old period is not the latest report.
+    originals = sorted(
+        (filing for filing in latest.filings if filing.form == _FORM),
+        key=lambda filing: (filing.period or filing.filed, filing.filed),
+        reverse=True,
+    )
     if period is None:
         if originals or pinned is not None:
             chosen = _latest_report(originals, pinned=pinned)
@@ -472,7 +477,7 @@ def _several_funds(trust: CompanyRef, *, filings: list[FilingRef]) -> str | None
 
 
 def _latest_report[T: (_Candidate, FilingRef)](originals: list[T], *, pinned: str | None) -> T:
-    """The newest original, or the original a latest-report cursor pages through."""
+    """The first of `originals`, latest first, or the one a latest-report cursor pages through."""
     if pinned is None:
         return originals[0]
     chosen = next((filing for filing in originals if filing.accession == pinned), None)

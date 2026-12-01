@@ -22,6 +22,7 @@ from tests.fake_funds import quarterly_trust
 from tests.fake_funds import SAME_DAY_Q3
 from tests.fake_funds import SAME_DAY_Q3_AMENDED
 from tests.fake_funds import SAME_DAY_SERIES
+from tests.fake_funds import SPY_LATE_OLD_SUBMISSIONS
 from tests.fake_funds import SPY_NEXT_SUBMISSIONS
 from tests.fake_funds import SPY_Q2
 from tests.fake_funds import SPY_Q2_AMENDED
@@ -221,6 +222,17 @@ async def test_reads_a_trust_that_is_one_fund_by_its_ticker(call_tool: CallTool)
     }
     assert filing(latest)["accession"] == SPY_Q3
     assert filing(earlier)["accession"] == SPY_Q2
+
+
+async def test_takes_a_trust_s_latest_period_as_its_latest_not_an_old_one_filed_late(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.answers[SPY_SUBMISSIONS_URL] = lambda: SPY_LATE_OLD_SUBMISSIONS
+
+    result = await call_tool("get_fund_holdings", {"fund": "SPY"})
+
+    assert result["quarter"] == "2026-Q3"
+    assert filing(result)["accession"] == SPY_Q3
 
 
 async def test_asks_for_the_fund_of_a_trust_that_files_for_several(call_tool: CallTool) -> None:
