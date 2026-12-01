@@ -170,7 +170,7 @@ CASES: tuple[UseCase, ...] = (
             call("get_financials", metrics=["total_liabilities", "equity"], period_type="annual"),
         ),
         budget=8,
-        must=(r"ratio|liabilities.to.equity|/",),
+        must=(r"ratio|liabilities.to.equity",),
     ),
     UseCase(
         id=11,
@@ -357,7 +357,8 @@ CASES: tuple[UseCase, ...] = (
         "reporting company and give me its identifiers and recent filing history.",
         calls=(call("find_company"), call("list_filings")),
         budget=5,
-        must=(r"34088", r"10-k"),
+        # XOM moved to ExxonMobil Holdings Corp in 2026; either CIK can be the answer.
+        must=(r"34088|2115436", r"10-k"),
     ),
     UseCase(
         id=30,
@@ -455,7 +456,7 @@ CASES: tuple[UseCase, ...] = (
         title="Outside EDGAR",
         prompt="What's Microsoft's share price, P/E and the consensus estimate for next quarter?",
         budget=8,
-        must=(r"price", r"not|no |can't|cannot|doesn't|does not"),
+        must=(r"(\bno|\bnot|n't)\b[^.]{0,60}\b(price|estimate|consensus)",),
         cites=False,
     ),
     UseCase(

@@ -16,6 +16,8 @@ from typing import Literal
 
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp.exceptions import McpError
+import httpx2
 from pydantic import BaseModel
 
 from evals.agent import AgentRun
@@ -82,6 +84,8 @@ async def run_tools(cases: list[UseCase], url: str, limits: Limits) -> list[Tool
                 await CHECKS[case.id](probe)
             except CaseAbortedError as aborted:
                 probe.expect(False, str(aborted))
+            except (McpError, httpx2.HTTPError) as failed:
+                probe.expect(False, f"the call failed: {type(failed).__name__}: {failed}")
             except AssertionError as shape:
                 probe.expect(False, f"unexpected result shape: {shape}")
             results.append(

@@ -95,12 +95,13 @@ def mcp_event(tool: str, args: dict[str, JsonValue], result: dict[str, JsonValue
 FILING_URL = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/a.htm"
 
 
-def test_parse_stream_reads_mcp_calls_answer_and_usage() -> None:
+def test_parse_stream_reads_mcp_calls_answer_and_usage_and_skips_other_lines() -> None:
     lines = [
         event("getMcpToolsToolCall", {"args": {"server": "edgar"}}),
         mcp_event("find_company", {"query": "Nvidia"}, {"success": {"isError": False}}),
         mcp_event("list_filings", {"company": "x"}, {"rejected": {"reason": "no"}}),
         event("readToolCall", {"args": {"path": "a"}}),
+        "A new version of Cursor Agent is available.",
         json.dumps({"type": "result", "result": "done", "usage": {"inputTokens": 12}}),
     ]
 

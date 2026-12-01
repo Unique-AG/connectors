@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import JsonValue
 from pydantic import TypeAdapter
+from pydantic import ValidationError
 
 from evals.cases import ExpectedCall
 from evals.cases import UseCase
@@ -80,7 +81,13 @@ def prepare_workspace(settings: AgentSettings) -> None:
     _cursor(settings, "mcp", "enable", _SERVER)
     permissions = {
         "allow": [f"Mcp({_SERVER}:*)"],
-        "deny": ["Shell(*)", "Write(**)", *(f"Mcp({name}:*)" for name in others)],
+        # `mcp list` leaves out the MCP servers of Cursor plugins, such as Atlassian's.
+        "deny": [
+            "Shell(*)",
+            "Write(**)",
+            "Mcp(plugin-*:*)",
+            *(f"Mcp({name}:*)" for name in others),
+        ],
     }
     (cursor_dir / "cli.json").write_text(json.dumps({"permissions": permissions}, indent=2))
 
@@ -91,7 +98,7 @@ def _configured_servers(settings: AgentSettings) -> list[str]:
 
 
 def _cursor(settings: AgentSettings, *args: str) -> str:
-    completed = subprocess.run(  # noqa: S603 - our own binary and arguments
+    completed = subprocess.run(
         [settings.binary, *args],
         cwd=settings.workspace,
         capture_output=True,
@@ -107,39 +114,38 @@ async def run_case(case: UseCase, settings: AgentSettings, transcript: Path) -> 
         f"Today is {date.today().isoformat()}. Use the edgar MCP server's tools.\n\n{case.prompt}"
     )
     started = time.perf_counter()
-    process = await asyncio.create_subprocess_exec(
-        settings.binary,
-        "-p",
-        "--output-format",
-        "stream-json",
-        "--model",
-        settings.model,
-        "--trust",
-        "--approve-mcps",
-        "--workspace",
-        str(settings.workspace),
-        prompt,
-        cwd=settings.workspace,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        stdout, stderr = await asyncio.wait_for(
-            process.communicate(), timeout=settings.timeout_seconds
+    errors = transcript.with_suffix(".stderr")
+    timed_out = False
+    # The events go straight to the transcript, so a run cut off by the timeout keeps them.
+    with transcript.open("wb") as out, errors.open("wb") as err:
+        process = await asyncio.create_subprocess_exec(
+            settings.binary,
+            "-p",
+            "--output-format",
+            "stream-json",
+            "--model",
+            settings.model,
+            "--trust",
+            "--approve-mcps",
+            "--workspace",
+            str(settings.workspace),
+            prompt,
+            cwd=settings.workspace,
+            stdout=out,
+            stderr=err,
         )
-    except TimeoutError:
-        process.kill()
-        await process.wait()
-        return AgentRun(
-            case_id=case.id,
-            seconds=time.perf_counter() - started,
-            error=f"timed out after {settings.timeout_seconds:.0f} s",
-        )
-    transcript.write_bytes(stdout)
-    run = parse_stream(case.id, stdout.decode().splitlines())
+        try:
+            await asyncio.wait_for(process.wait(), timeout=settings.timeout_seconds)
+        except TimeoutError:
+            process.kill()
+            await process.wait()
+            timed_out = True
+    run = parse_stream(case.id, transcript.read_text().splitlines())
     error = run.error
-    if process.returncode != 0:
-        error = f"exit {process.returncode}: {stderr.decode()[-500:]}"
+    if timed_out:
+        error = f"timed out after {settings.timeout_seconds:.0f} s"
+    elif process.returncode != 0:
+        error = f"exit {process.returncode}: {errors.read_text()[-500:]}"
     return run.model_copy(update={"seconds": time.perf_counter() - started, "error": error})
 
 
@@ -152,7 +158,10 @@ def parse_stream(case_id: int, lines: list[str]) -> AgentRun:
     for line in lines:
         if not line.strip():
             continue
-        event = _JSON.validate_json(line)
+        try:
+            event = _JSON.validate_json(line)
+        except ValidationError:
+            continue
         if event.get("type") == "tool_call" and event.get("subtype") == "completed":
             kind, body = _tool_call(event)
             if kind == "mcpToolCall":
