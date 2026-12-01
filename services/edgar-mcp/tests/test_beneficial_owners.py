@@ -212,6 +212,26 @@ async def test_keeps_a_holders_latest_filing_per_class_and_says_the_classes_diff
     assert "percents are of different classes" in str(result.notes)
 
 
+async def test_keeps_classes_named_after_the_class_title_apart(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(
+        sec,
+        [
+            holder_13g(1, "2026-06-03", security="Common Stock (Class A)"),
+            holder_13g(1, "2026-06-02", security="Common Stock, Class B, $0.01 par value"),
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert [owner.filed.isoformat() for owner in result.holders] == ["2026-06-03", "2026-06-02"]
+    assert sorted(owner.title for owner in result.holders) == [
+        "Example Fund in Apple Inc. Common Stock Class A, SCHEDULE 13G filed 2026-06-03",
+        "Example Fund in Apple Inc. Common Stock Class B, SCHEDULE 13G filed 2026-06-02",
+    ]
+
+
 async def test_names_the_class_in_the_titles_of_a_holder_listed_for_several(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

@@ -27,6 +27,8 @@ _LISTED = 1000
 _UNDER_THRESHOLD = 5
 # What a class title says after its name, such as `, $0.0001 par value per share`.
 _CLASS_DETAIL = re.compile(r"[,(;$]|\bpar value\b", re.IGNORECASE)
+# `Common Stock (Class A)`: a class or series named in the detail cut off above.
+_CLASS_DESIGNATION = re.compile(r"\b(?:class|series)\s+[A-Z0-9]{1,3}\b", re.IGNORECASE)
 _NAME_SUFFIXES = {"co", "corp", "corporation", "inc", "llc", "lp", "ltd", "plc"}
 
 
@@ -236,7 +238,11 @@ def _title(
 def _class_name(security: str | None) -> str | None:
     if security is None:
         return None
-    return " ".join(_CLASS_DETAIL.split(security, maxsplit=1)[0].split()) or None
+    name = " ".join(_CLASS_DETAIL.split(security, maxsplit=1)[0].split())
+    designation = _CLASS_DESIGNATION.search(security)
+    if name and designation and not _CLASS_DESIGNATION.search(name):
+        return f"{name} {' '.join(designation.group(0).split())}"
+    return name or None
 
 
 def _class_key(security: str | None) -> str | None:
