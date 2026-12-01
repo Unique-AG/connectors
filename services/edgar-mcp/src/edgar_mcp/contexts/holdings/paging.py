@@ -1,6 +1,4 @@
-"""What the holdings tools share: a quarter written `2026-Q3`, and a stateless cursor into one
-filing's positions, largest first. A filing never changes, so a cursor always opens the same page.
-"""
+"""A quarter written `2026-Q3`, and a stateless cursor into one filing's positions."""
 
 import base64
 import binascii

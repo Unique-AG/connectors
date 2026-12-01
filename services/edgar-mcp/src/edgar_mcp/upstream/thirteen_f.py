@@ -1,7 +1,4 @@
-"""Form 13F-HR as the SEC stores it since 2013: `primary_doc.xml`, the cover and summary, and the
-information table, one row per holding, in its own XML document. Tags are matched by local name,
-since filers write the same schema with and without namespace prefixes.
-"""
+"""Form 13F-HR's cover and information table as XML, tags matched by local name."""
 
 from datetime import date
 from datetime import datetime

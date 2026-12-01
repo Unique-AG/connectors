@@ -1,11 +1,4 @@
-"""How the holdings tools find a filer's report for a period in its submissions.
-
-A report is due within weeks of its period's end, so the filings of that window are read first:
-list_filings then reads only the older pages those dates reach, which finds a bank's report of
-years ago in a few requests. Amendments can come any time later, so the filings since the window
-are read newest first, following `next_cursor`, under a budget of list_filings calls. Each result
-says how far its reads reached, so no tool answers "no report" over filings it did not read.
-"""
+"""How the holdings tools find a filer's report for a period; the README has the rules."""
 
 from collections.abc import Callable
 from datetime import date
@@ -19,7 +12,8 @@ from edgar_mcp.contexts.filings import FilingRef
 from edgar_mcp.contexts.filings import list_filings
 from edgar_mcp.upstream import Upstream
 
-# list_filings calls per read, each of at most 3 older submissions pages: about 1 MB for a bank.
+# list_filings calls per read, each of at most 3 older submissions pages: a bank's are about
+# 370 kB each (JPMorgan's), so about 2 MB.
 _CALLS = 2
 _LISTED = 50
 # The latest report is among the newest few filings of its forms.

@@ -1,10 +1,4 @@
-"""Fictional institutional managers' 13F filings, in the SEC's shapes.
-
-The manager: a quarter with one security split over two rows, an amendment that only adds
-holdings, a restatement, an amendment without an XML cover, a filing from when values were in
-thousands, and one from before the XML information table. The bank: thousands of filings a year,
-so its submissions run over monthly pages, and a busy filer with weekly pages.
-"""
+"""Fictional 13F filings in the SEC's shapes: a manager, a bank and a busy filer."""
 
 from datetime import date
 from datetime import timedelta
