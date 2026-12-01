@@ -25,6 +25,12 @@ SPY_Q3 = "0001410368-26-123764"
 SPY_Q2 = "0001410368-26-089410"
 SPY_Q2_AMENDED = "0001410368-26-126001"
 TWO_FUND_TRUST_CIK = 1234600
+LATE_SERIES = "S000004444"
+LATE_Q1 = "0000036405-26-000310"
+LATE_Q3 = "0000036405-26-000720"
+SAME_DAY_SERIES = "S000003333"
+SAME_DAY_Q3 = "0000036405-26-000730"
+SAME_DAY_Q3_AMENDED = "0000036405-26-000731"
 
 
 def feed_url(series_id: str) -> str:
@@ -129,6 +135,9 @@ HOLDINGS = [
 ]
 TOTAL_MARKET_NAME = ("EXAMPLE TOTAL MARKET INDEX FUND", TOTAL_MARKET)
 
+_LATE_NAME = ("EXAMPLE LATE FILING FUND", LATE_SERIES)
+_SAME_DAY_NAME = ("EXAMPLE SAME DAY FUND", SAME_DAY_SERIES)
+
 FUND_PAGES: dict[str, bytes] = {
     feed_url(TOTAL_MARKET): _feed(
         VANGUARD_CIK,
@@ -193,6 +202,28 @@ FUND_PAGES: dict[str, bytes] = {
     _document(SPY_CIK, SPY_Q2): nport(
         series=None, period="2026-06-30", net_assets=700.0, holdings=HOLDINGS[:2]
     ),
+    # A series whose 2026-Q1 report was filed 111 days after the quarter, after its window, and a
+    # series that amended its report on the day it filed it.
+    feed_url(LATE_SERIES): _feed(
+        VANGUARD_CIK,
+        "VANGUARD INDEX FUNDS",
+        [(LATE_Q3, "2026-11-25", "NPORT-P"), (LATE_Q1, "2026-07-20", "NPORT-P")],
+    ),
+    _document(VANGUARD_CIK, LATE_Q3): nport(
+        series=_LATE_NAME, period="2026-09-30", net_assets=500.0, holdings=HOLDINGS
+    ),
+    _document(VANGUARD_CIK, LATE_Q1): nport(
+        series=_LATE_NAME, period="2026-03-31", net_assets=400.0, holdings=HOLDINGS[:1]
+    ),
+    feed_url(SAME_DAY_SERIES): _feed(
+        VANGUARD_CIK,
+        "VANGUARD INDEX FUNDS",
+        [(SAME_DAY_Q3_AMENDED, "2026-11-26", "NPORT-P/A"), (SAME_DAY_Q3, "2026-11-26", "NPORT-P")],
+    ),
+    _document(VANGUARD_CIK, SAME_DAY_Q3): nport(
+        series=_SAME_DAY_NAME, period="2026-09-30", net_assets=600.0, holdings=HOLDINGS
+    ),
+    **_amendment_index(VANGUARD_CIK, SAME_DAY_Q3_AMENDED, filed="2026-11-26", period="2026-09-30"),
 }
 
 

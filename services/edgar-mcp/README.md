@@ -319,7 +319,9 @@ The server registers it only when `MCP_TOOLS` lists it.
   that month's end.
 - On a series' feed, which gives no periods, the filings from the quarter's start to 75 days
   after its end are candidates. Originals are read before amendments, newest first, at most 3.
-  The newest original still counts when it was filed later.
+  The newest original still counts when it was filed later, and so does the oldest original
+  filed in the quarter after that window, which a late report comes before. Any other original
+  filed then is left unread, and the answer is `not_searched` rather than "no report".
 - On a trust's filing list, which gives each filing's period, the filings of that window are read
   first, then later amendments, as get_institutional_holdings reads them, under the same budget.
 - When there is no report for the quarter, the answer keeps the fund's name, series id and
@@ -328,8 +330,8 @@ The server registers it only when `MCP_TOOLS` lists it.
   money market fund files Form N-MFP instead. `no_matching_filings` only follows a read of every
   filing in range. A series' feed holds its 40 newest filings, so a quarter before them is
   `not_searched`, with the date the feed reached.
-- The original report is returned. An NPORT-P/A for the same period, filed later, is named in
-  `notes`. Its period comes from a trust's filing list, or from the index page of each of the
+- The original report is returned. An NPORT-P/A for the same period, filed later or on the same
+  day, is named in `notes`. Its period comes from a trust's filing list, or from the index page of each of the
   series' first 3 later amendments. Any more are named as unchecked.
 - A trust files for several funds when its newest period has more than one original report, or
   when it filed more than 6 originals in 400 days, since one fund files 4 a year and its funds

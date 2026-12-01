@@ -1,6 +1,8 @@
 from fastmcp.exceptions import ToolError
 import pytest
 
+from edgar_mcp.contexts.holdings.funds import _titles
+from edgar_mcp.upstream.nport import parse_nport
 from tests.conftest import CallTool
 from tests.fake_funds import BROKEN_REPORT
 from tests.fake_funds import BROKEN_REPORT_SERIES
@@ -9,9 +11,15 @@ from tests.fake_funds import FULL_FEED_SERIES
 from tests.fake_funds import FUND_PAGES
 from tests.fake_funds import FUND_SUBMISSIONS
 from tests.fake_funds import INTERNATIONAL
+from tests.fake_funds import LATE_Q1
+from tests.fake_funds import LATE_SERIES
 from tests.fake_funds import MONEY_MARKET
+from tests.fake_funds import nport
 from tests.fake_funds import oldest_report_page
 from tests.fake_funds import quarterly_trust
+from tests.fake_funds import SAME_DAY_Q3
+from tests.fake_funds import SAME_DAY_Q3_AMENDED
+from tests.fake_funds import SAME_DAY_SERIES
 from tests.fake_funds import SPY_Q2
 from tests.fake_funds import SPY_Q2_AMENDED
 from tests.fake_funds import SPY_Q3
@@ -201,6 +209,51 @@ async def test_names_a_trust_s_later_amendment_from_its_filing_list(call_tool: C
 
     assert filing(amended)["accession"] == SPY_Q2
     assert any(SPY_Q2_AMENDED in note for note in notes(amended))
+
+
+async def test_finds_a_report_filed_after_its_window_when_a_later_quarter_s_is_newer(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": LATE_SERIES, "quarter": "2026-Q1"})
+
+    assert result["reason"] is None
+    assert filing(result)["accession"] == LATE_Q1
+
+
+async def test_names_an_amendment_filed_on_the_day_of_the_report(call_tool: CallTool) -> None:
+    result = await call_tool("get_fund_holdings", {"fund": SAME_DAY_SERIES})
+
+    assert filing(result)["accession"] == SAME_DAY_Q3
+    assert (
+        f"The amendment {SAME_DAY_Q3_AMENDED}, filed 2026-11-26, amends this report and is not "
+        "included: read it with get_filing."
+    ) in notes(result)
+
+
+def test_numbers_a_holding_whose_name_reads_like_another_s_numbered_title() -> None:
+    plain = "<invstOrSec><name>ABC</name><title>ABC</title><cusip>N/A</cusip></invstOrSec>"
+    literal = "<invstOrSec><name>ABC, row 1</name><title>ABC</title><cusip>N/A</cusip></invstOrSec>"
+    report = parse_nport(
+        nport(series=None, period="2026-09-30", net_assets=1.0, holdings=[plain, plain, literal])
+    )
+
+    titles = _titles(report.holdings, prefix="F")
+
+    assert titles == ["F: ABC, row 1", "F: ABC, row 2", "F: ABC, row 1, row 3"]
+
+
+async def test_does_not_keep_a_cut_report_that_starts_like_one(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    report = next(url for url in FUND_PAGES if url.endswith("000003640526000700/primary_doc.xml"))
+    sec.pages = {**FUND_PAGES, report: FUND_PAGES[report][:-40]}
+
+    with pytest.raises(ToolError, match="not an N-PORT report"):
+        await call_tool("get_fund_holdings", {"fund": "VTI"})
+    sec.pages = FUND_PAGES
+    result = await call_tool("get_fund_holdings", {"fund": "VTI"})
+
+    assert filing(result)["accession"] == TOTAL_MARKET_Q3
 
 
 async def test_reads_foreign_currencies_conditional_categories_and_derivatives(

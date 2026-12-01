@@ -26,6 +26,7 @@ _AMENDMENT = "NPORT-P/A"
 # A fund files a quarter's report within 60 days of its last month.
 _DUE_DAYS = 60
 _FILED_WITHIN = timedelta(days=75)
+_QUARTER = timedelta(days=92)
 # How many of a series' filings a call reads at most to find a quarter's report.
 _REPORTS_TRIED = 3
 # How many later amendments of a series a call checks for the period they amend.
@@ -171,6 +172,20 @@ async def _series_report(
     if first_day <= latest.period <= period:
         # Filed after the window: a late report is still the quarter's.
         return await _series_found(upstream, found, candidates, chosen=originals[0], report=latest)
+    # A report filed late comes before the next quarter's is due: the oldest original after the
+    # window is read, and any other left unread means the quarter's may be among them.
+    late = sorted(
+        (
+            candidate
+            for candidate in originals[1:]
+            if period + _FILED_WITHIN < candidate.filed <= period + _FILED_WITHIN + _QUARTER
+        ),
+        key=lambda candidate: candidate.filed,
+    )
+    if late:
+        report = await upstream.nport_report(trust.cik, late[0].accession)
+        if first_day <= report.period <= period:
+            return await _series_found(upstream, found, candidates, chosen=late[0], report=report)
     return _series_without_report(
         found,
         period=period,
@@ -179,6 +194,7 @@ async def _series_report(
         first_filed=originals[-1].filed,
         reached=candidates[-1].filed if len(feed.filings) >= _FILINGS_READ else None,
         unread=max(0, len(likely) - _REPORTS_TRIED),
+        late_unread=late[1:],
     )
 
 
@@ -193,7 +209,9 @@ async def _series_found(
     later = [
         candidate
         for candidate in reversed(candidates)
-        if candidate.form == _AMENDMENT and candidate.filed > chosen.filed
+        if candidate.form == _AMENDMENT
+        and candidate.filed >= chosen.filed
+        and candidate.accession != chosen.accession
     ]
     return found.model_copy(
         update={
@@ -218,6 +236,7 @@ def _series_without_report(
     first_filed: date,
     reached: date | None,
     unread: int,
+    late_unread: list[_Candidate],
 ) -> _Found:
     """Why a series has no report for the quarter ending `period`, with what is known of it."""
     quarter = quarter_name(period)
@@ -242,6 +261,13 @@ def _series_without_report(
             f"{name}'s N-PORT-P for {quarter} was not among the {_REPORTS_TRIED} reports read; "
             f"{unread} more filed from {_quarter_start(period).isoformat()} to "
             f"{(period + _FILED_WITHIN).isoformat()} were not read. get_filing reads them."
+        )
+    elif late_unread:
+        reason = "not_searched"
+        note = (
+            f"{name}'s N-PORT-P for {quarter} was not among the reports read; "
+            f"{len(late_unread)} more filed late, from {late_unread[0].filed.isoformat()} to "
+            f"{late_unread[-1].filed.isoformat()}, were not read. get_filing reads them."
         )
     else:
         note = f"{name} filed no N-PORT-P for {quarter}. Its latest is for {latest.isoformat()}."
@@ -363,7 +389,8 @@ async def _trust_found(
         for filing in reversed(filings)
         if filing.form == _AMENDMENT
         and filing.period == chosen.period
-        and filing.filed > chosen.filed
+        and filing.filed >= chosen.filed
+        and filing.accession != chosen.accession
     ]
     return found.model_copy(
         update={
@@ -498,8 +525,12 @@ def _titles(rows: list[NportHolding], *, prefix: str) -> list[str]:
         for row in rows
     ]
     repeated = Counter(names)
+    # A name that already reads like another's numbered title, `ABC, row 1`, is numbered too.
+    numbered = {
+        f"{name}, row {number}" for number, name in enumerate(names, start=1) if repeated[name] > 1
+    }
     return [
-        f"{prefix}: {name}{f', row {number}' if repeated[name] > 1 else ''}"
+        f"{prefix}: {name}{f', row {number}' if repeated[name] > 1 or name in numbered else ''}"
         for number, name in enumerate(names, start=1)
     ]
 
