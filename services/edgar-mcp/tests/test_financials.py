@@ -8,9 +8,11 @@ import pytest
 from edgar_mcp.contexts import FindMetricsResult
 from edgar_mcp.contexts import GetFinancialsResult
 from edgar_mcp.contexts.financials.derived import _differs_as_of
+from edgar_mcp.contexts.financials.derived import _disagrees
 from edgar_mcp.contexts.financials.facts_json import CompanyFactsJson
 from edgar_mcp.contexts.financials.facts_json import Fact
 from edgar_mcp.contexts.financials.get_financials import _splits
+from edgar_mcp.contexts.financials.periods import Reported
 from edgar_mcp.persistence import CompanyFactsLoad
 from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
@@ -318,6 +320,68 @@ async def test_sums_a_trailing_twelve_months_whose_quarters_miss_the_year_to_dat
         "2026-06-27",
     ]
     assert financials(result).missing == []
+
+
+async def test_leaves_out_a_ttm_across_a_concept_change_that_the_earlier_concept_restated(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    moved = {"2026-03-28", "2026-06-27"}
+    rows = contract_revenue_rows()
+    nine_months = [
+        row for row in rows if row["end"] == "2026-06-27" and row["start"] == "2025-09-28"
+    ]
+    restated = {**nine_months[0], "val": 350_000_000_000, "accn": "0000320193-26-000025"}
+    load(
+        persistence,
+        apple_facts(
+            RevenueFromContractWithCustomerExcludingAssessedTax=concept(
+                "Revenue from Contract with Customer",
+                "USD",
+                [row for row in rows if row["end"] not in moved] + [restated],
+            ),
+            Revenues=concept(
+                "Revenues",
+                "USD",
+                annual(REVENUE, reported_in=["2018-09-29"])
+                + [row for row in rows if row["end"] in moved and row not in nine_months],
+            ),
+        ),
+    )
+
+    result = await call_tool(
+        "get_financials",
+        {"companies": ["AAPL"], "metrics": ["revenue"], "period_type": "ttm", "periods": 2},
+    )
+
+    assert [v.period_end.isoformat() for v in financials(result).values] == ["2026-09-26"]
+
+
+def test_allows_each_figure_its_own_rounding_when_presented_at_different_scales() -> None:
+    def quarter_fact(start: str, end: str, val: float) -> Reported:
+        return Reported(
+            concept="us-gaap:Revenues",
+            label="Revenues",
+            unit="USD",
+            fact=Fact(
+                start=date.fromisoformat(start),
+                end=date.fromisoformat(end),
+                val=val,
+                accn="0001000001-26-000010",
+                form="10-Q",
+                filed=date(2026, 8, 1),
+            ),
+            reporters=1,
+        )
+
+    six_months = quarter_fact("2026-01-01", "2026-06-30", 101_000).fact
+    four = [
+        quarter_fact("2026-04-01", "2026-06-30", -999_000),
+        quarter_fact("2026-01-01", "2026-03-31", 1_000_000),
+        quarter_fact("2025-10-01", "2025-12-31", 500_000),
+        quarter_fact("2025-07-01", "2025-09-30", 500_000),
+    ]
+
+    assert not _disagrees(six_months, four=four)
 
 
 async def test_gives_a_balance_as_at_the_end_of_the_trailing_twelve_months(

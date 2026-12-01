@@ -168,46 +168,60 @@ def _twelve_months(
 
 
 def _disagrees_with_year_to_date(facts: CompanyFactsJson, *, four: list[Reported]) -> bool:
-    """Whether the quarters inside the latest's six or nine months, as last filed, sum to other
-    than it: a 10-Q can restate the year to date without restating the quarters before it.
+    """Whether the quarters inside the latest's six or nine months sum to other than that year to
+    date, as last filed under any concept the quarters come from: a 10-Q can restate the year to
+    date without restating the quarters before it.
     """
     latest = four[0]
-    concept = find_concept(facts, latest.concept)
-    if concept is None or "/shares" in latest.unit:
+    if "/shares" in latest.unit:
         return False
+    return any(
+        _disagrees(whole, four=four)
+        for name in dict.fromkeys(figure.concept for figure in four)
+        if (whole := _year_to_date(facts, name=name, unit=latest.unit, end=latest.fact.end))
+        is not None
+    )
+
+
+def _year_to_date(facts: CompanyFactsJson, *, name: str, unit: str, end: date) -> Fact | None:
+    """`name`'s six or nine months to `end` from a 10-Q, as last filed."""
+    concept = find_concept(facts, name)
+    if concept is None:
+        return None
     to_date = [
         fact
-        for fact in concept.units.get(latest.unit, [])
-        if fact.end == latest.fact.end
+        for fact in concept.units.get(unit, [])
+        if fact.end == end
         and fact.start is not None
         and fact.form in QUARTERLY_FORMS
         and _days(fact) in _YEAR_TO_DATE_DAYS
     ]
-    if not to_date:
-        return False
-    whole = max(to_date, key=_filing)
+    return max(to_date, key=_filing) if to_date else None
+
+
+def _disagrees(whole: Fact, *, four: list[Reported]) -> bool:
     assert whole.start is not None, "a year to date is a duration"
     inside = [
-        figure
+        figure.fact
         for figure in four
         if figure.fact.start is not None and figure.fact.start >= whole.start - _NEXT_START
     ]
     # Only quarters that cover the year to date from its start compare with it.
-    first = inside[-1].fact.start if inside else None
+    first = inside[-1].start if inside else None
     if first is None or abs(first - whole.start) > _NEXT_START:
         return False
-    total = sum(figure.fact.val for figure in inside)
-    # Each figure is rounded as presented, so the sum can be off by a rounding unit a quarter.
-    unit = _rounding([whole.val, *(figure.fact.val for figure in inside)])
-    return not math.isclose(total, whole.val, rel_tol=_SAME_FIGURE, abs_tol=unit * len(inside))
+    total = sum(fact.val for fact in inside)
+    # Each figure is rounded as presented, so it can be off by half its own rounding unit.
+    allowance = sum(_rounding(fact.val) for fact in [whole, *inside]) / 2
+    return not math.isclose(total, whole.val, rel_tol=_SAME_FIGURE, abs_tol=allowance)
 
 
-def _rounding(values: list[float]) -> int:
-    """The largest power of ten, up to a million, that every value is a whole multiple of."""
+def _rounding(value: float) -> int:
+    """The largest power of ten, up to a million, that `value` is a whole multiple of: the most it
+    can have been rounded to as presented.
+    """
     unit = 1
-    while unit < _LARGEST_ROUNDING and all(
-        value.is_integer() and int(value) % (unit * 10) == 0 for value in values
-    ):
+    while unit < _LARGEST_ROUNDING and value.is_integer() and int(value) % (unit * 10) == 0:
         unit *= 10
     return unit
 
