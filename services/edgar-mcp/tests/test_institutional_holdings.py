@@ -162,6 +162,26 @@ async def test_never_answers_with_an_amendment_that_only_adds_holdings(
     assert f"The amendment {Q4_2025_ONLY_AMENDMENT}, filed 2026-02-20, adds holdings" in notes
 
 
+async def test_never_says_an_amendment_of_unknown_type_adds_holdings_when_it_is_all_there_is(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    cover = document_url(Q4_2025_ONLY_AMENDMENT, "primary_doc.xml")
+    sec.pages[cover] = re.sub(rb"<amendmentInfo>.*</amendmentInfo>", b"", sec.pages[cover])
+
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2025-Q4"}
+    )
+
+    assert result["reason"] == "no_matching_filings"
+    assert result["filing"] is None
+    notes = str(result["notes"])
+    assert (
+        "Example Capital Management LLC's 13F-HR for 2025-Q4 was not found, only amendments to "
+        "it, which the notes below describe."
+    ) in notes
+    assert "adds holdings" not in notes
+
+
 async def test_names_an_amendment_whose_type_it_cannot_read(call_tool: CallTool) -> None:
     result = await call_tool(
         "get_institutional_holdings", {"manager": MANAGER, "quarter": "2025-Q3"}

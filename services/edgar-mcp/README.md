@@ -275,10 +275,11 @@ The server registers it only when `MCP_TOOLS` lists it.
 - `no_matching_filings` only follows a read of every filing in range. Otherwise the answer is
   `not_searched`, with the dates not read.
 - A restatement amendment replaces the quarter's report: the newest one is read. An amendment that
-  only adds holdings does not; it is named in `notes` and the original is read. Without the
-  original, the answer is `no_matching_filings` and names the amendments: they are not the
-  quarter's report. An amendment without an XML cover page, or whose cover names no amendment
-  type, is named too, since its type is unknown.
+  only adds holdings does not; it is named in `notes` and the original is read. An amendment
+  without an XML cover page, or whose cover names no amendment type, is named too, since its type
+  is unknown. Without the original or a restatement, no amendment is answered as the quarter's
+  report: the notes name them, and say they add holdings only when every one does. The reason is
+  `no_matching_filings` only once every filing in range was read, else `not_searched`.
 - For a quarter without a report, the note names the manager's latest quarter, and says a quarter
   after it is due 45 days after its end.
 - A 13F-NT notice means the manager's holdings are in another manager's 13F-HR. Without a quarter,

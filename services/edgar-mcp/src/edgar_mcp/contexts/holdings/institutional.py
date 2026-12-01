@@ -63,11 +63,12 @@ async def get_institutional_holdings(
         upstream=upstream, company=company, forms=_FORMS, period=period, due_within=_DUE_WITHIN
     )
     reports = [filing for filing in found.filings if filing.form.startswith(_REPORT)]
-    chosen, amendment_notes = await _report_for_quarter(upstream, reports, cik=found.company.cik)
-    notes.extend(amendment_notes)
+    quarter_reports = await _report_for_quarter(upstream, reports, cik=found.company.cik)
+    chosen = quarter_reports.chosen
+    notes.extend(quarter_reports.notes())
     notes.extend(found.unread_notes(_REPORT))
     if chosen is None:
-        return await _no_report(upstream, found, notes=notes, amended_only=bool(reports))
+        return await _no_report(upstream, found, notes=notes, amendments=quarter_reports)
     index = (await upstream.filing_index(found.company.cik, chosen.accession)).value
     table = _information_table(index)
     if table is None:
@@ -205,35 +206,43 @@ def _notices_since(latest: LatestFilings, period: date) -> list[str]:
     ]
 
 
+class _QuarterReports(BaseModel):
+    """The report chosen for a quarter, and the newer amendments it leaves out."""
+
+    # None when no original or restatement was found, only amendments that are not the report.
+    chosen: FilingRef | None
+    adding: list[FilingRef]
+    # Amendments without an XML cover, or whose cover names no type.
+    unknown: list[FilingRef]
+
+    def notes(self) -> list[str]:
+        return [
+            f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, adds "
+            "holdings to this quarter's report and is not included: read it with get_filing."
+            for amendment in self.adding
+        ] + [
+            f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, has no "
+            "structured cover page or names no amendment type, so whether it restates this "
+            "quarter's report or adds to it is unknown. It is not included: read it with "
+            "get_filing."
+            for amendment in self.unknown
+        ]
+
+
 async def _report_for_quarter(
     upstream: Upstream, reports: list[FilingRef], *, cik: int
-) -> tuple[FilingRef | None, list[str]]:
-    """The newest original or restatement, newest first, and notes on the amendments it leaves
-    out. None when only amendments that add holdings were found: they are not the report.
-    """
-    chosen: FilingRef | None = None
+) -> _QuarterReports:
+    """The newest original or restatement, reading `reports` newest first."""
     adding: list[FilingRef] = []
     unknown: list[FilingRef] = []
     for filing in reports:
         if not filing.form.endswith("/A"):
-            chosen = filing
-            break
+            return _QuarterReports(chosen=filing, adding=adding, unknown=unknown)
         kind = await _amendment_type(upstream, filing, cik=cik)
         if kind == _RESTATEMENT:
-            chosen = filing
-            break
+            return _QuarterReports(chosen=filing, adding=adding, unknown=unknown)
         (adding if kind is not None else unknown).append(filing)
-    notes = [
-        f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, adds "
-        "holdings to this quarter's report and is not included: read it with get_filing."
-        for amendment in adding
-    ] + [
-        f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, has no "
-        "structured cover page or names no amendment type, so whether it restates this quarter's "
-        "report or adds to it is unknown. It is not included: read it with get_filing."
-        for amendment in unknown
-    ]
-    return chosen, notes
+    return _QuarterReports(chosen=None, adding=adding, unknown=unknown)
 
 
 async def _amendment_type(upstream: Upstream, amendment: FilingRef, *, cik: int) -> str | None:
@@ -314,12 +323,17 @@ def _position(row: ThirteenFHolding, *, title: str, url: str, scale: int) -> Pos
 
 
 async def _no_report(
-    upstream: Upstream, found: PeriodFilings, *, notes: list[str], amended_only: bool
+    upstream: Upstream, found: PeriodFilings, *, notes: list[str], amendments: _QuarterReports
 ) -> InstitutionalHoldingsResult:
     """A quarter without a report read. "No report" only once every filing in range was read."""
     name = found.company.name
     quarter = quarter_name(found.period)
-    if amended_only:
+    if amendments.unknown:
+        lead = (
+            f"{name}'s 13F-HR for {quarter} was not found, only amendments to it, which the notes "
+            "below describe."
+        )
+    elif amendments.adding:
         lead = (
             f"{name}'s 13F-HR for {quarter} was not found, only amendments that add holdings to "
             "it, which are not the quarter's whole report."
