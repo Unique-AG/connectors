@@ -1,8 +1,4 @@
-"""The SEC's feed of the latest filings (`browse-edgar?action=getcurrent`), as Atom.
-
-It lists filings as EDGAR accepts them, newest first, over about the last three business days,
-up to 100 per page. A `type` matches every form that starts with it: `10-Q` includes `10-Q/A`.
-"""
+"""The SEC's feed of the latest filings (`browse-edgar?action=getcurrent`), Atom, newest first."""
 
 from datetime import datetime
 import re
@@ -42,6 +38,7 @@ def parse_current_filings(atom: bytes, *, form: str) -> CurrentFilingsPage:
     if not tree.css("feed"):
         raise ValueError("not an Atom feed")
     entries = tree.css("entry")
+    # The SEC matches `type` as a prefix, so `10-Q` takes in `10-Q/A`, and it once ignored it.
     filings = [
         filing
         for entry in entries
