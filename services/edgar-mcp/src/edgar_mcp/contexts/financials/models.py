@@ -53,7 +53,8 @@ class Missing(BaseModel):
         "`not_derived`: no filing reports it for these periods, and it is not computed from "
         "those that do, as the message says; "
         "`not_in_company_facts`: it filed financial statements lately, and the SEC's company "
-        "facts hold none of its figures."
+        "facts hold none of its figures, or the nightly file holds none and the live ones "
+        "couldn't be read, so try again shortly."
     )
     message: str = Field(description="One sentence for the reader.")
 

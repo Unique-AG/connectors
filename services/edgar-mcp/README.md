@@ -242,7 +242,8 @@ SEC's API, one request cached for an hour, and its `as_of` is the time of that r
 - Live facts the SEC doesn't give, that don't fit the model, or that hold no facts at all leave the
   nightly file to answer, with a note.
 - A company without a figure in the nightly file whose live facts lack its filing too is in
-  `missing` as `not_in_company_facts`.
+  `missing` as `not_in_company_facts`, and so is one whose live facts couldn't be read, with a
+  message that says to try again shortly.
 
 Each figure still links to the filing it comes from, so a figure read live links to the new
 filing.

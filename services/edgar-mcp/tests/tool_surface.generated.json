@@ -1170,7 +1170,7 @@
                 "description": "The metric; null when the whole company is missing."
               },
               "reason": {
-                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for these periods; `not_derived`: no filing reports it for these periods, and it is not computed from those that do, as the message says; `not_in_company_facts`: it filed financial statements lately, and the SEC's company facts hold none of its figures.",
+                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for these periods; `not_derived`: no filing reports it for these periods, and it is not computed from those that do, as the message says; `not_in_company_facts`: it filed financial statements lately, and the SEC's company facts hold none of its figures, or the nightly file holds none and the live ones couldn't be read, so try again shortly.",
                 "type": "string"
               }
             },
