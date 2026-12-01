@@ -1011,7 +1011,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Figures companies reported to the SEC, per fiscal year or quarter: cite each by its link.",
+    "description": "Figures companies reported to the SEC, per year, quarter or TTM: cite each by its link.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1028,34 +1028,59 @@
           "type": "array"
         },
         "metrics": {
-          "description": "1 to 10 metrics: an alias (revenue, net_income, operating_income, gross_profit, eps_diluted, eps_basic, total_assets, total_liabilities, equity, cash, operating_cash_flow, capex, r_and_d, shares_outstanding) or an XBRL concept such as `us-gaap:ResearchAndDevelopmentExpense`, which find_metrics lists.",
-          "items": {
-            "type": "string"
-          },
-          "maxItems": 10,
-          "minItems": 1,
-          "type": "array"
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 10,
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "1 to 10 metrics, or omit for a `statement`: an alias (revenue, cost_of_revenue, gross_profit, r_and_d, sga, operating_income, interest_expense, income_tax, net_income, eps_basic, eps_diluted, shares_diluted, cash, receivables, inventory, current_assets, ppe_net, goodwill, total_assets, payables, current_liabilities, long_term_debt, total_liabilities, equity, operating_cash_flow, d_and_a, stock_compensation, capex, investing_cash_flow, dividends_paid, buybacks, financing_cash_flow, shares_outstanding) or an XBRL concept such as `us-gaap:ResearchAndDevelopmentExpense`, which find_metrics lists."
         },
         "period_type": {
           "default": "annual",
-          "description": "`annual` for fiscal years, from 10-K, 20-F and 40-F filings; `quarterly` for fiscal quarters as reported in 10-Qs, which have no fourth quarter.",
+          "description": "`annual` for fiscal years, from 10-K, 20-F and 40-F filings; `quarterly` for fiscal quarters, the fourth and year-to-date cash flows derived; `ttm` for the trailing twelve months to each quarter, balances as at its end.",
           "enum": [
             "annual",
-            "quarterly"
+            "quarterly",
+            "ttm"
           ],
           "type": "string"
         },
         "periods": {
           "default": 3,
-          "description": "How many of the most recent periods to return. One call gives at most 150 figures: companies \u00d7 metrics \u00d7 periods.",
+          "description": "How many of the most recent periods to return. One call gives at most 150 figures: companies \u00d7 metrics \u00d7 periods, a statement counting as its metrics.",
           "maximum": 20,
           "minimum": 1,
           "type": "integer"
+        },
+        "statement": {
+          "anyOf": [
+            {
+              "enum": [
+                "income",
+                "balance_sheet",
+                "cash_flow"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A whole statement instead of `metrics`: `income`, `balance_sheet` or `cash_flow`, as a fixed list of the aliases above."
         }
       },
       "required": [
-        "companies",
-        "metrics"
+        "companies"
       ],
       "type": "object"
     },
@@ -1132,7 +1157,7 @@
                 "description": "The metric; null when the whole company is missing."
               },
               "reason": {
-                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for this kind of period.",
+                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for these periods; `not_derived`: no filing reports it for these periods, and it is not computed from those that do, as the message says.",
                 "type": "string"
               }
             },
@@ -1190,6 +1215,21 @@
               "concept": {
                 "description": "The XBRL concept that answered it, e.g. `us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax`.",
                 "type": "string"
+              },
+              "derivation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How a derived figure was computed, e.g. `fiscal year to 2026-09-26 \u2212 9 months to 2026-06-27 from 0000320193-26-000020`, the subtracted figure's filing; null for a reported one."
+              },
+              "derived": {
+                "description": "Computed here from reported figures, as `derivation` says: no filing reports it as such.",
+                "type": "boolean"
               },
               "filed": {
                 "description": "When that filing was filed.",
@@ -1255,7 +1295,9 @@
               "form",
               "filed",
               "accession",
-              "url"
+              "url",
+              "derived",
+              "derivation"
             ],
             "type": "object"
           },

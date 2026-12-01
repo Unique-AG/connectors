@@ -30,6 +30,15 @@ class FinancialValue(BaseModel):
     filed: date = Field(description="When that filing was filed.")
     accession: str = Field(description="That filing's accession number.")
     url: str = Field(description="That filing's index page on sec.gov.")
+    derived: bool = Field(
+        description="Computed here from reported figures, as `derivation` says: no filing "
+        "reports it as such."
+    )
+    derivation: str | None = Field(
+        description="How a derived figure was computed, e.g. `fiscal year to 2026-09-26 − 9 "
+        "months to 2026-06-27 from 0000320193-26-000020`, the subtracted figure's filing; null "
+        "for a reported one."
+    )
 
 
 class Missing(BaseModel):
@@ -39,7 +48,9 @@ class Missing(BaseModel):
         description="`not_loaded`: the nightly company facts are not loaded yet; "
         "`no_financial_data`: the company files no XBRL financials; "
         "`metric_not_reported`: it reports none of the metric's concepts; "
-        "`no_data_for_periods`: it reports the metric, but not for this kind of period."
+        "`no_data_for_periods`: it reports the metric, but not for these periods; "
+        "`not_derived`: no filing reports it for these periods, and it is not computed from "
+        "those that do, as the message says."
     )
     message: str = Field(description="One sentence for the reader.")
 
@@ -86,8 +97,9 @@ class GetFinancialsResult(BaseModel):
 class TooManyValuesError(Exception):
     def __init__(self, asked: int, most: int) -> None:
         super().__init__(
-            f"That asks for up to {asked} figures (companies × metrics × periods); one call gives "
-            f"at most {most}. Ask for fewer, or split the question into several calls."
+            f"That asks for up to {asked} figures (companies × metrics × periods, a statement "
+            f"counting as its metrics); one call gives at most {most}. Ask for fewer, or split "
+            "the question into several calls."
         )
 
 

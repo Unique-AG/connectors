@@ -107,6 +107,10 @@ counts; 52- and 53-week years and 16-week quarters included.
 - **Each period takes the latest filing that reports it**, so a restatement replaces the original
   and a figure a later 10-K repeats links to that 10-K. The notes say so.
 
+A figure at a date answers its period only for a concept most of whose figures are at a date, as
+a balance's are. A flow such as net income or dividends paid that a filing tagged at a date
+answers nothing.
+
 A metric without a figure for one of the periods shows as a gap in `missing`; an older year never
 stands in for it.
 
@@ -136,10 +140,77 @@ and, with nothing left, says to ask for interest income and non-interest income.
 interest income is below its contract revenue, and which reports no non-interest income, keeps its
 revenue.
 
+A company counts as a bank in `quarterly` and `ttm` when it does in a quarter asked for, or a quarter
+a trailing twelve months sums, or in a fiscal year one of those quarters falls in. So a derived
+fourth quarter, which no 10-Q reports, does not hide the rule.
+
+#### Derived figures
+
+`quarterly` gives the company's 10-Q quarters and, as the fourth, each fiscal year end that comes
+within 300 days of a 10-Q quarter, so a company that files no 10-Qs has no quarters. `ttm` gives
+the trailing twelve months to each of those quarters. A figure no filing reports as such is
+computed here, carries `derived: true`, and says how in `derivation`:
+
+- **A fourth quarter** is the 10-K's fiscal year less the nine months to the third quarter that
+  start with it, each as last filed. A balance is the 10-K's, at the year end.
+- **A quarter a 10-Q gives only from the year's start**, as cash flows are, is its six or nine
+  months less the previous 10-Q's three or six from the same start.
+- Both parts are in one unit: the main one, or for a period it can't derive, as before a change
+  of currency, another unit both parts were reported in.
+- **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
+  and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
+  starting where the one before ends, at most two days later, and spanning a year.
+- **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
+  `not_derived`, also when no figure at all comes back, as for a count reported only in 10-Qs
+  asked as a trailing twelve months. Per-share figures add up only roughly, and their `derivation` says so.
+
+A derived figure links to the filing of the longer period, or of the latest quarter it sums,
+which shows a different figure than the one served. So its title ends in "(derived)", and its
+`derivation` names the filing of the figure subtracted, or every filing the sum draws on.
+
+A derived figure whose parts disagree is left out, as `not_derived` in `missing`, and so is a
+trailing twelve months that sums one:
+
+- **One part was restated after the other was filed**: the longer period as last filed by the
+  shorter one's last filing differs from it as last filed, or the shorter period as last filed by
+  the longer one's last filing does. A version of a period counts when it starts within 7 days
+  of the other, as the nine months a fourth quarter takes may. Figures within 0.1% of each other
+  are the same figure, rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
+  months come from 10-Qs filed before, or the other way round.
+- **A per-share figure whose parts were filed on both sides of a jump in shares outstanding**
+  (see "Stock splits"), as reported quarters filed before and after a split are.
+
+On the 1,500 largest filers, this leaves out about 5% of derived fourth-quarter revenue and EPS
+and 3% of derived 10-Q cash flow quarters. Of 53 negative fourth-quarter revenues it leaves out
+45; most of the 8 left are insurers' and banks' investment losses.
+
+#### Statements
+
+`statement` asks for a fixed list of aliases: 12 for `income` and `balance_sheet`, 8 for
+`cash_flow`. Company facts don't say which figures a company puts on which statement, so a line may
+be missing or differ from the one presented, and a note says so.
+
+#### Stock splits
+
+A jump in shares outstanding of 1.8 to 100 times between two cover pages may be a stock split, a
+reverse split or a large share issuance, as in a merger. Below that is ordinary buying back and
+issuing, and above it a cover page misstated its unit. A split restates the per-share figures of
+the filings after it, a share issuance doesn't, and company facts can't tell the two apart: a
+quarter of the jumps on the 1,500 largest filers have ratios that are not round, mostly mergers.
+So a note names the jump with its ratio, as any of the three, when the filings of share or
+per-share figures fall on both sides of it. The tag for a split's ratio is not used: filers
+repeat it on every later period that mentions an old split.
+
+A cover date's count is the one last filed for it, which corrects it, and its filing is the first
+that gave it. A filing may fall before a jump when it was filed before the filing of the later
+cover page, and after it when filed after that of the earlier one, so a filing made between the
+two counts as either side.
+
 #### Limits
 
-One call gives at most 150 figures, companies × metrics × periods, which keeps an answer near
-80 kB. Each company's JSON is parsed in a worker thread: the 25 largest take about a second.
+One call gives at most 150 figures, companies × metrics × periods, a statement counting as its
+metrics, which keeps an answer near 80 kB. Each company's JSON is parsed in a worker thread: the
+25 largest take about a second.
 
 ## get_filing: reading a filing
 

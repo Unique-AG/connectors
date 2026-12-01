@@ -1,5 +1,6 @@
 """Aliases and their concepts, most exact first. Which answers: README, "Which concept answers"."""
 
+from enum import StrEnum
 import re
 
 METRIC_ALIASES: dict[str, list[str]] = {
@@ -57,6 +58,134 @@ METRIC_ALIASES: dict[str, list[str]] = {
         "ifrs-full:ResearchAndDevelopmentExpense",
     ],
     "shares_outstanding": ["dei:EntityCommonStockSharesOutstanding"],
+    "cost_of_revenue": [
+        "us-gaap:CostOfRevenue",
+        "us-gaap:CostOfGoodsAndServicesSold",
+        "us-gaap:CostOfGoodsSold",
+        "ifrs-full:CostOfSales",
+    ],
+    "sga": [
+        "us-gaap:SellingGeneralAndAdministrativeExpense",
+        "ifrs-full:SellingGeneralAndAdministrativeExpense",
+    ],
+    "interest_expense": [
+        "us-gaap:InterestExpense",
+        "us-gaap:InterestExpenseNonoperating",
+        "us-gaap:InterestExpenseDebt",
+        "ifrs-full:FinanceCosts",
+    ],
+    "income_tax": [
+        "us-gaap:IncomeTaxExpenseBenefit",
+        "ifrs-full:IncomeTaxExpenseContinuingOperations",
+    ],
+    "shares_diluted": [
+        "us-gaap:WeightedAverageNumberOfDilutedSharesOutstanding",
+        "ifrs-full:AdjustedWeightedAverageShares",
+    ],
+    "receivables": [
+        "us-gaap:AccountsReceivableNetCurrent",
+        "us-gaap:ReceivablesNetCurrent",
+        "ifrs-full:TradeAndOtherCurrentReceivables",
+    ],
+    "inventory": ["us-gaap:InventoryNet", "ifrs-full:Inventories"],
+    "current_assets": ["us-gaap:AssetsCurrent", "ifrs-full:CurrentAssets"],
+    "ppe_net": [
+        "us-gaap:PropertyPlantAndEquipmentNet",
+        "us-gaap:PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAsset"
+        "AfterAccumulatedDepreciationAndAmortization",
+        "ifrs-full:PropertyPlantAndEquipment",
+    ],
+    "goodwill": ["us-gaap:Goodwill", "ifrs-full:Goodwill"],
+    "payables": [
+        "us-gaap:AccountsPayableCurrent",
+        "us-gaap:AccountsPayableAndAccruedLiabilitiesCurrent",
+        "ifrs-full:TradeAndOtherCurrentPayables",
+    ],
+    "current_liabilities": ["us-gaap:LiabilitiesCurrent", "ifrs-full:CurrentLiabilities"],
+    "long_term_debt": [
+        "us-gaap:LongTermDebtNoncurrent",
+        "us-gaap:LongTermDebt",
+        "ifrs-full:NoncurrentPortionOfNoncurrentBorrowings",
+        "ifrs-full:LongtermBorrowings",
+    ],
+    "d_and_a": [
+        "us-gaap:DepreciationDepletionAndAmortization",
+        "us-gaap:DepreciationAndAmortization",
+        "us-gaap:DepreciationAmortizationAndAccretionNet",
+        "ifrs-full:DepreciationAndAmortisationExpense",
+    ],
+    "stock_compensation": [
+        "us-gaap:ShareBasedCompensation",
+        "us-gaap:AllocatedShareBasedCompensationExpense",
+        "ifrs-full:AdjustmentsForSharebasedPayments",
+    ],
+    "investing_cash_flow": [
+        "us-gaap:NetCashProvidedByUsedInInvestingActivities",
+        "ifrs-full:CashFlowsFromUsedInInvestingActivities",
+    ],
+    "financing_cash_flow": [
+        "us-gaap:NetCashProvidedByUsedInFinancingActivities",
+        "ifrs-full:CashFlowsFromUsedInFinancingActivities",
+    ],
+    "dividends_paid": [
+        "us-gaap:PaymentsOfDividends",
+        "us-gaap:PaymentsOfDividendsCommonStock",
+        "ifrs-full:DividendsPaidClassifiedAsFinancingActivities",
+    ],
+    "buybacks": [
+        "us-gaap:PaymentsForRepurchaseOfCommonStock",
+        "ifrs-full:PaymentsToAcquireOrRedeemEntitysShares",
+    ],
+}
+
+
+class Statement(StrEnum):
+    INCOME = "income"
+    BALANCE_SHEET = "balance_sheet"
+    CASH_FLOW = "cash_flow"
+
+
+# A statement as a fixed list of aliases: company facts do not say which concepts a company puts
+# on which statement.
+STATEMENT_METRICS: dict[Statement, list[str]] = {
+    Statement.INCOME: [
+        "revenue",
+        "cost_of_revenue",
+        "gross_profit",
+        "r_and_d",
+        "sga",
+        "operating_income",
+        "interest_expense",
+        "income_tax",
+        "net_income",
+        "eps_basic",
+        "eps_diluted",
+        "shares_diluted",
+    ],
+    Statement.BALANCE_SHEET: [
+        "cash",
+        "receivables",
+        "inventory",
+        "current_assets",
+        "ppe_net",
+        "goodwill",
+        "total_assets",
+        "payables",
+        "current_liabilities",
+        "long_term_debt",
+        "total_liabilities",
+        "equity",
+    ],
+    Statement.CASH_FLOW: [
+        "operating_cash_flow",
+        "d_and_a",
+        "stock_compensation",
+        "capex",
+        "investing_cash_flow",
+        "dividends_paid",
+        "buybacks",
+        "financing_cash_flow",
+    ],
 }
 
 # Contract revenue leaves out interest income (ASC 606): at a bank or lender, it is fees alone.
@@ -82,6 +211,10 @@ FALLBACK_CAVEATS = {
     ),
     "us-gaap:PaymentsToAcquireProductiveAssets": "includes intangible and other productive assets",
     "us-gaap:EarningsPerShareBasicAndDiluted": "is one figure for basic and diluted",
+    "us-gaap:AccountsPayableAndAccruedLiabilitiesCurrent": "includes accrued liabilities",
+    "us-gaap:LongTermDebt": "includes the part due within a year",
+    "us-gaap:InterestExpenseNonoperating": "is the interest outside operating income",
+    "us-gaap:DepreciationAmortizationAndAccretionNet": "includes accretion",
 }
 
 _CONCEPT = re.compile(r"[a-z][a-z0-9-]*:[A-Za-z][A-Za-z0-9_]*")
