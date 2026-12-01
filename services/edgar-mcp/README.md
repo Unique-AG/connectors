@@ -86,14 +86,14 @@ compressing it again, and the few stored (uncompressed) entries are gzipped. The
 Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
 it.
 
-A company that filed a 10-K, 10-Q, 20-F or 40-F after the nightly file is answered from its live
-facts instead, one request cached for an hour. The server finds such companies by reading the
-SEC's feed of the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes) for
-each of the four forms, and keeps the list in memory. A poll reads each form back to the newest
-filing the last poll held, one request a form on most polls, and keeps the filings it held
-that have since left the feed. The first poll after a start reads back to the nightly file, at
-most 20 pages (2,000 filings) a form, and logs a warning when it stops there. Each company's
-`as_of` says which it is.
+A company that filed a 10-K, 10-Q, 20-F or 40-F the nightly file lacks is answered from its live
+facts instead (see "Same day" below). The server finds such filings by reading the SEC's feed of
+the latest filings every `COMPANY_FACTS_SAME_DAY_POLL_SECONDS` (10 minutes) for each of the four
+forms, amendments included, and keeps the list in memory: the server runs one replica, and a
+restart polls again at once. A poll reads each form back to the newest filing the last poll
+held, one request a form on most polls, and keeps the filings it held that have since left the
+feed, back to three days before the nightly file. The first poll after a start reads back that
+far, at most 20 pages (2,000 filings) a form, and logs a warning when it stops there.
 
 ### How get_financials picks a figure
 
@@ -221,6 +221,27 @@ A cover date's count is the one last filed for it, which corrects it, and its fi
 that gave it. A filing may fall before a jump when it was filed before the filing of the later
 cover page, and after it when filed after that of the earlier one, so a filing made between the
 two counts as either side.
+
+#### Same day
+
+The nightly file lags a filing by up to a day, and lacks some for longer: one filed after hours,
+or one the SEC hasn't added days later, as with some IFRS 20-F and 40-F filings. A company whose recent filing
+in the feed has no figure in the nightly file, by its accession number, is read live from the
+SEC's API, one request cached for an hour, and its `as_of` is the time of that read.
+
+- The live facts must hold each such filing that is not an amendment. When they don't, nothing is
+  cached, the nightly file answers with a note that the SEC's company facts don't include the
+  filing, and the next call asks again. The SEC's API lagged a 40-F with full XBRL by nine hours
+  and more on 2026-11-30, and a 20-F by 70 hours.
+- An amendment often restates no figures, so it adds none to the SEC's data. The live facts
+  answer without it, and a note says they hold nothing from it.
+- Live facts the SEC doesn't give, or that don't fit the model, leave the nightly file to answer,
+  with a note.
+- A company without a figure in the nightly file whose live facts lack its filing too is in
+  `missing` as `not_in_company_facts`.
+
+Each figure still links to the filing it comes from, so a figure read live links to the new
+filing.
 
 #### Limits
 

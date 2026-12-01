@@ -24,6 +24,10 @@ class CurrentFiling(BaseModel):
     accession: str
     accepted: AwareDatetime
 
+    @property
+    def amendment(self) -> bool:
+        return self.form.endswith("/A")
+
 
 class CurrentFilingsPage(BaseModel):
     """A page of the feed: its filings of the form asked for, and how many entries it had."""

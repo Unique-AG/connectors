@@ -1,10 +1,4 @@
-"""Companies that filed financial statements after the nightly companyfacts.zip, whose facts
-are then read live from the SEC's API instead.
-
-The SEC's feed of the latest filings is polled for 10-K, 10-Q, 20-F and 40-F filings, each with
-its amendments. The list is held in memory: the server runs one replica, and a restart polls
-again at once.
-"""
+"""Companies that filed financial statements lately, from the SEC's feed of the latest filings."""
 
 import asyncio
 from datetime import datetime
@@ -25,9 +19,9 @@ FINANCIAL_FORMS = ("10-K", "10-Q", "20-F", "40-F")
 # The first poll reads back to its cutoff, at most this many pages a form: 2,000 filings, about
 # four peak days of 10-Qs. Later polls read back to the newest filing the last one held.
 _STARTUP_PAGES = 20
-# The SEC compiles companyfacts.zip from filings processed some time before the file's
-# Last-Modified: a filing accepted shortly before it may be missing from the file.
-SAME_DAY_MARGIN = timedelta(hours=2)
+# A filing from before the nightly file may be missing from it, as one filed after hours or one
+# the SEC hasn't added at all: each is kept about as long as the feed lists it.
+_KEPT_BEFORE_NIGHTLY = timedelta(days=3)
 
 
 class RecentFilers:
@@ -38,10 +32,9 @@ class RecentFilers:
         # Per form, the newest filing the last poll read: the next poll reads back to it.
         self._newest: dict[str, datetime] = {}
 
-    def filed_after(self, cik: int, moment: datetime) -> CurrentFiling | None:
-        """The company's latest financial filing if EDGAR accepted it after `moment`."""
-        filing = next(iter(self._filings.get(cik, [])), None)
-        return filing if filing is not None and filing.accepted > moment else None
+    def filings(self, cik: int) -> list[CurrentFiling]:
+        """The company's filings, newest first."""
+        return self._filings.get(cik, [])
 
     async def poll(self, *, upstream: Upstream, since: datetime) -> None:
         """Adds the filings the feed lists from after `since` and drops those from before it."""
@@ -103,15 +96,12 @@ async def keep_recent_filers(
     persistence: Persistence,
     settings: CompanyFactsSettings,
 ) -> None:
-    """Polls the feed every `same_day_poll_seconds` until cancelled, for filings after the
-    loaded companyfacts.zip. A failed poll is logged and keeps the last list: it runs in the
-    server lifespan, where an error that escapes would stop the server.
-    """
+    """Polls until cancelled; a failed poll is logged, as an error that escapes stops the server."""
     while True:
         try:
             nightly = (await persistence.company_facts.last_load()).loaded_file_modified_at
             if nightly is not None:
-                await recent.poll(upstream=upstream, since=nightly - SAME_DAY_MARGIN)
+                await recent.poll(upstream=upstream, since=nightly - _KEPT_BEFORE_NIGHTLY)
         except Exception:
             _logger.warning("Polling the SEC's feed of the latest filings failed", exc_info=True)
         await asyncio.sleep(settings.same_day_poll_seconds)

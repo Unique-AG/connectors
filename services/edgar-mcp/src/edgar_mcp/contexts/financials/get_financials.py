@@ -6,12 +6,12 @@ from typing import ClassVar
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
+from pydantic import ValidationError
 
 from edgar_mcp.contexts.companies import CompanyNotFoundError
 from edgar_mcp.contexts.companies import main_tickers
 from edgar_mcp.contexts.companies import resolve_cik
 from edgar_mcp.contexts.company_facts import RecentFilers
-from edgar_mcp.contexts.company_facts import SAME_DAY_MARGIN
 from edgar_mcp.contexts.financials.aliases import BANK_FEES_ONLY
 from edgar_mcp.contexts.financials.aliases import concepts_for
 from edgar_mcp.contexts.financials.aliases import FALLBACK_CAVEATS
@@ -26,6 +26,7 @@ from edgar_mcp.contexts.financials.facts_json import Fact
 from edgar_mcp.contexts.financials.facts_json import find_concept
 from edgar_mcp.contexts.financials.facts_json import parse_company_facts
 from edgar_mcp.contexts.financials.facts_json import parse_company_facts_json
+from edgar_mcp.contexts.financials.facts_json import stored_json
 from edgar_mcp.contexts.financials.models import FinancialsCompany
 from edgar_mcp.contexts.financials.models import FinancialValue
 from edgar_mcp.contexts.financials.models import GetFinancialsResult
@@ -43,13 +44,17 @@ from edgar_mcp.contexts.financials.periods import Reported
 from edgar_mcp.contexts.financials.periods import reported_values
 from edgar_mcp.contexts.financials.periods import reports_any
 from edgar_mcp.persistence import Persistence
+from edgar_mcp.shared import CachedResponse
 from edgar_mcp.upstream import CurrentFiling
+from edgar_mcp.upstream import FilingNotInFactsError
+from edgar_mcp.upstream import holds_filing
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
 # Keeps an answer near 80 kB, about 20k tokens: a figure and its share of the notes take about
 # 500 bytes of JSON.
 _MOST_VALUES = 150
+_NOT_FOUND = 404
 
 
 async def get_financials(
@@ -87,11 +92,9 @@ async def get_financials(
     as_of = nightly.date() if nightly else None
     tickers = await main_tickers(upstream=upstream)
     bodies = await persistence.company_facts.bodies(resolved) if nightly else {}
-    live = (
-        await _live_facts(upstream=upstream, recent=recent, nightly=nightly, ciks=resolved)
-        if nightly
-        else {}
-    )
+    filed = {cik: filings for cik in resolved if nightly and (filings := recent.filings(cik))}
+    lacking = await asyncio.to_thread(_lacking, filed, bodies=bodies) if filed else {}
+    live = await _read_live(upstream=upstream, lacking=lacking)
     answers: list[_Answer] = []
     for cik in resolved:
         if nightly is None:
@@ -133,35 +136,50 @@ def _company(
     return FinancialsCompany(cik=cik, name=name, ticker=ticker, as_of=as_of)
 
 
+def _lacking(
+    filed: dict[int, list[CurrentFiling]], *, bodies: dict[int, bytes]
+) -> dict[int, list[CurrentFiling]]:
+    """Per company, its recent filings the nightly file has no figure from."""
+    lacking: dict[int, list[CurrentFiling]] = {}
+    for cik, filings in filed.items():
+        body = bodies.get(cik)
+        stored = stored_json(body) if body is not None else b""
+        if missing := [filing for filing in filings if not holds_filing(stored, filing.accession)]:
+            lacking[cik] = missing
+    return lacking
+
+
 class _Live(BaseModel):
-    """A company's facts read live after a filing the nightly file lacks; no `body` when the SEC
-    did not give them.
-    """
+    """A company's live facts, read for filings the nightly file lacks: README, "Same day"."""
 
-    body: bytes | None
-    fetched_at: datetime | None
-    filing: CurrentFiling
+    filings: list[CurrentFiling]
+    # None when the SEC did not give them.
+    response: CachedResponse | None
+    # The SEC answered without a figure from one of `filings`, or with no facts at all.
+    without_filing: bool
 
 
-async def _live_facts(
-    *, upstream: Upstream, recent: RecentFilers, nightly: datetime, ciks: list[int]
+async def _read_live(
+    *, upstream: Upstream, lacking: dict[int, list[CurrentFiling]]
 ) -> dict[int, _Live]:
-    filings = {
-        cik: filing
-        for cik in ciks
-        if (filing := recent.filed_after(cik, nightly - SAME_DAY_MARGIN)) is not None
-    }
     answers = await asyncio.gather(
-        *(upstream.company_facts_live(cik) for cik in filings), return_exceptions=True
+        *(
+            upstream.company_facts_live(
+                cik, holding=[filing.accession for filing in filings if not filing.amendment]
+            )
+            for cik, filings in lacking.items()
+        ),
+        return_exceptions=True,
     )
     live: dict[int, _Live] = {}
-    for (cik, filing), answer in zip(filings.items(), answers, strict=True):
+    for (cik, filings), answer in zip(lacking.items(), answers, strict=True):
         if isinstance(answer, UpstreamError):
-            live[cik] = _Live(body=None, fetched_at=None, filing=filing)
+            without = isinstance(answer, FilingNotInFactsError) or answer.status == _NOT_FOUND
+            live[cik] = _Live(filings=filings, response=None, without_filing=without)
             continue
         if isinstance(answer, BaseException):
             raise answer
-        live[cik] = _Live(body=answer.body, fetched_at=answer.fetched_at, filing=filing)
+        live[cik] = _Live(filings=filings, response=answer, without_filing=False)
     return live
 
 
@@ -193,22 +211,27 @@ class _Answer(BaseModel):
 
 def _company_financials(request: _Request) -> _Answer:
     live = request.live
-    if live is not None and live.body is not None:
-        facts = parse_company_facts_json(live.body)
-    elif request.body is not None:
+    response = live.response if live is not None else None
+    facts = _parse_live(response.body) if response is not None else None
+    read_at = response.fetched_at if response is not None and facts is not None else None
+    if facts is None and request.body is not None:
         facts = parse_company_facts(request.body)
-    else:
-        facts = None
-    as_of = live.fetched_at if live is not None and live.fetched_at else request.nightly
-    company = _company(request.cik, facts=facts, ticker=request.ticker, as_of=as_of)
+    company = _company(
+        request.cik, facts=facts, ticker=request.ticker, as_of=read_at or request.nightly
+    )
     name = company.name
     if facts is None or not facts.facts:
-        return _Answer(
-            company=company, missing=[Missing.no_financial_data(cik=request.cik, name=name)]
+        missing = (
+            _not_in_company_facts(request.cik, name=name, live=live)
+            if live is not None
+            else Missing.no_financial_data(cik=request.cik, name=name)
         )
+        return _Answer(company=company, missing=[missing])
     history = fiscal_periods(facts, period_type=request.period_type)
     targets = history[: request.periods]
     answer = _Answer(company=company)
+    if live is not None:
+        answer.notes += _live_notes(name, live=live, read_at=read_at, nightly=request.nightly)
     fees_only = _is_lender(facts, history=history, targets=targets, period_type=request.period_type)
     splits = _splits(facts)
     for metric, asked_concepts in request.metrics.items():
@@ -299,18 +322,62 @@ def _company_financials(request: _Request) -> _Answer:
     answer.notes += _period_notes(company=name, targets=targets, period_type=request.period_type)
     if request.statement is not None and targets:
         answer.notes.append(_statement_note(name, statement=request.statement, cik=request.cik))
-    if live is not None:
-        filed = (
-            f"{name} filed a {live.filing.form} at {live.filing.accepted.isoformat()}, after "
-            "the SEC's nightly file"
-        )
-        answer.notes.append(
-            f"{filed}: its figures were read live from the SEC at {as_of.isoformat()}."
-            if live.body is not None
-            else f"{filed}, and the SEC did not give its live figures: they are as of the "
-            "nightly file and may lack that filing."
-        )
     return answer
+
+
+def _parse_live(body: bytes) -> CompanyFactsJson | None:
+    """None for a body that doesn't fit the model: the nightly file answers instead."""
+    try:
+        return parse_company_facts_json(body)
+    except ValidationError:
+        return None
+
+
+def _live_notes(
+    name: str, *, live: _Live, read_at: datetime | None, nightly: datetime
+) -> list[str]:
+    filed = _filed(live.filings)
+    if read_at is not None and live.response is not None:
+        body = live.response.body
+        return [
+            f"{name} filed {filed} that the nightly file lacks: its figures were read live from "
+            f"the SEC at {read_at.isoformat()}."
+        ] + [
+            f"The SEC's live figures hold nothing from {name}'s {filing.form} at "
+            f"{filing.accepted.isoformat()}: an amendment that changes no figures adds none."
+            for filing in live.filings
+            if not holds_filing(body, filing.accession)
+        ]
+    if live.without_filing:
+        return [
+            f"{name} filed {filed} that the SEC's company facts don't include, in the nightly "
+            f"file or live: its figures are as of the nightly file of {nightly.date().isoformat()}."
+        ]
+    return [
+        f"{name} filed {filed} that the nightly file lacks, and the SEC's live figures couldn't be "
+        f"read: its figures are as of the nightly file of {nightly.date().isoformat()}."
+    ]
+
+
+def _not_in_company_facts(cik: int, *, name: str, live: _Live) -> Missing:
+    filed = _filed(live.filings)
+    return Missing(
+        cik=cik,
+        metric=None,
+        reason="not_in_company_facts",
+        message=f"{name} filed {filed}, and the SEC's company facts hold none of its figures, "
+        "from that filing or before. get_filing reads the filing itself."
+        if live.response is not None or live.without_filing
+        else f"{name} filed {filed}, the nightly file has none of its figures, and the SEC's live "
+        "figures couldn't be read. Try again shortly, or get_filing reads the filing itself.",
+    )
+
+
+def _filed(filings: list[CurrentFiling]) -> str:
+    """The filings, oldest first: `a 10-Q at 2026-11-30T06:15:58-05:00 and a 10-Q/A at …`."""
+    return " and ".join(
+        f"a {filing.form} at {filing.accepted.isoformat()}" for filing in reversed(filings)
+    )
 
 
 class PeriodFigure(BaseModel):
@@ -712,8 +779,9 @@ def _general_notes(
         )
     else:
         notes.append(
-            f"Figures are as of the SEC's companyfacts file of {as_of.isoformat()} or later: a "
-            "load in progress may already have newer figures for some companies."
+            f"Figures are as of the SEC's companyfacts file of {as_of.isoformat()} or later, or "
+            "read live, as each company's `as_of` says: a load in progress may already have "
+            "newer figures for some companies."
         )
     for missing in not_found:
         notes.append(

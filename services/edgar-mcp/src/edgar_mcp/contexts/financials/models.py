@@ -51,7 +51,9 @@ class Missing(BaseModel):
         "`metric_not_reported`: it reports none of the metric's concepts; "
         "`no_data_for_periods`: it reports the metric, but not for these periods; "
         "`not_derived`: no filing reports it for these periods, and it is not computed from "
-        "those that do, as the message says."
+        "those that do, as the message says; "
+        "`not_in_company_facts`: it filed financial statements lately, and the SEC's company "
+        "facts hold none of its figures."
     )
     message: str = Field(description="One sentence for the reader.")
 
@@ -81,8 +83,8 @@ class FinancialsCompany(CompanyRef):
 
     as_of: datetime | None = Field(
         description="When its figures were read from the SEC: the nightly file's time or, for a "
-        "company that filed a 10-K, 10-Q, 20-F or 40-F since, the time its facts were read live. "
-        "Null before the first load."
+        "company that filed a 10-K, 10-Q, 20-F or 40-F the nightly file lacks, the time its "
+        "facts were read live. Null before the first load."
     )
 
 
@@ -100,7 +102,8 @@ class GetFinancialsResult(BaseModel):
     not_found: list[NotFound] = Field(description="The companies not found.")
     as_of: date | None = Field(
         description="The date of the SEC's companyfacts file the last completed load read; null "
-        "before the first. A load in progress may already have newer figures for some companies."
+        "before the first. A load in progress may already have newer figures for some companies, "
+        "or read live, as each company's `as_of` in `companies` says."
     )
     notes: list[str] = Field(description="How to read the figures.")
 

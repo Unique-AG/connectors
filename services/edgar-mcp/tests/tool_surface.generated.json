@@ -1097,7 +1097,7 @@
               "type": "null"
             }
           ],
-          "description": "The date of the SEC's companyfacts file the last completed load read; null before the first. A load in progress may already have newer figures for some companies."
+          "description": "The date of the SEC's companyfacts file the last completed load read; null before the first. A load in progress may already have newer figures for some companies, or read live, as each company's `as_of` in `companies` says."
         },
         "companies": {
           "description": "The companies found, as asked.",
@@ -1114,7 +1114,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "When its figures were read from the SEC: the nightly file's time or, for a company that filed a 10-K, 10-Q, 20-F or 40-F since, the time its facts were read live. Null before the first load."
+                "description": "When its figures were read from the SEC: the nightly file's time or, for a company that filed a 10-K, 10-Q, 20-F or 40-F the nightly file lacks, the time its facts were read live. Null before the first load."
               },
               "cik": {
                 "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
@@ -1170,7 +1170,7 @@
                 "description": "The metric; null when the whole company is missing."
               },
               "reason": {
-                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for these periods; `not_derived`: no filing reports it for these periods, and it is not computed from those that do, as the message says.",
+                "description": "`not_loaded`: the nightly company facts are not loaded yet; `no_financial_data`: the company files no XBRL financials; `metric_not_reported`: it reports none of the metric's concepts; `no_data_for_periods`: it reports the metric, but not for these periods; `not_derived`: no filing reports it for these periods, and it is not computed from those that do, as the message says; `not_in_company_facts`: it filed financial statements lately, and the SEC's company facts hold none of its figures.",
                 "type": "string"
               }
             },
