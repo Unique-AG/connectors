@@ -159,16 +159,16 @@ such as an exhibit, is read whole, and `documents` lists only the files that can
   `find` given with it searches nothing.
 - A section holds an Item's text where it really is. Many banks and energy companies file 10-Ks
   whose Items 7 and 8 only point to a "Financial Section" or to page numbers. The Items are found
-  in this order:
-  1. The Item headings in the body. A heading for several Items, such as `Items 1 and 2. Business
+  so:
+  1. In a 10-K, a `Form 10-K Cross-Reference Index` table: each Item is the pages it lists, and
+     the next two steps are skipped. A printed page number is matched to the document's
+     own page breaks (a `break-before` or `break-after` style, in any case) by the page footers,
+     and only when at least 10 footers, and 60% of them, agree on one offset.
+  2. The Item headings in the body. A heading for several Items, such as `Items 1 and 2. Business
      and Properties`, is one section, which `section` finds by any of its Items. A body that never
      says `Item` (Morgan Stanley) is split where its table of contents rows, which give an Item,
      link to.
-  2. In a 10-K, a `Form 10-K Cross-Reference Index` table: each Item is the pages it lists, in
-     place of the headings. A printed page number is matched to the document's own page breaks
-     (a `break-before` or `break-after` style, in any case) by the page footers, and only when at
-     least 10 footers, and 60% of them, agree on one offset.
-  3. Otherwise, in a 10-K, a short Item (1,500 characters or less) that says `incorporated by
+  3. Then, in a 10-K, a short Item (1,500 characters or less) that says `incorporated by
      reference`, `reference is made to`, `set forth in`, `refer to … page N` and the like: its
      section is its own text, then the pages it names, or, for Items 7 and 8, the page the
      contents list gives for the MD&A or the auditor's report. Those lines leave the Item they

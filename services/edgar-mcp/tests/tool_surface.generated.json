@@ -455,7 +455,7 @@
                 "description": "Its size."
               },
               "type": {
-                "description": "The SEC's type: the form for the main document, `EX-99.1` for a press release, `EX-10.1` for a contract, `EX-21.1` for subsidiaries, `GRAPHIC` for an image.",
+                "description": "The SEC's type: the form for the main document, `EX-99.1` for a press release, `EX-10.1` for a contract, `EX-21.1` for subsidiaries.",
                 "type": "string"
               }
             },

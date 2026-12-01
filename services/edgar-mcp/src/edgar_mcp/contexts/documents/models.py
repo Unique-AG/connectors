@@ -30,7 +30,7 @@ class DocumentRef(BaseModel):
     file: str = Field(description="The file name, which `document` takes, e.g. `ex99-1.htm`.")
     type: str = Field(
         description="The SEC's type: the form for the main document, `EX-99.1` for a press "
-        "release, `EX-10.1` for a contract, `EX-21.1` for subsidiaries, `GRAPHIC` for an image."
+        "release, `EX-10.1` for a contract, `EX-21.1` for subsidiaries."
     )
     description: str | None = Field(description="The filer's description, when it gives one.")
     size_bytes: int | None = Field(description="Its size.")
