@@ -387,6 +387,40 @@ cursor, so filings filed on the same day are neither repeated nor skipped.
   price or tax, `G` gift. `code_meaning` spells out every code.
 - `as_of` is when the filing list was fetched; it is reused for up to 30 minutes.
 
+## get_beneficial_owners: holders of more than 5%
+
+`get_beneficial_owners` reads the Schedules 13D and 13G that `list_filings` finds for a company
+and lists each holder's latest, largest stake first.
+
+- A call reads at most 25 such filings, one request each: a structured filing's `primary_doc.xml`,
+  or a free-text filing's index page for the holder's name. That is about 13 s of the call's 25 s,
+  which the ticker file, the submissions file and up to 3 older filing list pages also draw on.
+- With no `since` it reads the newest filings whatever their age: a 13G holder whose stake is
+  stable may not have filed for years. With `since`, a note says that older holders are left out.
+- Filings under the company's own account, whose accession numbers start with its CIK, are read
+  last, with the reads left over: for a company that holds 5% of others, such as a bank, most are
+  about its own stakes. Some are about the company itself, such as a founder's filed through it.
+  A note counts those not read, and those that name another company as the subject.
+- 13D holders may seek to influence the company; 13G holders are passive. A 13D is amended on any
+  material change. Since 2024-09-30 a 13G is amended within 45 days after a quarter in which the
+  stake changed materially; before that, once a year if it had changed. A holder whose latest
+  filing reports under 5% no longer reports.
+- A filing before 2024-12-18 is free text: it is listed with `structured: false` and no percent,
+  and `get_filing` reads its stake. It may report an exit.
+- A holder keeps its newest filing per class of stock (the class title up to its par value, with
+  a class or series named after it, as in `Common Stock (Class A)`, kept, and the same class
+  whether it is named before or after the title, as in `Class A Common Stock`). A note says when the
+  listed holders report on different classes. A holder whose name appears
+  under two CIKs, such as after a reorganisation, is listed under both, with a note.
+- A joint filing is one record. `reporting_persons` lists each person with its own amount, and
+  `stake_basis` says where the record's stake comes from: one person, one position all persons
+  report with readable amounts, the 13G's own total in Item 4, or, when persons differ and no
+  total is a number, the largest person's. Persons' amounts can overlap (a parent counts its funds' shares), so the
+  group may hold more than the largest.
+- A body that does not parse as a Schedule 13D or 13G is not cached and counts as unread.
+- A title names the holder, the company, the form and the filing date, and the class of stock
+  when the holder is listed for more than one.
+
 ## Routes
 
 | Path | |

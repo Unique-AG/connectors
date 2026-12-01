@@ -315,6 +315,302 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "List each 5% holder's latest Schedule 13D or 13G on a company, an exit too, largest first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "company": {
+          "description": "The company whose stock is held: ticker or CIK.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "limit": {
+          "default": 20,
+          "description": "How many holders to list.",
+          "maximum": 25,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only filings filed on or after this day, `YYYY-MM-DD`. Default: none, the newest filings whatever their age."
+        }
+      },
+      "required": [
+        "company"
+      ],
+      "type": "object"
+    },
+    "name": "get_beneficial_owners",
+    "outputSchema": {
+      "properties": {
+        "company": {
+          "description": "The company whose stock is held.",
+          "properties": {
+            "cik": {
+              "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+              "type": "integer"
+            },
+            "name": {
+              "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "type": "string"
+            },
+            "ticker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+            }
+          },
+          "required": [
+            "cik",
+            "name",
+            "ticker"
+          ],
+          "type": "object"
+        },
+        "filings_read": {
+          "description": "How many Schedule 13D and 13G filings were read.",
+          "type": "integer"
+        },
+        "holders": {
+          "description": "Each holder's latest filing per class of stock, largest stake first; free-text filings last, newest first.",
+          "items": {
+            "description": "A holder's latest Schedule 13D or 13G about the company.",
+            "properties": {
+              "accession": {
+                "description": "The filing's accession number.",
+                "type": "string"
+              },
+              "event_date": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The date the stake is reported as of; null for a free-text filing."
+              },
+              "filed": {
+                "description": "When it was filed.",
+                "format": "date",
+                "type": "string"
+              },
+              "form": {
+                "description": "`SCHEDULE 13D` (may seek to influence the company), `SCHEDULE 13G` (passive), an amendment such as `SCHEDULE 13G/A`, or `SC 13D`/`SC 13G` before 2024-12-18.",
+                "type": "string"
+              },
+              "holder": {
+                "description": "The holder's name as filed; for a joint filing, its person with the largest stake.",
+                "type": "string"
+              },
+              "holder_cik": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The CIK of the account that filed it."
+              },
+              "percent_of_class": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The percent of the class held, e.g. `7.48`; null for a free-text filing."
+              },
+              "reporting_persons": {
+                "description": "Each person of a joint filing with its own amount; empty when one person files or the filing is free text.",
+                "items": {
+                  "description": "One of the persons that file a Schedule 13D or 13G jointly.",
+                  "properties": {
+                    "cik": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The person's CIK; a Schedule 13D gives it, a 13G does not."
+                    },
+                    "name": {
+                      "description": "The person's name as filed.",
+                      "type": "string"
+                    },
+                    "percent_of_class": {
+                      "anyOf": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The percent of the class this person reports."
+                    },
+                    "shares": {
+                      "anyOf": [
+                        {
+                          "type": "integer"
+                        },
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ],
+                      "description": "The shares this person reports."
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "cik",
+                    "shares",
+                    "percent_of_class"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "security": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The class held, e.g. `Common Stock`."
+              },
+              "shares": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The shares held; null for a free-text filing."
+              },
+              "stake_basis": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "one_person",
+                      "same_for_all",
+                      "filing_total",
+                      "largest_person"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where `percent_of_class` and `shares` come from: `one_person` filed; `same_for_all` the joint filers report one position, its amounts readable; `filing_total` the joint filers differ or give no amounts, and this is the filing's own total; `largest_person` they differ, the filing states no total as a number, and this is the largest person's, so the group may hold more. Null for a free-text filing."
+              },
+              "structured": {
+                "description": "True when read from the SEC's structured format; false for a free-text filing before 2024-12-18, whose stake get_filing reads.",
+                "type": "boolean"
+              },
+              "title": {
+                "description": "The holder and the filing, e.g. `Example Capital LLC in Example Corp, SCHEDULE 13G filed 2026-04-29`, with the class when the holder is listed for several.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The filing on sec.gov.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "title",
+              "holder",
+              "holder_cik",
+              "form",
+              "filed",
+              "event_date",
+              "percent_of_class",
+              "shares",
+              "stake_basis",
+              "reporting_persons",
+              "security",
+              "structured",
+              "accession",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "notes": {
+          "description": "How to read the result.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matching_filings` when no filing read is about the company's stock; otherwise null."
+        }
+      },
+      "required": [
+        "company",
+        "holders",
+        "filings_read",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Beneficial Owners"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "Read an SEC filing by Item, exhibit or phrase, a page at a time; cite a page by title.",
     "inputSchema": {
       "additionalProperties": false,

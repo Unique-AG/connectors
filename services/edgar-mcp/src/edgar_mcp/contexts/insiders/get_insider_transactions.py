@@ -1,9 +1,9 @@
-import asyncio
 from collections import Counter
 from datetime import date
 
 from pydantic import BaseModel
 
+from edgar_mcp.contexts.concurrently import gather
 from edgar_mcp.contexts.filings import cursor_after
 from edgar_mcp.contexts.filings import FilingRef
 from edgar_mcp.contexts.filings import FilingsRead
@@ -139,13 +139,7 @@ async def _ownership_documents(
                 return None
             raise
 
-    try:
-        async with asyncio.TaskGroup() as reading:
-            tasks = [reading.create_task(read(filing)) for filing in filings]
-    except ExceptionGroup as failed:
-        # The first failure, such as the SEC being busy, as the caller would see it alone.
-        raise failed.exceptions[0] from failed
-    return [task.result() for task in tasks]
+    return await gather(read(filing) for filing in filings)
 
 
 def _within_size_cap(filings: list[_ReadFiling]) -> list[_ReadFiling]:

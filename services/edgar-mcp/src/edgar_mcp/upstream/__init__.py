@@ -2,6 +2,7 @@
 
 """The SEC's EDGAR APIs and archives, through a client of our own."""
 
+from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.client import open_upstream
 from edgar_mcp.upstream.client import SEARCH_PAGE_SIZE
 from edgar_mcp.upstream.client import SEARCH_WINDOW
@@ -33,6 +34,7 @@ __all__ = [
     "SEARCH_PAGE_SIZE",
     "SEARCH_WINDOW",
     "SERIES_ID",
+    "BeneficialOwnershipReport",
     "CompanyTicker",
     "EntityHit",
     "Fetched",
