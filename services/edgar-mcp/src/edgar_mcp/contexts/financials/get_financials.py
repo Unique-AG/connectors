@@ -189,7 +189,9 @@ def _company_financials(request: _Request) -> _Answer:
             )
             continue
         words = _PERIOD_WORDS[request.period_type]
-        units = {figure.unit for figure in reported.values()}
+        # With no figure returned, as for a share count reported only in 10-Qs asked as a TTM,
+        # the concepts' own units say whether it is a count.
+        units = {figure.unit for figure in reported.values()} or _source_units(facts, concepts)
         counts = bool(units) and units <= NOT_ADDITIVE
         gaps = [period for period in targets if period.end not in reported]
         uncomputed = [
@@ -251,6 +253,15 @@ _SHARE_COUNTS_INSTEAD = {
     PeriodType.QUARTERLY: "`annual` gives the fiscal year's.",
     PeriodType.TTM: "`annual` gives each fiscal year's, and `quarterly` each 10-Q quarter's.",
 }
+
+
+def _source_units(facts: CompanyFactsJson, concepts: list[str]) -> set[str]:
+    return {
+        unit
+        for name in concepts
+        if (concept := find_concept(facts, name)) is not None
+        for unit in concept.units
+    }
 
 
 def _derived_only(period: FiscalPeriod, period_type: PeriodType) -> bool:
