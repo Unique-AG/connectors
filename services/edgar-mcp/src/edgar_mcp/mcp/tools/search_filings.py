@@ -42,7 +42,8 @@ async def search_filings(
         list[str] | None,
         Field(
             description="Only these forms, e.g. `10-K`, `8-K`, `DEF 14A`; a form matches its "
-            "amendments too; list an amendment such as `8-K/A` only with other amendments.",
+            "amendments too; list an amendment such as `8-K/A` only with its own form, which "
+            "it then adds nothing to, or with other amendments.",
             max_length=20,
         ),
     ] = None,

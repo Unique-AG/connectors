@@ -255,7 +255,9 @@ The server registers it only when `MCP_TOOLS` lists it.
   query or name sits in plain text in the cache key, which is the URL, and in the cached body,
   where the SEC repeats it, until it expires and the next cull, at most 15 minutes later. No log
   line or span carries it: the tool traces no arguments, raises an argument error `from None`,
-  and the SEC error warning logs only the kind, status and host.
+  and the SEC error warning logs only the kind, status, host, content type and body size. A
+  failed search answers a `ToolError` raised `from None`, so the SEC error under it, whose URL
+  holds the query, is in no exception chain a log line or span could carry.
 
 ## Routes
 
