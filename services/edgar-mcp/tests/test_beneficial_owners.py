@@ -191,6 +191,32 @@ async def test_gives_a_joint_filing_its_own_total_or_the_one_position_its_person
     assert not any("joint filings give no total" in note for note in result.notes)
 
 
+async def test_never_takes_persons_without_amounts_for_one_shared_position(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    unreadable = "See Item 4"
+    serve(
+        sec,
+        [
+            holder_13g(
+                1,
+                "2026-06-01",
+                persons=[
+                    ("Example Parent", unreadable, unreadable),
+                    ("Example Subsidiary", unreadable, unreadable),
+                ],
+                total=("600", "6"),
+            )
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert [
+        (owner.stake_basis, owner.percent_of_class, owner.shares) for owner in result.holders
+    ] == [("filing_total", 6, 600)]
+
+
 async def test_keeps_a_holders_latest_filing_per_class_and_says_the_classes_differ(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

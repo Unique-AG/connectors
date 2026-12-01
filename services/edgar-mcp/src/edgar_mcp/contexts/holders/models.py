@@ -49,8 +49,9 @@ class BeneficialOwner(BaseModel):
     shares: int | float | None = Field(description="The shares held; null for a free-text filing.")
     stake_basis: StakeBasis | None = Field(
         description="Where `percent_of_class` and `shares` come from: `one_person` filed; "
-        "`same_for_all` the joint filers report one position; `filing_total` the joint filers "
-        "differ and this is the filing's own total; `largest_person` they differ, the filing "
+        "`same_for_all` the joint filers report one position, its amounts readable; "
+        "`filing_total` the joint filers differ or give no amounts, and this is the filing's own "
+        "total; `largest_person` they differ, the filing "
         "states no total as a number, and this is the largest person's, so the group may hold "
         "more. Null for a free-text filing."
     )

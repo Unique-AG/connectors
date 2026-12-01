@@ -540,7 +540,7 @@
                     "type": "null"
                   }
                 ],
-                "description": "Where `percent_of_class` and `shares` come from: `one_person` filed; `same_for_all` the joint filers report one position; `filing_total` the joint filers differ and this is the filing's own total; `largest_person` they differ, the filing states no total as a number, and this is the largest person's, so the group may hold more. Null for a free-text filing."
+                "description": "Where `percent_of_class` and `shares` come from: `one_person` filed; `same_for_all` the joint filers report one position, its amounts readable; `filing_total` the joint filers differ or give no amounts, and this is the filing's own total; `largest_person` they differ, the filing states no total as a number, and this is the largest person's, so the group may hold more. Null for a free-text filing."
               },
               "structured": {
                 "description": "True when read from the SEC's structured format; false for a free-text filing before 2024-12-18, whose stake get_filing reads.",

@@ -188,7 +188,8 @@ def _structured(
 def _basis(report: BeneficialOwnershipReport, persons: list[ReportingPerson]) -> StakeBasis:
     if len(persons) <= 1:
         return "one_person"
-    if len({(person.shares, person.percent_of_class) for person in persons}) == 1:
+    positions = {(person.shares, person.percent_of_class) for person in persons}
+    if len(positions) == 1 and None not in next(iter(positions)):
         return "same_for_all"
     if report.total_percent is not None:
         return "filing_total"

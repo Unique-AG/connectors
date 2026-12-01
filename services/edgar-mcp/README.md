@@ -414,8 +414,8 @@ and lists each holder's latest, largest stake first.
   under two CIKs, such as after a reorganisation, is listed under both, with a note.
 - A joint filing is one record. `reporting_persons` lists each person with its own amount, and
   `stake_basis` says where the record's stake comes from: one person, one position all persons
-  report, the 13G's own total in Item 4, or, when persons differ and no total is a number, the
-  largest person's. Persons' amounts can overlap (a parent counts its funds' shares), so the
+  report with readable amounts, the 13G's own total in Item 4, or, when persons differ and no
+  total is a number, the largest person's. Persons' amounts can overlap (a parent counts its funds' shares), so the
   group may hold more than the largest.
 - A body that does not parse as a Schedule 13D or 13G is not cached and counts as unread.
 - A title names the holder, the company, the form and the filing date, and the class of stock
