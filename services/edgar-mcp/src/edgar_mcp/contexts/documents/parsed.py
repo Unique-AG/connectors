@@ -16,7 +16,7 @@ from edgar_mcp.shared import CachedResponse
 from edgar_mcp.upstream import FilingDocument
 from edgar_mcp.upstream import Upstream
 
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 _PARSED = TypeAdapter(ParsedDocument)
 _YEAR = 365 * 24 * 60 * 60
 _HTML = (".htm", ".html")

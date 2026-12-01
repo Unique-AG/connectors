@@ -14,8 +14,8 @@ _CELLS = frozenset({"td", "th"})
 _SPACE = re.compile(r"\s+")
 # Inline XBRL keeps its machine-readable header in a hidden block.
 _HIDDEN = '[style*="display:none"], [style*="display: none"], script, style, head'
-_PAGE_BREAK = '[style*="page-break-after"], [style*="break-after"]'
-_BREAK_STYLE = re.compile(r"(?:page-)?break-after\s*:\s*(?:always|page)", re.IGNORECASE)
+_PAGE_BREAK = '[style*="break-after" i], [style*="break-before" i]'
+_BREAK_STYLE = re.compile(r"(?:page-)?break-(after|before)\s*:\s*(?:always|page)", re.IGNORECASE)
 _CONTENTS_ITEM = re.compile(r"(?:item\s+)?(\d{1,2}[a-c]?)\.?", re.IGNORECASE)
 _PAGE_NUMBER = re.compile(r"(?:[A-Z]{1,2}-)?\d{1,3}")
 
@@ -43,6 +43,10 @@ class DocumentText(BaseModel):
 class _Mark(BaseModel):
     anchor: str | None = None
     page_break: bool = False
+    page_break_before: bool = False
+
+
+_NO_MARK = _Mark()
 
 
 def html_lines(raw: bytes) -> DocumentText:
@@ -63,9 +67,11 @@ def html_lines(raw: bytes) -> DocumentText:
         if name in linked:
             marks[node.mem_id] = _Mark(anchor=name)
     for node in tree.css(_PAGE_BREAK):
-        if _BREAK_STYLE.search(node.attributes.get("style") or ""):
+        style = node.attributes.get("style") or ""
+        sides = {found.group(1).lower() for found in _BREAK_STYLE.finditer(style)}
+        if sides:
             marks[node.mem_id] = marks.get(node.mem_id, _Mark()).model_copy(
-                update={"page_break": True}
+                update={"page_break": "after" in sides, "page_break_before": "before" in sides}
             )
     lines: list[str] = []
     page_starts: list[int] = []
@@ -122,20 +128,31 @@ def _contents(tree: LexborHTMLParser) -> list[ContentsEntry]:
     return entries
 
 
-def _tokens(node: LexborNode, marks: dict[int, _Mark]) -> Iterator[str | _Mark | None]:
-    """`node`'s text in order: None ends a line, a mark starts an anchor or ends a page."""
-    for child in node.iter(include_text=True):
+def _tokens(root: LexborNode, marks: dict[int, _Mark]) -> Iterator[str | _Mark | None]:
+    """`root`'s text in order: None ends a line, a mark starts an anchor or ends a page."""
+    # A stack, not recursion: unclosed tags can nest deeper than Python's recursion limit.
+    stack: list[tuple[Iterator[LexborNode], list[_Mark | None]]] = [
+        (root.iter(include_text=True), [])
+    ]
+    while stack:
+        children, closing = stack[-1]
+        child = next(children, None)
+        if child is None:
+            stack.pop()
+            yield from closing
+            continue
         tag = child.tag or ""
         if tag == "-text":
             yield child.text(deep=False) or ""
             continue
-        mark = marks.get(child.mem_id)
-        if mark is not None and mark.anchor is not None:
+        mark = marks.get(child.mem_id, _NO_MARK)
+        if mark.page_break_before:
+            yield _Mark(page_break=True)
+        if mark.anchor is not None:
             yield _Mark(anchor=mark.anchor)
         if tag in _CELLS:
             yield " "
-        yield from _tokens(child, marks)
-        if tag in _BLOCKS:
-            yield None
-        if mark is not None and mark.page_break:
-            yield _Mark(page_break=True)
+        after: list[_Mark | None] = [None] if tag in _BLOCKS else []
+        if mark.page_break:
+            after.append(_Mark(page_break=True))
+        stack.append((child.iter(include_text=True), after))

@@ -1,10 +1,12 @@
 import base64
+import time
 
 import pytest
 
 from edgar_mcp.contexts.documents.cursor import decode_cursor
 from edgar_mcp.contexts.documents.cursor import encode_cursor
 from edgar_mcp.contexts.documents.cursor import Position
+from edgar_mcp.contexts.documents.get_filing import _phrase_pattern
 from edgar_mcp.contexts.documents.sections import find_section
 from edgar_mcp.contexts.documents.sections import ParsedDocument
 from edgar_mcp.contexts.documents.sections import split_document
@@ -49,6 +51,37 @@ def test_drops_the_sgml_wrapper_before_the_html() -> None:
     raw = b"<DOCUMENT><TYPE>EX-99.1<SEQUENCE>2<TEXT><HTML><body><p>Results</p></body></HTML>"
 
     assert html_lines(raw).lines == ["Results"]
+
+
+@pytest.mark.parametrize(
+    "style",
+    ["page-break-before:always", "PAGE-BREAK-BEFORE: always", "break-before: page"],
+)
+def test_starts_a_page_at_an_element_that_breaks_before_itself(style: str) -> None:
+    raw = f'<html><body><p>One</p><p>1</p><p style="{style}">Two</p><p>2</p></body></html>'
+
+    assert html_lines(raw.encode()).page_starts == [2]
+
+
+def test_ends_a_page_after_an_element_whose_break_style_is_upper_case() -> None:
+    raw = b'<html><body><p>One</p><p style="PAGE-BREAK-AFTER:ALWAYS">1</p><p>Two</p></body></html>'
+
+    assert html_lines(raw).page_starts == [2]
+
+
+def test_reads_html_nested_deeper_than_the_recursion_limit() -> None:
+    raw = b"<html><body>" + b"<font>" * 5_000 + b"<p>Deep</p></body></html>"
+
+    assert html_lines(raw).lines == ["Deep"]
+
+
+def test_matches_a_phrase_of_many_dashes_against_a_run_of_hyphens_without_backtracking() -> None:
+    started = time.monotonic()
+
+    found = _phrase_pattern("a" + "-" * 40 + "z").search("a" + "-" * 30 + "b")
+
+    assert found is None
+    assert time.monotonic() - started < 1
 
 
 def _ten_k(raw: bytes) -> ParsedDocument:
