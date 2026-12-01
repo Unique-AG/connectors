@@ -259,6 +259,54 @@ The server registers it only when `MCP_TOOLS` lists it.
   failed search answers a `ToolError` raised `from None`, so the SEC error under it, whose URL
   holds the query, is in no exception chain a log line or span could carry.
 
+### How get_institutional_holdings picks a 13F
+
+- A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the latest quarter
+  a 13F-HR reports, amendments included, is read. The manager's newest 13F-HR and 13F-NT filings
+  are listed, 4 a call and at most 2 calls, until the oldest one read was filed before the end of
+  the quarter after that latest quarter, so no older filing can report a later one. An original
+  or an amendment filed late for an old quarter does not end the read. When the 2 calls end
+  first, the answer is `not_searched`.
+- A 13F-HR is due 45 days after the quarter. The filings from the quarter's end to 50 days later
+  are read first, which reaches a bank's report of years ago in a few submissions pages. The
+  filings since then are read newest first for later amendments, at most 2 list_filings calls of
+  3 older pages each, about 6 pages or 2 MB for a bank. When they run out, a note gives the dates
+  not read; list_filings lists them.
+- `no_matching_filings` only follows a read of every filing in range. Otherwise the answer is
+  `not_searched`, with the dates not read.
+- A restatement amendment replaces the quarter's report: the newest one is read. An amendment that
+  only adds holdings does not; it is named in `notes` and the original is read. An amendment
+  without an XML cover page, or whose cover names no amendment type, is named too, since its type
+  is unknown. Without the original or a restatement, no amendment is answered as the quarter's
+  report: the notes name them, and say they add holdings only when every one does. The reason is
+  `no_matching_filings` only once every filing in range was read, else `not_searched`.
+- For a quarter without a report, the note names the manager's latest quarter, and says a quarter
+  after it is due 45 days after its end, or the next business day when that falls on a weekend or
+  on Presidents' Day, the one federal holiday that can follow it.
+- A 13F-NT notice means the manager's holdings are in another manager's 13F-HR. Without a quarter,
+  the latest own report is read and a note says the notices began; for a quarter with only a
+  notice, the answer is `no_matching_filings` with a note.
+- Values are shown in dollars. A filing made before 2023-01-03 reported thousands and is
+  multiplied by 1000, with a note. Some later filers still write thousands: when at least 65% of
+  the share rows (no options) imply a price under $1, a note says the values may be 1,000 times
+  too small. Nothing is rescaled on that evidence. Below 65% the share proves nothing, as
+  edgartools found on the SEC's data sets.
+- The chosen filing's cover page is read too. A note says when the manager left out positions it
+  asked the SEC to keep confidential, when it is a combination report (other managers, named,
+  report part of its holdings), and when the summary page's row count or total value differs
+  from the information table, which the answer is read from.
+- A position is a row of the information table, not a security: the same security can repeat,
+  split by investment discretion or by the other managers it is reported for.
+- Each position is a citation record: its `title` names the manager, form, quarter and security,
+  and its `url` is the filing's index page. Unique merges records with the same title and link,
+  so a security that repeats adds its discretion and other managers to the title, then its row
+  number in the filing when that is still not unique (about a fifth of a bank's rows).
+- A filing without a structured information table (before 2013, or on paper) answers
+  `not_structured`; `get_filing` reads it.
+- The cursor holds the filing's accession number and the next offset. It opens the same page of
+  the same filing. A restatement filed since then replaces that filing as the quarter's report,
+  so the cursor is refused, and the call must start again without it.
+
 ## Routes
 
 | Path | |

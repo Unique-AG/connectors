@@ -977,6 +977,376 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "What a manager reported holding on Form 13F-HR for one quarter, largest positions first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "cursor": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The previous result's `next_cursor`, unchanged, with the same manager and quarter."
+        },
+        "limit": {
+          "default": 25,
+          "description": "How many positions to return.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "manager": {
+          "description": "The institutional manager's CIK, or its ticker if it is listed (e.g. `BRK-B`). find_company finds a manager by name, e.g. `Bridgewater Associates`.",
+          "maxLength": 20,
+          "minLength": 1,
+          "type": "string"
+        },
+        "quarter": {
+          "anyOf": [
+            {
+              "pattern": "^\\d{4}-[Qq][1-4]$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The calendar quarter, e.g. `2026-Q3`. Leave it out for the latest the manager reported."
+        }
+      },
+      "required": [
+        "manager"
+      ],
+      "type": "object"
+    },
+    "name": "get_institutional_holdings",
+    "outputSchema": {
+      "properties": {
+        "filing": {
+          "anyOf": [
+            {
+              "description": "One filing, with its links on sec.gov.",
+              "properties": {
+                "accession": {
+                  "description": "The filing's accession number, e.g. `0000320193-26-000026`, which get_filing takes.",
+                  "type": "string"
+                },
+                "description": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The SEC's description of its main document, when it gives one."
+                },
+                "document_url": {
+                  "description": "Its main document on sec.gov.",
+                  "type": "string"
+                },
+                "filed": {
+                  "description": "When it was filed.",
+                  "format": "date",
+                  "type": "string"
+                },
+                "form": {
+                  "description": "The form, e.g. `10-K`, `10-K/A`, `8-K`, `4`.",
+                  "type": "string"
+                },
+                "items": {
+                  "description": "For an 8-K, the items it reports; else empty.",
+                  "items": {
+                    "properties": {
+                      "code": {
+                        "description": "The 8-K item, e.g. `2.02`.",
+                        "type": "string"
+                      },
+                      "title": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "description": "What the item reports, e.g. `Results of Operations and Financial Condition`; null for a code today's form does not list, such as the numbered items 8-Ks used before August 2004."
+                      }
+                    },
+                    "required": [
+                      "code",
+                      "title"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "period": {
+                  "anyOf": [
+                    {
+                      "format": "date",
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The period it reports on, e.g. the fiscal year's end for a 10-K; null when the SEC gives none."
+                },
+                "title": {
+                  "description": "The filer, form and date, e.g. `Apple Inc. 10-K, 2026-11-03`.",
+                  "type": "string"
+                },
+                "url": {
+                  "description": "The filing's index page on sec.gov, listing every document.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "accession",
+                "form",
+                "filed",
+                "period",
+                "items",
+                "description",
+                "url",
+                "document_url"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The 13F-HR read, with its link; null when there is none."
+        },
+        "manager": {
+          "description": "The institutional manager that filed the 13F.",
+          "properties": {
+            "cik": {
+              "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+              "type": "integer"
+            },
+            "name": {
+              "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+              "type": "string"
+            },
+            "ticker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+            }
+          },
+          "required": [
+            "cik",
+            "name",
+            "ticker"
+          ],
+          "type": "object"
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as `cursor`, with the same manager and quarter, for the next positions; null after the last."
+        },
+        "notes": {
+          "description": "How to read the result, e.g. amendments not included.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "positions": {
+          "description": "This page of positions, largest value first.",
+          "items": {
+            "description": "One row of the 13F information table.",
+            "properties": {
+              "cusip": {
+                "description": "The security's CUSIP.",
+                "type": "string"
+              },
+              "discretion": {
+                "description": "Investment discretion: `SOLE`, `DFND` (shared-defined), `OTR` (shared-other).",
+                "type": "string"
+              },
+              "issuer": {
+                "description": "The issuer's name as the manager wrote it.",
+                "type": "string"
+              },
+              "other_managers": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The numbers of the other managers the row is reported for, e.g. `2,4`."
+              },
+              "principal_amount": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The principal amount of a debt position; null for shares."
+              },
+              "put_call": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "`PUT` or `CALL` for an option; else null."
+              },
+              "shares": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The number of shares; null for a debt position."
+              },
+              "title": {
+                "description": "The filing and the security, unique within the filing, e.g. `BERKSHIRE HATHAWAY INC 13F-HR 2026-Q3: APPLE INC COM (DFND, other managers 4,11)`.",
+                "type": "string"
+              },
+              "title_of_class": {
+                "description": "The class of security, e.g. `COM`, `CL A`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "The filing's index page on sec.gov.",
+                "type": "string"
+              },
+              "value_usd": {
+                "description": "Its market value at the quarter's end, in dollars.",
+                "type": "integer"
+              },
+              "voting_none": {
+                "description": "Shares it doesn't vote.",
+                "type": "integer"
+              },
+              "voting_shared": {
+                "description": "Shares it votes with others.",
+                "type": "integer"
+              },
+              "voting_sole": {
+                "description": "Shares the manager votes alone.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "title",
+              "issuer",
+              "title_of_class",
+              "cusip",
+              "value_usd",
+              "shares",
+              "principal_amount",
+              "put_call",
+              "discretion",
+              "other_managers",
+              "voting_sole",
+              "voting_shared",
+              "voting_none",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "positions_count": {
+          "description": "How many rows the filing's information table has.",
+          "type": "integer"
+        },
+        "quarter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The quarter reported, e.g. `2026-Q3`."
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_matching_filings` when the manager filed no 13F-HR for the quarter, `not_searched` when its filings were too many to read them all (notes give the dates), `not_structured` for a filing without an XML information table; otherwise null."
+        },
+        "total_value_usd": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The value of every position in the filing, in dollars."
+        }
+      },
+      "required": [
+        "manager",
+        "quarter",
+        "filing",
+        "total_value_usd",
+        "positions_count",
+        "positions",
+        "next_cursor",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Institutional Holdings"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.",
     "inputSchema": {
       "additionalProperties": false,

@@ -1,7 +1,7 @@
 # mcp-scaffold-commit: 4133954aa0a2, timestamp: 2026-11-30T10:39:20+00:00
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextlib import AsyncExitStack
 from datetime import date
@@ -42,6 +42,11 @@ from edgar_mcp.upstream.responses import FundTickersFile
 from edgar_mcp.upstream.responses import SearchPage
 from edgar_mcp.upstream.responses import Submissions
 from edgar_mcp.upstream.settings import UpstreamSettings
+from edgar_mcp.upstream.thirteen_f import looks_like_information_table
+from edgar_mcp.upstream.thirteen_f import parse_cover
+from edgar_mcp.upstream.thirteen_f import parse_information_table
+from edgar_mcp.upstream.thirteen_f import ThirteenFCover
+from edgar_mcp.upstream.thirteen_f import ThirteenFHolding
 
 _LOGGER = logging.getLogger(__name__)
 _THROTTLED = frozenset({403, 429})
@@ -69,6 +74,7 @@ _SEARCH_URL = "https://efts.sec.gov/LATEST/search-index"
 # Full-text search pages 100 documents at a time, and none past the 10,000th.
 SEARCH_PAGE_SIZE = 100
 SEARCH_WINDOW = 10_000
+_NOT_A_TABLE = "Unexpected answer from the SEC: not a 13F information table"
 
 
 class UpstreamError(ToolError):
@@ -200,10 +206,26 @@ class Upstream:
 
     async def document(self, cik: int, accession: str, file: str) -> CachedResponse:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
-        if not _FILE_NAME.fullmatch(file):
-            raise ValueError(f"{file} is not a document name")
         return await self._get(
-            f"{_archive(cik, accession)}/{file}", _read_document, kind="document", ttl_seconds=_YEAR
+            _document(cik, accession, file), _read_document, kind="document", ttl_seconds=_YEAR
+        )
+
+    async def thirteen_f_cover(self, cik: int, accession: str, file: str) -> ThirteenFCover:
+        """A 13F's cover and summary page, its XML primary document."""
+        return await self._get(
+            _document(cik, accession, file),
+            _read_thirteen_f_cover,
+            kind="thirteen_f_cover",
+            ttl_seconds=_YEAR,
+        )
+
+    async def thirteen_f_table(self, cik: int, accession: str, file: str) -> list[ThirteenFHolding]:
+        """Every row of a 13F's information table, in the filer's order."""
+        return await self._get_parsed(
+            _document(cik, accession, file),
+            _read_thirteen_f_table,
+            kind="thirteen_f_table",
+            ttl_seconds=_YEAR,
         )
 
     async def get_json[T](
@@ -233,10 +255,25 @@ class Upstream:
     ) -> T:
         """`read` of the answer to `url`; a body it refuses with an UpstreamError is not cached."""
         # The SEC sometimes reports an error in a 200. `read` runs on the event loop, on cache hits
-        # too, so it only checks what is cheap: a large body is parsed in a worker thread.
+        # too, so it only checks what is cheap: a large body goes through `_get_parsed`.
+
+        async def read_now(response: CachedResponse) -> T:
+            return read(response)
+
+        return await self._get_parsed(url, read_now, kind=kind, ttl_seconds=ttl_seconds)
+
+    async def _get_parsed[T](
+        self,
+        url: str,
+        read: Callable[[CachedResponse], Awaitable[T]],
+        *,
+        kind: str,
+        ttl_seconds: float,
+    ) -> T:
+        """`_get` with a reader that may parse a large body in a worker thread, before caching."""
         parsed = _sec_url(url)
         if cached := await self._cached(url, kind=kind):
-            return read(cached)
+            return await read(cached)
         lock = self._fetching.get(url)
         if lock is None:
             lock = asyncio.Lock()
@@ -244,10 +281,10 @@ class Upstream:
         async with lock:
             # Another call may have fetched it while this one waited.
             if cached := await self._cached(url, kind=kind):
-                return read(cached)
+                return await read(cached)
             SEC_CACHE_LOOKUPS.labels(kind, "miss").inc()
             response = await self._send(self._http.build_request("GET", parsed), kind=kind)
-            value = read(response)
+            value = await read(response)
             await self._cache.put(url, response, kind=kind, ttl_seconds=ttl_seconds)
             return value
 
@@ -386,6 +423,29 @@ def _read_filing_index(response: CachedResponse) -> Fetched[FilingIndex]:
     except ValueError as error:
         raise UpstreamError("Unexpected answer from the SEC: not a filing index") from error
     return Fetched(value=index, fetched_at=response.fetched_at)
+
+
+def _read_thirteen_f_cover(response: CachedResponse) -> ThirteenFCover:
+    try:
+        return parse_cover(response.body)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a 13F cover page") from error
+
+
+async def _read_thirteen_f_table(response: CachedResponse) -> list[ThirteenFHolding]:
+    # Up to about 9 MB: parsed in a worker thread once a cheap check passes, before caching.
+    if not looks_like_information_table(response.body):
+        raise UpstreamError(_NOT_A_TABLE)
+    try:
+        return await asyncio.to_thread(parse_information_table, response.body)
+    except ValueError as error:
+        raise UpstreamError(_NOT_A_TABLE) from error
+
+
+def _document(cik: int, accession: str, file: str) -> str:
+    if not _FILE_NAME.fullmatch(file):
+        raise ValueError(f"{file} is not a document name")
+    return f"{_archive(cik, accession)}/{file}"
 
 
 def _archive(cik: int, accession: str) -> str:
