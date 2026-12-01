@@ -168,7 +168,6 @@ _CHAIN = (
     "_McpMetrics",
 )
 
-# The members that record the outcome of a call, which the advice must stay outside of.
 _RECORDS_THE_OUTCOME = ("GraphOperationMiddleware", "_McpMetrics")
 
 _ORACLE = "worded_alone"

@@ -179,6 +179,28 @@ class TestNothingSecretReachesTheLog:
         line = cast("Mapping[str, object]", json.loads(stream.getvalue()))
         assert line["msg"] == f"store unreachable: password {_REDACTED} rejected"
 
+    def test_a_database_password_given_on_its_own_is_redacted(self) -> None:
+        honeypot = "honeypot-part-value"
+        stream = io.StringIO()
+        configure_logging(
+            _logging_settings(LogLevel.INFO),
+            entra_config=_ENTRA_CONFIG,
+            database_config=DatabaseConfig.model_validate(
+                {"host": "[db", "name": "office", "user": "office", "password": honeypot}
+            ),
+        )
+        stream_handler = cast("logging.StreamHandler[IO[str]]", _pino_handler())
+        previous = stream_handler.setStream(stream)
+        try:
+            _log("store unreachable: %s", f"password {honeypot} rejected")
+        finally:
+            if previous is not None:
+                _ = stream_handler.setStream(previous)
+            _configure()
+
+        line = cast("Mapping[str, object]", json.loads(stream.getvalue()))
+        assert line["msg"] == f"store unreachable: password {_REDACTED} rejected"
+
     def test_the_database_password_is_redacted(self, sink: _Sink) -> None:
         _log("store unreachable: %s", f"password {_DATABASE_HONEYPOT} rejected")
 
@@ -215,7 +237,7 @@ class TestNothingSecretReachesTheLog:
             f'"GET /auth/callback?{name}={_REDACTED}&state={_REDACTED} HTTP/1.1" 302'
         )
 
-    @pytest.mark.parametrize("name", ["login_hint", "login%5Fhint", "%6Cogin_hint"])
+    @pytest.mark.parametrize("name", ["login_hint", "login%5Fhint", "%6Cogin_hint", "loginHint"])
     def test_a_sign_in_hint_in_an_authorize_url_is_redacted(self, sink: _Sink, name: str) -> None:
         _log(f'"GET /authorize?client_id=abc&{name}=ada%40contoso.example HTTP/1.1" 302')
 
@@ -296,16 +318,40 @@ class TestNoExceptionTextReachesTheLog:
         assert message not in sink.stream.getvalue()
         assert line["error_type"] == "ConnectionRefusedError"
 
-    def test_an_argument_that_fails_validation_is_not_logged(self, sink: _Sink) -> None:
-        value = "honeytoken-not-a-number"
+    @pytest.mark.parametrize("level", [LogLevel.INFO, LogLevel.DEBUG])
+    @pytest.mark.parametrize(
+        ("tool", "arguments", "failed_field"),
+        [
+            (
+                "get_me",
+                {"query": "honeytoken-rejected-argument"},
+                "query (unexpected_keyword_argument, got str)",
+            ),
+            (
+                "teams_search_messages",
+                {"query": "budget", "size": "honeytoken-rejected-argument"},
+                "size (int_parsing, got str)",
+            ),
+        ],
+    )
+    def test_a_rejected_tool_argument_is_not_logged(
+        self,
+        sink: _Sink,
+        level: LogLevel,
+        tool: str,
+        arguments: Mapping[str, str],
+        failed_field: str,
+    ) -> None:
+        app = _app(level)
+        if level is LogLevel.DEBUG:
+            _assert_debug_reaches_the_sink(sink)
 
-        lines = _drive_a_tool_call(
-            _app(), sink, "teams_search_messages", {"query": "budget", "size": value}
-        )
+        lines = _drive_a_tool_call(app, sink, tool, arguments)
 
-        failed = next(line for line in lines if line.get("msg") == "Tool call failed")
-        assert failed["failed_fields"] == ["size (int_parsing, got str)"], failed
-        assert value not in sink.stream.getvalue()
+        failed = [line for line in lines if line.get("msg") == "Tool call failed"]
+        assert len(failed) == 1, "the call was not refused"
+        assert failed[0]["failed_fields"] == [failed_field], failed
+        assert "honeytoken-rejected-argument" not in sink.stream.getvalue()
 
 
 class TestNoLineLeavesByAnotherDoor:
@@ -456,8 +502,8 @@ class TestNoPayloadReachesTheLogAtDebug:
 
     @pytest.mark.usefixtures("debug_sink")
     @pytest.mark.parametrize("name", ["hpack", "httpcore", "sse_starlette"])
-    def test_the_payload_logger_stays_above_debug(self, name: str) -> None:
-        assert logging.getLogger(name).getEffectiveLevel() > logging.DEBUG
+    def test_the_payload_logger_stays_at_warning(self, name: str) -> None:
+        assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
 
 
 class TestTheToolCallIsLoggedInItsOwnTrace:
@@ -478,6 +524,11 @@ class TestTheToolCallIsLoggedInItsOwnTrace:
         for line in lifecycle:
             assert line.get("tool") == "get_me", line
             assert line.get("trace_id") == _TOOL_CALL_TRACE, line
+
+    def test_no_other_line_reports_the_tool_call(
+        self, lines: Sequence[Mapping[str, object]]
+    ) -> None:
+        assert not [line for line in lines if line.get("kind") == "tool"], lines
 
 
 class TestABootedServerHonoursTheLogContract:

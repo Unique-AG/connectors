@@ -242,17 +242,20 @@ A query value after a different name stays in the line.
 An exception's message can contain tool arguments or Graph data. A line below `error` with an
 exception gives only `error_type`. A line at `error` or higher also gives the stack frames and
 exception types, without the messages. `ERROR_DETAILS_POLICY=disclose` adds the messages at `error`
-or higher only.
+or higher only. The line for a tool call that failed validation also gives `failed_fields`: the
+name of each field, the error type, and the type of the value. It does not give the value.
 
-A configuration error at startup occurs before logging starts, so the redaction does not see it. For this
-reason, the error gives the field and the problem, but it does not print the input that the
+A configuration error at startup occurs before logging starts, so the redaction does not see it.
+For this reason, the error gives the field and the problem, but it does not print the input that the
 configuration class read. Only a validator message can show a value, for example the tenant id.
 
 A Microsoft Graph URL can contain user data, for example, search words, mailbox addresses, and chat
 ids. By default, `httpx`, `httpx2`, and `azure.core.pipeline.policies.http_logging_policy` write the
-URL of each outbound request at `info`. This service keeps these loggers at `warning`. An entry for
-one of these loggers in `LIBRARY_LOG_LEVELS` replaces that level. Thus, a lower level can put
-outbound URLs in the log.
+URL of each outbound request at `info`. Three other loggers write customer data at `debug`.
+`sse_starlette` writes each SSE event, which is the full tool result. `hpack` and `httpcore` write
+request headers and paths, and the headers can include the `Authorization` header. This service
+keeps these six loggers at `warning` at every `LOG_LEVEL`. An entry for one of these loggers in
+`LIBRARY_LOG_LEVELS` replaces that level. Thus, a lower level can put customer data in the log.
 
 ## Run locally
 

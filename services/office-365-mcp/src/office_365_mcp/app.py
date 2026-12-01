@@ -177,8 +177,6 @@ def create_app(
     return mcp.http_app(
         middleware=[
             Middleware(RedactRequestSecretsMiddleware),
-            # Nothing below can turn the path the client asked for into a metric label or a span
-            # attribute. See `cardinality.py`.
             Middleware(BoundedRequestMiddleware),
             # A no-op meter provider on purpose: left to the global one that `metrics.py` aims at
             # the toolkit registry, `/metrics` serves two histograms for one latency,

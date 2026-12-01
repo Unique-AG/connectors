@@ -6,6 +6,7 @@ import re
 import time
 from collections.abc import Callable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from typing import cast
 from typing import final
 from typing import override
@@ -130,9 +131,11 @@ class _ExplodingPattern:
         self._message: str = message
         self._left: int = times
 
-    def sub(self, _replacement: object, text: str) -> str:
+    groupindex: Mapping[str, int] = {}
+
+    def finditer(self, _text: str) -> Iterator[re.Match[str]]:
         if self._left == 0:
-            return text
+            return iter(())
         self._left -= 1
         raise RuntimeError(self._message)
 
@@ -166,7 +169,7 @@ def test_a_redaction_failure_writes_a_line_naming_the_error_without_its_message(
     assert isinstance(failed["time"], int)
     err = cast("dict[str, str]", failed["err"])
     assert err["name"] == "RuntimeError"
-    assert "in sub" in err["stack"]
+    assert "in finditer" in err["stack"]
     assert err["stack"].endswith("\nRuntimeError")
     assert second["msg"] == "second [Redacted]"
 
