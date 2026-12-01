@@ -1,8 +1,4 @@
-"""A filing's `FilingSummary.xml`: the pages, `R{n}.htm`, the SEC renders from its XBRL, one
-per statement, note, policy and table. Only filings with XBRL financial statements have one.
-
-Parsed with the standard library, as `upstream.ownership` explains.
-"""
+"""A filing's `FilingSummary.xml`: the reports, `R{n}.htm`, the SEC renders from its XBRL."""
 
 from xml.etree.ElementTree import fromstring
 from xml.etree.ElementTree import ParseError

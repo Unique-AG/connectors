@@ -54,7 +54,7 @@ def is_note(section: str | None) -> bool:
     return section is not None and section.strip().lower().startswith(_PREFIX)
 
 
-def note_number(section: str) -> str:
+def _number(section: str) -> str:
     return section.strip().lower().removeprefix(_PREFIX).strip()
 
 
@@ -91,8 +91,8 @@ async def filing_notes(
 
 
 def find_note(notes: list[Note], requested: str) -> Note | None:
-    wanted = note_number(requested)
-    return next((note for note in notes if note_number(note.section) == wanted), None)
+    wanted = _number(requested)
+    return next((note for note in notes if _number(note.section) == wanted), None)
 
 
 async def read_note(*, upstream: Upstream, cik: int, accession: str, note: Note) -> ParsedDocument:

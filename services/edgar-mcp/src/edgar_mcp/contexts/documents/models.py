@@ -13,7 +13,8 @@ class SectionRef(BaseModel):
     )
     title: str = Field(description="The Item's or note's title, e.g. `Risk Factors`, `Leases`.")
     characters: int | None = Field(
-        description="The length of its text; null for a note, until it is read."
+        description="The length of its text; null for a note: its length is known only once it "
+        "is read."
     )
 
 
@@ -52,7 +53,8 @@ class GetFilingResult(BaseModel):
     filing: FilingRef = Field(description="The filing.")
     sections: list[SectionRef] = Field(
         description="The parts of the document read: its Items in order, or `document`, then "
-        "for a 10-K or 10-Q with XBRL its notes to the financial statements, `note:1` on."
+        "for a 10-K, 10-Q, 20-F or 40-F with XBRL its notes to the financial statements, "
+        "`note:1` on."
     )
     documents: list[DocumentRef] = Field(
         description="The readable files: XBRL data, images and the full submission are left out."
