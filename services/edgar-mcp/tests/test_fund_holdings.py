@@ -496,6 +496,20 @@ async def test_finds_a_trust_s_report_older_than_its_newest_forty(
     assert filing(result)["accession"] == oldest
 
 
+async def test_never_says_a_trust_filed_no_report_while_later_filings_went_unread(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    submissions, _ = quarterly_trust(1234800, "EXAMPLE LONG LIVED TRUST", quarters=110)
+    sec.answers["https://data.sec.gov/submissions/CIK0001234800.json"] = lambda: submissions
+
+    result = await call_tool("get_fund_holdings", {"fund": "1234800", "quarter": "1998-Q4"})
+
+    assert result["reason"] == "not_searched"
+    assert notes(result)[0] == (
+        "EXAMPLE LONG LIVED TRUST's N-PORT-P for 1998-Q4 was not found among the filings read."
+    )
+
+
 async def test_asks_for_the_fund_of_a_trust_whose_funds_end_quarters_in_other_months(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
