@@ -49,6 +49,7 @@ ALL_TOOLS = tools_settings(
 # The tests load company facts themselves, never from the server's lifespan.
 COMPANY_FACTS_OFF = CompanyFactsSettings(
     load_enabled=False,
+    same_day_enabled=False,
     _env_file=None,  # pyright: ignore[reportCallIssue]
 )
 

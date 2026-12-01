@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from contextlib import AsyncExitStack
+from contextlib import suppress
 from datetime import date
 from datetime import datetime
 from datetime import UTC
@@ -33,6 +34,9 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
+from edgar_mcp.upstream.company_facts import holds_filing
+from edgar_mcp.upstream.current_filings import CurrentFilingsPage
+from edgar_mcp.upstream.current_filings import parse_current_filings
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
 from edgar_mcp.upstream.filing_summary import FilingReport
@@ -68,6 +72,7 @@ _DOWNLOAD_CHUNK_BYTES = 1 << 20
 # A 1.4 GB file: no limit on the whole read, only on each wait for bytes.
 _DOWNLOAD_TIMEOUT = httpx2.Timeout(60)
 SEC_HOSTS = frozenset({"www.sec.gov", "data.sec.gov", "efts.sec.gov"})
+CURRENT_FILINGS_PAGE = 100
 _COMPANYFACTS_ZIP_URL = "https://www.sec.gov/Archives/edgar/daily-index/xbrl/companyfacts.zip"
 _DAY = 24 * 60 * 60
 # A filing never changes: its pages are kept until the cache's size cap evicts them.
@@ -78,6 +83,10 @@ _SEC_ERROR_PAGE = re.compile(
     rb"request rate threshold exceeded|undeclared automated tool", re.IGNORECASE
 )
 _SEC_ERROR_PAGE_BYTES = 4096
+# The latest-filings feed, no longer than the shortest poll: a poll never reads a page an earlier
+# poll cached, which would hide the filings that moved onto it.
+_MINUTE = 60
+_HOUR = 60 * 60
 _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
 _SUBMISSIONS = TypeAdapter(Submissions)
@@ -118,6 +127,10 @@ class _NotFilingSummaryError(UpstreamError):
 class _NotScheduleXmlError(UpstreamError):
     def __init__(self) -> None:
         super().__init__("Unexpected answer from the SEC: not a Schedule 13D or 13G")
+
+
+class FilingNotInFactsError(UpstreamError):
+    """The SEC's live company facts hold no figure from a filing they were asked to include."""
 
 
 class Upstream:
@@ -355,6 +368,27 @@ class Upstream:
             return None
         return answer if answer.value.data else None
 
+    async def current_filings(self, form: str, *, start: int) -> Fetched[CurrentFilingsPage]:
+        """The page of the latest filings of `form` from `start`, newest first, kept a minute."""
+        return await self._get(
+            "https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&owner=include"
+            f"&type={form}&start={start}&count={CURRENT_FILINGS_PAGE}&output=atom",
+            partial(_read_current_filings, form),
+            kind="current_filings",
+            ttl_seconds=_MINUTE,
+        )
+
+    async def company_facts_live(
+        self, cik: int, *, holding: list[str], fetched_after: datetime
+    ) -> CachedResponse:
+        """A company's facts JSON, kept an hour; refused without `holding` or before a filing."""
+        return await self._get(
+            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json",
+            partial(_read_company_facts_live, holding, fetched_after),
+            kind="company_facts_live",
+            ttl_seconds=_HOUR,
+        )
+
     async def get_json[T](
         self, url: str, adapter: TypeAdapter[T], *, kind: str, ttl_seconds: float
     ) -> Fetched[T]:
@@ -399,12 +433,15 @@ class Upstream:
     ) -> T:
         """`_get` with a reader that may parse a large body in a worker thread, before caching."""
         parsed = _sec_url(url)
+        # A cached body `read` refuses, such as live facts older than a filing, is fetched again.
         if cached := await self._cached(url, kind=kind):
-            return await read(cached)
+            with suppress(UpstreamError):
+                return await read(cached)
         async with self._lock(url):
             # Another call may have fetched it while this one waited.
             if cached := await self._cached(url, kind=kind):
-                return await read(cached)
+                with suppress(UpstreamError):
+                    return await read(cached)
             SEC_CACHE_LOOKUPS.labels(kind, "miss").inc()
             response = await self._send(self._http.build_request("GET", parsed), kind=kind)
             value = await read(response)
@@ -634,6 +671,27 @@ def _read_schedule_xml(response: CachedResponse) -> BeneficialOwnershipReport:
         return parse_beneficial_ownership(response.body)
     except ValueError as error:
         raise _NotScheduleXmlError from error
+
+
+def _read_current_filings(form: str, response: CachedResponse) -> Fetched[CurrentFilingsPage]:
+    try:
+        page = parse_current_filings(response.body, form=form)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a feed of filings") from error
+    return Fetched(value=page, fetched_at=response.fetched_at)
+
+
+def _read_company_facts_live(
+    holding: list[str], fetched_after: datetime, response: CachedResponse
+) -> CachedResponse:
+    # Fetched before the newest filing was accepted, as for an amendment `holding` leaves out.
+    if response.fetched_at < fetched_after:
+        raise UpstreamError("The company facts read predate the filing")
+    if not response.body.startswith(b"{"):
+        raise UpstreamError("Unexpected answer from the SEC: not company facts")
+    if not all(holds_filing(response.body, accession) for accession in holding):
+        raise FilingNotInFactsError("The SEC's company facts don't include the filing")
+    return response
 
 
 def _archive(cik: int, accession: str) -> str:

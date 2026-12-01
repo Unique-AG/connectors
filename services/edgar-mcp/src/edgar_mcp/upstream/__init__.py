@@ -3,11 +3,16 @@
 """The SEC's EDGAR APIs and archives, through a client of our own."""
 
 from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
+from edgar_mcp.upstream.client import CURRENT_FILINGS_PAGE
+from edgar_mcp.upstream.client import FilingNotInFactsError
 from edgar_mcp.upstream.client import open_upstream
 from edgar_mcp.upstream.client import SEARCH_PAGE_SIZE
 from edgar_mcp.upstream.client import SEARCH_WINDOW
 from edgar_mcp.upstream.client import Upstream
 from edgar_mcp.upstream.client import UpstreamError
+from edgar_mcp.upstream.company_facts import holds_filing
+from edgar_mcp.upstream.current_filings import CurrentFiling
+from edgar_mcp.upstream.current_filings import CurrentFilingsPage
 from edgar_mcp.upstream.filing_index import FilingDocument
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_summary import FilingReport
@@ -33,15 +38,19 @@ from edgar_mcp.upstream.thirteen_f import ThirteenFCover
 from edgar_mcp.upstream.thirteen_f import ThirteenFHolding
 
 __all__ = [
+    "CURRENT_FILINGS_PAGE",
     "SEARCH_PAGE_SIZE",
     "SEARCH_WINDOW",
     "SERIES_ID",
     "BeneficialOwnershipReport",
     "CompanyTicker",
+    "CurrentFiling",
+    "CurrentFilingsPage",
     "EntityHit",
     "Fetched",
     "FilingColumns",
     "FilingDocument",
+    "FilingNotInFactsError",
     "FilingIndex",
     "FilingReport",
     "FrameFact",
@@ -61,5 +70,6 @@ __all__ = [
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",
+    "holds_filing",
     "open_upstream",
 ]

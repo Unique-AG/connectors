@@ -5,7 +5,9 @@ from edgar_mcp.contexts.companies import find_company
 from edgar_mcp.contexts.companies import FindCompanyResult
 from edgar_mcp.contexts.company_facts import CompanyFactsSettings
 from edgar_mcp.contexts.company_facts import keep_company_facts_loaded
+from edgar_mcp.contexts.company_facts import keep_recent_filers
 from edgar_mcp.contexts.company_facts import load_company_facts_when_due
+from edgar_mcp.contexts.company_facts import RecentFilers
 from edgar_mcp.contexts.documents import DocumentNotFoundError
 from edgar_mcp.contexts.documents import FilingNotFoundError
 from edgar_mcp.contexts.documents import get_filing
@@ -64,6 +66,7 @@ __all__ = [
     "Order",
     "PhraseNotSearchableError",
     "PeriodType",
+    "RecentFilers",
     "SearchFilingsResult",
     "SearchUnavailableError",
     "Statement",
@@ -79,6 +82,7 @@ __all__ = [
     "get_institutional_holdings",
     "get_metric_across_companies",
     "keep_company_facts_loaded",
+    "keep_recent_filers",
     "list_filings",
     "load_company_facts_when_due",
     "search_filings",

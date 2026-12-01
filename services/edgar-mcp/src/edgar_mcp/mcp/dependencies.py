@@ -5,6 +5,7 @@ from typing import cast
 from fastmcp.dependencies import CurrentContext
 from fastmcp.server.context import Context
 
+from edgar_mcp.contexts import RecentFilers
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream import Upstream
 
@@ -15,3 +16,7 @@ def get_persistence(ctx: Context = CurrentContext()) -> Persistence:
 
 def get_upstream(ctx: Context = CurrentContext()) -> Upstream:
     return cast(Upstream, ctx.lifespan_context["upstream"])
+
+
+def get_recent_filers(ctx: Context = CurrentContext()) -> RecentFilers:
+    return cast(RecentFilers, ctx.lifespan_context["recent_filers"])

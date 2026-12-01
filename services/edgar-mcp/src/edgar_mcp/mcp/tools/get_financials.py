@@ -8,6 +8,7 @@ from pydantic import Field
 
 from edgar_mcp import contexts
 from edgar_mcp.mcp.dependencies import get_persistence
+from edgar_mcp.mcp.dependencies import get_recent_filers
 from edgar_mcp.mcp.dependencies import get_upstream
 from edgar_mcp.mcp.inputs.company import Company
 from edgar_mcp.persistence import Persistence
@@ -64,6 +65,7 @@ async def get_financials(
     ] = 3,
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
+    recent: contexts.RecentFilers = Depends(get_recent_filers),
 ) -> contexts.GetFinancialsResult:
     """Figures companies reported to the SEC, per year, quarter or TTM: cite each by its link."""
     if (metrics is None) == (statement is None):
@@ -72,6 +74,7 @@ async def get_financials(
         return await contexts.get_financials(
             upstream=upstream,
             persistence=persistence,
+            recent=recent,
             companies=companies,
             metrics=metrics,
             statement=statement,

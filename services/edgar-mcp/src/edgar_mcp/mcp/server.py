@@ -64,6 +64,7 @@ def create_server(
             ) as upstream_resource,
             asyncio.TaskGroup() as background,
         ):
+            recent_filers = contexts.RecentFilers()
             tasks = [
                 background.create_task(
                     cull_expired_entries_periodically(persistence, every=_CULL_EVERY_SECONDS)
@@ -74,8 +75,23 @@ def create_server(
                     )
                 ),
             ]
+            if company_facts.same_day_enabled:
+                tasks.append(
+                    background.create_task(
+                        contexts.keep_recent_filers(
+                            recent_filers,
+                            upstream=upstream_resource,
+                            persistence=persistence,
+                            settings=company_facts,
+                        )
+                    )
+                )
             try:
-                yield {"upstream": upstream_resource, "persistence": persistence}
+                yield {
+                    "upstream": upstream_resource,
+                    "persistence": persistence,
+                    "recent_filers": recent_filers,
+                }
             finally:
                 for task in tasks:
                     task.cancel()

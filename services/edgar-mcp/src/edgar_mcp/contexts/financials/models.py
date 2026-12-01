@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import datetime
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -50,7 +51,10 @@ class Missing(BaseModel):
         "`metric_not_reported`: it reports none of the metric's concepts; "
         "`no_data_for_periods`: it reports the metric, but not for these periods; "
         "`not_derived`: no filing reports it for these periods, and it is not computed from "
-        "those that do, as the message says."
+        "those that do, as the message says; "
+        "`not_in_company_facts`: it filed financial statements lately, and the SEC's company "
+        "facts hold none of its figures, or the nightly file holds none and the live ones "
+        "couldn't be read, so try again shortly."
     )
     message: str = Field(description="One sentence for the reader.")
 
@@ -75,6 +79,16 @@ class Missing(BaseModel):
         )
 
 
+class FinancialsCompany(CompanyRef):
+    """A company found, and when its figures were read."""
+
+    as_of: datetime | None = Field(
+        description="When its figures were read from the SEC: the nightly file's time or, for a "
+        "company that filed a 10-K, 10-Q, 20-F or 40-F the nightly file lacks, the time its "
+        "facts were read live. Null before the first load."
+    )
+
+
 class NotFound(BaseModel):
     company: str = Field(description="The company as asked for.")
     reason: str = Field(description="`company_not_found`: no such ticker or CIK in EDGAR.")
@@ -84,12 +98,13 @@ class GetFinancialsResult(BaseModel):
     values: list[FinancialValue] = Field(
         description="The figures: per company and metric, the most recent period first."
     )
-    companies: list[CompanyRef] = Field(description="The companies found, as asked.")
+    companies: list[FinancialsCompany] = Field(description="The companies found, as asked.")
     missing: list[Missing] = Field(description="What could not be answered, and why.")
     not_found: list[NotFound] = Field(description="The companies not found.")
     as_of: date | None = Field(
         description="The date of the SEC's companyfacts file the last completed load read; null "
-        "before the first. A load in progress may already have newer figures for some companies."
+        "before the first. A load in progress may already have newer figures for some companies, "
+        "or read live, as each company's `as_of` in `companies` says."
     )
     notes: list[str] = Field(description="How to read the figures.")
 
