@@ -33,7 +33,8 @@ LIVE_URL = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json"
 TEN_K = ("10-K", 320193, "0000320193-26-000032", "2026-11-30T16:30:00-05:00")
 AMENDMENT = ("10-K/A", 320193, "0000320193-26-000031", "2026-11-30T06:15:58-05:00")
 # Apple's 10-K that the nightly file holds, and the 10-K/A it doesn't.
-HELD = ("10-K", 320193, "0000320193-26-000026", "2026-11-03T16:30:12-05:00")
+# Accepted between the poll's cutoff and the nightly file, so the poll keeps it.
+HELD = ("10-K", 320193, "0000320193-26-000026", "2026-11-27T16:30:12-05:00")
 
 
 def restated(*restatements: tuple[str, float]) -> dict[str, object]:
@@ -135,6 +136,7 @@ async def test_makes_no_live_request_for_a_filing_the_nightly_file_holds(
     upstream: Upstream, persistence: Persistence, sec: FakeSec
 ) -> None:
     recent = await recent_filers(upstream, sec, HELD)
+    assert accessions(recent, 320193) == [HELD[2]]
 
     result = await eps(upstream, persistence, recent)
 
