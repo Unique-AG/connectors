@@ -14,12 +14,13 @@ import socket
 import subprocess
 import sys
 import time
-from collections.abc import Awaitable, Callable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from types import TracebackType
 from typing import IO, Protocol, cast, override
 from urllib.parse import urlsplit
 
+import hpack
 import httpx
 import httpx2
 import pytest
@@ -35,7 +36,10 @@ from fastmcp.server.dependencies import AccessToken
 from mcp_observability import ToolCallObservabilityMiddleware
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
+from sse_starlette import EventSourceResponse
 from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.routing import Route
 from starlette.testclient import TestClient
 from unique_mcp.logging import _PinoJson  # pyright: ignore[reportPrivateUsage]
 from unique_mcp.monitoring import setup_ops
@@ -79,6 +83,8 @@ class _HttpResponse(Protocol):
     def status_code(self) -> int: ...
     @property
     def headers(self) -> Mapping[str, str]: ...
+    @property
+    def text(self) -> str: ...
 
 
 @dataclass(frozen=True)
@@ -648,6 +654,68 @@ class TestNoOutboundRequestUrlReachesTheLog:
         assert host not in written, f"a line carries {url}: {written}"
 
 
+class TestNoPayloadReachesTheLogAtDebug:
+    """At `LOG_LEVEL=debug`, no tool result, request header or tool argument gets into the log."""
+
+    @pytest.fixture
+    def debug_sink(self, sink: _Sink) -> _Sink:
+        configure_logging(
+            AppConfig.model_validate(
+                {"public_base_url": _PUBLIC_BASE_URL, "log_level": LogLevel.DEBUG}
+            )
+        )
+        return sink
+
+    def test_an_sse_event_body_is_not_logged(self, debug_sink: _Sink) -> None:
+        tool_result = "honeytoken-teams-chat-topic"
+
+        async def events() -> AsyncIterator[dict[str, str]]:
+            yield {"data": tool_result}
+
+        async def stream(_: Request) -> EventSourceResponse:
+            return EventSourceResponse(events())
+
+        with TestClient(Starlette(routes=[Route("/sse", stream)])) as client:
+            response = cast("_HttpResponse", client.get("/sse"))
+
+        assert tool_result in response.text
+        assert tool_result not in debug_sink.stream.getvalue()
+
+    def test_an_http2_header_block_is_not_logged(self, debug_sink: _Sink) -> None:
+        mailbox = "honeytoken-mailbox@contoso.example"
+        block = hpack.Encoder().encode([(":path", f"/v1.0/users/{mailbox}/messages")])
+
+        _ = hpack.Decoder().decode(block)
+
+        assert mailbox not in debug_sink.stream.getvalue()
+
+    def test_a_tool_call_argument_is_not_logged(self, sink: _Sink) -> None:
+        search_term = "honeytoken-search-term"
+
+        lines = _drive_a_tool_call(
+            _app(LogLevel.DEBUG), sink, "teams_search_messages", {"query": search_term}
+        )
+
+        assert any(line.get("tool") == "teams_search_messages" for line in lines), "no tool ran"
+        assert search_term not in sink.stream.getvalue()
+
+    @pytest.mark.parametrize("level", [LogLevel.INFO, LogLevel.DEBUG])
+    def test_a_rejected_tool_argument_is_not_logged(self, sink: _Sink, level: LogLevel) -> None:
+        rejected = "honeytoken-rejected-argument"
+
+        lines = _drive_a_tool_call(_app(level), sink, "get_me", {"query": rejected})
+
+        failed = [line for line in lines if line.get("msg") == "Tool call failed"]
+        assert len(failed) == 1, "the call was not refused"
+        assert failed[0]["failed_fields"] == ["query (unexpected_keyword_argument, got str)"]
+        assert rejected not in sink.stream.getvalue()
+
+    @pytest.mark.usefixtures("debug_sink")
+    @pytest.mark.parametrize("name", ["hpack", "httpcore", "sse_starlette"])
+    def test_the_payload_logger_stays_at_warning(self, name: str) -> None:
+        assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
+
+
 class TestEveryLineIsJoinable:
     """A line nothing can group is a line nobody reads. `teams-mcp` generates an id when there is
     no span for the same reason (`services/teams-mcp/src/app.module.ts:73-79`)."""
@@ -840,9 +908,15 @@ def entra(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def app() -> Starlette:
+    return _app(LogLevel.INFO)
+
+
+def _app(log_level: LogLevel) -> Starlette:
     """Nothing here reaches Postgres, so the URL only has to parse."""
     return create_app(
-        config=AppConfig.model_validate({"public_base_url": _PUBLIC_BASE_URL}),
+        config=AppConfig.model_validate(
+            {"public_base_url": _PUBLIC_BASE_URL, "log_level": log_level}
+        ),
         database_config=DatabaseConfig.model_validate(
             {"url": "postgresql://user:pass@127.0.0.1:1/nope"}
         ),
@@ -865,7 +939,9 @@ def _headers(traceparent: str, session: str | None = None) -> dict[str, str]:
     return headers
 
 
-def _drive_a_tool_call(app: Starlette, sink: _Sink) -> list[Mapping[str, object]]:
+def _drive_a_tool_call(
+    app: Starlette, sink: _Sink, tool: str = "get_me", arguments: Mapping[str, str] | None = None
+) -> list[Mapping[str, object]]:
     """One MCP session over HTTP: initialize, then `tools/call` under a *different* trace."""
     _install_tracer_provider()
     with TestClient(app) as client:
@@ -902,7 +978,7 @@ def _drive_a_tool_call(app: Starlette, sink: _Sink) -> list[Mapping[str, object]
                     "jsonrpc": "2.0",
                     "id": 2,
                     "method": "tools/call",
-                    "params": {"name": "get_me", "arguments": {}},
+                    "params": {"name": tool, "arguments": dict(arguments or {})},
                 },
                 headers=_headers(_TOOL_CALL_TRACEPARENT, session),
             ),

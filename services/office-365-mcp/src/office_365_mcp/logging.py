@@ -24,6 +24,8 @@ from urllib.parse import unquote_plus
 
 from fastmcp.server.dependencies import get_context, get_http_request
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
+from mcp_observability import FAILED_FIELDS_SHOWN, failed_fields
+from mcp_observability.stacktrace import scrub_stacktrace
 from opentelemetry import trace
 from unique_mcp.logging import configure_logging as configure_pino_logging
 
@@ -504,10 +506,13 @@ def _reclaim(name: str) -> None:
     reclaimed.propagate = True
 
 
-_REQUEST_URL_LOGGERS: tuple[str, ...] = (
+_WARNING_ONLY_LOGGERS: tuple[str, ...] = (
     "azure.core.pipeline.policies.http_logging_policy",
+    "hpack",
+    "httpcore",
     "httpx",
     "httpx2",
+    "sse_starlette",
 )
 
 
@@ -519,6 +524,31 @@ class _UniqueMcpToolCallLines(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         kind: object = getattr(record, "kind", None)
         return kind != "tool"
+
+
+class _ToolCallFailureText(logging.Filter):
+    """An exception's text can quote the tool argument that caused it, so a failed tool call keeps
+    only the exception types, the frames and the names of the fields that failed validation."""
+
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        exc_type, exc, tb = record.exc_info or (None, None, None)
+        if exc_type is None or exc is None:
+            return True
+        fields = failed_fields([exc])
+        if fields:
+            record.failed_fields = fields[:FAILED_FIELDS_SHOWN]
+            record.failed_field_count = len(fields)
+        setattr(
+            record,
+            _ERR_FIELD,
+            {
+                "name": exc_type.__name__,
+                "message": CENSORED,
+                "stack": scrub_stacktrace(_redacted_stack(exc_type, exc, tb)),
+            },
+        )
+        return True
 
 
 _FILTERS: tuple[type[logging.Filter], ...] = (
@@ -542,11 +572,14 @@ def configure_logging(config: AppConfig) -> None:
     logging.captureWarnings(True)
     for name in _RECLAIMED_LOGGERS:
         _reclaim(name)
-    for name in _REQUEST_URL_LOGGERS:
+    for name in _WARNING_ONLY_LOGGERS:
         logging.getLogger(name).setLevel(logging.WARNING)
     unique_mcp = logging.getLogger("unique_mcp")
     if not any(isinstance(existing, _UniqueMcpToolCallLines) for existing in unique_mcp.filters):
         unique_mcp.addFilter(_UniqueMcpToolCallLines())
+    tool_calls = logging.getLogger("mcp_observability.tool_calls")
+    if not any(isinstance(existing, _ToolCallFailureText) for existing in tool_calls.filters):
+        tool_calls.addFilter(_ToolCallFailureText())
     # Every root handler: a second handler is a second way out, and partial redaction does not hold.
     for handler in logging.getLogger().handlers:
         _install_filters(handler)
