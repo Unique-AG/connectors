@@ -467,3 +467,30 @@ async def test_a_later_poll_stops_at_a_page_that_ends_on_the_last_poll_s_newest_
 
     assert accessions(recent, 1_000_099)
     assert current_filings_url("10-Q", start=100) not in sec.urls()
+
+
+async def test_a_later_poll_reads_back_again_past_a_page_that_failed(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    newest = ten_qs(0, 1, "2026-11-30T09:00:00-05:00")
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(*newest)
+    recent = contexts.RecentFilers()
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+    forget_cached_feeds(persistence)
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(
+        *ten_qs(1, 100, "2026-11-30T11:00:00-05:00")
+    )
+    sec.pages[current_filings_url("10-Q", start=100)] = b"<html>Try again later</html>"
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+    forget_cached_feeds(persistence)
+    sec.pages[current_filings_url("10-Q")] = current_filings_feed(
+        *ten_qs(1, 100, "2026-11-30T11:00:00-05:00")
+    )
+    sec.pages[current_filings_url("10-Q", start=100)] = current_filings_feed(
+        ("10-Q", 320193, "0000320193-26-000040", "2026-11-30T10:00:00-05:00"), *newest
+    )
+
+    await recent.poll(upstream=upstream, since=NIGHTLY)
+
+    assert accessions(recent, 320193)
+

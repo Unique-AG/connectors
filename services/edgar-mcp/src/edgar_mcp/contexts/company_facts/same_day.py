@@ -5,6 +5,8 @@ from datetime import datetime
 from datetime import timedelta
 import logging
 
+from pydantic import BaseModel
+
 from edgar_mcp.contexts.company_facts.settings import CompanyFactsSettings
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream import CURRENT_FILINGS_PAGE
@@ -41,10 +43,11 @@ class RecentFilers:
         read: list[CurrentFiling] = []
         newest = dict(self._newest)
         for form in FINANCIAL_FORMS:
-            filings = await _read_back(upstream, form=form, since=since, to=self._newest.get(form))
-            read += filings
-            if filings:
-                newest[form] = max(filing.accepted for filing in filings)
+            back = await _read_back(upstream, form=form, since=since, to=self._newest.get(form))
+            read += back.filings
+            # After a page that failed, the next poll reads back as far as this one had to.
+            if back.whole and back.filings:
+                newest[form] = max(filing.accepted for filing in back.filings)
         kept = [filing for filings in self._filings.values() for filing in filings] + read
         unique = {filing.accession: filing for filing in kept if filing.accepted > since}
         by_company: dict[int, list[CurrentFiling]] = {}
@@ -54,16 +57,22 @@ class RecentFilers:
         self._newest = newest
 
 
+class _ReadBack(BaseModel):
+    filings: list[CurrentFiling]
+    # False when a page after the first failed: the SEC's answer past the feed's end, or an error.
+    whole: bool
+
+
 async def _read_back(
     upstream: Upstream, *, form: str, since: datetime, to: datetime | None
-) -> list[CurrentFiling]:
+) -> _ReadBack:
     """The feed's filings of `form`, newest first, back to `since` and to `to` when given."""
     filings: list[CurrentFiling] = []
     number = 0
     while to is not None or number < _STARTUP_PAGES:
         page = await _page(upstream, form=form, number=number)
         if page is None:
-            break
+            return _ReadBack(filings=filings, whole=False)
         filings += page.filings
         # The oldest entry of any form: a page may hold none of `form`, as when the SEC ignored it.
         if (
@@ -79,11 +88,11 @@ async def _read_back(
             "The first poll of the SEC's latest filings stopped at its page limit",
             extra={"form": form, "pages": _STARTUP_PAGES},
         )
-    return filings
+    return _ReadBack(filings=filings, whole=True)
 
 
 async def _page(upstream: Upstream, *, form: str, number: int) -> CurrentFilingsPage | None:
-    """The feed's page `number` of `form`; None past its end, where the SEC answers no feed."""
+    """The feed's page `number` of `form`; None when a later page fails, as past the feed's end."""
     try:
         return (await upstream.current_filings(form, start=number * CURRENT_FILINGS_PAGE)).value
     except UpstreamError:
