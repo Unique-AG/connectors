@@ -257,6 +257,10 @@ ids. Three loggers write the URL of each outbound request: `httpx`, `httpx2`, an
 This service sets these six loggers to `warning` at every `LOG_LEVEL`. As a result, these loggers
 write only warnings and errors.
 
+The text of an exception can contain a tool argument. For this reason, the line for a failed tool
+call keeps only the exception types, the stack frames, and the names of the fields that failed
+validation. It does not keep the exception messages.
+
 ## Run locally
 
 ```bash

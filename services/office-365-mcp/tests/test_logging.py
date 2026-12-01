@@ -699,6 +699,17 @@ class TestNoPayloadReachesTheLogAtDebug:
         assert any(line.get("tool") == "teams_search_messages" for line in lines), "no tool ran"
         assert search_term not in sink.stream.getvalue()
 
+    @pytest.mark.parametrize("level", [LogLevel.INFO, LogLevel.DEBUG])
+    def test_a_rejected_tool_argument_is_not_logged(self, sink: _Sink, level: LogLevel) -> None:
+        rejected = "honeytoken-rejected-argument"
+
+        lines = _drive_a_tool_call(_app(level), sink, "get_me", {"query": rejected})
+
+        failed = [line for line in lines if line.get("msg") == "Tool call failed"]
+        assert len(failed) == 1, "the call was not refused"
+        assert failed[0]["failed_fields"] == ["query (unexpected_keyword_argument, got str)"]
+        assert rejected not in sink.stream.getvalue()
+
     @pytest.mark.usefixtures("debug_sink")
     @pytest.mark.parametrize("name", ["hpack", "httpcore", "sse_starlette"])
     def test_the_payload_logger_stays_at_warning(self, name: str) -> None:
