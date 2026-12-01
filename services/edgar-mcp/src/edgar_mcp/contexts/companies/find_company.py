@@ -16,11 +16,7 @@ _PUNCTUATION = re.compile(r"[^0-9a-z]+")
 
 
 async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
-    """Companies and funds whose ticker, CIK or name matches `query`, best first: an exact
-    ticker, then an exact CIK, then a name that starts with the query, then one that contains it.
-    Case and punctuation are ignored. A fund's share-class ticker matches too; the SEC lists no
-    fund names, so a fund is named after the trust that files for it.
-    """
+    """Companies and funds whose ticker, CIK or name matches `query`, best first."""
     ranked = _rank_companies((await upstream.company_tickers()).value, query=query)
     if not ranked or ranked[0][0] is not _Rank.TICKER:
         fund = await _fund_match(upstream=upstream, ticker=normalize_ticker(query))
@@ -41,9 +37,7 @@ async def find_company(*, upstream: Upstream, query: str) -> FindCompanyResult:
 def _rank_companies(
     companies: list[CompanyTicker], *, query: str
 ) -> list[tuple[_Rank, CompanyMatch]]:
-    """Each matching company once, at its best rank, best first and otherwise in the SEC's
-    order, which lists the largest companies first.
-    """
+    """Each matching company once, at its best rank, then in the SEC's order (largest first)."""
     ticker = normalize_ticker(query)
     name = _plain(query)
     cik = int(query) if query.strip().isdigit() else None

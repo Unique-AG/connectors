@@ -1,15 +1,4 @@
-"""A company's filings, read from the SEC's `submissions` JSON.
-
-The SEC lists a company's filings newest first: its newest thousand or so in the submissions
-file itself, the rest in older pages that each cover a range of filing dates. A call reads the
-newest, then older pages, newest first, only while the dates asked for reach into them and at
-most `_MAX_OLDER_PAGES` of them. It stops at the first matching filing past `limit`.
-
-Paging: `next_cursor` names the last filing a call looked at, by filing date and accession
-number. The next call skips every filing up to and including it, so filings filed on the same
-day are neither listed twice nor skipped. An older page it skips whole does not count against
-`_MAX_OLDER_PAGES`, so each call moves on.
-"""
+"""A company's filings from the SEC's `submissions` JSON; the README has the paging rules."""
 
 import base64
 from collections import Counter
@@ -51,9 +40,7 @@ async def list_filings(
     cursor: str | None,
     limit: int,
 ) -> ListFilingsResult:
-    """A company's filings, newest first, filtered by form and filing date. A form matches its
-    amendments too (`10-K` matches `10-K/A`).
-    """
+    """A company's filings, newest first, filtered by form (with its amendments) and filing date."""
     cik = await resolve_cik(upstream=upstream, company=company)
     answer = await _submissions(upstream=upstream, cik=cik, company=company)
     submissions = answer.value
@@ -115,9 +102,7 @@ def _wanted(
 
 
 def _next_cursor(*, listed: list[_Row], cut_short: bool, reader: _FilingReader) -> str | None:
-    """After the last filing listed when more matched, else after the last one read when older
-    pages the dates reach were left unread.
-    """
+    """After the last filing listed when more matched, else after the last one read."""
     if cut_short:
         return _Cursor.after(listed[-1]).encode()
     if reader.last_read is not None and reader.unread_pages_in_range():
@@ -141,9 +126,7 @@ def _filing_ref(row: _Row, *, company: CompanyRef) -> FilingRef:
 
 
 def _eight_k_items(row: _Row) -> list[EightKItem]:
-    """The items an 8-K reports, from codes such as `2.02,9.01`. Other forms list codes of their
-    own here, such as a Form D's exemptions (`06b,3C`), which are not 8-K items.
-    """
+    """An 8-K's items from codes such as `2.02,9.01`; other forms' codes are not 8-K items."""
     if not row.form.startswith("8-K"):
         return []
     codes = (code.strip() for code in row.items.split(","))
@@ -265,10 +248,7 @@ class _ResumePoint:
 
 
 class _FilingReader:
-    """Reads a company's filings newest first, after `resume`: the newest from its submissions,
-    then the older pages whose dates overlap `since` and `until`. At most `_MAX_OLDER_PAGES` of
-    them may hold a filing after `resume`.
-    """
+    """A company's filings newest first after `resume`, at most `_MAX_OLDER_PAGES` older pages."""
 
     def __init__(
         self,

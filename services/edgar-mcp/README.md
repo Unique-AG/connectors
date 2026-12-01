@@ -2,7 +2,7 @@
 
 An MCP server that answers questions about US public companies from the SEC's EDGAR: who a
 company is, what it filed, its reported financials, what a filing says, and who owns it. Every
-answer links to the filing on sec.gov.
+record taken from a filing links to that filing on sec.gov.
 
 EDGAR data is public and needs no API key. The SEC asks every client to name itself in its
 User-Agent and to stay under 10 requests a second, counted across every machine a company runs.
@@ -82,6 +82,39 @@ compressing it again, and the few stored (uncompressed) entries are gzipped. The
 
 Locally, set `COMPANY_FACTS_ZIP_PATH` to a copy downloaded once, so the server never downloads
 it.
+
+## find_company: finding a filer
+
+`find_company` is a lookup, not a source: it turns a name into the ticker or CIK the other tools
+take, and its records carry no link.
+
+- It ranks the SEC's ticker file: an exact ticker, then an exact CIK, then a name that starts with
+  the query, then one that contains it. Case and punctuation are ignored. A fund's share-class
+  ticker matches too, and since the SEC lists no fund names, a fund is named after the trust that
+  files for it.
+- At most 10 filers are answered, and a note says when more matched.
+
+## list_filings: a company's filings
+
+`list_filings` reads the SEC's `submissions` JSON, which lists a company's filings newest first:
+its newest thousand or so in the file itself, the rest in older pages that each cover a range of
+filing dates.
+
+- `company` is a ticker (`AAPL`, `BRK.B`, the fund `VTSAX`) or a CIK (`320193`, `0000320193`). A
+  ticker is looked up in the SEC's ticker file, then in its fund file. A CIK is taken as it is,
+  and the SEC's answer says whether it exists.
+- A form matches its amendments too (`10-K` lists `10-K/A`), and `10-K/A` lists only amendments.
+  `SC 13D` and `SCHEDULE 13D`, the name since December 2024, list each other, as do the 13G names.
+- A call reads the newest filings, then older pages, newest first, only while `since` and `until`
+  reach into them, and at most 3 of them. It stops at the first matching filing past `limit`.
+- `next_cursor` names the last filing a call looked at, by filing date and accession number. The
+  next call skips every filing up to and including it, so filings filed on the same day are
+  neither listed twice nor skipped. An older page it skips whole does not count against the 3, so
+  each call moves on.
+- `form_counts` counts every form in the filings read, whatever the filters. A note says when
+  older pages were not read.
+- A filing's `items` are the 8-K items it reports, with a null `title` for a code the SEC's 8-K
+  table doesn't list. Other forms' codes, such as a Form D's exemptions, are left out.
 
 ## Routes
 

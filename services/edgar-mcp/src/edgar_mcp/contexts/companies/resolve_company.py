@@ -10,10 +10,7 @@ _FUND_SYMBOL = re.compile(r"[A-Z0-9]{2,7}")
 
 
 async def resolve_cik(*, upstream: Upstream, company: str) -> int:
-    """The CIK of `company`, given as a ticker (`AAPL`, `BRK.B`, the fund `VTSAX`) or a CIK
-    (`320193`, `0000320193`). A ticker is looked up in the SEC's ticker file, then in its fund
-    file; a CIK is taken as it is, and whoever reads its filings finds out whether it exists.
-    """
+    """The CIK of `company`, a company or fund ticker or a CIK, which is taken as it is."""
     text = company.strip()
     if match := _CIK.fullmatch(text):
         return int(match.group(1))
@@ -27,9 +24,7 @@ async def resolve_cik(*, upstream: Upstream, company: str) -> int:
 
 
 async def fund_with_ticker(*, upstream: Upstream, ticker: str) -> FundTicker | None:
-    """The fund share class whose symbol is `ticker`, already normalized. The fund file is read
-    only for a ticker shaped like a fund symbol.
-    """
+    """The fund share class whose symbol is `ticker`, already normalized."""
     if not _FUND_SYMBOL.fullmatch(ticker):
         return None
     funds = (await upstream.fund_tickers()).value

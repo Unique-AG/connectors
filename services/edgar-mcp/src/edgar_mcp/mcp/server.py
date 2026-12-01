@@ -32,8 +32,8 @@ from edgar_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
     "Answers questions about US public companies from SEC EDGAR: who a company is, what it "
-    "filed, its reported financials, what a filing says, and who owns it. Every answer "
-    "links to the filing on sec.gov."
+    "filed, its reported financials, what a filing says, and who owns it. Every record "
+    "taken from a filing links to that filing on sec.gov."
 )
 _CULL_EVERY_SECONDS = 15 * 60
 _LOGGER = logging.getLogger(__name__)
