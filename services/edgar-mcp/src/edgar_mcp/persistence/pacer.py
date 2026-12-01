@@ -147,7 +147,7 @@ class PostgresPacer:
         """
         loop = asyncio.get_running_loop()
         async with self._database.begin() as session:
-            pacer = await self._lock_pacer(session, wait_seconds=give_up_at - loop.time())
+            pacer = await self._lock_pacer(session, give_up_at=give_up_at)
             await self._delete_abandoned_leases(session, now=pacer.now)
             if await self._count_leases(session) >= self._settings.max_concurrent_requests:
                 return None
@@ -189,10 +189,19 @@ class PostgresPacer:
                 delete(SecRequestLeaseRow).where(SecRequestLeaseRow.id == turn.lease_id)
             )
 
-    async def _lock_pacer(self, session: AsyncSession, *, wait_seconds: float) -> _LockedPacer:
-        """Other processes taking a turn wait here until this transaction ends, at most
-        `wait_seconds`, after which the call answers busy and the transaction takes nothing.
+    async def _lock_pacer(self, session: AsyncSession, *, give_up_at: float) -> _LockedPacer:
+        """Waits for a pooled connection, then for the row lock other processes hold while taking
+        a turn, both until `give_up_at`, after which the call answers busy and takes nothing.
         """
+        loop = asyncio.get_running_loop()
+        if give_up_at <= loop.time():
+            raise SecBusyError(_POLL_WHILE_FULL_SECONDS)
+        try:
+            async with asyncio.timeout_at(give_up_at):
+                await session.connection()
+        except TimeoutError:
+            raise SecBusyError(_POLL_WHILE_FULL_SECONDS) from None
+        wait_seconds = give_up_at - loop.time()
         if wait_seconds <= 0:
             raise SecBusyError(_POLL_WHILE_FULL_SECONDS)
         await session.execute(text(f"SET LOCAL lock_timeout = '{ceil(wait_seconds * 1000)}ms'"))
