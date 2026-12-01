@@ -22,7 +22,7 @@ class InsiderTransaction(BaseModel):
     """One transaction an insider reported, with the filing that reported it."""
 
     title: str = Field(
-        description="Who, what and when, unique in the result, e.g. `Doe Jane: S 400 sh on "
+        description="Who, what and when, unique with its link, e.g. `Doe Jane: S 400 sh on "
         "2026-11-21, Form 4 filed 2026-11-25`."
     )
     accession: str = Field(description="The filing's accession number, as in `filings`.")

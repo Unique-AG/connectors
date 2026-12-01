@@ -241,8 +241,8 @@ class Upstream:
         )
 
     async def ownership(self, cik: int, accession: str, file: str) -> OwnershipDocument | None:
-        """A Form 3, 4 or 5's ownership XML, such as `form4.xml`; None when the body is not one.
-        A file the filing does not have is a 404 UpstreamError.
+        """A Form 3, 4 or 5's ownership XML, such as `form4.xml`; None when the body is not one
+        or does not parse as one. A file the filing does not have is a 404 UpstreamError.
         """
         try:
             response = await self._get(
