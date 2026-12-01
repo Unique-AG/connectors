@@ -51,7 +51,7 @@ class PeriodFilings(BaseModel):
         if self.later_unread_until is not None:
             start = self.due_by + timedelta(days=1)
             notes.append(
-                f"Later amendments were read back to {self.later_unread_until.isoformat()}: one "
+                f"Later filings were read back to {self.later_unread_until.isoformat()}: one "
                 f"filed from {start.isoformat()} to {self.later_unread_until.isoformat()} is not "
                 f"included. list_filings with forms `{form}` and these dates lists them."
             )

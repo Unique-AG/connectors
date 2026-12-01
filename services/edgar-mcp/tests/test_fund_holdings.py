@@ -29,6 +29,7 @@ from tests.fake_funds import SPY_Q2_AMENDED
 from tests.fake_funds import SPY_Q3
 from tests.fake_funds import SPY_SUBMISSIONS_URL
 from tests.fake_funds import TOTAL_MARKET
+from tests.fake_funds import TOTAL_MARKET_AMENDMENT_ONLY_FEED
 from tests.fake_funds import TOTAL_MARKET_NEXT_FEED
 from tests.fake_funds import TOTAL_MARKET_Q1_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q2
@@ -292,6 +293,20 @@ async def test_names_a_later_amendment_of_the_report_it_returns(call_tool: CallT
         "not included: read it with get_filing."
     ]
     assert not any("amendment" in note for note in notes(latest))
+
+
+async def test_says_so_when_an_amendment_answers_for_an_original_older_than_the_feed(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages = {**FUND_PAGES, feed_url(TOTAL_MARKET): TOTAL_MARKET_AMENDMENT_ONLY_FEED}
+
+    result = await call_tool("get_fund_holdings", {"fund": "VTI", "quarter": "2026-Q2"})
+
+    assert filing(result)["accession"] == TOTAL_MARKET_Q2_AMENDED
+    assert (
+        f"This is the amendment {TOTAL_MARKET_Q2_AMENDED}, filed 2026-08-29: the original report "
+        "for this period was not among the filings read."
+    ) in notes(result)
 
 
 async def test_names_a_trust_s_later_amendment_from_its_filing_list(call_tool: CallTool) -> None:

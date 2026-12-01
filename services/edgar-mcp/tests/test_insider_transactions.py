@@ -277,6 +277,18 @@ async def test_counts_a_body_that_is_not_an_ownership_xml_as_unread_and_does_not
     assert [filing.accession for filing in second.filings] == [NEWEST]
 
 
+async def test_fails_on_the_sec_s_rate_limit_page_rather_than_skipping_the_form(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages[ownership_url(NEWEST)] = (
+        b"<html><body><h1>Your Request Originates from an Undeclared Automated Tool</h1>"
+        b"<p>Request Rate Threshold Exceeded</p></body></html>"
+    )
+
+    with pytest.raises(ToolError, match="an error, not the ownership XML"):
+        await read(call_tool, filings=1)
+
+
 async def test_counts_an_ownership_xml_it_cannot_parse_as_unread(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

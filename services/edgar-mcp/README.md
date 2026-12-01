@@ -579,7 +579,8 @@ The server registers it only when `MCP_TOOLS` lists it.
   filing in range. A series' feed holds its 40 newest filings, so a quarter before them is
   `not_searched`, with the date the feed reached, as is a feed of 40 amendments, whose original
   is older.
-- The original report is returned. An NPORT-P/A for the same period, filed later or on the same
+- The original report is returned, or an amendment, said so in `notes`, when the original is
+  older than the filings read. An NPORT-P/A for the same period, filed later or on the same
   day, is named in `notes`. Its period comes from a trust's filing list, or from the index page of each of the
   series' first 3 later amendments. Any more are named as unchecked.
 - A trust files for several funds when its newest period has more than one original report, or

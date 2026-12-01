@@ -5,6 +5,7 @@ import re
 from fastmcp.exceptions import ToolError
 import pytest
 
+from edgar_mcp.contexts import InstitutionalHoldingsResult
 from edgar_mcp.contexts.holdings.institutional import _due_date
 from tests.conftest import CallTool
 from tests.fake_holdings import AMENDER_CIK
@@ -366,9 +367,23 @@ async def test_finds_a_bank_s_report_of_years_ago_and_says_how_far_it_read_amend
     assert filing(result)["accession"] == BANK_Q3_2024_RESTATED
     assert result["total_value_usd"] == 2_000
     assert (
-        "Later amendments were read back to 2025-06-01: one filed from 2024-11-20 to "
+        "Later filings were read back to 2025-06-01: one filed from 2024-11-20 to "
         "2025-06-01 is not included."
     ) in str(result["notes"])
+
+
+async def test_never_says_a_quarter_went_unreported_while_later_filings_went_unread(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": str(BANK_CIK), "quarter": "2024-Q2"}
+    )
+
+    assert result["reason"] == "not_searched"
+    assert result["filing"] is None
+    notes = InstitutionalHoldingsResult.model_validate(result).notes
+    assert notes[0] == "Example Bancorp's 13F-HR for 2024-Q2 was not found among the filings read."
+    assert not any("filed no 13F-HR" in note for note in notes)
 
 
 async def test_never_answers_no_report_over_filings_of_the_due_window_it_did_not_read(
