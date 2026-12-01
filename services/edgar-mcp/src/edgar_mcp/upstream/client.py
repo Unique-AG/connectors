@@ -52,6 +52,10 @@ _DAY = 24 * 60 * 60
 _YEAR = 365 * _DAY
 _FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HALF_HOUR = 30 * 60
+_SEC_ERROR_PAGE = re.compile(
+    rb"request rate threshold exceeded|undeclared automated tool", re.IGNORECASE
+)
+_SEC_ERROR_PAGE_BYTES = 4096
 _COMPANY_TICKERS = TypeAdapter(dict[str, CompanyTicker])
 _FUND_TICKERS = TypeAdapter(FundTickersFile)
 _SUBMISSIONS = TypeAdapter(Submissions)
@@ -150,8 +154,8 @@ class Upstream:
         """One document of a filing, as the SEC stores it; a `file` with a path is a ValueError."""
         if not _FILE_NAME.fullmatch(file):
             raise ValueError(f"{file} is not a document name")
-        return await self.get(
-            f"{_archive(cik, accession)}/{file}", kind="document", ttl_seconds=_YEAR
+        return await self._get(
+            f"{_archive(cik, accession)}/{file}", _read_document, kind="document", ttl_seconds=_YEAR
         )
 
     async def get_json[T](
@@ -317,6 +321,15 @@ def _read_json[T](adapter: TypeAdapter[T], response: CachedResponse) -> Fetched[
         )
         raise UpstreamError(f"Unexpected answer from the SEC: {problems}") from error
     return Fetched(value=value, fetched_at=response.fetched_at)
+
+
+def _read_document(response: CachedResponse) -> CachedResponse:
+    # A document is HTML, text or XML: a JSON body, or the SEC's rate-limit page, is its error.
+    if response.content_type.startswith("application/json") or _SEC_ERROR_PAGE.search(
+        response.body[:_SEC_ERROR_PAGE_BYTES]
+    ):
+        raise UpstreamError("Unexpected answer from the SEC: an error, not the document")
+    return response
 
 
 def _read_filing_index(response: CachedResponse) -> Fetched[FilingIndex]:
