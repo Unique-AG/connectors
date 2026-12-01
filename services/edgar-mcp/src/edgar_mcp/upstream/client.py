@@ -333,12 +333,7 @@ class Upstream:
         )
 
     async def frame(self, concept: str, *, unit: str, period: str) -> Fetched[Frame] | None:
-        """Every company's figure for `concept`, such as `us-gaap:Revenues`, in `unit`, such as
-        `USD` or `USD/shares`, for a calendar `period` such as `CY2025`, `CY2025Q3` or, for an
-        instant, `CY2025Q4I`. None when no company reported it. Refreshed daily, and so is
-        the SEC's answer that it has no such frame: an alias's retired concepts, such as
-        `us-gaap:SalesRevenueNet`, have none for recent periods.
-        """
+        """Every company's `concept` in `unit` for a calendar `period`, kept a day; None if none."""
         taxonomy, _, tag = concept.partition(":")
         url = (
             f"https://data.sec.gov/api/xbrl/frames/{taxonomy}/{tag}/"

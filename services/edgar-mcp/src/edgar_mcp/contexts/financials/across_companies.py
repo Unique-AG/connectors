@@ -1,8 +1,6 @@
-"""One reported figure for every company that reports it, for one calendar period, ranked.
+"""Every company's figure for one calendar period, ranked, from the SEC's frames.
 
-The SEC's frames hold one concept's figures for every company for a calendar period. Each figure
-shown is checked against the one get_financials takes from the company's loaded facts. Rules:
-README, "How get_metric_across_companies picks a figure".
+Rules: README, "How get_metric_across_companies picks a figure".
 """
 
 import asyncio
@@ -39,9 +37,7 @@ from edgar_mcp.upstream import UpstreamError
 
 # The SEC builds no frame for an IFRS concept.
 _IFRS = "ifrs-full:"
-# A proxy's pay-versus-performance table tags net income in thousands or millions where the
-# 10-K has units, and a frame takes the last figure filed: a later concept's figure that is the
-# first's rescaled answers instead.
+# Proxies tag net income a thousand or a million times off; README, "Net income rescaled".
 _RESCALED_BY_PROXIES = frozenset(METRIC_ALIASES["net_income"])
 # Two figures this close are one, rounded.
 _SAME_FIGURE = 0.001
