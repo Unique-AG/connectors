@@ -22,6 +22,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from datetime import timedelta
 import logging
+from math import ceil
 import socket
 from typing import ClassVar
 import uuid
@@ -37,8 +38,10 @@ from sqlalchemy import delete
 from sqlalchemy import func
 from sqlalchemy import insert
 from sqlalchemy import select
+from sqlalchemy import text
 from sqlalchemy import type_coerce
 from sqlalchemy import update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from edgar_mcp.persistence.database import Database
@@ -49,6 +52,7 @@ from edgar_mcp.shared import seconds_left
 
 _logger = logging.getLogger(__name__)
 _POLL_WHILE_FULL_SECONDS = 0.1
+_LOCK_NOT_AVAILABLE = "55P03"
 # The moment of the call, unlike now(), which stays at the transaction's start.
 _DATABASE_NOW = type_coerce(func.clock_timestamp(), DateTime(timezone=True))
 
@@ -130,25 +134,26 @@ class PostgresPacer:
         """Polls while every lease is out, until `give_up_at`."""
         loop = asyncio.get_running_loop()
         while True:
-            turn = await self._try_take_turn(kind, time_left=give_up_at - loop.time())
+            turn = await self._try_take_turn(kind, give_up_at=give_up_at)
             if turn is not None:
                 return turn
             if loop.time() + _POLL_WHILE_FULL_SECONDS > give_up_at:
                 raise SecBusyError(_POLL_WHILE_FULL_SECONDS)
             await asyncio.sleep(_POLL_WHILE_FULL_SECONDS)
 
-    async def _try_take_turn(self, kind: str, *, time_left: float) -> _Turn | None:
+    async def _try_take_turn(self, kind: str, *, give_up_at: float) -> _Turn | None:
         """One transaction under the `sec_pacer` row lock. None when every lease is out; a
-        SecBusyError, taking nothing, when the first free slot is further away than `time_left`.
+        SecBusyError, taking nothing, when the lock or the first free slot is past `give_up_at`.
         """
+        loop = asyncio.get_running_loop()
         async with self._database.begin() as session:
-            pacer = await self._lock_pacer(session)
+            pacer = await self._lock_pacer(session, wait_seconds=give_up_at - loop.time())
             await self._delete_abandoned_leases(session, now=pacer.now)
             if await self._count_leases(session) >= self._settings.max_concurrent_requests:
                 return None
             slot = pacer.first_free_slot()
             starts_in_seconds = (slot - pacer.now).total_seconds()
-            if starts_in_seconds > time_left:
+            if starts_in_seconds > give_up_at - loop.time():
                 raise SecBusyError(starts_in_seconds)
             spacing = timedelta(seconds=1 / self._settings.requests_per_second)
             await session.execute(
@@ -184,15 +189,25 @@ class PostgresPacer:
                 delete(SecRequestLeaseRow).where(SecRequestLeaseRow.id == turn.lease_id)
             )
 
-    async def _lock_pacer(self, session: AsyncSession) -> _LockedPacer:
-        """Other processes taking a turn wait here until this transaction ends."""
-        row = (
-            await session.execute(
-                select(SecPacerRow.next_slot, SecPacerRow.paused_until, _DATABASE_NOW)
-                .where(SecPacerRow.id == 1)
-                .with_for_update()
-            )
-        ).one()
+    async def _lock_pacer(self, session: AsyncSession, *, wait_seconds: float) -> _LockedPacer:
+        """Other processes taking a turn wait here until this transaction ends, at most
+        `wait_seconds`, after which the call answers busy and the transaction takes nothing.
+        """
+        if wait_seconds <= 0:
+            raise SecBusyError(_POLL_WHILE_FULL_SECONDS)
+        await session.execute(text(f"SET LOCAL lock_timeout = '{ceil(wait_seconds * 1000)}ms'"))
+        try:
+            row = (
+                await session.execute(
+                    select(SecPacerRow.next_slot, SecPacerRow.paused_until, _DATABASE_NOW)
+                    .where(SecPacerRow.id == 1)
+                    .with_for_update()
+                )
+            ).one()
+        except DBAPIError as error:
+            if getattr(error.orig, "sqlstate", None) != _LOCK_NOT_AVAILABLE:
+                raise
+            raise SecBusyError(_POLL_WHILE_FULL_SECONDS) from None
         return _LockedPacer(next_slot=row[0], paused_until=row[1], now=row[2])
 
     async def _delete_abandoned_leases(self, session: AsyncSession, *, now: datetime) -> None:

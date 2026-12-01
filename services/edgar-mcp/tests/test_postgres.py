@@ -280,6 +280,23 @@ async def test_waits_for_a_turn_no_longer_than_the_call_has_left(open_one: OpenP
     assert time.monotonic() - started < 2
 
 
+async def test_waits_for_the_pacer_row_no_longer_than_the_call_has_left(
+    persistence: Persistence,
+) -> None:
+    async with persistence.database.begin() as stalled:
+        await stalled.execute(text("SELECT 1 FROM sec_pacer WHERE id = 1 FOR UPDATE"))
+        started = time.monotonic()
+        with call_deadline(0.3), pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+        waited = time.monotonic() - started
+
+    async with persistence.database() as session:
+        leases = list(await session.scalars(select(SecRequestLeaseRow.id)))
+    assert waited < 1
+    assert leases == []
+
+
 @pytest.mark.usefixtures("persistence")
 @pytest.mark.parametrize("pause_seconds", [1, 60], ids=["shorter_than_the_wait", "longer"])
 async def test_a_pause_set_while_a_turn_waits_for_its_slot_makes_the_call_busy(
