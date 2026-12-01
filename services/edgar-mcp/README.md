@@ -307,6 +307,61 @@ The server registers it only when `MCP_TOOLS` lists it.
   the same filing. A restatement filed since then replaces that filing as the quarter's report,
   so the cursor is refused, and the call must start again without it.
 
+### How get_fund_holdings picks a report
+
+- `fund` is a share class's ticker or a series id, read through the SEC's feed of that series'
+  own filings (one request instead of one per fund a trust files), or the ticker or CIK of a
+  trust that files for one fund, read through its filing list.
+- Without a quarter, the latest report is the newest original N-PORT-P. On a trust's filing list
+  it is the original for the latest period, the later filed of a tie, so an original filed late
+  for an old period is not the latest. An amendment can correct an old report, so it is not the
+  latest.
+- The cursor holds the report's accession number and the next offset, and opens the same page of
+  the same report. A cursor from an answer without a quarter keeps its report when a newer
+  original is filed between pages: the later page reads the report the first page read, found
+  among the fund's 40 newest N-PORT filings, which the call lists anyway, so it costs no extra
+  request. A note says a newer report was filed and to call again without the cursor for it. A
+  cursor from an answer for a quarter is passed with that quarter, and pages only through the
+  report that quarter's call finds.
+- A quarter is a calendar quarter. A fund's fiscal quarter can end in any of its months, so a
+  report whose period falls in the quarter is the quarter's. A fund files it within 60 days of
+  that month's end.
+- On a series' feed, which gives no periods, the filings from the quarter's start to 75 days
+  after its end are candidates. Originals are read before amendments, newest first, at most 3.
+  The newest original still counts when it was filed later, and so does the oldest original
+  filed in the quarter after that window, which a late report comes before. Any other original
+  filed then is left unread, and the answer is `not_searched` rather than "no report".
+- On a trust's filing list, which gives each filing's period, the filings of that window are read
+  first, then later amendments, as get_institutional_holdings reads them, under the same budget.
+- When there is no report for the quarter, the answer keeps the fund's name, series id and
+  tickers and says why: the report is not due or not filed yet (with the fund's latest period),
+  the quarter comes before the fund's first report, or the series files no N-PORT-P at all, as a
+  money market fund files Form N-MFP instead. `no_matching_filings` only follows a read of every
+  filing in range. A series' feed holds its 40 newest filings, so a quarter before them is
+  `not_searched`, with the date the feed reached, as is a feed of 40 amendments, whose original
+  is older.
+- The original report is returned. An NPORT-P/A for the same period, filed later or on the same
+  day, is named in `notes`. Its period comes from a trust's filing list, or from the index page of each of the
+  series' first 3 later amendments. Any more are named as unchecked.
+- A trust files for several funds when its newest period has more than one original report, or
+  when it filed more than 6 originals in 400 days, since one fund files 4 a year and its funds
+  can end their quarters in different months. The answer is `several_funds` and asks for the
+  fund's ticker or series id. The filing list read is capped at 40, and the count says "at
+  least" when it reaches the cap. Revisit the cadence when monthly N-PORT goes public.
+- Each holding is a citation record: its `title` names the fund, form, period, issuer and
+  identifier (CUSIP, ISIN, ticker or the fund's own id), with its row number in the report when
+  that still repeats or when the name already reads like another row's numbered title, and its
+  `url` is the filing's index page.
+- A holding not in dollars has its `currency` and the `exchange_rate` the report used. A
+  derivative without an issuer is named by its title, and `N/A` in a report is null. A category
+  the report writes as `OTHER` keeps the fund's description, e.g. `OTHER: REIT`. For a future or a
+  swap, `value_usd` is its unrealized gain or loss, and a note says so.
+- The series feed is kept 30 minutes, the ticker file a day, a report a year. A page the SEC sends
+  instead of the feed or a report is not kept, nor a report that does not parse whole: it is
+  parsed in a worker thread before it is cached.
+- `pct_of_net_assets` is in percent. A holding without a value in the report has a null
+  `value_usd`.
+
 ## Routes
 
 | Path | |

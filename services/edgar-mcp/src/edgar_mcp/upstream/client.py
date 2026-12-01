@@ -33,6 +33,12 @@ from edgar_mcp.telemetry import SEC_REQUESTS
 from edgar_mcp.telemetry import SEC_THROTTLED
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
+from edgar_mcp.upstream.nport import looks_like_nport
+from edgar_mcp.upstream.nport import NportReport
+from edgar_mcp.upstream.nport import parse_nport
+from edgar_mcp.upstream.nport import parse_series_filings
+from edgar_mcp.upstream.nport import SERIES_ID
+from edgar_mcp.upstream.nport import SeriesFilings
 from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityPage
 from edgar_mcp.upstream.responses import Fetched
@@ -75,6 +81,7 @@ _SEARCH_URL = "https://efts.sec.gov/LATEST/search-index"
 SEARCH_PAGE_SIZE = 100
 SEARCH_WINDOW = 10_000
 _NOT_A_TABLE = "Unexpected answer from the SEC: not a 13F information table"
+_NOT_AN_NPORT = "Unexpected answer from the SEC: not an N-PORT report"
 
 
 class UpstreamError(ToolError):
@@ -195,6 +202,27 @@ class Upstream:
             ttl_seconds=_HALF_HOUR,
         )
 
+    async def series_filings(self, series_id: str, *, form: str) -> Fetched[SeriesFilings | None]:
+        """A fund series' filings of `form` and its amendments, newest first; None if unknown."""
+        assert SERIES_ID.fullmatch(series_id), series_id
+        url = httpx2.URL(
+            "https://www.sec.gov/cgi-bin/browse-edgar",
+            params={
+                "action": "getcompany",
+                "CIK": series_id,
+                "type": form,
+                "owner": "include",
+                "count": "40",
+                "output": "atom",
+            },
+        )
+        try:
+            return await self._get(
+                str(url), _read_series_filings, kind="series_filings", ttl_seconds=_HALF_HOUR
+            )
+        except _SeriesPageNotFeedError as page:
+            return Fetched(value=None, fetched_at=page.fetched_at)
+
     async def entity_search(self, name: str) -> Fetched[EntityPage]:
         """The 10 filers whose name best matches every word of `name`, kept for a day."""
         return await self.get_json(
@@ -225,6 +253,15 @@ class Upstream:
             _document(cik, accession, file),
             _read_thirteen_f_table,
             kind="thirteen_f_table",
+            ttl_seconds=_YEAR,
+        )
+
+    async def nport_report(self, cik: int, accession: str) -> NportReport:
+        """A fund's N-PORT report, its XML primary document."""
+        return await self._get_parsed(
+            _document(cik, accession, "primary_doc.xml"),
+            _read_nport,
+            kind="nport_report",
             ttl_seconds=_YEAR,
         )
 
@@ -442,10 +479,41 @@ async def _read_thirteen_f_table(response: CachedResponse) -> list[ThirteenFHold
         raise UpstreamError(_NOT_A_TABLE) from error
 
 
+async def _read_nport(response: CachedResponse) -> NportReport:
+    # About 0.5 MB for an index fund, more for a bond fund: parsed in a worker thread, before
+    # caching.
+    if not looks_like_nport(response.body):
+        raise UpstreamError(_NOT_AN_NPORT)
+    try:
+        return await asyncio.to_thread(parse_nport, response.body)
+    except ValueError as error:
+        raise UpstreamError(_NOT_AN_NPORT) from error
+
+
 def _document(cik: int, accession: str, file: str) -> str:
     if not _FILE_NAME.fullmatch(file):
         raise ValueError(f"{file} is not a document name")
     return f"{_archive(cik, accession)}/{file}"
+
+
+class _SeriesPageNotFeedError(UpstreamError):
+    """The SEC answered a series with its HTML page, not a feed. Raised so it isn't cached."""
+
+    def __init__(self, fetched_at: datetime) -> None:
+        super().__init__("The SEC answered with a page, not a filing feed")
+        self.fetched_at: datetime = fetched_at
+
+
+def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | None]:
+    # The SEC answers an unknown series with its HTML search page, but it sends that page for
+    # other reasons too, so no answer is kept.
+    if response.content_type.startswith("text/html"):
+        raise _SeriesPageNotFeedError(response.fetched_at)
+    try:
+        filings = parse_series_filings(response.body)
+    except ValueError as error:
+        raise UpstreamError("Unexpected answer from the SEC: not a filing feed") from error
+    return Fetched(value=filings, fetched_at=response.fetched_at)
 
 
 def _archive(cik: int, accession: str) -> str:

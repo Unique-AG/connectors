@@ -5,6 +5,8 @@ import binascii
 from datetime import date
 import re
 
+from pydantic import BaseModel
+
 from edgar_mcp.contexts.filings import InvalidCursorError
 
 _QUARTER = re.compile(r"(\d{4})-Q([1-4])")
@@ -33,15 +35,33 @@ def quarter_name(day: date) -> str:
     return f"{day.year}-Q{(day.month - 1) // 3 + 1}"
 
 
-def encode_cursor(accession: str, *, offset: int) -> str:
-    return base64.urlsafe_b64encode(f"{accession}|{offset}".encode()).decode()
+_LATEST = "latest"
+
+
+class Cursor(BaseModel):
+    accession: str
+    offset: int
+    # Set by an answer for the latest report, which pages through the same report thereafter.
+    latest: bool
+
+
+def encode_cursor(accession: str, *, offset: int, latest: bool = False) -> str:
+    fields = [accession, str(offset), *([_LATEST] if latest else [])]
+    return base64.urlsafe_b64encode("|".join(fields).encode()).decode()
+
+
+def read_cursor(cursor: str) -> Cursor:
+    try:
+        accession, offset, *marker = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
+    except (binascii.Error, UnicodeDecodeError, ValueError) as error:
+        raise InvalidCursorError from error
+    if marker not in ([], [_LATEST]) or not (offset.isascii() and offset.isdecimal()):
+        raise InvalidCursorError
+    return Cursor(accession=accession, offset=int(offset), latest=bool(marker))
 
 
 def decode_cursor(cursor: str, *, accession: str) -> int:
-    try:
-        cursor_accession, offset = base64.urlsafe_b64decode(cursor.encode()).decode().split("|")
-    except (binascii.Error, UnicodeDecodeError, ValueError) as error:
-        raise InvalidCursorError from error
-    if cursor_accession != accession or not (offset.isascii() and offset.isdecimal()):
+    read = read_cursor(cursor)
+    if read.accession != accession:
         raise InvalidCursorError
-    return int(offset)
+    return read.offset
