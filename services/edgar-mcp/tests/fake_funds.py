@@ -14,6 +14,8 @@ TOTAL_MARKET_Q3 = "0000036405-26-000700"
 TOTAL_MARKET_Q2 = "0000036405-26-000500"
 TOTAL_MARKET_Q1_AMENDED = "0000036405-26-000710"
 TOTAL_MARKET_Q2_AMENDED = "0000036405-26-000705"
+# The next quarter's report, filed after the others were listed.
+TOTAL_MARKET_NEXT = "0000036405-26-000800"
 INTERNATIONAL = "S000005555"
 INTERNATIONAL_Q3 = "0000036405-26-000650"
 BROKEN_REPORT_SERIES = "S000006666"
@@ -24,6 +26,7 @@ SPY_CIK = 884394
 SPY_Q3 = "0001410368-26-123764"
 SPY_Q2 = "0001410368-26-089410"
 SPY_Q2_AMENDED = "0001410368-26-126001"
+SPY_NEXT = "0001410368-26-140002"
 TWO_FUND_TRUST_CIK = 1234600
 LATE_SERIES = "S000004444"
 LATE_Q1 = "0000036405-26-000310"
@@ -138,17 +141,20 @@ TOTAL_MARKET_NAME = ("EXAMPLE TOTAL MARKET INDEX FUND", TOTAL_MARKET)
 _LATE_NAME = ("EXAMPLE LATE FILING FUND", LATE_SERIES)
 _SAME_DAY_NAME = ("EXAMPLE SAME DAY FUND", SAME_DAY_SERIES)
 
+_TOTAL_MARKET_FILINGS = [
+    (TOTAL_MARKET_Q1_AMENDED, "2026-11-30", "NPORT-P/A"),
+    (TOTAL_MARKET_Q2_AMENDED, "2026-11-29", "NPORT-P/A"),
+    (TOTAL_MARKET_Q3, "2026-11-27", "NPORT-P"),
+    (TOTAL_MARKET_Q2, "2026-08-28", "NPORT-P"),
+]
+TOTAL_MARKET_NEXT_FEED = _feed(
+    VANGUARD_CIK,
+    "VANGUARD INDEX FUNDS",
+    [(TOTAL_MARKET_NEXT, "2026-12-01", "NPORT-P"), *_TOTAL_MARKET_FILINGS],
+)
+
 FUND_PAGES: dict[str, bytes] = {
-    feed_url(TOTAL_MARKET): _feed(
-        VANGUARD_CIK,
-        "VANGUARD INDEX FUNDS",
-        [
-            (TOTAL_MARKET_Q1_AMENDED, "2026-11-30", "NPORT-P/A"),
-            (TOTAL_MARKET_Q2_AMENDED, "2026-11-29", "NPORT-P/A"),
-            (TOTAL_MARKET_Q3, "2026-11-27", "NPORT-P"),
-            (TOTAL_MARKET_Q2, "2026-08-28", "NPORT-P"),
-        ],
-    ),
+    feed_url(TOTAL_MARKET): _feed(VANGUARD_CIK, "VANGUARD INDEX FUNDS", _TOTAL_MARKET_FILINGS),
     feed_url(INTERNATIONAL): _feed(
         VANGUARD_CIK, "VANGUARD INDEX FUNDS", [(INTERNATIONAL_Q3, "2026-11-20", "NPORT-P")]
     ),
@@ -198,6 +204,9 @@ FUND_PAGES: dict[str, bytes] = {
     ): b"<!DOCTYPE HTML><html><title>Rate limited</title></html>",
     _document(SPY_CIK, SPY_Q3): nport(
         series=None, period="2026-09-30", net_assets=800.0, holdings=HOLDINGS[1:]
+    ),
+    _document(SPY_CIK, SPY_NEXT): nport(
+        series=None, period="2026-10-31", net_assets=900.0, holdings=HOLDINGS
     ),
     _document(SPY_CIK, SPY_Q2): nport(
         series=None, period="2026-06-30", net_assets=700.0, holdings=HOLDINGS[:2]
@@ -253,16 +262,22 @@ def trust_submissions(
     }
 
 
+SPY_SUBMISSIONS_URL = f"https://data.sec.gov/submissions/CIK{SPY_CIK:010}.json"
+_SPY_ROWS = [
+    (SPY_Q2_AMENDED, "2026-11-28", "2026-06-30", "NPORT-P/A"),
+    (SPY_Q3, "2026-11-25", "2026-09-30", "NPORT-P"),
+    (SPY_Q2, "2026-08-28", "2026-06-30", "NPORT-P"),
+]
+SPY_NEXT_SUBMISSIONS = trust_submissions(
+    SPY_CIK,
+    "SPDR S&P 500 ETF TRUST",
+    ticker="SPY",
+    rows=[(SPY_NEXT, "2026-12-01", "2026-10-31", "NPORT-P"), *_SPY_ROWS],
+)
+
 FUND_SUBMISSIONS = {
-    f"https://data.sec.gov/submissions/CIK{SPY_CIK:010}.json": trust_submissions(
-        SPY_CIK,
-        "SPDR S&P 500 ETF TRUST",
-        ticker="SPY",
-        rows=[
-            (SPY_Q2_AMENDED, "2026-11-28", "2026-06-30", "NPORT-P/A"),
-            (SPY_Q3, "2026-11-25", "2026-09-30", "NPORT-P"),
-            (SPY_Q2, "2026-08-28", "2026-06-30", "NPORT-P"),
-        ],
+    SPY_SUBMISSIONS_URL: trust_submissions(
+        SPY_CIK, "SPDR S&P 500 ETF TRUST", ticker="SPY", rows=_SPY_ROWS
     ),
     f"https://data.sec.gov/submissions/CIK{TWO_FUND_TRUST_CIK:010}.json": trust_submissions(
         TWO_FUND_TRUST_CIK,

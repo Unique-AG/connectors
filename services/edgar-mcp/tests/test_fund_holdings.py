@@ -2,6 +2,7 @@ from fastmcp.exceptions import ToolError
 import pytest
 
 from edgar_mcp.contexts.holdings.funds import _titles
+from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream.nport import parse_nport
 from tests.conftest import CallTool
 from tests.fake_funds import BROKEN_REPORT
@@ -20,10 +21,13 @@ from tests.fake_funds import quarterly_trust
 from tests.fake_funds import SAME_DAY_Q3
 from tests.fake_funds import SAME_DAY_Q3_AMENDED
 from tests.fake_funds import SAME_DAY_SERIES
+from tests.fake_funds import SPY_NEXT_SUBMISSIONS
 from tests.fake_funds import SPY_Q2
 from tests.fake_funds import SPY_Q2_AMENDED
 from tests.fake_funds import SPY_Q3
+from tests.fake_funds import SPY_SUBMISSIONS_URL
 from tests.fake_funds import TOTAL_MARKET
+from tests.fake_funds import TOTAL_MARKET_NEXT_FEED
 from tests.fake_funds import TOTAL_MARKET_Q1_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q2
 from tests.fake_funds import TOTAL_MARKET_Q2_AMENDED
@@ -31,6 +35,12 @@ from tests.fake_funds import TOTAL_MARKET_Q3
 from tests.fake_funds import trust_submissions
 from tests.fake_sec import FakeSec
 from tests.fake_sec import FUND_TICKERS
+from tests.offline_server import FakeResponseCache
+
+NEWER_REPORT_NOTE = (
+    "A newer N-PORT-P, filed 2026-12-01, was filed after this report's first page; this page "
+    "continues the report the cursor began. Call again without `cursor` to read the newer one."
+)
 
 TOTAL_MARKET_INDEX = (
     "https://www.sec.gov/Archives/edgar/data/36405/000003640526000700/"
@@ -43,6 +53,12 @@ def fund_filings(sec: FakeSec) -> None:
     sec.pages = FUND_PAGES
     for url, submissions in FUND_SUBMISSIONS.items():
         sec.answers[url] = lambda submissions=submissions: submissions
+
+
+def expire(persistence: Persistence, url: str) -> None:
+    """Drops the cached answer to `url`, as its 30 minutes running out would."""
+    assert isinstance(persistence.response_cache, FakeResponseCache)
+    del persistence.response_cache.responses[url]
 
 
 def holdings(result: dict[str, object]) -> list[dict[str, object]]:
@@ -113,6 +129,67 @@ async def test_pages_through_the_holdings_with_its_cursor(call_tool: CallTool) -
 
     assert [row["value_usd"] for row in holdings(second)] == [200.0]
     assert second["next_cursor"] is None
+
+
+async def test_keeps_paging_a_series_latest_report_when_a_newer_one_is_filed_between_pages(
+    call_tool: CallTool, sec: FakeSec, persistence: Persistence
+) -> None:
+    first = await call_tool("get_fund_holdings", {"fund": "VTI", "limit": 2})
+    sec.pages = {**FUND_PAGES, feed_url(TOTAL_MARKET): TOTAL_MARKET_NEXT_FEED}
+    expire(persistence, feed_url(TOTAL_MARKET))
+
+    second = await call_tool(
+        "get_fund_holdings", {"fund": "VTI", "limit": 2, "cursor": first["next_cursor"]}
+    )
+
+    assert filing(second)["accession"] == TOTAL_MARKET_Q3
+    assert second["quarter"] == "2026-Q3"
+    assert [row["value_usd"] for row in holdings(second)] == [200.0]
+    assert NEWER_REPORT_NOTE in notes(second)
+    assert NEWER_REPORT_NOTE not in notes(first)
+
+
+async def test_keeps_paging_a_trust_s_latest_report_when_a_newer_one_is_filed_between_pages(
+    call_tool: CallTool, sec: FakeSec, persistence: Persistence
+) -> None:
+    first = await call_tool("get_fund_holdings", {"fund": "SPY", "limit": 1})
+    sec.answers[SPY_SUBMISSIONS_URL] = lambda: SPY_NEXT_SUBMISSIONS
+    expire(persistence, SPY_SUBMISSIONS_URL)
+
+    second = await call_tool(
+        "get_fund_holdings", {"fund": "SPY", "limit": 1, "cursor": first["next_cursor"]}
+    )
+
+    assert filing(second)["accession"] == SPY_Q3
+    assert [row["value_usd"] for row in holdings(second)] == [200.0]
+    assert second["next_cursor"] is None
+    assert NEWER_REPORT_NOTE in notes(second)
+
+
+async def test_pages_a_quarter_s_report_by_its_quarter_when_a_newer_one_is_filed_between_pages(
+    call_tool: CallTool, sec: FakeSec, persistence: Persistence
+) -> None:
+    first = await call_tool("get_fund_holdings", {"fund": "SPY", "quarter": "2026-Q2", "limit": 1})
+    sec.answers[SPY_SUBMISSIONS_URL] = lambda: SPY_NEXT_SUBMISSIONS
+    expire(persistence, SPY_SUBMISSIONS_URL)
+
+    second = await call_tool(
+        "get_fund_holdings",
+        {"fund": "SPY", "quarter": "2026-Q2", "limit": 1, "cursor": first["next_cursor"]},
+    )
+
+    assert filing(second)["accession"] == SPY_Q2
+    assert [row["value_usd"] for row in holdings(second)] == [300.0]
+    assert NEWER_REPORT_NOTE not in notes(second)
+    with pytest.raises(ToolError, match="Invalid cursor"):
+        await call_tool("get_fund_holdings", {"fund": "SPY", "cursor": first["next_cursor"]})
+
+
+async def test_refuses_a_latest_report_cursor_for_another_fund(call_tool: CallTool) -> None:
+    first = await call_tool("get_fund_holdings", {"fund": "SPY", "limit": 1})
+
+    with pytest.raises(ToolError, match="Invalid cursor"):
+        await call_tool("get_fund_holdings", {"fund": "VTI", "cursor": first["next_cursor"]})
 
 
 async def test_reads_a_series_report_for_an_earlier_quarter(call_tool: CallTool) -> None:

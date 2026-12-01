@@ -8,12 +8,14 @@ from pydantic import Field
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.companies import normalize_ticker
 from edgar_mcp.contexts.filings import FilingRef
+from edgar_mcp.contexts.filings import InvalidCursorError
 from edgar_mcp.contexts.holdings.discovery import find_latest_filings
 from edgar_mcp.contexts.holdings.discovery import find_period_filings
 from edgar_mcp.contexts.holdings.paging import decode_cursor
 from edgar_mcp.contexts.holdings.paging import encode_cursor
 from edgar_mcp.contexts.holdings.paging import quarter_end
 from edgar_mcp.contexts.holdings.paging import quarter_name
+from edgar_mcp.contexts.holdings.paging import read_cursor
 from edgar_mcp.upstream import FundTicker
 from edgar_mcp.upstream import NportHolding
 from edgar_mcp.upstream import NportReport
@@ -78,14 +80,22 @@ async def get_fund_holdings(
 ) -> FundHoldingsResult:
     """A fund's N-PORT-P holdings for `quarter` or the latest, `limit` at a time from `cursor`."""
     period = quarter_end(quarter) if quarter else None
+    pinned = _pinned(cursor) if cursor and period is None else None
     classes = (await upstream.fund_tickers()).value
     series_id = _series_of(fund, classes=classes)
     if series_id is not None:
         found = await _series_report(
-            upstream, fund=fund, series_id=series_id, classes=classes, period=period
+            upstream,
+            fund=fund,
+            series_id=series_id,
+            classes=classes,
+            period=period,
+            pinned=pinned,
         )
     else:
-        found = await _trust_report(upstream, fund=fund, classes=classes, period=period)
+        found = await _trust_report(
+            upstream, fund=fund, classes=classes, period=period, pinned=pinned
+        )
     quarter_asked = quarter_name(period) if period else None
     if found.filing is None or found.report is None:
         return FundHoldingsResult(
@@ -105,7 +115,20 @@ async def get_fund_holdings(
             reason=found.reason,
             notes=found.notes,
         )
-    return _holdings(found, filing=found.filing, report=found.report, limit=limit, cursor=cursor)
+    return _holdings(
+        found,
+        filing=found.filing,
+        report=found.report,
+        limit=limit,
+        cursor=cursor,
+        latest=period is None,
+    )
+
+
+def _pinned(cursor: str) -> str | None:
+    """The accession of the report a latest-report cursor pages through; None for a quarter's."""
+    read = read_cursor(cursor)
+    return read.accession if read.latest else None
 
 
 async def _series_report(
@@ -115,6 +138,7 @@ async def _series_report(
     series_id: str,
     classes: list[FundTicker],
     period: date | None,
+    pinned: str | None,
 ) -> _Found:
     """A series' report, found through its own filing feed, whose filings give no period."""
     tickers = [entry.symbol for entry in classes if entry.series_id == series_id]
@@ -154,8 +178,10 @@ async def _series_report(
             }
         )
     if period is None:
-        latest = await upstream.nport_report(trust.cik, originals[0].accession)
-        return await _series_found(upstream, found, candidates, chosen=originals[0], report=latest)
+        chosen = _latest_report(originals, pinned=pinned)
+        report = await upstream.nport_report(trust.cik, chosen.accession)
+        series = await _series_found(upstream, found, candidates, chosen=chosen, report=report)
+        return _with_newer_note(series, newest=originals[0])
     first_day = _quarter_start(period)
     likely = _originals_first(
         [
@@ -294,7 +320,12 @@ async def _series_amendment_notes(
 
 
 async def _trust_report(
-    upstream: Upstream, *, fund: str, classes: list[FundTicker], period: date | None
+    upstream: Upstream,
+    *,
+    fund: str,
+    classes: list[FundTicker],
+    period: date | None,
+    pinned: str | None,
 ) -> _Found:
     """The report of a trust that is one fund, found through its filing list, which gives
     each filing's period.
@@ -322,10 +353,12 @@ async def _trust_report(
         return found.model_copy(update={"reason": "several_funds", "notes": [several]})
     originals = [filing for filing in latest.filings if filing.form == _FORM]
     if period is None:
-        if originals:
-            return await _trust_found(
-                upstream, found, latest.filings, chosen=originals[0], classes=classes
+        if originals or pinned is not None:
+            chosen = _latest_report(originals, pinned=pinned)
+            trust_found = await _trust_found(
+                upstream, found, latest.filings, chosen=chosen, classes=classes
             )
+            return _with_newer_note(trust_found, newest=originals[0])
         if latest.unread_until is not None:
             return found.model_copy(
                 update={
@@ -430,6 +463,29 @@ def _several_funds(trust: CompanyRef, *, filings: list[FilingRef]) -> str | None
     )
 
 
+def _latest_report[T: (_Candidate, FilingRef)](originals: list[T], *, pinned: str | None) -> T:
+    """The newest original, or the original a latest-report cursor pages through."""
+    if pinned is None:
+        return originals[0]
+    chosen = next((filing for filing in originals if filing.accession == pinned), None)
+    if chosen is None:
+        raise InvalidCursorError
+    return chosen
+
+
+def _with_newer_note(found: _Found, *, newest: _Candidate | FilingRef) -> _Found:
+    """`found`, with a note when a newer original was filed after the report it pages through."""
+    assert found.filing is not None, "A found report has its filing"
+    if newest.accession == found.filing.accession:
+        return found
+    note = (
+        f"A newer N-PORT-P, filed {newest.filed.isoformat()}, was filed after this report's first "
+        "page; this page continues the report the cursor began. Call again without `cursor` to "
+        "read the newer one."
+    )
+    return found.model_copy(update={"notes": [note, *found.notes]})
+
+
 def _originals_first[T: (_Candidate, FilingRef)](filings: list[T]) -> list[T]:
     """Originals before amendments, each newest first: an amendment can correct an old report."""
     return [filing for filing in filings if filing.form == _FORM] + [
@@ -466,7 +522,13 @@ def _series_of(fund: str, *, classes: list[FundTicker]) -> str | None:
 
 
 def _holdings(
-    found: _Found, *, filing: _Candidate, report: NportReport, limit: int, cursor: str | None
+    found: _Found,
+    *,
+    filing: _Candidate,
+    report: NportReport,
+    limit: int,
+    cursor: str | None,
+    latest: bool,
 ) -> FundHoldingsResult:
     name = found.name or found.trust.name
     filing_ref = _filing_ref(filing, cik=found.trust.cik, name=name, period=report.period)
@@ -492,7 +554,11 @@ def _holdings(
         total_assets_usd=report.total_assets,
         holdings_count=len(holdings),
         holdings=page,
-        next_cursor=encode_cursor(filing.accession, offset=end) if end < len(holdings) else None,
+        next_cursor=(
+            encode_cursor(filing.accession, offset=end, latest=latest)
+            if end < len(holdings)
+            else None
+        ),
         reason=None,
         notes=[
             f"Holdings as of {report.period.isoformat()}, filed {filing.filed.isoformat()}. "

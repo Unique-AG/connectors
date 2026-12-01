@@ -314,6 +314,13 @@ The server registers it only when `MCP_TOOLS` lists it.
   trust that files for one fund, read through its filing list.
 - Without a quarter, the latest report is the newest original N-PORT-P. An amendment can correct
   an old report, so it is not the latest.
+- The cursor holds the report's accession number and the next offset, and opens the same page of
+  the same report. A cursor from an answer without a quarter keeps its report when a newer
+  original is filed between pages: the later page reads the report the first page read, found
+  among the fund's 40 newest N-PORT filings, which the call lists anyway, so it costs no extra
+  request. A note says a newer report was filed and to call again without the cursor for it. A
+  cursor from an answer for a quarter is passed with that quarter, and pages only through the
+  report that quarter's call finds.
 - A quarter is a calendar quarter. A fund's fiscal quarter can end in any of its months, so a
   report whose period falls in the quarter is the quarter's. A fund files it within 60 days of
   that month's end.
