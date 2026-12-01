@@ -206,11 +206,13 @@ the filing's `FilingSummary.xml`, without the SEC's wrapper around the page.
   none, and a filing from before about 2011 has no `R{n}.htm` page for them (2010's summaries
   list `R{n}.xml` pages only, and older filings have no summary).
 - A note's length is null in `sections`: it is known only once the note is read.
+- A note's cursor reads the note, from the main document's filing summary, even with `document`
+  set to an exhibit.
 - Every read of the main document lists the notes, so `sections` is the same on every call. That
   is one more request, `FilingSummary.xml`, on a filing's first call.
 - The list is kept a year per filing (`notes:{accession}:v2`), and so is an empty list, for a
-  filing without a `FilingSummary.xml`. A body that is not a whole `FilingSummary.xml` is not
-  cached.
+  filing without a `FilingSummary.xml`. A body that is not a whole `FilingSummary.xml`, or that
+  does not parse, is not cached: it is parsed, in a worker thread, before it is.
 - When the SEC fails that request, an Item is still read: the answer lists no notes and a note
   says to try again. Nothing is cached, so the next call asks again. Only a `note:` asked for
   fails.

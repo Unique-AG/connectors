@@ -196,16 +196,12 @@ class Upstream:
 
     async def filing_summary(self, cik: int, accession: str) -> list[FilingReport]:
         """The reports the SEC renders from a filing's XBRL; a filing without them is a 404."""
-        response = await self._get(
+        return await self._get_parsed(
             _document(cik, accession, "FilingSummary.xml"),
             _read_filing_summary,
             kind="filing_summary",
             ttl_seconds=_YEAR,
         )
-        try:
-            return await asyncio.to_thread(parse_filing_summary, response.body)
-        except ValueError as error:
-            raise _NotFilingSummaryError from error
 
     async def full_text_search(
         self,
@@ -589,12 +585,15 @@ def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
     return response
 
 
-def _read_filing_summary(response: CachedResponse) -> CachedResponse:
-    # Whole, from its root's start to its end: a cut or an error page is not cached.
+async def _read_filing_summary(response: CachedResponse) -> list[FilingReport]:
+    # Parsed whole before it is cached: a cut body, or an error page, is not kept.
     body = response.body
     if b"<FilingSummary" not in body[:1024] or not body.rstrip().endswith(b"</FilingSummary>"):
         raise _NotFilingSummaryError
-    return response
+    try:
+        return await asyncio.to_thread(parse_filing_summary, body)
+    except ValueError as error:
+        raise _NotFilingSummaryError from error
 
 
 def _read_schedule_xml(response: CachedResponse) -> BeneficialOwnershipReport:

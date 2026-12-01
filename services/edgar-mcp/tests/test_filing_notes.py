@@ -97,6 +97,23 @@ async def test_lists_the_items_when_the_notes_cannot_be_listed_and_lists_them_on
     assert sec.urls().count(f"{FOLDER}/FilingSummary.xml") == 2
 
 
+async def test_does_not_keep_a_summary_whole_at_its_edges_that_does_not_parse(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    summary = f"{FOLDER}/FilingSummary.xml"
+    broken = FILING_SUMMARY.replace(b"</Report>", b"</Rep>", 1)
+    assert broken.startswith(FILING_SUMMARY[:100]) and broken.endswith(b"</FilingSummary>")
+    sec.pages[summary] = broken
+
+    degraded = await read(call_tool, accession=TEN_K, section="1A")
+    sec.pages[summary] = NOTE_PAGES[summary]
+    recovered = await read(call_tool, accession=TEN_K)
+
+    assert not any(part.section.startswith("note:") for part in degraded.sections)
+    assert [part.section for part in recovered.sections[4:]] == ["note:1", "note:2", "note:3"]
+    assert sec.urls().count(summary) == 2
+
+
 async def test_fails_a_note_asked_for_when_the_notes_cannot_be_listed(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
