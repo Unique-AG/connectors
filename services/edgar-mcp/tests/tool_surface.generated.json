@@ -2879,7 +2879,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.",
+    "description": "List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.\nA form lists its amendments too, so the last two `10-K` may be a 10-K/A and a 10-K: see `form`.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

@@ -9,15 +9,21 @@ from edgar_mcp.contexts.companies.resolve_company import listed_companies
 from edgar_mcp.contexts.companies.resolve_company import main_tickers
 from edgar_mcp.contexts.companies.resolve_company import normalize_ticker
 from edgar_mcp.contexts.companies.resolve_company import resolve_cik
+from edgar_mcp.contexts.companies.succession import Succession
+from edgar_mcp.contexts.companies.succession import succession
+from edgar_mcp.contexts.companies.succession import succession_note
 
 __all__ = [
     "CompanyNotFoundError",
     "CompanyRef",
     "Filer",
     "FindCompanyResult",
+    "Succession",
     "find_company",
     "listed_companies",
     "main_tickers",
     "normalize_ticker",
     "resolve_cik",
+    "succession",
+    "succession_note",
 ]

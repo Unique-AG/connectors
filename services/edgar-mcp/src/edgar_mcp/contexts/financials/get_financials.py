@@ -1,4 +1,5 @@
 import asyncio
+from collections import Counter
 from datetime import date
 from datetime import datetime
 from itertools import pairwise
@@ -11,7 +12,10 @@ from pydantic import ValidationError
 from edgar_mcp.contexts.companies import CompanyNotFoundError
 from edgar_mcp.contexts.companies import main_tickers
 from edgar_mcp.contexts.companies import resolve_cik
+from edgar_mcp.contexts.companies import succession
+from edgar_mcp.contexts.companies import succession_note
 from edgar_mcp.contexts.company_facts import RecentFilers
+from edgar_mcp.contexts.concurrently import gather
 from edgar_mcp.contexts.financials.aliases import BANK_FEES_ONLY
 from edgar_mcp.contexts.financials.aliases import concepts_for
 from edgar_mcp.contexts.financials.aliases import FALLBACK_CAVEATS
@@ -118,6 +122,8 @@ async def get_financials(
         )
         answers.append(await asyncio.to_thread(_company_financials, request))
     values = [value for answer in answers for value in answer.values]
+    short = [answer.company for answer in answers if _short(answer, periods=periods)]
+    successions = await _succession_notes(upstream=upstream, companies=short)
     return GetFinancialsResult(
         values=values,
         companies=[answer.company for answer in answers],
@@ -125,8 +131,31 @@ async def get_financials(
         not_found=not_found,
         as_of=as_of,
         notes=_general_notes(as_of=as_of, not_found=not_found, values=values)
-        + [note for answer in answers for note in answer.notes],
+        + [note for answer in answers for note in answer.notes]
+        + successions,
     )
+
+
+def _short(answer: _Answer, *, periods: int) -> bool:
+    """Whether a company has fewer periods of a metric it reports than were asked for."""
+    if any(missing.reason == "no_data_for_periods" for missing in answer.missing):
+        return True
+    counts = Counter(value.metric for value in answer.values)
+    return any(count < periods for count in counts.values())
+
+
+async def _succession_notes(*, upstream: Upstream, companies: list[FinancialsCompany]) -> list[str]:
+    """Why a company short of periods may be a new registrant: README, "Successor issuers"."""
+
+    async def note(company: FinancialsCompany) -> str | None:
+        try:
+            submissions = (await upstream.submissions(company.cik)).value
+        except UpstreamError:
+            return None
+        found = succession(company.cik, submissions)
+        return succession_note(company.name, found) if found else None
+
+    return [note for note in await gather(note(company) for company in companies) if note]
 
 
 def _company(

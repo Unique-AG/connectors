@@ -25,6 +25,37 @@ uv run edgar-mcp       # http://127.0.0.1:8000/mcp, without sign-in
 
 Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 
+## Use-case evals
+
+`evals/` runs the 40 use cases of `docs/agent-use-cases.md` against a server you have running,
+with every tool in `MCP_TOOLS`, `MCP_AUTH_MODE=none` and the company facts loaded. Each run writes
+`evals/runs/<time>-<mode>/` (gitignored) with `summary.md` and `results.json`, and exits 1 when a
+case fails. `--cases 1,4-7` runs a subset.
+
+```bash
+uv run poe eval-tools                        # no model: about 100 calls, a few minutes
+uv run poe eval-agent --cases 1-10           # Cursor's headless agent, graded in code
+uv run poe eval-agent --model cursor-grok-4.6-high
+```
+
+`eval-tools` calls each case's tools directly and checks what they return: the records are there,
+in order, with sec.gov links, within 25 seconds (the MCP Hub ends a tool call at 30) and
+100 kB. A few figures that no later filing changes are checked exactly, so a parsing error shows
+as a wrong number rather than a plausible one.
+
+`eval-agent` asks each question to `cursor-agent -p` (by default `grok-4.7-medium-fast`, two
+at a time) and grades the run from its events, with no model as judge: the calls it made and
+their arguments, the number of edgar calls against a budget, phrases the answer must contain,
+and that every sec.gov link it gives came from a tool result of the same run. The agent works
+in `~/.cache/edgar-mcp-evals/cursor-workspace`, where the runner enables `edgar` alone and
+denies shell and file writes. Cursor keeps that per workspace, so your own MCP servers stay as
+they are elsewhere. Log in once with `cursor-agent login`. A case costs the agent roughly 50k to
+150k input tokens, most of them read from Cursor's cache.
+
+The agent run is graded on what the use case asks for, not on the figures, which change. Read the
+answers of failed cases in `results.json`: a failure can be a strict pattern as well as a bad
+answer.
+
 ## Settings
 
 `.env.example` lists every variable. The ones particular to this server:
@@ -406,6 +437,22 @@ filing dates.
   older pages were not read.
 - A filing's `items` are the 8-K items it reports, with a null `title` for a code the SEC's 8-K
   table doesn't list. Other forms' codes, such as a Form D's exemptions, are left out.
+
+### Successor issuers
+
+A holding-company reorganization can move a ticker to a new CIK: in 2026 `XOM` moved from Exxon
+Mobil Corp (CIK 34088) to ExxonMobil Holdings Corp (CIK 2115436). The new filer's filings and
+figures start at the reorganization, and everything before stays under the old CIK, which keeps
+no ticker. EDGAR's data names no predecessor, and the filing's text names it in words that don't
+resolve to a CIK ("the successor registrant of ExxonMobil's common stock").
+
+So a filer is taken for a new registrant by succession when it filed an 8-K12B or 8-K12G3 and no
+10-K, 10-Q, 20-F or 40-F before it, and all its filings fit in the `submissions` file. Most
+reorganizations keep the old CIK, which has reports from before and isn't one. For such a filer,
+`list_filings` adds a note that links the form and says the earlier history is under the
+predecessor's CIK, which `find_company` finds by name. `get_financials` adds the same note for a
+company with fewer periods than asked for, at the cost of one `submissions` request each, cached
+for half an hour.
 
 ## search_filings: full-text search
 
