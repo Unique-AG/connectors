@@ -51,7 +51,7 @@ async def get_institutional_holdings(
             upstream=upstream, company=manager, forms=_FORMS, report_form=_REPORT
         )
         period = _latest_reported(latest)
-        if period is None:
+        if period is None or (latest.unread_until is not None and not _has_original(latest)):
             return _no_latest_report(latest)
         company = str(latest.company.cik)
         notes.extend(_notices_since(latest, period))
@@ -183,6 +183,11 @@ def _latest_reported(latest: LatestFilings) -> date | None:
     )
 
 
+def _has_original(latest: LatestFilings) -> bool:
+    """Whether an original 13F-HR was read: amendments alone may be for an older quarter."""
+    return any(filing.form == _REPORT for filing in latest.filings)
+
+
 def _notices_since(latest: LatestFilings, period: date) -> list[str]:
     later = sorted(
         filing.period
@@ -221,21 +226,21 @@ async def _report_for_quarter(
         for amendment in adding
     ] + [
         f"The amendment {amendment.accession}, filed {amendment.filed.isoformat()}, has no "
-        "structured cover page, so whether it restates this quarter's report or adds to it is "
-        "unknown. It is not included: read it with get_filing."
+        "structured cover page or names no amendment type, so whether it restates this quarter's "
+        "report or adds to it is unknown. It is not included: read it with get_filing."
         for amendment in unknown
     ]
     return chosen, notes
 
 
 async def _amendment_type(upstream: Upstream, amendment: FilingRef, *, cik: int) -> str | None:
-    """`RESTATEMENT` or `NEW HOLDINGS`; None for an amendment without an XML cover page."""
+    """`RESTATEMENT` or `NEW HOLDINGS`; None when its cover is not XML or names no type."""
     index = (await upstream.filing_index(cik, amendment.accession)).value
     primary = _primary_document(index)
     if primary is None:
         return None
     cover = await upstream.thirteen_f_cover(cik, amendment.accession, primary)
-    return cover.amendment_type or ""
+    return cover.amendment_type or None
 
 
 def _primary_document(index: FilingIndex) -> str | None:
@@ -362,15 +367,20 @@ def _not_filed(name: str, *, period: date, latest: LatestFilings) -> str:
 def _no_latest_report(latest: LatestFilings) -> InstitutionalHoldingsResult:
     name = latest.company.name
     noticed = any(filing.form.startswith(_NOTICE) for filing in latest.filings)
+    amended = any(filing.form.startswith(_REPORT) for filing in latest.filings)
     if latest.unread_until is not None:
-        only = ", only 13F-NT notices" if noticed else ""
+        only = ""
+        if amended:
+            only = ", only amendments, which can be for an older quarter"
+        elif noticed:
+            only = ", only 13F-NT notices"
         return _empty(
             latest.company,
             quarter=None,
             reason="not_searched",
             notes=[
-                f"{name}'s filings back to {latest.unread_until.isoformat()} hold no 13F-HR"
-                f"{only}; older ones were not read. Pass a quarter to read that quarter's."
+                f"{name}'s filings back to {latest.unread_until.isoformat()} hold no original "
+                f"13F-HR{only}; older ones were not read. Pass a quarter to read that quarter's."
             ],
         )
     note = (

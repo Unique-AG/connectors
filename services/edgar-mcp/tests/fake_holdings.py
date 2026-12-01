@@ -343,6 +343,24 @@ BUSY_FILES: dict[str, object] = _filer(
         ]
     ],
 )
+AMENDER_CIK = 1234800
+# Nine amendments for an old quarter filed after its latest original: more than a latest read.
+AMENDER_FILES: dict[str, object] = _filer(
+    AMENDER_CIK,
+    "Example Amending Advisers",
+    recent=[
+        _bank_row(
+            AMENDER_CIK,
+            date(2026, 11, 2) - month * timedelta(days=30),
+            10 + month,
+            form="13F-HR/A",
+            period="2024-09-30",
+        )
+        for month in range(9)
+    ]
+    + [_bank_row(AMENDER_CIK, date(2026, 2, 13), 1, form="13F-HR", period="2025-12-31")],
+    pages=[],
+)
 BANK_PAGES: dict[str, bytes] = {
     **_filing(BANK_Q3_2024, form="13F-HR", filed="2024-11-08", period="2024-09-30", cik=BANK_CIK),
     **_documents(

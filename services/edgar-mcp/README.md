@@ -263,7 +263,8 @@ The server registers it only when `MCP_TOOLS` lists it.
 
 - A quarter is a calendar quarter (`2026-Q3`), from 1993 to 9996. Without one, the quarter of the
   manager's latest 13F-HR is read: its newest 13F-HR and 13F-NT filings are listed until one is an
-  original 13F-HR.
+  original 13F-HR. When the filings read hold only amendments and older ones were not read, the
+  answer is `not_searched`: an amendment can be for an older quarter than the latest original.
 - A 13F-HR is due 45 days after the quarter. The filings from the quarter's end to 50 days later
   are read first, which reaches a bank's report of years ago in a few submissions pages. The
   filings since then are read newest first for later amendments, at most 2 list_filings calls of
@@ -274,8 +275,8 @@ The server registers it only when `MCP_TOOLS` lists it.
 - A restatement amendment replaces the quarter's report: the newest one is read. An amendment that
   only adds holdings does not; it is named in `notes` and the original is read. Without the
   original, the answer is `no_matching_filings` and names the amendments: they are not the
-  quarter's report. An amendment without an XML cover page is named too, since its type is
-  unknown.
+  quarter's report. An amendment without an XML cover page, or whose cover names no amendment
+  type, is named too, since its type is unknown.
 - For a quarter without a report, the note names the manager's latest quarter, and says a quarter
   after it is due 45 days after its end.
 - A 13F-NT notice means the manager's holdings are in another manager's 13F-HR. Without a quarter,

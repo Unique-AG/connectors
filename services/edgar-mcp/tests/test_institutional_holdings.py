@@ -1,9 +1,12 @@
 import base64
+import re
 
 from fastmcp.exceptions import ToolError
 import pytest
 
 from tests.conftest import CallTool
+from tests.fake_holdings import AMENDER_CIK
+from tests.fake_holdings import AMENDER_FILES
 from tests.fake_holdings import BANK_CIK
 from tests.fake_holdings import BANK_FILES
 from tests.fake_holdings import BANK_PAGES
@@ -30,7 +33,7 @@ SEC_ERROR_PAGE = b"<html><body>Your request originates from an undeclared tool.<
 @pytest.fixture(autouse=True)
 def manager_filings(sec: FakeSec) -> None:
     sec.answers[f"https://data.sec.gov/submissions/CIK{MANAGER_CIK:010}.json"] = manager_submissions
-    for url, answer in {**BANK_FILES, **BUSY_FILES}.items():
+    for url, answer in {**BANK_FILES, **BUSY_FILES, **AMENDER_FILES}.items():
         sec.answers[url] = lambda answer=answer: answer
     sec.pages = {**HOLDINGS_PAGES, **BANK_PAGES}
 
@@ -165,6 +168,36 @@ async def test_names_an_amendment_whose_type_it_cannot_read(call_tool: CallTool)
         f"The amendment {Q3_2025_UNSTRUCTURED_AMENDMENT}, filed 2025-12-01, has no structured "
         "cover page"
     ) in str(result["notes"])
+
+
+async def test_names_an_amendment_whose_cover_names_no_type_rather_than_saying_it_adds(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    cover = document_url(Q2_2026_NEW_HOLDINGS, "primary_doc.xml")
+    sec.pages[cover] = re.sub(rb"<amendmentInfo>.*</amendmentInfo>", b"", sec.pages[cover])
+
+    result = await call_tool(
+        "get_institutional_holdings", {"manager": MANAGER, "quarter": "2026-Q2"}
+    )
+
+    notes = str(result["notes"])
+    assert filing(result)["accession"] == Q2_2026
+    assert f"The amendment {Q2_2026_NEW_HOLDINGS}, filed 2026-09-01, has no structured" in notes
+    assert f"The amendment {Q2_2026_NEW_HOLDINGS}, filed 2026-09-01, adds holdings" not in notes
+
+
+async def test_answers_not_searched_when_the_newest_filings_read_are_all_amendments(
+    call_tool: CallTool,
+) -> None:
+    result = await call_tool("get_institutional_holdings", {"manager": str(AMENDER_CIK)})
+
+    assert result["reason"] == "not_searched"
+    assert result["filing"] is None
+    assert result["notes"] == [
+        "Example Amending Advisers's filings back to 2026-04-06 hold no original 13F-HR, only "
+        "amendments, which can be for an older quarter; older ones were not read. Pass a quarter "
+        "to read that quarter's."
+    ]
 
 
 async def test_shows_values_reported_in_thousands_in_dollars(call_tool: CallTool) -> None:
@@ -403,6 +436,6 @@ async def test_never_answers_no_latest_report_over_filings_it_did_not_read(
 
     assert result["reason"] == "not_searched"
     assert result["notes"] == [
-        "Example Busy Holdings's filings back to 2025-04-11 hold no 13F-HR; older ones were not "
-        "read. Pass a quarter to read that quarter's."
+        "Example Busy Holdings's filings back to 2025-04-11 hold no original 13F-HR; older ones "
+        "were not read. Pass a quarter to read that quarter's."
     ]
