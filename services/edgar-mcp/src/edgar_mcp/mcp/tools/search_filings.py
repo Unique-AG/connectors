@@ -75,7 +75,5 @@ async def search_filings(
             limit=limit,
             cursor=cursor,
         )
-    except contexts.SearchUnavailableError as error:
-        raise ToolError(str(error)) from error
-    except _ERRORS as error:
+    except (*_ERRORS, contexts.SearchUnavailableError) as error:
         raise ToolError(str(error)) from None

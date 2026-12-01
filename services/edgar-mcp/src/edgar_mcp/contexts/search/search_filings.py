@@ -91,7 +91,8 @@ async def search_filings(
             )
         except UpstreamError as error:
             SEC_SEARCH_FAILURES.inc()
-            raise SearchUnavailableError(error) from error
+            # Not chained: the SEC error under it names the URL, whose query is the user's text.
+            raise SearchUnavailableError(error) from None
         pages.append(answer.value)
         if len(answer.value.hits.hits) < SEARCH_PAGE_SIZE:
             break

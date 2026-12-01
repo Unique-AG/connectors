@@ -292,6 +292,22 @@ async def test_answers_a_failed_search_as_unavailable_not_as_no_matches(
         await call_tool("search_filings", {"query": "revenue"})
 
 
+async def test_keeps_the_query_out_of_the_exception_a_failed_search_logs(
+    call_tool: CallTool, sec: FakeSec, caplog: pytest.LogCaptureFixture
+) -> None:
+    sec.search.failure = httpx2.Response(500, json={"message": "Internal server error"})
+    caplog.set_level(logging.DEBUG)
+    # As mcp_observability's logging sets it: httpx2 logs every request URL at INFO.
+    caplog.set_level(logging.WARNING, logger="httpx2")
+
+    with pytest.raises(ToolError):
+        await call_tool("search_filings", {"query": "Contoso merger"})
+
+    logged = [caplog.handler.format(record) for record in caplog.records]
+    assert any(record.exc_info for record in caplog.records)
+    assert not [line for line in logged if "Contoso" in line]
+
+
 async def test_tries_again_after_an_error_the_sec_sent_as_a_success(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
