@@ -22,7 +22,9 @@ from tests.fake_facts import contract_revenue_rows
 from tests.fake_facts import EMPTY_FACTS
 from tests.fake_facts import entry
 from tests.fake_facts import fact
+from tests.fake_facts import LATER_TEN_KS
 from tests.fake_facts import quarter
+from tests.fake_facts import REVENUE
 from tests.fake_facts import Row
 from tests.fake_facts import TEN_KS
 from tests.fake_facts import TEN_QS
@@ -609,6 +611,42 @@ async def test_keeps_a_stray_fact_of_another_concept_from_replacing_the_latest_y
         478_834_000_000,
         416_161_000_000,
         391_035_000_000,
+    ]
+
+
+async def test_takes_revenue_from_a_later_concept_when_the_first_holds_a_part(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    segment = annual(
+        {"2024-09-28": 9_100_000_000, "2025-09-27": 10_500_000_000, "2026-09-26": 11_200_000_000},
+        reported_in=LATER_TEN_KS,
+    )
+    load(persistence, apple_facts(Revenues=concept("Revenues", "USD", segment)))
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [(value.value, value.concept) for value in financials(result).values] == [
+        (478_834_000_000, "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"),
+        (416_161_000_000, "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"),
+        (391_035_000_000, "us-gaap:RevenueFromContractWithCustomerExcludingAssessedTax"),
+    ]
+
+
+async def test_keeps_the_first_revenue_when_a_later_one_is_it_a_thousand_times_over(
+    call_tool: CallTool, persistence: Persistence
+) -> None:
+    thousandths = annual(
+        {end: value / 1_000 for end, value in REVENUE.items() if end >= "2024"},
+        reported_in=LATER_TEN_KS,
+    )
+    load(persistence, apple_facts(Revenues=concept("Revenues", "USD", thousandths)))
+
+    result = await call_tool("get_financials", {"companies": ["AAPL"], "metrics": ["revenue"]})
+
+    assert [(value.value, value.concept) for value in financials(result).values] == [
+        (478_834_000, "us-gaap:Revenues"),
+        (416_161_000, "us-gaap:Revenues"),
+        (391_035_000, "us-gaap:Revenues"),
     ]
 
 

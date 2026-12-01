@@ -9,6 +9,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
+from edgar_mcp.contexts.financials.aliases import holds_parts
+from edgar_mcp.contexts.financials.aliases import is_whole_of
 from edgar_mcp.contexts.financials.facts_json import CompanyFactsJson
 from edgar_mcp.contexts.financials.facts_json import Concept
 from edgar_mcp.contexts.financials.facts_json import Fact
@@ -165,7 +167,27 @@ def merge_concepts(
     for name in answering:
         for end, figure in by_concept[name].items():
             values.setdefault(end, figure)
+    if holds_parts(concepts):
+        return {
+            end: _whole(figure, end=end, concepts=concepts, by_concept=by_concept)
+            for end, figure in values.items()
+        }
     return values
+
+
+def _whole(
+    figure: Reported,
+    *,
+    end: date,
+    concepts: list[str],
+    by_concept: Mapping[str, dict[date, Reported]],
+) -> Reported:
+    """`figure`, or a later concept's for its period that holds the whole `figure` is a part of."""
+    for name in concepts[concepts.index(figure.concept) + 1 :]:
+        later = by_concept[name].get(end)
+        if later and later.unit == figure.unit and is_whole_of(figure.fact.val, later.fact.val):
+            figure = later
+    return figure
 
 
 def concept_values(

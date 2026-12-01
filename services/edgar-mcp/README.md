@@ -123,6 +123,13 @@ figures answer every period it has, and the alias's other concepts, in order, fi
 periods it lacks. So a company that moved to another concept is answered across the move, and
 the notes say which concept answered which periods.
 
+**Part tagged as the whole.** For `revenue`, a later concept's figure for the same period, in the
+same unit, that is at least 3 times a positive figure answers instead: the first concept held a
+part, as a railroad that tagged one segment's revenue as `Revenues` (BNSF: $105M against $23.4B
+of contract revenue). A figure 1,000 or 1,000,000 times the first, within 1%, is the same figure
+tagged in the wrong scale, and the first stays. Other aliases' concepts are different measures, not
+parts of one another, so they never swap.
+
 A concept reported in more than one unit is read in its main unit, the one with the latest
 figure, and a period that only has another unit, as when a foreign filer changed currency, is
 answered in that one, with a note.

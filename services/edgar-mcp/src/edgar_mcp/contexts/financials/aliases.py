@@ -217,6 +217,15 @@ FALLBACK_CAVEATS = {
     "us-gaap:DepreciationAmortizationAndAccretionNet": "includes accretion",
 }
 
+# Revenue's concepts may hold a part under one and the whole under a later one, as a railroad that
+# tagged one segment's revenue as its total: README, "Part tagged as the whole".
+_PARTS_OF_A_WHOLE = frozenset(METRIC_ALIASES["revenue"])
+_WHOLE_TO_PART = 3
+# Figures that are a thousand or a million times each other, within 1%, are one figure tagged in
+# the wrong scale, not a part and its whole.
+_SCALE_SLIPS = (1_000, 1_000_000)
+_SCALE_SLIP_TOLERANCE = 0.01
+
 _CONCEPT = re.compile(r"[a-z][a-z0-9-]*:[A-Za-z][A-Za-z0-9_]*")
 
 
@@ -228,3 +237,21 @@ def concepts_for(metric: str) -> list[str] | None:
     if _CONCEPT.fullmatch(name):
         return [name]
     return None
+
+
+def holds_parts(concepts: list[str]) -> bool:
+    """Whether a later of `concepts` may hold the whole of an earlier one's part."""
+    return len(concepts) > 1 and _PARTS_OF_A_WHOLE.issuperset(concepts)
+
+
+def is_whole_of(part: float, whole: float) -> bool:
+    """Whether `whole`, under a later concept, is the whole of which `part` holds a part."""
+    return part > 0 and _WHOLE_TO_PART * part <= whole and not is_scale_slip(part, whole)
+
+
+def is_scale_slip(one: float, other: float) -> bool:
+    """Whether the two figures are one tagged in the wrong scale: a thousand or a million times."""
+    if one == 0 or other == 0 or (one > 0) != (other > 0):
+        return False
+    ratio = max(abs(one), abs(other)) / min(abs(one), abs(other))
+    return any(abs(ratio / slip - 1) <= _SCALE_SLIP_TOLERANCE for slip in _SCALE_SLIPS)
