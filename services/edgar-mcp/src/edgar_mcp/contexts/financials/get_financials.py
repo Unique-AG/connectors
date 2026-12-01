@@ -165,7 +165,9 @@ async def _read_live(
     answers = await asyncio.gather(
         *(
             upstream.company_facts_live(
-                cik, holding=[filing.accession for filing in filings if not filing.amendment]
+                cik,
+                holding=[filing.accession for filing in filings if not filing.amendment],
+                fetched_after=max(filing.accepted for filing in filings),
             )
             for cik, filings in lacking.items()
         ),

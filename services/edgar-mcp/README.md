@@ -236,7 +236,8 @@ SEC's API, one request cached for an hour, and its `as_of` is the time of that r
   filing, and the next call asks again. The SEC's API lagged a 40-F with full XBRL by nine hours
   and more on 2026-11-30, and a 20-F by 70 hours.
 - An amendment often restates no figures, so it adds none to the SEC's data. The live facts
-  answer without it, and a note says they hold nothing from it.
+  answer without it, and a note says they hold nothing from it. Cached live facts fetched before
+  the newest such filing was accepted, an amendment included, are fetched again.
 - Live facts the SEC doesn't give, or that don't fit the model, leave the nightly file to answer,
   with a note.
 - A company without a figure in the nightly file whose live facts lack its filing too is in

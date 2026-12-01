@@ -202,6 +202,29 @@ async def test_reads_cached_live_facts_again_for_a_filing_made_since(
     assert [value.value for value in result.values] == [9.05]
 
 
+async def test_reads_cached_live_facts_again_for_an_amendment_accepted_since(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    sec.answers[LIVE_URL] = lambda: restated((TEN_K[2], 9.01))
+    recent = await recent_filers(upstream, sec, TEN_K)
+    await eps(upstream, persistence, recent)
+    cache = persistence.response_cache
+    assert isinstance(cache, FakeResponseCache)
+    # Fetched at 17:00 New York time, after the 10-K and before the amendment.
+    cache.responses[LIVE_URL] = cache.responses[LIVE_URL].model_copy(
+        update={"fetched_at": datetime(2026, 11, 30, 22, 0, tzinfo=UTC)}
+    )
+    amended = ("10-K/A", 320193, "0000320193-26-000034", "2026-11-30T18:00:00-05:00")
+    sec.pages[current_filings_url("10-K")] = current_filings_feed(amended, TEN_K)
+    forget_cached_feeds(persistence)
+    await recent.poll(upstream=upstream, since=CUTOFF)
+    sec.answers[LIVE_URL] = lambda: restated((TEN_K[2], 9.01), (amended[2], 9.07))
+
+    result = await eps(upstream, persistence, recent)
+
+    assert [value.value for value in result.values] == [9.07]
+
+
 async def test_answers_live_without_an_amendment_that_adds_no_figures(
     upstream: Upstream, persistence: Persistence, sec: FakeSec
 ) -> None:

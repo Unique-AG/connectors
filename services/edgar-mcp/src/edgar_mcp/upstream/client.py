@@ -378,11 +378,13 @@ class Upstream:
             ttl_seconds=_MINUTE,
         )
 
-    async def company_facts_live(self, cik: int, *, holding: list[str]) -> CachedResponse:
-        """A company's facts JSON as served now, kept an hour; refused without `holding`."""
+    async def company_facts_live(
+        self, cik: int, *, holding: list[str], fetched_after: datetime
+    ) -> CachedResponse:
+        """A company's facts JSON, kept an hour; refused without `holding` or before a filing."""
         return await self._get(
             f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010}.json",
-            partial(_read_company_facts_live, holding),
+            partial(_read_company_facts_live, holding, fetched_after),
             kind="company_facts_live",
             ttl_seconds=_HOUR,
         )
@@ -679,7 +681,12 @@ def _read_current_filings(form: str, response: CachedResponse) -> Fetched[Curren
     return Fetched(value=page, fetched_at=response.fetched_at)
 
 
-def _read_company_facts_live(holding: list[str], response: CachedResponse) -> CachedResponse:
+def _read_company_facts_live(
+    holding: list[str], fetched_after: datetime, response: CachedResponse
+) -> CachedResponse:
+    # Fetched before the newest filing was accepted, as for an amendment `holding` leaves out.
+    if response.fetched_at < fetched_after:
+        raise UpstreamError("The company facts read predate the filing")
     if not response.body.startswith(b"{"):
         raise UpstreamError("Unexpected answer from the SEC: not company facts")
     if not all(holds_filing(response.body, accession) for accession in holding):
