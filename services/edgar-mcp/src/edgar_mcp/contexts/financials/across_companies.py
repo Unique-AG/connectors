@@ -149,6 +149,7 @@ async def get_metric_across_companies(
                 answered=merged.answered,
                 wholes=merged.wholes,
                 rescaled=merged.rescaled,
+                positive=merged.positive,
                 repeats=merged.repeats,
                 not_positive=len(merged.answers) - len(candidates) + walk.not_positive,
                 corrected=walk.corrected,
@@ -189,6 +190,8 @@ class _Merged(BaseModel):
     wholes: int
     # Companies whose first concept's net income was a later one's in the wrong scale.
     rescaled: int
+    # Companies whose first concept's revenue was zero or negative, and a later one's positive.
+    positive: int
     # Subsidiaries filing with their parent, under whose name the frames repeat its figure.
     repeats: int
 
@@ -196,12 +199,13 @@ class _Merged(BaseModel):
 def _merge(
     concepts: list[str], frames: dict[str, dict[int, FrameFact]], *, listed: Collection[int]
 ) -> _Merged:
-    """Per company, the first concept's figure, or a later one's that is its whole or rescaled."""
+    """Per company, the first concept's figure, or a later one's: whole, rescaled or positive."""
     parts = holds_parts(concepts)
     rescaled_by_proxies = len(concepts) > 1 and _RESCALED_BY_PROXIES.issuperset(concepts)
     answers: dict[int, _Answer] = {}
     wholes: set[int] = set()
     rescaled: set[int] = set()
+    positive: set[int] = set()
     for concept in concepts:
         for cik, fact in frames.get(concept, {}).items():
             first = answers.get(cik)
@@ -209,6 +213,8 @@ def _merge(
                 wholes.add(cik)
             elif first is not None and rescaled_by_proxies and is_scale_slip(first.val, fact.val):
                 rescaled.add(cik)
+            elif first is not None and parts and first.val <= 0 < fact.val:
+                positive.add(cik)
             elif first is not None:
                 continue
             answers[cik] = _Answer(
@@ -238,6 +244,7 @@ def _merge(
         },
         wholes=len(wholes),
         rescaled=len(rescaled),
+        positive=len(positive),
     )
 
 
@@ -384,6 +391,7 @@ class _Counts(BaseModel):
     answered: dict[str, int]
     wholes: int
     rescaled: int
+    positive: int
     repeats: int
     not_positive: int
     corrected: int
@@ -428,6 +436,11 @@ def _notes(counts: _Counts) -> list[str]:
         notes.append(
             f"For {_companies(counts.rescaled)}, a later concept answers instead of a net income "
             "a thousand or a million times off, as a proxy statement tags it."
+        )
+    if counts.positive:
+        notes.append(
+            f"For {_companies(counts.positive)}, a later concept's positive revenue answers "
+            "instead of the first's zero or negative one."
         )
     if counts.repeats:
         notes.append(

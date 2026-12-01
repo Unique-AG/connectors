@@ -228,6 +228,8 @@ answers, as in `get_financials`, except:
 
 - **Part tagged as the whole**: for `revenue`, the same rule as `get_financials` (see "Which concept
   answers").
+- **Zero or negative revenue**: for `revenue`, a later concept's positive figure answers instead,
+  as when the first concept holds a stray zero.
 - **Net income rescaled**: a later concept's net income that is the first's times or divided by
   1,000 or 1,000,000, within 1% inclusive, answers instead. A proxy statement's pay-versus-performance table tags net
   income in thousands or millions where the 10-K has units, and a frame takes the last figure filed.

@@ -235,6 +235,28 @@ async def test_ranks_the_smallest_revenue_first_leaving_out_zero_and_negative_on
     assert has_note(result, "Left out as their revenue is zero or negative: 2 companies")
 
 
+async def test_ranks_a_positive_revenue_of_a_later_concept_over_a_first_one_of_zero(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, "Revenues", frame(APPLE | FISCAL_2025 | {"val": 0}))
+    serve(
+        sec,
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        frame(APPLE | FISCAL_2025 | {"val": 416_161_000_000}),
+    )
+
+    result = ranked(
+        await call_tool(
+            "get_metric_across_companies",
+            {"metric": "revenue", "period": "CY2025", "order": "asc"},
+        )
+    )
+
+    assert rows(result) == [("Apple Inc.", 416_161_000_000, True)]
+    assert has_note(result, "For 1 company, a later concept's positive revenue answers")
+    assert not has_note(result, "Left out as their revenue is zero or negative")
+
+
 async def test_reads_no_ifrs_frame_and_says_ifrs_filers_are_missing(
     call_tool: CallTool, sec: FakeSec
 ) -> None:
