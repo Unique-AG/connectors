@@ -17,6 +17,7 @@ _HIDDEN = "script, style, head"
 _STYLED_DISPLAY = '[style*="display" i]'
 _DISPLAY = re.compile(r"(?<![\w-])display\s*:\s*([^;]*)", re.IGNORECASE)
 _IMPORTANT = re.compile(r"!\s*important\s*$", re.IGNORECASE)
+_CSS_COMMENT = re.compile(r"/\*.*?\*/", re.DOTALL)
 _PAGE_BREAK = '[style*="break-after" i], [style*="break-before" i]'
 _BREAK_STYLE = re.compile(r"(?:page-)?break-(after|before)\s*:\s*(?:always|page)", re.IGNORECASE)
 _CONTENTS_ITEM = re.compile(r"(?:item\s+)?(\d{1,2}[a-c]?)\.?", re.IGNORECASE)
@@ -117,7 +118,7 @@ def _hidden(style: str) -> bool:
     """Whether the `display` that wins in `style` is `none`: the last one, or the last
     `!important` one when any is.
     """
-    values = [found.group(1).strip() for found in _DISPLAY.finditer(style)]
+    values = [found.group(1).strip() for found in _DISPLAY.finditer(_CSS_COMMENT.sub("", style))]
     important = [value for value in values if _IMPORTANT.search(value)]
     winning = (important or values or [""])[-1]
     return _IMPORTANT.sub("", winning).strip().lower() == "none"

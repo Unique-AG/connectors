@@ -59,7 +59,13 @@ def test_reads_utf8_as_utf8() -> None:
 
 
 @pytest.mark.parametrize(
-    "style", ["display:none", "DISPLAY: NONE", "color: red; display :  none !important"]
+    "style",
+    [
+        "display:none",
+        "DISPLAY: NONE",
+        "color: red; display :  none !important",
+        "display:none; /* display:block */",
+    ],
 )
 def test_drops_hidden_content_however_its_style_is_written(style: str) -> None:
     raw = f'<p>shown</p><div style="{style}">dei:EntityCentralIndexKey</div>'.encode()
