@@ -281,7 +281,8 @@ The server registers it only when `MCP_TOOLS` lists it.
   report: the notes name them, and say they add holdings only when every one does. The reason is
   `no_matching_filings` only once every filing in range was read, else `not_searched`.
 - For a quarter without a report, the note names the manager's latest quarter, and says a quarter
-  after it is due 45 days after its end.
+  after it is due 45 days after its end, or the next business day when that falls on a weekend or
+  on Presidents' Day, the one federal holiday that can follow it.
 - A 13F-NT notice means the manager's holdings are in another manager's 13F-HR. Without a quarter,
   the latest own report is read and a note says the notices began; for a quarter with only a
   notice, the answer is `no_matching_filings` with a note.

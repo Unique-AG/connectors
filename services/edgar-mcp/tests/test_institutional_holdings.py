@@ -1,9 +1,11 @@
 import base64
+from datetime import date
 import re
 
 from fastmcp.exceptions import ToolError
 import pytest
 
+from edgar_mcp.contexts.holdings.institutional import _due_date
 from tests.conftest import CallTool
 from tests.fake_holdings import AMENDER_CIK
 from tests.fake_holdings import AMENDER_FILES
@@ -324,9 +326,23 @@ async def test_answers_a_quarter_not_filed_yet_with_its_due_date_and_the_latest(
     assert result["reason"] == "no_matching_filings"
     assert result["filing"] is None
     assert result["notes"] == [
-        "Example Capital Management LLC's 13F-HR for 2027-Q1 is due 45 days after the "
-        "quarter's end, by 2027-05-15, and has not been filed. Its latest is 2026-Q3."
+        "Example Capital Management LLC's 13F-HR for 2027-Q1 is due by 2027-05-17, 45 days after "
+        "the quarter's end or the next business day, and has not been filed. Its latest is "
+        "2026-Q3."
     ]
+
+
+@pytest.mark.parametrize(
+    ("period", "due"),
+    [
+        (date(2028, 3, 31), date(2028, 5, 15)),
+        (date(2027, 3, 31), date(2027, 5, 17)),
+        (date(2025, 12, 31), date(2026, 2, 17)),
+    ],
+    ids=["a_weekday", "a_saturday", "a_saturday_before_presidents_day"],
+)
+def test_moves_a_13f_due_date_past_a_weekend_and_a_holiday(period: date, due: date) -> None:
+    assert _due_date(period) == due
 
 
 async def test_answers_an_old_quarter_not_reported_with_the_latest(call_tool: CallTool) -> None:

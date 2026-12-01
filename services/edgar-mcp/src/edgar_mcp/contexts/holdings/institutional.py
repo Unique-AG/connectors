@@ -31,6 +31,7 @@ _COMBINATION = "13F COMBINATION REPORT"
 # outside its 0.35-0.65 band, where the share is a coin flip.
 _SUB_DOLLAR_SHARE = 0.65
 _DUE_DAYS = 45
+_SATURDAY = 5
 # The days after a quarter's end searched first: its due date, plus weekends and late filers.
 _DUE_WITHIN = timedelta(days=50)
 
@@ -373,12 +374,24 @@ def _not_filed(name: str, *, period: date, latest: LatestFilings) -> str:
             )
         return _NOT_A_FILER.format(name=name)
     if reported < period:
-        due = period + timedelta(days=_DUE_DAYS)
         return (
-            f"{name}'s 13F-HR for {quarter} is due 45 days after the quarter's end, by "
-            f"{due.isoformat()}, and has not been filed. Its latest is {quarter_name(reported)}."
+            f"{name}'s 13F-HR for {quarter} is due by {_due_date(period).isoformat()}, 45 days "
+            "after the quarter's end or the next business day, and has not been filed. Its "
+            f"latest is {quarter_name(reported)}."
         )
     return f"{name} filed no 13F-HR for {quarter}. Its latest is {quarter_name(reported)}."
+
+
+def _due_date(period: date) -> date:
+    due = period + timedelta(days=_DUE_DAYS)
+    while due.weekday() >= _SATURDAY or _is_presidents_day(due):
+        due += timedelta(days=1)
+    return due
+
+
+def _is_presidents_day(day: date) -> bool:
+    """The third Monday of February, the one federal holiday that can follow a 13F due date."""
+    return day.month == 2 and day.weekday() == 0 and 15 <= day.day <= 21
 
 
 def _no_latest_report(
