@@ -142,7 +142,7 @@ class FakeSec:
         self.requests: list[httpx2.Request] = []
         self.delay_seconds: float = 0
         self.search: FakeSearch = FakeSearch()
-        # Bodies that are not JSON, such as the latest-filings feed, by URL; filing pages are FILING_PAGES.
+        # More documents by URL, such as the latest-filings feed. Filing pages: FILING_PAGES.
         self.pages: dict[str, bytes] = {
             current_filings_url(form): current_filings_feed() for form in FINANCIAL_FORMS
         }
