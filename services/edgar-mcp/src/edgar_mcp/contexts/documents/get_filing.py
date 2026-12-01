@@ -104,17 +104,22 @@ async def get_filing(
         document=target,
         form=index.form if reads_main else None,
     )
-    statement_notes = (
-        await filing_notes(
-            upstream=upstream,
-            persistence=persistence,
-            cik=cik,
-            accession=accession,
-            form=index.form,
-        )
-        if reads_main
-        else []
-    )
+    wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
+    statement_notes: list[Note] | None = []
+    if reads_main:
+        try:
+            statement_notes = await filing_notes(
+                upstream=upstream,
+                persistence=persistence,
+                cik=cik,
+                accession=accession,
+                form=index.form,
+            )
+        except UpstreamError:
+            # The Items are in hand: only a note asked for needs the list.
+            if is_note(wanted):
+                raise
+            statement_notes = None
     ticker = (await main_tickers(upstream=upstream)).get(cik)
     company_ref = CompanyRef(cik=cik, name=filer.name, ticker=ticker)
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
@@ -127,8 +132,7 @@ async def get_filing(
         main=main,
     )
     page_of = main_pages
-    wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
-    note = find_note(statement_notes, wanted) if wanted and is_note(wanted) else None
+    note = find_note(statement_notes or [], wanted) if wanted and is_note(wanted) else None
     read, read_file = parsed, target.file
     if note is not None:
         read = await read_note(upstream=upstream, cik=cik, accession=accession, note=note)
@@ -181,8 +185,8 @@ async def get_filing(
                 for part in parsed.listed()
             ),
             *(
-                SectionRef(section=note.section, title=note.title, characters=None)
-                for note in statement_notes
+                SectionRef(section=listed.section, title=listed.title, characters=None)
+                for listed in statement_notes or []
             ),
         ],
         documents=[
@@ -434,7 +438,7 @@ def _notes(
     parsed: ParsedDocument,
     pages: _Pages,
     reads_main: bool,
-    statement_notes: list[Note],
+    statement_notes: list[Note] | None,
     chosen: Section | None,
     wanted: str | None,
     find: str | None,
@@ -462,6 +466,10 @@ def _notes(
             "The `note:` sections are the notes to the financial statements, one at a time, "
             "numbered in the SEC's list of them, which may differ from the filing's own note "
             "numbers: cite a note by its title. The financial statements hold them all."
+        )
+    if statement_notes is None:
+        notes.append(
+            "The notes to the financial statements could not be listed this time; try again."
         )
     if wanted and chosen is None:
         searched_nothing = ", so `find` searched nothing" if find else ""

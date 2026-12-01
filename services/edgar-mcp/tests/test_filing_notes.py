@@ -1,9 +1,11 @@
+from fastmcp.exceptions import ToolError
 import pytest
 
 from edgar_mcp.contexts import GetFilingResult
 from tests.conftest import CallTool
 from tests.fake_filings import EIGHT_K
 from tests.fake_filings import TEN_K
+from tests.fake_notes import FILING_SUMMARY
 from tests.fake_notes import FOLDER
 from tests.fake_notes import LEASE_SENTENCE
 from tests.fake_notes import NOTE_PAGES
@@ -75,3 +77,28 @@ async def test_asks_for_the_notes_of_a_filing_once(call_tool: CallTool, sec: Fak
 
     assert not any(part.section.startswith("note:") for part in filing.sections)
     assert sec.urls().count(f"{FOLDER}/FilingSummary.xml") == 1
+
+
+async def test_lists_the_items_when_the_notes_cannot_be_listed_and_lists_them_once_they_can(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages[f"{FOLDER}/FilingSummary.xml"] = b"<html><body>The SEC is busy.</body></html>"
+
+    degraded = await read(call_tool, accession=TEN_K, section="1A")
+    sec.pages[f"{FOLDER}/FilingSummary.xml"] = NOTE_PAGES[f"{FOLDER}/FilingSummary.xml"]
+    recovered = await read(call_tool, accession=TEN_K)
+
+    assert [page.section for page in degraded.pages] == ["1A"]
+    assert not any(part.section.startswith("note:") for part in degraded.sections)
+    assert "could not be listed this time; try again" in str(degraded.notes)
+    assert [part.section for part in recovered.sections[4:]] == ["note:1", "note:2", "note:3"]
+    assert sec.urls().count(f"{FOLDER}/FilingSummary.xml") == 2
+
+
+async def test_fails_a_note_asked_for_when_the_notes_cannot_be_listed(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages[f"{FOLDER}/FilingSummary.xml"] = FILING_SUMMARY[:-100]
+
+    with pytest.raises(ToolError, match="not a filing summary"):
+        await read(call_tool, accession=TEN_K, section="note:1")

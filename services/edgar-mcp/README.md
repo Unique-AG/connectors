@@ -200,8 +200,14 @@ the filing's `FilingSummary.xml`, without the SEC's wrapper around the page.
   Note N (a lettered note, a note in two parts, a schedule such as Nvidia's Schedule II), so a
   note's page is titled by its title only, and a listing note says to cite it so.
 - A note's length is null in `sections`: it is known only once the note is read.
+- Every read of the main document lists the notes, so `sections` is the same on every call. That
+  is one more request, `FilingSummary.xml`, on a filing's first call.
 - The list is kept a year per filing (`notes:{accession}:v2`), and so is an empty list, for a
-  filing without a `FilingSummary.xml`.
+  filing without a `FilingSummary.xml`. A body that is not a whole `FilingSummary.xml` is not
+  cached.
+- When the SEC fails that request, an Item is still read: the answer lists no notes and a note
+  says to try again. Nothing is cached, so the next call asks again. Only a `note:` asked for
+  fails.
 
 ## find_company: finding a filer
 

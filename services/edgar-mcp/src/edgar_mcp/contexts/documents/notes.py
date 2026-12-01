@@ -59,7 +59,7 @@ async def filing_notes(
     if (cached := await persistence.response_cache.get(key)) is not None:
         return _NOTES.validate_json(cached.body)
     try:
-        reports = (await upstream.filing_summary(cik, accession)).value
+        reports = await upstream.filing_summary(cik, accession)
     except UpstreamError as error:
         if error.status != 404:
             raise

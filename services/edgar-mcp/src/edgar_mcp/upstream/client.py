@@ -106,6 +106,11 @@ class _NotOwnershipXmlError(UpstreamError):
         super().__init__("Unexpected answer from the SEC: not an ownership XML")
 
 
+class _NotFilingSummaryError(UpstreamError):
+    def __init__(self) -> None:
+        super().__init__("Unexpected answer from the SEC: not a filing summary")
+
+
 class _NotScheduleXmlError(UpstreamError):
     def __init__(self) -> None:
         super().__init__("Unexpected answer from the SEC: not a Schedule 13D or 13G")
@@ -189,16 +194,18 @@ class Upstream:
             ttl_seconds=_YEAR,
         )
 
-    async def filing_summary(self, cik: int, accession: str) -> Fetched[list[FilingReport]]:
-        """The pages the SEC renders from a filing's XBRL: its statements and notes. A filing
-        without XBRL financial statements has none, a 404 UpstreamError.
-        """
-        response = await self.document(cik, accession, "FilingSummary.xml")
+    async def filing_summary(self, cik: int, accession: str) -> list[FilingReport]:
+        """The reports the SEC renders from a filing's XBRL; a filing without them is a 404."""
+        response = await self._get(
+            self._document_url(cik, accession, "FilingSummary.xml"),
+            _read_filing_summary,
+            kind="filing_summary",
+            ttl_seconds=_YEAR,
+        )
         try:
-            reports = parse_filing_summary(response.body)
+            return await asyncio.to_thread(parse_filing_summary, response.body)
         except ValueError as error:
-            raise UpstreamError("Unexpected answer from the SEC: not a filing summary") from error
-        return Fetched(value=reports, fetched_at=response.fetched_at)
+            raise _NotFilingSummaryError from error
 
     async def full_text_search(
         self,
@@ -579,6 +586,14 @@ def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | No
 def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
     if ROOT_TAG not in response.body:
         raise _NotOwnershipXmlError
+    return response
+
+
+def _read_filing_summary(response: CachedResponse) -> CachedResponse:
+    # Whole, from its root's start to its end: a cut or an error page is not cached.
+    body = response.body
+    if b"<FilingSummary" not in body[:1024] or not body.rstrip().endswith(b"</FilingSummary>"):
+        raise _NotFilingSummaryError
     return response
 
 
