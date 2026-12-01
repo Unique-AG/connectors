@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from edgar_mcp.contexts import CompanyFactsSettings
 from edgar_mcp.mcp import create_server
 from edgar_mcp.mcp import ToolsSettings
+from edgar_mcp.mcp.server import TOOLS_FOLDER
 from edgar_mcp.persistence import Base
 from edgar_mcp.persistence import CompanyFactsEntry
 from edgar_mcp.persistence import CompanyFactsLoad
@@ -40,18 +41,9 @@ def tools_settings(*names: str) -> ToolsSettings:
     )
 
 
+# Every tool this branch has: each lives in a module of its own name.
 ALL_TOOLS = tools_settings(
-    "find_company",
-    "list_filings",
-    "find_metrics",
-    "get_financials",
-    "get_filing",
-    "search_filings",
-    "get_metric_across_companies",
-    "get_insider_transactions",
-    "get_institutional_holdings",
-    "get_beneficial_owners",
-    "get_fund_holdings",
+    *(path.stem for path in TOOLS_FOLDER.glob("*.py") if path.stem != "__init__")
 )
 
 # The tests load company facts themselves, never from the server's lifespan.
