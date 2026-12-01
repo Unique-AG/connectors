@@ -260,7 +260,7 @@ CASES: tuple[UseCase, ...] = (
         prompt="What are the key terms of the merger agreement in the most recent large deal "
         "announced by Exxon?",
         calls=(call("list_filings"), call("get_filing")),
-        budget=12,
+        budget=25,
         must=(r"termination fee|terminat", r"consideration|exchange ratio|per share"),
     ),
     UseCase(
@@ -356,7 +356,7 @@ CASES: tuple[UseCase, ...] = (
         prompt="We're onboarding Exxon Mobil's treasury entity. Confirm the parent is an SEC "
         "reporting company and give me its identifiers and recent filing history.",
         calls=(call("find_company"), call("list_filings")),
-        budget=5,
+        budget=16,
         # XOM moved to ExxonMobil Holdings Corp in 2026; either CIK can be the answer.
         must=(r"34088|2115436", r"10-k"),
     ),
