@@ -13,6 +13,7 @@
     { "path": "services/kb-mcp" },
     { "path": "services/kyckr-mcp" },
     { "path": "services/office-365-mcp" },
+    { "path": "services/edgar-mcp" },
     { "path": "services/polixis-mcp" },
     { "path": "services/with-intelligence-mcp" }
   ],

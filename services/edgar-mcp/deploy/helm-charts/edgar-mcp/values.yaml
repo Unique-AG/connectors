@@ -1,0 +1,199 @@
+# mcp-scaffold-commit: 4133954aa0a2, timestamp: 2026-11-30T10:39:20+00:00
+# edgar-mcp chart defaults — portable app only.
+# Unique hostname / TLS / NP-on live in the monorepo Argo overlay (Gateway API routes).
+# Third parties: helm install + expose however they want (LB, Ingress controller, Mesh…).
+
+nameOverride: edgar-mcp
+fullnameOverride: edgar-mcp
+selectorComponentLabel: server
+
+# Loki scrapes use this label to parse stderr as pino-json (mcp_observability.configure_logging).
+podLabels:
+  logging.unique.app/format: pino-json
+
+# Per-deployment, non-secret settings, mapped to environment variables on the app container. A
+# field renders only when set, so an empty or null one keeps the app default. Set here, a
+# variable wins over the same one under env. Secrets stay in envVars.
+mcpConfig:
+  enabled: true
+  server:
+    # MCP_BASE_URL, the public https origin, matching routes.hostname.
+    baseUrl: ""
+  auth:
+    # MCP_AUTH_MODE. zitadel signs users in; none serves without sign-in, which the app allows
+    # on loopback only, so a deployment keeps zitadel.
+    mode: zitadel
+    # Required when mode is zitadel. Its secrets, ZITADEL_CLIENT_SECRET for a confidential
+    # client and ZITADEL_JWT_SIGNING_KEY, stay in envVars.
+    zitadel:
+      # ZITADEL_BASE_URL, the issuer users sign in with.
+      baseUrl: ""
+      # ZITADEL_CLIENT_ID, the MCP's OIDC application. Not a secret.
+      clientId: ""
+      # ZITADEL_ORG_ID. Restricts sign-in to one organisation.
+      orgId: ""
+  sec:
+    # SEC_USER_AGENT, required: "Company Name admin@company.com", as the SEC's fair-access
+    # policy asks. The SEC refuses requests without it.
+    userAgent: ""
+    # SEC_TIMEOUT_SECONDS. App default: 30.
+    timeoutSeconds: null
+  # MCP_TOOLS. The tools the server registers; one left out is never listed to a client. Empty
+  # keeps the app default: find_company, list_filings, find_metrics, get_financials, get_filing.
+  tools: []
+  rateLimit:
+    # MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW. Tool calls one user may make per window, counted in
+    # each replica. App default: 30.
+    toolCallsPerWindow: null
+    # MCP_RATE_LIMIT_WINDOW_SECONDS. App default: 60.
+    windowSeconds: null
+  logging:
+    # LOG_LEVEL, the level of edgar-mcp's own loggers.
+    level: info
+    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, over the app's defaults, e.g.
+    # {httpx: INFO}. A library not named logs at INFO.
+    libraryLevels: {}
+    # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become hmac-sha256:<hex>.
+    # disclose: the original, for debugging.
+    diagnosticsDataPolicy: conceal
+    # ERROR_DETAILS_POLICY. redact: exception messages and stack text stay out of logs and spans.
+    # disclose: all, for debugging.
+    errorDetailsPolicy: redact
+
+env:
+  HOST: "0.0.0.0"
+  PORT: "8000"
+  # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
+  DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
+
+# Set per deployment in the overlay. The app refuses to start without them.
+# - mcpConfig.server.baseUrl, mcpConfig.auth.zitadel.baseUrl and clientId, and
+#   mcpConfig.sec.userAgent
+# - every secret in .env.example, from a secret through envVars: ZITADEL_JWT_SIGNING_KEY, and
+#   ZITADEL_CLIENT_SECRET for a confidential client
+envVars: []
+
+# One replica. The per-user tool-call limit is counted in each replica, so a second one would
+# double it.
+replicaCount: 1
+
+image:
+  registry: ghcr.io
+  repository: unique-ag/connectors/services/edgar-mcp
+  tag: 0.0.0 # x-release-please-version
+  pullPolicy: IfNotPresent
+
+ports:
+  application: 8000
+
+resources:
+  limits:
+    memory: 256Mi
+  requests:
+    cpu: 10m
+    memory: 128Mi
+
+probes:
+  enabled: true
+  liveness:
+    failureThreshold: 6
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  readiness:
+    failureThreshold: 6
+    httpGet:
+      # Ready only while Postgres answers: every tool needs it.
+      path: /ready
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  startup:
+    failureThreshold: 30
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+serviceAccount:
+  enabled: true
+
+# Writable /tmp — base chart defaults to readOnlyRootFilesystem: true.
+volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  # Optional for a managed Postgres. An overlay that sets volumes repeats it.
+  - name: pg-cluster-ca
+    secret:
+      secretName: edgar-mcp-pg-cluster-ca
+      optional: true
+      items:
+        - key: ca.crt
+          path: ca.crt
+
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: pg-cluster-ca
+    mountPath: /etc/postgresql-ca
+    readOnly: true
+
+postgresql:
+  enabled: true
+  connection:
+    sslMode: verify
+    # The overlay supplies the host or URL. The base chart injects DATABASE_URL and
+    # PG_DATABASE_SSL_MODE, which mcp_configs.PostgresSettings reads.
+
+rabbitmq:
+  enabled: false
+
+service:
+  port: 80
+
+# Who may call this service (used by base NetworkPolicy generators).
+internalServices:
+  dependents:
+    ingressGateway:
+      name: gateway
+      namespace: system
+
+# Gateway API (HTTPRoute) via base chart — off until overlay sets hostname + paths.
+# Unique QA example overlay:
+#   routes:
+#     hostname: edgar-mcp.mcp.qa.unique.app
+#     auth:
+#       jwt: false
+#     paths:
+#       default:
+#         enabled: true
+#       probe:
+#         enabled: true
+routes:
+  hostname: ""
+  auth:
+    jwt: false
+
+hooks:
+  migration:
+    enabled: true
+    command: |
+      alembic upgrade head
+
+# NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
+# Kong ingress allow is generated from internalServices.dependents.ingressGateway.
+networkPolicy:
+  enabled: false
+  flavor: cilium
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  baseline:
+    prometheus:
+      enabled: false
+    ephemeralPorts:
+      enabled: false
