@@ -1,16 +1,18 @@
 """One reported figure for every company that reports it, for one calendar period, ranked.
 
-The SEC's frames hold one concept's figures for every company for a calendar period: each
-company's figure is the one whose period best fits it, so a calendar year mixes fiscal years
-ending in different months. An alias reads one frame per concept, and per company the first of
-its concepts answers, as in `get_financials`.
+The SEC's frames hold one concept's figures for every company for a calendar period. Each figure
+shown is checked against the one get_financials takes from the company's loaded facts. Rules:
+README, "How get_metric_across_companies picks a figure".
 """
 
 import asyncio
+from collections.abc import Collection
 from datetime import date
 from datetime import datetime
 from datetime import UTC
 from enum import StrEnum
+import heapq
+import math
 import re
 
 from pydantic import BaseModel
@@ -18,19 +20,33 @@ from pydantic import Field
 
 from edgar_mcp.contexts.companies import CompanyRef
 from edgar_mcp.contexts.companies import listed_companies
-from edgar_mcp.contexts.financials.aliases import BANK_FEES_ONLY
 from edgar_mcp.contexts.financials.aliases import concepts_for
-from edgar_mcp.contexts.financials.aliases import INTEREST_INCOME
+from edgar_mcp.contexts.financials.aliases import holds_parts
+from edgar_mcp.contexts.financials.aliases import is_scale_slip
+from edgar_mcp.contexts.financials.aliases import is_whole_of
+from edgar_mcp.contexts.financials.aliases import METRIC_ALIASES
+from edgar_mcp.contexts.financials.facts_json import parse_company_facts
+from edgar_mcp.contexts.financials.get_financials import period_figure
 from edgar_mcp.contexts.financials.models import UnknownMetricError
+from edgar_mcp.contexts.financials.periods import PeriodType
+from edgar_mcp.contexts.financials.periods import Reported
+from edgar_mcp.persistence import Persistence
+from edgar_mcp.shared import seconds_left
 from edgar_mcp.upstream import FrameFact
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
-# A company's figure under a later concept of the alias that is this many times its figure
-# under the first is the whole, and the first a part: a stray fact tagged with the wrong concept.
-_PART_OF_WHOLE = 3
-
-NET_INTEREST_INCOME = INTEREST_INCOME[1]
+# The SEC builds no frame for an IFRS concept.
+_IFRS = "ifrs-full:"
+# A proxy's pay-versus-performance table tags net income in thousands or millions where the
+# 10-K has units, and a frame takes the last figure filed: a later concept's figure that is the
+# first's rescaled answers instead.
+_RESCALED_BY_PROXIES = frozenset(METRIC_ALIASES["net_income"])
+# Two figures this close are one, rounded.
+_SAME_FIGURE = 0.001
+# Checking stops with this many seconds of the call left, so the answer still arrives in time.
+_SECONDS_KEPT = 3.0
+_PERIOD = re.compile(r"CY(\d{4})(?:Q([1-4]))?(I?)")
 
 
 class Order(StrEnum):
@@ -38,9 +54,24 @@ class Order(StrEnum):
     ASC = "asc"
 
 
+class _Unchecked(StrEnum):
+    NO_LOAD = "as company facts are not loaded yet"
+    NOT_LOADED = "not in the loaded company facts"
+    NO_FIGURE = "with no 10-K, 10-Q, 20-F or 40-F figure for that period"
+    OTHER_UNIT = "whose reports use another unit"
+    OUT_OF_TIME = "left when the time to check ran out"
+
+
 class _Answer(BaseModel):
+    cik: int
+    entity_name: str
     concept: str
-    fact: FrameFact
+    start: date | None
+    end: date
+    val: float
+    accession: str
+    checked: bool = False
+    unchecked: _Unchecked | None = None
 
 
 class RankedValue(BaseModel):
@@ -55,6 +86,7 @@ class RankedValue(BaseModel):
     period_end: date = Field(description="The company's own period's last day, or its date.")
     accession: str = Field(description="The accession number of the filing that reported it.")
     url: str = Field(description="That filing's index page on sec.gov.")
+    checked: bool = Field(description="Whether it is get_financials' figure; false: the frame's.")
 
 
 class MetricAcrossCompaniesResult(BaseModel):
@@ -63,7 +95,7 @@ class MetricAcrossCompaniesResult(BaseModel):
     unit: str = Field(description="The unit of every value, e.g. `USD`.")
     values: list[RankedValue] = Field(description="The companies' figures, in the asked order.")
     companies_reporting: int = Field(
-        description="Companies that reported it, banks left out; `limit` caps `values`."
+        description="Companies the frames hold a figure for; `limit` caps `values`."
     )
     reason: str | None = Field(
         description="`no_data`: no company reported the metric for this period in this unit."
@@ -72,143 +104,361 @@ class MetricAcrossCompaniesResult(BaseModel):
 
 
 async def get_metric_across_companies(
-    *, upstream: Upstream, metric: str, period: str, unit: str, order: Order, limit: int
+    *,
+    upstream: Upstream,
+    persistence: Persistence,
+    metric: str,
+    period: str,
+    unit: str,
+    order: Order,
+    limit: int,
 ) -> MetricAcrossCompaniesResult:
     """The `limit` companies first in `order` by `metric` for the calendar `period`."""
-    concepts = concepts_for(metric)
-    if concepts is None:
+    all_concepts = concepts_for(metric)
+    if all_concepts is None:
         raise UnknownMetricError(metric)
-    fees_only = [concept for concept in concepts if concept in BANK_FEES_ONLY]
-    asked = concepts + ([NET_INTEREST_INCOME] if fees_only and len(concepts) > 1 else [])
-    try:
-        async with asyncio.TaskGroup() as group:
-            requests = [
-                group.create_task(upstream.frame(concept, unit=unit, period=period))
-                for concept in asked
-            ]
-    except* UpstreamError as failures:
-        raise failures.exceptions[0] from None
-    frames = [request.result() for request in requests]
-    by_concept = {
-        concept: {fact.cik: fact for fact in frame.value.data}
-        for concept, frame in zip(asked, frames, strict=True)
-        if frame is not None
-    }
-    interest = by_concept.pop(NET_INTEREST_INCOME, {})
-    answers: dict[int, _Answer] = {}
-    replaced = 0
-    for concept in concepts:
-        for cik, fact in by_concept.get(concept, {}).items():
-            if cik not in answers:
-                answers[cik] = _Answer(concept=concept, fact=fact)
-            elif abs(fact.val) >= _PART_OF_WHOLE * abs(answers[cik].fact.val):
-                answers[cik] = _Answer(concept=concept, fact=fact)
-                replaced += 1
-    banks = [
-        cik
-        for cik, answer in answers.items()
-        if answer.concept in BANK_FEES_ONLY
-        and cik in interest
-        and interest[cik].val > answer.fact.val
-    ]
-    for cik in banks:
-        del answers[cik]
-    ranked = sorted(
-        answers.values(), key=lambda answer: answer.fact.val, reverse=order is Order.DESC
+    concepts = [concept for concept in all_concepts if not concept.startswith(_IFRS)]
+    frames = await _frames(upstream, concepts=concepts, unit=unit, period=period)
+    listed = await listed_companies(upstream=upstream) if frames else {}
+    merged = _merge(concepts, frames, listed=listed.keys())
+    positive_only = order is Order.ASC and holds_parts(concepts)
+    candidates = [answer for answer in merged.answers if not positive_only or answer.val > 0]
+    candidates.sort(key=lambda answer: answer.val, reverse=order is Order.DESC)
+    load = await persistence.company_facts.last_load()
+    walk = await _check_from_the_top(
+        candidates,
+        persistence=persistence if load.loaded_file_modified_at else None,
+        concepts=concepts,
+        period=period,
+        unit=unit,
+        order=order,
+        limit=limit,
+        positive_only=positive_only,
     )
-    listed = await listed_companies(upstream=upstream) if ranked else {}
-    values = [
-        _ranked(rank, answer=answer, metric=metric, listed=listed.get(answer.fact.cik))
-        for rank, answer in enumerate(ranked[:limit], start=1)
-    ]
     return MetricAcrossCompaniesResult(
         metric=metric,
         period=period,
         unit=unit,
-        values=values,
-        companies_reporting=len(answers),
-        reason=None if answers else "no_data",
+        values=[
+            _ranked(rank, answer=answer, metric=metric, listed=listed.get(answer.cik))
+            for rank, answer in enumerate(walk.shown, start=1)
+        ],
+        companies_reporting=len(merged.answers),
+        reason=None if merged.answers else "no_data",
         notes=_notes(
             _Counts(
                 period=period,
                 unit=unit,
-                by_concept={concept: len(by_concept.get(concept, {})) for concept in concepts},
-                answered={
-                    concept: sum(1 for answer in answers.values() if answer.concept == concept)
-                    for concept in concepts
+                answered=merged.answered,
+                wholes=merged.wholes,
+                rescaled=merged.rescaled,
+                repeats=merged.repeats,
+                not_positive=len(merged.answers) - len(candidates) + walk.not_positive,
+                corrected=walk.corrected,
+                lenders=walk.lenders,
+                unchecked={
+                    reason: sum(1 for answer in walk.shown if answer.unchecked is reason)
+                    for reason in _Unchecked
                 },
-                replaced=replaced,
-                banks=len(banks),
                 filing_open=_filings_still_open(period, today=datetime.now(UTC).date()),
             )
         ),
     )
 
 
-def _ranked(rank: int, *, answer: _Answer, metric: str, listed: CompanyRef | None) -> RankedValue:
-    fact = answer.fact
-    company = listed or CompanyRef(cik=fact.cik, name=fact.entity_name, ticker=None)
-    period = (
-        f"{fact.start.isoformat()} to {fact.end.isoformat()}"
-        if fact.start
-        else f"at {fact.end.isoformat()}"
+async def _frames(
+    upstream: Upstream, *, concepts: list[str], unit: str, period: str
+) -> dict[str, dict[int, FrameFact]]:
+    try:
+        async with asyncio.TaskGroup() as group:
+            requests = [
+                group.create_task(upstream.frame(concept, unit=unit, period=period))
+                for concept in concepts
+            ]
+    except* UpstreamError as failures:
+        raise failures.exceptions[0] from None
+    return {
+        concept: {fact.cik: fact for fact in frame.value.data}
+        for concept, request in zip(concepts, requests, strict=True)
+        if (frame := request.result()) is not None
+    }
+
+
+class _Merged(BaseModel):
+    answers: list[_Answer]
+    # By concept, how many companies it answered for.
+    answered: dict[str, int]
+    # Companies whose first concept held a part of a later one's figure.
+    wholes: int
+    # Companies whose first concept's net income was a later one's in the wrong scale.
+    rescaled: int
+    # Subsidiaries filing with their parent, under whose name the frames repeat its figure.
+    repeats: int
+
+
+def _merge(
+    concepts: list[str], frames: dict[str, dict[int, FrameFact]], *, listed: Collection[int]
+) -> _Merged:
+    """Per company, the first concept's figure, or a later one's that is its whole or rescaled."""
+    parts = holds_parts(concepts)
+    rescaled_by_proxies = len(concepts) > 1 and _RESCALED_BY_PROXIES.issuperset(concepts)
+    answers: dict[int, _Answer] = {}
+    wholes: set[int] = set()
+    rescaled: set[int] = set()
+    for concept in concepts:
+        for cik, fact in frames.get(concept, {}).items():
+            first = answers.get(cik)
+            if first is not None and parts and is_whole_of(first.val, fact.val):
+                wholes.add(cik)
+            elif first is not None and rescaled_by_proxies and is_scale_slip(first.val, fact.val):
+                rescaled.add(cik)
+            elif first is not None:
+                continue
+            answers[cik] = _Answer(
+                cik=cik,
+                entity_name=fact.entity_name,
+                concept=concept,
+                start=fact.start,
+                end=fact.end,
+                val=fact.val,
+                accession=fact.accn,
+            )
+    by_figure: dict[tuple[str, date, float], list[_Answer]] = {}
+    for answer in answers.values():
+        by_figure.setdefault((answer.entity_name.casefold(), answer.end, answer.val), []).append(
+            answer
+        )
+    # The parent is the listed one, or the one whose filings carry its own CIK.
+    kept = [
+        min(same, key=lambda answer: (answer.cik not in listed, not _files_itself(answer)))
+        for same in by_figure.values()
+    ]
+    return _Merged(
+        answers=kept,
+        repeats=len(answers) - len(kept),
+        answered={
+            concept: sum(1 for answer in kept if answer.concept == concept) for concept in concepts
+        },
+        wholes=len(wholes),
+        rescaled=len(rescaled),
     )
-    folder = fact.accn.replace("-", "")
+
+
+def _files_itself(answer: _Answer) -> bool:
+    return int(answer.accession.partition("-")[0]) == answer.cik
+
+
+class _Walk(BaseModel):
+    shown: list[_Answer]
+    corrected: int
+    lenders: int
+    not_positive: int
+
+
+async def _check_from_the_top(
+    candidates: list[_Answer],
+    *,
+    persistence: Persistence | None,
+    concepts: list[str],
+    period: str,
+    unit: str,
+    order: Order,
+    limit: int,
+    positive_only: bool,
+) -> _Walk:
+    """The first `limit` candidates, each replaced by get_financials' figure: README, "Checked".
+
+    A figure that changes goes back into the order, so the walk goes on down until `limit` hold.
+    """
+    sign = -1 if order is Order.DESC else 1
+    # Sorted already, so a heap; the index breaks ties and finds the next bodies to read.
+    heap = [(sign * answer.val, index, answer) for index, answer in enumerate(candidates)]
+    bodies: dict[int, bytes] = {}
+    read_up_to = 0
+    shown: list[_Answer] = []
+    corrected = lenders = not_positive = 0
+    while heap and len(shown) < limit:
+        _, index, answer = heapq.heappop(heap)
+        if answer.checked or answer.unchecked:
+            shown.append(answer)
+            continue
+        if persistence is None:
+            shown.append(answer.model_copy(update={"unchecked": _Unchecked.NO_LOAD}))
+            continue
+        if (left := seconds_left()) is not None and left < _SECONDS_KEPT:
+            shown.append(answer.model_copy(update={"unchecked": _Unchecked.OUT_OF_TIME}))
+            continue
+        if index >= read_up_to:
+            read_up_to = index + limit
+            batch = [candidate.cik for candidate in candidates[index:read_up_to]]
+            bodies |= await persistence.company_facts.bodies(batch)
+        body = bodies.pop(answer.cik, None)
+        if body is None:
+            shown.append(answer.model_copy(update={"unchecked": _Unchecked.NOT_LOADED}))
+            continue
+        check = await asyncio.to_thread(
+            _check, body, answer=answer, concepts=concepts, period=period, unit=unit
+        )
+        if check.lender:
+            lenders += 1
+        elif positive_only and check.answer.val <= 0:
+            not_positive += 1
+        elif check.answer.checked and not math.isclose(
+            check.answer.val, answer.val, rel_tol=_SAME_FIGURE
+        ):
+            corrected += 1
+            heapq.heappush(heap, (sign * check.answer.val, index, check.answer))
+        else:
+            shown.append(check.answer)
+    return _Walk(shown=shown, corrected=corrected, lenders=lenders, not_positive=not_positive)
+
+
+class _Check(BaseModel):
+    answer: _Answer
+    lender: bool = False
+
+
+def _check(body: bytes, *, answer: _Answer, concepts: list[str], period: str, unit: str) -> _Check:
+    """`answer` as get_financials gives it for the same fiscal period. Parses: a worker thread."""
+    facts = parse_company_facts(body)
+    match = _PERIOD.fullmatch(period)
+    assert match, f"Unexpected calendar period {period}"
+    if match[3]:
+        # An instant is at a quarter's end, or at a year's for a company that files no 10-Qs.
+        period_types = [PeriodType.QUARTERLY, PeriodType.ANNUAL]
+    else:
+        period_types = [PeriodType.QUARTERLY if match[2] else PeriodType.ANNUAL]
+    for period_type in period_types:
+        picked = period_figure(facts, concepts=concepts, period_type=period_type, end=answer.end)
+        if picked is None:
+            continue
+        if picked.lender:
+            return _Check(answer=answer, lender=True)
+        if picked.figure is None:
+            break
+        if picked.figure.unit.casefold() != unit.casefold():
+            return _Check(answer=answer.model_copy(update={"unchecked": _Unchecked.OTHER_UNIT}))
+        return _Check(answer=_from_figure(answer, picked.figure))
+    return _Check(answer=answer.model_copy(update={"unchecked": _Unchecked.NO_FIGURE}))
+
+
+def _from_figure(answer: _Answer, figure: Reported) -> _Answer:
+    return answer.model_copy(
+        update={
+            "concept": figure.concept,
+            "start": figure.fact.start,
+            "end": figure.fact.end,
+            "val": figure.fact.val,
+            "accession": figure.fact.accn,
+            "checked": True,
+        }
+    )
+
+
+def _ranked(rank: int, *, answer: _Answer, metric: str, listed: CompanyRef | None) -> RankedValue:
+    company = listed or CompanyRef(cik=answer.cik, name=answer.entity_name, ticker=None)
+    period = (
+        f"{answer.start.isoformat()} to {answer.end.isoformat()}"
+        if answer.start
+        else f"at {answer.end.isoformat()}"
+    )
+    folder = answer.accession.replace("-", "")
     return RankedValue(
         title=f"{company.name} {metric}, {period}",
         rank=rank,
         company=company,
         concept=answer.concept,
-        value=fact.val,
-        period_start=fact.start,
-        period_end=fact.end,
-        accession=fact.accn,
-        url=f"https://www.sec.gov/Archives/edgar/data/{fact.cik}/{folder}/{fact.accn}-index.htm",
+        value=answer.val,
+        period_start=answer.start,
+        period_end=answer.end,
+        accession=answer.accession,
+        url=f"https://www.sec.gov/Archives/edgar/data/{answer.cik}/{folder}/"
+        f"{answer.accession}-index.htm",
+        checked=answer.checked,
     )
 
 
 class _Counts(BaseModel):
     period: str
     unit: str
-    by_concept: dict[str, int]
     answered: dict[str, int]
-    replaced: int
-    banks: int
+    wholes: int
+    rescaled: int
+    repeats: int
+    not_positive: int
+    corrected: int
+    lenders: int
+    unchecked: dict[_Unchecked, int]
     filing_open: bool
 
 
 def _notes(counts: _Counts) -> list[str]:
-    if not any(counts.by_concept.values()):
+    us_gaap_only = (
+        "Frames hold US GAAP filers only: an IFRS filer, such as Shell or BP, is missing; "
+        "get_financials gives its figures."
+    )
+    if not any(counts.answered.values()):
         return [
             f"No company reported it for {counts.period} in {counts.unit}. A balance-sheet "
             "figure is at an instant: ask for a period ending in `I`, such as `CY2025Q4I`; a "
             "flow is over a period, such as `CY2025` or `CY2025Q3`. find_metrics with a company "
-            "shows its units."
+            "shows its units.",
+            us_gaap_only,
         ]
     notes = [
         f"The SEC fits each company's own period to {counts.period}: a fiscal year ending from "
         "late June of that year to late June of the next counts, so the figures mix periods "
         "ending in different months. Each value's period_start and period_end are the "
         "company's own.",
-        "Answered by "
+        "The frames answered by "
         + "; ".join(
             f"{concept} for {count} companies"
             for concept, count in counts.answered.items()
             if count
         )
         + ". Per company, the first of these concepts that it reported answers.",
+        us_gaap_only,
     ]
-    if counts.replaced:
+    if counts.wholes:
         notes.append(
-            f"For {_companies(counts.replaced)}, a later concept's figure at least "
-            f"{_PART_OF_WHOLE} times the first's answers instead: the first held a part, tagged "
-            "with the wrong concept."
+            f"For {_companies(counts.wholes)}, a later concept's revenue at least 3 times the "
+            "first's answers instead: the first held a part, such as one segment's."
         )
-    if counts.banks:
+    if counts.rescaled:
         notes.append(
-            f"Left out as banks and others whose interest income exceeds contract revenue: "
-            f"{_companies(counts.banks)}."
+            f"For {_companies(counts.rescaled)}, a later concept answers instead of a net income "
+            "a thousand or a million times off, as a proxy statement tags it."
         )
+    if counts.repeats:
+        notes.append(
+            "Left out as repeating another company's figure under its name, as a subsidiary "
+            f"filing with its parent does: {_companies(counts.repeats)}."
+        )
+    if counts.not_positive:
+        notes.append(
+            f"Left out as their revenue is zero or negative: {_companies(counts.not_positive)}."
+        )
+    notes.append(
+        "A frame holds the last figure filed for each period, sometimes from a proxy or "
+        "registration statement and a thousand times off. So each figure shown with `checked` "
+        "is the one get_financials takes from the company's 10-K, 10-Q, 20-F or 40-F; the "
+        "figures further down are not checked, so a company whose frame figure is too small "
+        "can be missing."
+    )
+    if counts.corrected:
+        notes.append(
+            f"For {_companies(counts.corrected)}, that figure differed from the frame's and took "
+            "its place in the order."
+        )
+    if counts.lenders:
+        notes.append(
+            "Left out as banks and others whose contract revenue leaves out their interest "
+            f"income, as get_financials judges them: {_companies(counts.lenders)}."
+        )
+    if unchecked := [
+        f"{_companies(count)} {reason.value}" for reason, count in counts.unchecked.items() if count
+    ]:
+        notes.append(f"Shown as the frame has it, not checked: {'; '.join(unchecked)}.")
     if counts.filing_open:
         notes.append(
             f"Filings for {counts.period} are still due, so companies that have not filed yet "
@@ -218,7 +468,7 @@ def _notes(counts: _Counts) -> list[str]:
 
 
 def _filings_still_open(period: str, *, today: date) -> bool:
-    match = re.fullmatch(r"CY(\d{4})(?:Q([1-4]))?I?", period)
+    match = _PERIOD.fullmatch(period)
     assert match, f"Unexpected calendar period {period}"
     year, quarter = int(match[1]), match[2]
     if quarter is None:

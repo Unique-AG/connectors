@@ -8,7 +8,9 @@ from pydantic import Field
 from pydantic import StringConstraints
 
 from edgar_mcp import contexts
+from edgar_mcp.mcp.dependencies import get_persistence
 from edgar_mcp.mcp.dependencies import get_upstream
+from edgar_mcp.persistence import Persistence
 from edgar_mcp.upstream import Upstream
 
 
@@ -38,11 +40,18 @@ async def get_metric_across_companies(
     ] = contexts.Order.DESC,
     limit: Annotated[int, Field(ge=1, le=100, description="How many companies to return.")] = 20,
     upstream: Upstream = Depends(get_upstream),
+    persistence: Persistence = Depends(get_persistence),
 ) -> contexts.MetricAcrossCompaniesResult:
-    """Rank companies by a metric for a calendar period; one company over time is get_financials."""
+    """Rank US GAAP filers by a metric for a calendar period; for one company, get_financials."""
     try:
         return await contexts.get_metric_across_companies(
-            upstream=upstream, metric=metric, period=period, unit=unit, order=order, limit=limit
+            upstream=upstream,
+            persistence=persistence,
+            metric=metric,
+            period=period,
+            unit=unit,
+            order=order,
+            limit=limit,
         )
     except contexts.UnknownMetricError as error:
         raise ToolError(str(error)) from None

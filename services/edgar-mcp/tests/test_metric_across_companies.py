@@ -1,22 +1,43 @@
 from collections.abc import Mapping
 from datetime import date
+from datetime import datetime
+from datetime import UTC
 
 from fastmcp.exceptions import ToolError
 import pytest
 
 from edgar_mcp.contexts import MetricAcrossCompaniesResult
 from edgar_mcp.contexts.financials.across_companies import _filings_still_open
+from edgar_mcp.persistence import CompanyFactsLoad
+from edgar_mcp.persistence import Persistence
 from tests.conftest import CallTool
+from tests.fake_facts import apple_facts
+from tests.fake_facts import concept
+from tests.fake_facts import entry
+from tests.fake_facts import fact
 from tests.fake_sec import FakeSec
+from tests.offline_server import FakeCompanyFactsStore
 
 FRAMES = "https://data.sec.gov/api/xbrl/frames"
 APPLE = {"accn": "0000320193-25-000079", "cik": 320193, "entityName": "Apple Inc."}
+# The 10-K that last reported Apple's fiscal 2025, as get_financials links it.
+APPLE_LATEST_10_K = "0000320193-26-000026"
 MICROSOFT = {"accn": "0000950170-25-100235", "cik": 789019, "entityName": "MICROSOFT CORP"}
 # A railroad that tagged one segment's revenue as its total.
 RAILROAD = {"accn": "0000934612-26-000004", "cik": 934612, "entityName": "Northwind Rail LLC"}
-BANK = {"accn": "0001341317-26-000011", "cik": 1341317, "entityName": "Bridgewater Bancshares Inc"}
+BANK_10_K = "0001341317-26-000011"
+BANK = {"accn": BANK_10_K, "cik": 1341317, "entityName": "Bridgewater Bancshares Inc"}
 FISCAL_2025 = {"start": "2024-09-29", "end": "2025-09-27"}
 CALENDAR_2025 = {"start": "2025-01-01", "end": "2025-12-31"}
+
+
+@pytest.fixture(autouse=True)
+def loaded(persistence: Persistence) -> FakeCompanyFactsStore:
+    store = persistence.company_facts
+    assert isinstance(store, FakeCompanyFactsStore)
+    store.entries = {320193: entry(320193, apple_facts())}
+    store.load = CompanyFactsLoad(loaded_file_modified_at=datetime(2026, 11, 28, 6, 12, tzinfo=UTC))
+    return store
 
 
 def frame(*facts: Mapping[str, object]) -> dict[str, object]:
@@ -29,6 +50,14 @@ def serve(sec: FakeSec, concept: str, body: dict[str, object], *, unit: str = "U
 
 def ranked(result: dict[str, object]) -> MetricAcrossCompaniesResult:
     return MetricAcrossCompaniesResult.model_validate(result)
+
+
+def rows(result: MetricAcrossCompaniesResult) -> list[tuple[str, float, bool]]:
+    return [(row.company.name, row.value, row.checked) for row in result.values]
+
+
+def has_note(result: MetricAcrossCompaniesResult, start: str) -> bool:
+    return any(note.startswith(start) for note in result.notes)
 
 
 async def test_ranks_companies_by_an_alias_answered_per_company(
@@ -66,39 +95,62 @@ async def test_ranks_companies_by_an_alias_answered_per_company(
     assert apple.company.ticker == "AAPL"
     assert apple.title == "Apple Inc. revenue, 2024-09-29 to 2025-09-27"
     assert apple.url == (
-        "https://www.sec.gov/Archives/edgar/data/320193/000032019325000079/"
-        "0000320193-25-000079-index.htm"
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/"
+        "0000320193-26-000026-index.htm"
     )
-    assert any("fits each company's own period to CY2025" in note for note in result.notes)
-    assert any(note.startswith("For 1 company, a later concept") for note in result.notes)
+    assert has_note(result, "The SEC fits each company's own period to CY2025")
+    assert has_note(result, "For 1 company, a later concept's revenue at least 3 times")
 
 
-async def test_ranks_the_smallest_first_when_asked(call_tool: CallTool, sec: FakeSec) -> None:
+async def test_takes_the_10_k_figure_in_place_of_a_proxys_and_ranks_by_it(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    proxy = {"accn": "0000320193-26-000011", "cik": 320193, "entityName": "Apple Inc."}
     serve(
         sec,
         "Revenues",
         frame(
-            MICROSOFT | CALENDAR_2025 | {"val": 305_453_000_000},
-            APPLE | FISCAL_2025 | {"val": 416_161_000_000},
+            proxy | FISCAL_2025 | {"val": 416_161_000_000_000},
+            MICROSOFT | CALENDAR_2025 | {"val": 420_000_000_000},
         ),
     )
 
     result = ranked(
-        await call_tool(
-            "get_metric_across_companies",
-            {"metric": "us-gaap:Revenues", "period": "CY2025", "order": "asc"},
-        )
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
     )
 
-    assert [row.company.name for row in result.values] == ["MICROSOFT CORP", "Apple Inc."]
-    assert [url for url in sec.urls() if url.startswith(FRAMES)] == [
-        f"{FRAMES}/us-gaap/Revenues/USD/CY2025.json"
+    assert rows(result) == [
+        ("MICROSOFT CORP", 420_000_000_000, False),
+        ("Apple Inc.", 416_161_000_000, True),
     ]
+    assert result.values[1].accession == APPLE_LATEST_10_K
+    assert has_note(result, "For 1 company, that figure differed from the frame's")
+    assert has_note(
+        result, "Shown as the frame has it, not checked: 1 company not in the loaded company facts"
+    )
 
 
-async def test_leaves_out_a_bank_whose_contract_revenue_is_its_fees(
-    call_tool: CallTool, sec: FakeSec
+async def test_leaves_out_a_company_get_financials_counts_as_a_bank(
+    call_tool: CallTool, sec: FakeSec, loaded: FakeCompanyFactsStore
 ) -> None:
+    filed = "2026-02-20"
+    fees = fact("2025-12-31", 1_660_000_000, BANK_10_K, start="2025-01-01", filed=filed)
+    interest = fact("2025-12-31", 6_950_000_000, BANK_10_K, start="2025-01-01", filed=filed)
+    loaded.entries[1341317] = entry(
+        1341317,
+        {
+            "cik": 1341317,
+            "entityName": "Bridgewater Bancshares Inc",
+            "facts": {
+                "us-gaap": {
+                    "RevenueFromContractWithCustomerExcludingAssessedTax": concept(
+                        "Fees", "USD", [fees]
+                    ),
+                    "InterestIncomeExpenseNet": concept("Net interest income", "USD", [interest]),
+                }
+            },
+        },
+    )
     serve(
         sec,
         "RevenueFromContractWithCustomerExcludingAssessedTax",
@@ -107,19 +159,128 @@ async def test_leaves_out_a_bank_whose_contract_revenue_is_its_fees(
             BANK | CALENDAR_2025 | {"val": 1_660_000_000},
         ),
     )
-    serve(sec, "InterestIncomeExpenseNet", frame(BANK | CALENDAR_2025 | {"val": 6_950_000_000}))
 
     result = ranked(
         await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
     )
 
-    assert [row.company.name for row in result.values] == ["Apple Inc."]
-    assert any(
-        note.startswith(
-            "Left out as banks and others whose interest income exceeds contract revenue: 1 company"
+    assert rows(result) == [("Apple Inc.", 416_161_000_000, True)]
+    assert has_note(result, "Left out as banks and others whose contract revenue leaves out")
+    assert f"{FRAMES}/us-gaap/InterestIncomeExpenseNet/USD/CY2025.json" not in sec.urls()
+
+
+async def test_ranks_net_interest_income_when_asked_for_it(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, "InterestIncomeExpenseNet", frame(BANK | CALENDAR_2025 | {"val": 6_950_000_000}))
+
+    result = ranked(
+        await call_tool(
+            "get_metric_across_companies",
+            {"metric": "us-gaap:InterestIncomeExpenseNet", "period": "CY2025"},
         )
-        for note in result.notes
     )
+
+    assert rows(result) == [("Bridgewater Bancshares Inc", 6_950_000_000, False)]
+    assert result.reason is None
+
+
+async def test_leaves_out_a_subsidiary_repeating_its_parents_figure(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    subsidiary = APPLE | {"cik": 1999999}
+    serve(
+        sec,
+        "Revenues",
+        frame(
+            subsidiary | FISCAL_2025 | {"val": 416_161_000_000},
+            APPLE | FISCAL_2025 | {"val": 416_161_000_000},
+        ),
+    )
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert [row.company.cik for row in result.values] == [320193]
+    assert result.companies_reporting == 1
+    assert has_note(result, "Left out as repeating another company's figure under its name")
+
+
+async def test_ranks_the_smallest_revenue_first_leaving_out_zero_and_negative_ones(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    fund = {"accn": "0001327068-26-000004", "cik": 1327068, "entityName": "Commodity Fund LP"}
+    shell = {"accn": "0001900001-26-000002", "cik": 1900001, "entityName": "Blank Check Corp"}
+    serve(
+        sec,
+        "Revenues",
+        frame(
+            MICROSOFT | CALENDAR_2025 | {"val": 305_453_000_000},
+            APPLE | FISCAL_2025 | {"val": 416_161_000_000},
+            fund | CALENDAR_2025 | {"val": -56_200_000},
+            shell | CALENDAR_2025 | {"val": 0},
+        ),
+    )
+
+    result = ranked(
+        await call_tool(
+            "get_metric_across_companies",
+            {"metric": "revenue", "period": "CY2025", "order": "asc"},
+        )
+    )
+
+    assert [row.company.name for row in result.values] == ["MICROSOFT CORP", "Apple Inc."]
+    assert has_note(result, "Left out as their revenue is zero or negative: 2 companies")
+
+
+async def test_reads_no_ifrs_frame_and_says_ifrs_filers_are_missing(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, "Revenues", frame(APPLE | FISCAL_2025 | {"val": 416_161_000_000}))
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert not [url for url in sec.urls() if "/ifrs-full/" in url]
+    assert has_note(result, "Frames hold US GAAP filers only")
+
+
+async def test_takes_a_later_net_income_when_the_first_is_a_thousand_times_off(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, "NetIncomeLoss", frame(MICROSOFT | CALENDAR_2025 | {"val": 4_433}))
+    serve(
+        sec,
+        "NetIncomeLossAvailableToCommonStockholdersBasic",
+        frame(MICROSOFT | CALENDAR_2025 | {"val": 4_426_000_000}),
+    )
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "net_income", "period": "CY2025"})
+    )
+
+    assert [row.value for row in result.values] == [4_426_000_000]
+    assert has_note(result, "For 1 company, a later concept answers instead of a net income")
+
+
+async def test_keeps_the_first_revenue_when_a_later_one_is_it_a_thousand_times_over(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, "Revenues", frame(RAILROAD | CALENDAR_2025 | {"val": 103_536_000}))
+    serve(
+        sec,
+        "RevenueFromContractWithCustomerExcludingAssessedTax",
+        frame(RAILROAD | CALENDAR_2025 | {"val": 103_536_000_000}),
+    )
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert [row.value for row in result.values] == [103_536_000]
+    assert not has_note(result, "For 1 company, a later concept's revenue")
 
 
 async def test_names_a_listed_company_as_the_sec_ticker_file_does(
@@ -134,6 +295,45 @@ async def test_names_a_listed_company_as_the_sec_ticker_file_does(
 
     assert result.values[0].company.name == "Apple Inc."
     assert result.values[0].title.startswith("Apple Inc. revenue,")
+
+
+async def test_shows_the_frames_figures_unchecked_before_the_first_load(
+    call_tool: CallTool, sec: FakeSec, loaded: FakeCompanyFactsStore
+) -> None:
+    loaded.load = CompanyFactsLoad()
+    serve(sec, "Revenues", frame(APPLE | FISCAL_2025 | {"val": 416_161_000_000}))
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert rows(result) == [("Apple Inc.", 416_161_000_000, False)]
+    assert result.values[0].accession == APPLE["accn"]
+    assert has_note(result, "Shown as the frame has it, not checked: 1 company as company facts")
+
+
+async def test_stops_checking_when_the_call_is_nearly_out_of_time(
+    call_tool: CallTool, sec: FakeSec, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    serve(sec, "Revenues", frame(APPLE | FISCAL_2025 | {"val": 416_161_000_000}))
+    monkeypatch.setattr("edgar_mcp.contexts.financials.across_companies.seconds_left", lambda: 1.0)
+
+    result = ranked(
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
+    )
+
+    assert rows(result) == [("Apple Inc.", 416_161_000_000, False)]
+    assert has_note(result, "Shown as the frame has it, not checked: 1 company left when the time")
+
+
+async def test_fails_with_the_secs_error_when_one_frame_fails(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(sec, "Revenues", frame(APPLE | FISCAL_2025 | {"val": 416_161_000_000}))
+    serve(sec, "RevenuesNetOfInterestExpense", {"data": "not a list"})
+
+    with pytest.raises(ToolError, match="Unexpected answer from the SEC"):
+        await call_tool("get_metric_across_companies", {"metric": "revenue", "period": "CY2025"})
 
 
 async def test_reads_per_share_figures_from_their_frame(call_tool: CallTool, sec: FakeSec) -> None:
@@ -151,7 +351,7 @@ async def test_reads_per_share_figures_from_their_frame(call_tool: CallTool, sec
         )
     )
 
-    assert [row.value for row in result.values] == [7.46]
+    assert rows(result) == [("Apple Inc.", 7.46, True)]
 
 
 async def test_says_when_no_company_reported_it(call_tool: CallTool, sec: FakeSec) -> None:

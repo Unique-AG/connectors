@@ -222,12 +222,33 @@ metrics, which keeps an answer near 80 kB. Each company's JSON is parsed in a wo
 ### How get_metric_across_companies picks a figure
 
 The SEC's frames hold one concept's figure for every company for a calendar period. An alias reads
-one frame per concept, and per company the first of its concepts answers.
+one frame per US GAAP concept: the SEC builds none for IFRS concepts, so IFRS filers are missing,
+and the notes say to use `get_financials` for them. Per company, the first of the alias's concepts
+answers, as in `get_financials`, except:
 
-- **Part tagged as the whole**: a later concept's figure at least 3 times the first's answers
-  instead, since the first is a part tagged with the wrong concept.
-- **Banks and others**: a company whose answer is a contract-revenue concept that covers fees
-  alone, and whose net interest income is larger, is left out, and the note counts them.
+- **Part tagged as the whole**: for `revenue`, the same rule as `get_financials` (see "Which concept
+  answers").
+- **Net income rescaled**: a later concept's net income that is the first's times 1,000 or
+  1,000,000, within 1%, answers instead. A proxy statement's pay-versus-performance table tags net
+  income in thousands or millions where the 10-K has units, and a frame takes the last figure filed.
+- **Repeated figures**: a subsidiary that files with its parent gets the parent's figure under the
+  parent's name in the frame. Of the companies with the same name, date and figure, the listed one,
+  or else the one whose filings carry its own CIK, is kept.
+
+**Checked.** A frame holds the last figure filed for each period, from any form: 1,786 of 5,734
+net incomes for 2025 come from proxy statements, some a thousand times off (Medline at $1.157
+trillion). So from the top of the order down, each company's figure is replaced by the one
+`get_financials` takes from its loaded company facts for the same fiscal period, its 10-K, 10-Q,
+20-F or 40-F, and carries `checked: true`. A figure that changes goes back into the order, so the
+walk goes on until `limit` figures hold. A company `get_financials` counts as a bank (see
+"Aliases") has no revenue and is left out. A figure stays the frame's, with `checked: false`, when
+company facts are not loaded yet, the company is not in them, they have no figure for that period,
+they are in another unit (a foreign filer's own currency), or fewer than 3 seconds of the call are
+left. Only the figures shown are checked, so a company whose frame figure is too small can be
+missing from the top. On the local data, 100 checked figures take 2 to 3 seconds.
+
+- **Smallest first**: `asc` for `revenue` leaves out zero and negative figures, which a shell
+  company or a fund reports.
 - **Calendar fit**: the SEC fits each company's own fiscal year or quarter to the calendar period,
   so a fiscal year ending from late June of that year to late June of the next counts.
 - **Filings still due**: while a period's filing deadline has not passed, a note says companies that
