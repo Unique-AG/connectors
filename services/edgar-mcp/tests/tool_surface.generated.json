@@ -2669,6 +2669,203 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
+    "description": "Rank US GAAP filers by a metric for a calendar period; for one company, get_financials.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 20,
+          "description": "How many companies to return.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "metric": {
+          "description": "An alias such as `revenue` or `net_income`, or an XBRL concept.",
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "order": {
+          "default": "desc",
+          "description": "`desc` for the largest first, `asc` for the smallest.",
+          "enum": [
+            "desc",
+            "asc"
+          ],
+          "type": "string"
+        },
+        "period": {
+          "description": "`CY2025` or `CY2025Q3` for a flow, `CY2025Q4I` for a balance.",
+          "pattern": "^CY\\d{4}(Q[1-4]I?)?$",
+          "type": "string"
+        },
+        "unit": {
+          "default": "USD",
+          "description": "`USD`, or `USD/shares` for per-share figures, or `shares`.",
+          "pattern": "^[A-Za-z]{1,12}(/[A-Za-z]{1,12})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "metric",
+        "period"
+      ],
+      "type": "object"
+    },
+    "name": "get_metric_across_companies",
+    "outputSchema": {
+      "properties": {
+        "companies_reporting": {
+          "description": "Companies the frames hold a figure for; `limit` caps `values`.",
+          "type": "integer"
+        },
+        "metric": {
+          "description": "The metric as asked for.",
+          "type": "string"
+        },
+        "notes": {
+          "description": "How to read the figures.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "period": {
+          "description": "The calendar period as asked for, e.g. `CY2025`.",
+          "type": "string"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`no_data`: no company reported the metric for this period in this unit."
+        },
+        "unit": {
+          "description": "The unit of every value, e.g. `USD`.",
+          "type": "string"
+        },
+        "values": {
+          "description": "The companies' figures, in the asked order.",
+          "items": {
+            "properties": {
+              "accession": {
+                "description": "The accession number of the filing that reported it.",
+                "type": "string"
+              },
+              "checked": {
+                "description": "Whether it is get_financials' figure; false: the frame's.",
+                "type": "boolean"
+              },
+              "company": {
+                "description": "The company.",
+                "properties": {
+                  "cik": {
+                    "description": "The SEC's Central Index Key, e.g. 320193 for Apple.",
+                    "type": "integer"
+                  },
+                  "name": {
+                    "description": "The name the SEC has on file, e.g. `Apple Inc.`.",
+                    "type": "string"
+                  },
+                  "ticker": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Its main listed ticker, e.g. `AAPL`; null for a filer without one."
+                  }
+                },
+                "required": [
+                  "cik",
+                  "name",
+                  "ticker"
+                ],
+                "type": "object"
+              },
+              "concept": {
+                "description": "The XBRL concept that answered, e.g. `us-gaap:Revenues`.",
+                "type": "string"
+              },
+              "period_end": {
+                "description": "The company's own period's last day, or its date.",
+                "format": "date",
+                "type": "string"
+              },
+              "period_start": {
+                "anyOf": [
+                  {
+                    "format": "date",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The company's own period's start; null at a date."
+              },
+              "rank": {
+                "description": "1 for the first in the asked order.",
+                "type": "integer"
+              },
+              "title": {
+                "description": "`Apple Inc. revenue, 2024-09-29 to 2025-09-27`.",
+                "type": "string"
+              },
+              "url": {
+                "description": "That filing's index page on sec.gov.",
+                "type": "string"
+              },
+              "value": {
+                "description": "In `unit`, unscaled: 478834000000 is $478.8B.",
+                "type": "number"
+              }
+            },
+            "required": [
+              "title",
+              "rank",
+              "company",
+              "concept",
+              "value",
+              "period_start",
+              "period_end",
+              "accession",
+              "url",
+              "checked"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "metric",
+        "period",
+        "unit",
+        "values",
+        "companies_reporting",
+        "reason",
+        "notes"
+      ],
+      "type": "object"
+    },
+    "title": "Get Metric Across Companies"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
     "description": "List a company's SEC filings, newest first, with form, dates, 8-K items and sec.gov links.",
     "inputSchema": {
       "additionalProperties": false,

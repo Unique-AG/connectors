@@ -1,6 +1,7 @@
 import re
 
 from edgar_mcp.contexts.companies.models import CompanyNotFoundError
+from edgar_mcp.contexts.companies.models import CompanyRef
 from edgar_mcp.upstream import FundTicker
 from edgar_mcp.upstream import Upstream
 
@@ -38,6 +39,15 @@ async def main_tickers(*, upstream: Upstream) -> dict[int, str]:
     for entry in (await upstream.company_tickers()).value:
         first.setdefault(entry.cik, entry.ticker)
     return first
+
+
+async def listed_companies(*, upstream: Upstream) -> dict[int, CompanyRef]:
+    """Each listed company as the SEC's ticker file names it, with its first ticker."""
+    listed: dict[int, CompanyRef] = {}
+    for entry in (await upstream.company_tickers()).value:
+        if entry.cik not in listed:
+            listed[entry.cik] = CompanyRef(cik=entry.cik, name=entry.title, ticker=entry.ticker)
+    return listed
 
 
 def normalize_ticker(ticker: str) -> str:

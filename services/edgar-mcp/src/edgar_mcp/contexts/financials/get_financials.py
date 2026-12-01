@@ -243,6 +243,35 @@ def _company_financials(request: _Request) -> _Answer:
     return answer
 
 
+class PeriodFigure(BaseModel):
+    """get_financials' figure for one fiscal period of a company, or why it has none."""
+
+    figure: Reported | None
+    # Contract revenue covers its fees alone, so `revenue` has no figure: README, "Aliases".
+    lender: bool
+
+
+def period_figure(
+    facts: CompanyFactsJson, *, concepts: list[str], period_type: PeriodType, end: date
+) -> PeriodFigure | None:
+    """The figure get_financials gives for the fiscal period ending `end`, if one ends then."""
+    history = fiscal_periods(facts, period_type=period_type)
+    index = next((index for index, period in enumerate(history) if period.end == end), None)
+    if index is None:
+        return None
+    targets = history[index : index + 1]
+    lender = _is_lender(facts, history=history, targets=targets, period_type=period_type)
+    if lender and len(concepts) > 1:
+        concepts = [concept for concept in concepts if concept not in BANK_FEES_ONLY]
+    reported = _figures(
+        facts, concepts=concepts, period_type=period_type, history=history, count=index + 1
+    )
+    figure = reported.get(end)
+    if figure is not None and _disagreeing([figure], splits=_splits(facts)).held:
+        return PeriodFigure(figure=None, lender=False)
+    return PeriodFigure(figure=figure, lender=lender and figure is None)
+
+
 _PERIOD_WORDS = {
     PeriodType.ANNUAL: "fiscal years",
     PeriodType.QUARTERLY: "fiscal quarters",
@@ -285,14 +314,8 @@ def _hold_back(
     words: str,
 ) -> _HeldBack:
     """The derived figures whose parts disagree, as `missing`, and the rest: README, "Derived"."""
-    restated = [figure for figure in chosen if figure.restated]
-    across: dict[_Split, list[Reported]] = {}
-    for figure in chosen:
-        if figure.restated or "/shares" not in figure.unit or not figure.parts:
-            continue
-        filed = [part.filed for part in figure.parts]
-        if split := next((s for s in splits if s.between(min(filed), max(filed))), None):
-            across.setdefault(split, []).append(figure)
+    disagreeing = _disagreeing(chosen, splits=splits)
+    restated, across = disagreeing.restated, disagreeing.across
     missing: list[Missing] = []
     if restated:
         missing.append(
@@ -320,7 +343,7 @@ def _hold_back(
                 "last reported.",
             )
         )
-    held = {id(figure) for figures in [restated, *across.values()] for figure in figures}
+    held = {id(figure) for figure in disagreeing.held}
     return _HeldBack(
         served=[figure for figure in chosen if id(figure) not in held], missing=missing
     )
@@ -329,6 +352,29 @@ def _hold_back(
 class _HeldBack(BaseModel):
     served: list[Reported]
     missing: list[Missing]
+
+
+class _Disagreeing(BaseModel):
+    """Derived figures whose parts disagree: one restated after the other, or across a split."""
+
+    restated: list[Reported]
+    across: dict[_Split, list[Reported]]
+
+    @property
+    def held(self) -> list[Reported]:
+        return [*self.restated, *(figure for figures in self.across.values() for figure in figures)]
+
+
+def _disagreeing(chosen: list[Reported], *, splits: list[_Split]) -> _Disagreeing:
+    restated = [figure for figure in chosen if figure.restated]
+    across: dict[_Split, list[Reported]] = {}
+    for figure in chosen:
+        if figure.restated or "/shares" not in figure.unit or not figure.parts:
+            continue
+        filed = [part.filed for part in figure.parts]
+        if split := next((s for s in splits if s.between(min(filed), max(filed))), None):
+            across.setdefault(split, []).append(figure)
+    return _Disagreeing(restated=restated, across=across)
 
 
 def _figures(

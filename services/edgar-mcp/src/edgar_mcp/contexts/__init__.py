@@ -18,7 +18,10 @@ from edgar_mcp.contexts.filings import ListFilingsResult
 from edgar_mcp.contexts.financials import find_metrics
 from edgar_mcp.contexts.financials import FindMetricsResult
 from edgar_mcp.contexts.financials import get_financials
+from edgar_mcp.contexts.financials import get_metric_across_companies
 from edgar_mcp.contexts.financials import GetFinancialsResult
+from edgar_mcp.contexts.financials import MetricAcrossCompaniesResult
+from edgar_mcp.contexts.financials import Order
 from edgar_mcp.contexts.financials import PeriodType
 from edgar_mcp.contexts.financials import Statement
 from edgar_mcp.contexts.financials import TooManyValuesError
@@ -56,7 +59,9 @@ __all__ = [
     "InvalidPeriodError",
     "ListFilingsResult",
     "MixedFormsError",
+    "MetricAcrossCompaniesResult",
     "NotReadableError",
+    "Order",
     "PhraseNotSearchableError",
     "PeriodType",
     "SearchFilingsResult",
@@ -72,6 +77,7 @@ __all__ = [
     "get_fund_holdings",
     "get_insider_transactions",
     "get_institutional_holdings",
+    "get_metric_across_companies",
     "keep_company_facts_loaded",
     "list_filings",
     "load_company_facts_when_due",

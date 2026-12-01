@@ -20,6 +20,7 @@ from edgar_mcp.upstream.responses import CompanyTicker
 from edgar_mcp.upstream.responses import EntityHit
 from edgar_mcp.upstream.responses import Fetched
 from edgar_mcp.upstream.responses import FilingColumns
+from edgar_mcp.upstream.responses import FrameFact
 from edgar_mcp.upstream.responses import FundTicker
 from edgar_mcp.upstream.responses import SearchHit
 from edgar_mcp.upstream.responses import SearchPage
@@ -43,6 +44,7 @@ __all__ = [
     "FilingDocument",
     "FilingIndex",
     "FilingReport",
+    "FrameFact",
     "FundTicker",
     "NportHolding",
     "NportReport",

@@ -123,6 +123,13 @@ figures answer every period it has, and the alias's other concepts, in order, fi
 periods it lacks. So a company that moved to another concept is answered across the move, and
 the notes say which concept answered which periods.
 
+**Part tagged as the whole.** For `revenue`, a later concept's figure for the same period, in the
+same unit, that is at least 3 times a positive figure answers instead: the first concept held a
+part, as a railroad that tagged one segment's revenue as `Revenues` (BNSF: $105M against $23.4B
+of contract revenue). A figure 1,000 or 1,000,000 times the first, within 1%, is the same figure
+tagged in the wrong scale, and the first stays. Other aliases' concepts are different measures, not
+parts of one another, so they never swap.
+
 A concept reported in more than one unit is read in its main unit, the one with the latest
 figure, and a period that only has another unit, as when a foreign filer changed currency, is
 answered in that one, with a note.
@@ -211,6 +218,45 @@ two counts as either side.
 One call gives at most 150 figures, companies × metrics × periods, a statement counting as its
 metrics, which keeps an answer near 80 kB. Each company's JSON is parsed in a worker thread: the
 25 largest take about a second.
+
+### How get_metric_across_companies picks a figure
+
+The SEC's frames hold one concept's figure for every company for a calendar period. An alias reads
+one frame per US GAAP concept: the SEC builds none for IFRS concepts, so IFRS filers are missing,
+and the notes say to use `get_financials` for them. Per company, the first of the alias's concepts
+answers, as in `get_financials`, except:
+
+- **Part tagged as the whole**: for `revenue`, the same rule as `get_financials` (see "Which concept
+  answers").
+- **Zero or negative revenue**: for `revenue`, a later concept's positive figure answers instead,
+  as when the first concept holds a stray zero.
+- **Net income rescaled**: a later concept's net income that is the first's times or divided by
+  1,000 or 1,000,000, within 1% inclusive, answers instead. A proxy statement's pay-versus-performance table tags net
+  income in thousands or millions where the 10-K has units, and a frame takes the last figure filed.
+- **Repeated figures**: a subsidiary that files with its parent gets the parent's figure under the
+  parent's name in the frame. Of the companies with the same name, date and figure, the listed one,
+  or else the one whose filings carry its own CIK, is kept.
+
+**Checked.** A frame holds the last figure filed for each period, from any form: 1,786 of 5,734
+net incomes for 2025 come from proxy statements, some a thousand times off (Medline at $1.157
+trillion). So from the top of the order down, each company's figure is replaced by the one
+`get_financials` takes from its loaded company facts for the same fiscal period, its 10-K, 10-Q,
+20-F or 40-F, and carries `checked: true`. A figure that changes goes back into the order, so the
+walk goes on until `limit` figures hold, and they are ranked by their final figures. A company
+`get_financials` counts as a bank (see "Aliases") is left out of a revenue ranking only when no
+revenue is left once its fee-only concepts are set aside; a net-of-interest revenue is checked and
+shown. For any other metric, a bank without a figure stays in, unchecked. A figure stays the frame's, with `checked: false`, when
+company facts are not loaded yet, the company is not in them, they have no figure for that period,
+they are in another unit (a foreign filer's own currency), or fewer than 3 seconds of the call are
+left. Only the figures shown are checked, so a company whose frame figure is too small can be
+missing from the top. On the local data, 100 checked figures take 2 to 3 seconds.
+
+- **Smallest first**: `asc` for `revenue` leaves out zero and negative figures, which a shell
+  company or a fund reports.
+- **Calendar fit**: the SEC fits each company's own fiscal year or quarter to the calendar period,
+  so a fiscal year ending from late June of that year to late June of the next counts.
+- **Filings still due**: while a period's filing deadline has not passed, a note says companies that
+  have not filed yet are missing.
 
 ## get_filing: reading a filing
 
