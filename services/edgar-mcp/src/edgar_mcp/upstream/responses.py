@@ -3,6 +3,7 @@
 from datetime import date
 from typing import Annotated, ClassVar
 
+from pydantic import AfterValidator
 from pydantic import AliasChoices
 from pydantic import AwareDatetime
 from pydantic import BaseModel
@@ -17,6 +18,10 @@ def _empty_as_none(value: object) -> object:
 
 
 OptionalDate = Annotated[date | None, BeforeValidator(_empty_as_none)]
+
+
+def _decimal_only(ciks: list[str]) -> list[str]:
+    return [cik for cik in ciks if cik.isascii() and cik.isdecimal()]
 
 
 class _SecModel(BaseModel):
@@ -101,7 +106,8 @@ class SearchTotal(BaseModel):
 class SearchSource(BaseModel):
     """What full-text search keeps of a matching document. The SEC's names, in snake case."""
 
-    ciks: list[str]
+    # A malformed CIK is dropped, so a hit left without one is skipped rather than failing.
+    ciks: Annotated[list[str], AfterValidator(_decimal_only)]
     display_names: list[str]
     form: str
     file_type: str | None = None

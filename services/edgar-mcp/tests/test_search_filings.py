@@ -248,10 +248,11 @@ async def test_refuses_a_cursor_whose_offset_is_not_ascii_digits(
         await call_tool("search_filings", {"query": "revenue", "limit": 10, "cursor": forged})
 
 
+@pytest.mark.parametrize("ciks", [[], [""], ["\u00b2"]], ids=["none", "empty", "not_decimal"])
 async def test_leaves_out_a_document_listed_without_a_filer(
-    call_tool: CallTool, sec: FakeSec
+    call_tool: CallTool, sec: FakeSec, ciks: list[str]
 ) -> None:
-    sec.search.hits = [search_hit(0), search_hit(1, ciks=[])]
+    sec.search.hits = [search_hit(0), search_hit(1, ciks=ciks)]
 
     result = await call_tool("search_filings", {"query": "revenue"})
 
