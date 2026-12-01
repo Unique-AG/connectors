@@ -466,6 +466,28 @@ async def test_ranks_a_figure_the_check_moves_above_one_shown_before_it(
     ]
 
 
+async def test_puts_a_figure_the_check_changes_even_slightly_back_in_the_order(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    serve(
+        sec,
+        "Revenues",
+        frame(
+            APPLE | FISCAL_2025 | {"val": 416_200_000_000},
+            MICROSOFT | CALENDAR_2025 | {"val": 416_180_000_000},
+        ),
+    )
+
+    result = ranked(
+        await call_tool(
+            "get_metric_across_companies", {"metric": "revenue", "period": "CY2025", "limit": 1}
+        )
+    )
+
+    assert rows(result) == [("MICROSOFT CORP", 416_180_000_000, False)]
+    assert not has_note(result, "For 1 company, that figure differed")
+
+
 async def test_keeps_a_bank_without_the_figure_unchecked_outside_a_revenue_ranking(
     call_tool: CallTool, sec: FakeSec, loaded: FakeCompanyFactsStore
 ) -> None:

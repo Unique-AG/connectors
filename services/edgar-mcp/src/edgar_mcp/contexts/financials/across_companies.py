@@ -307,10 +307,10 @@ async def _check_from_the_top(
             lenders += 1
         elif positive_only and check.answer.val <= 0:
             not_positive += 1
-        elif check.answer.checked and not math.isclose(
-            check.answer.val, answer.val, rel_tol=_SAME_FIGURE
-        ):
-            corrected += 1
+        elif check.answer.checked and check.answer.val != answer.val:
+            # Any change goes back into the order; only one beyond rounding gets a note.
+            if not math.isclose(check.answer.val, answer.val, rel_tol=_SAME_FIGURE):
+                corrected += 1
             heapq.heappush(heap, (sign * check.answer.val, index, check.answer))
         else:
             shown.append(check.answer)
