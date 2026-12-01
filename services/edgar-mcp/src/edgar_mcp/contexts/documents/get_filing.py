@@ -1,6 +1,7 @@
 from bisect import bisect_right
 from itertools import accumulate
 from itertools import islice
+import logging
 import re
 
 from pydantic import BaseModel
@@ -17,6 +18,12 @@ from edgar_mcp.contexts.documents.models import GetFilingResult
 from edgar_mcp.contexts.documents.models import Match
 from edgar_mcp.contexts.documents.models import SectionRef
 from edgar_mcp.contexts.documents.models import SectionText
+from edgar_mcp.contexts.documents.notes import filing_notes
+from edgar_mcp.contexts.documents.notes import find_note
+from edgar_mcp.contexts.documents.notes import is_note
+from edgar_mcp.contexts.documents.notes import lists_notes
+from edgar_mcp.contexts.documents.notes import Note
+from edgar_mcp.contexts.documents.notes import read_note
 from edgar_mcp.contexts.documents.parsed import is_readable_file
 from edgar_mcp.contexts.documents.parsed import parsed_document
 from edgar_mcp.contexts.documents.sections import find_section
@@ -32,6 +39,7 @@ from edgar_mcp.upstream import FilingIndex
 from edgar_mcp.upstream import Upstream
 from edgar_mcp.upstream import UpstreamError
 
+_logger = logging.getLogger(__name__)
 PAGE_CHARACTERS = 20_000
 _MAX_MATCHES = 10
 _EXCERPT_CHARACTERS = 300
@@ -87,33 +95,72 @@ async def get_filing(
         raise FilingNotFoundError(accession)
     position = decode_cursor(cursor, accession=accession) if cursor else None
     main = _main_document(index)
-    target = _document(index, position.file if position else document, main=main)
+    # A note's page is the SEC's rendering beside the main document, which it belongs to, so a
+    # note's cursor reads the main document whatever `document` says.
+    if position is not None and is_note(position.section):
+        target = main
+    else:
+        target = _document(index, position.file if position else document, main=main)
+    reads_main = target.file == main.file
     parsed = await parsed_document(
         upstream=upstream,
         persistence=persistence,
         cik=cik,
         accession=accession,
         document=target,
-        form=index.form if target.file == main.file else None,
+        form=index.form if reads_main else None,
     )
+    wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
+    statement_notes: list[Note] | None = []
+    if reads_main:
+        try:
+            statement_notes = await filing_notes(
+                upstream=upstream,
+                persistence=persistence,
+                cik=cik,
+                accession=accession,
+                form=index.form,
+            )
+        except UpstreamError as error:
+            # The Items are in hand: only a note asked for needs the list.
+            if is_note(wanted):
+                raise
+            # Not the error itself: its message can name the SEC URL, which holds the CIK.
+            _logger.warning(
+                "Answered a filing without its notes, which the SEC failed to list",
+                extra={"status": error.status, "error": type(error).__name__},
+            )
+            statement_notes = None
     ticker = (await main_tickers(upstream=upstream)).get(cik)
     company_ref = CompanyRef(cik=cik, name=filer.name, ticker=ticker)
     folder = f"https://www.sec.gov/Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     filing = _filing_ref(index, company=company_ref, accession=accession, folder=folder, main=main)
-    page_of = _Pages(
+    main_pages = _Pages(
         parsed=parsed,
         filing_title=filing.title,
         url=f"{folder}/{target.file}",
         target=target,
         main=main,
     )
-    wanted = position.section if position else section or (WHOLE_DOCUMENT if document else None)
-    chosen = find_section(parsed, wanted) if wanted else None
+    page_of = main_pages
+    note = find_note(statement_notes or [], wanted) if wanted and is_note(wanted) else None
+    read, read_file = parsed, target.file
+    if note is not None:
+        read = await read_note(upstream=upstream, cik=cik, accession=accession, note=note)
+        read_file = note.file
+        page_of = _Pages(
+            parsed=read,
+            filing_title=filing.title,
+            url=f"{folder}/{note.file}",
+            target=main,
+            main=main,
+        )
+    chosen = (read.sections[0] if note else find_section(parsed, wanted)) if wanted else None
     pages: list[SectionText] = []
     next_cursor = None
     if chosen is not None:
         offset = position.offset if position else 0
-        text = parsed.text(chosen)
+        text = read.text(chosen)
         pages.append(
             SectionText(
                 title=page_of.title(chosen, offset),
@@ -126,7 +173,7 @@ async def get_filing(
             next_cursor = encode_cursor(
                 Position(
                     accession=accession,
-                    file=target.file,
+                    file=read_file,
                     section=chosen.section,
                     offset=offset + PAGE_CHARACTERS,
                 )
@@ -134,7 +181,7 @@ async def get_filing(
     searched = chosen if section and position is None else None
     missing = wanted is not None and chosen is None
     found = (
-        _occurrences(parsed, pattern=pattern, within=searched)
+        _occurrences(read, pattern=pattern, within=searched)
         if pattern is not None and not missing
         else _Found(first=[], total=0)
     )
@@ -142,8 +189,16 @@ async def get_filing(
         company=company_ref,
         filing=filing,
         sections=[
-            SectionRef(section=part.section, title=part.title, characters=page_of.characters(part))
-            for part in parsed.listed()
+            *(
+                SectionRef(
+                    section=part.section, title=part.title, characters=main_pages.characters(part)
+                )
+                for part in parsed.listed()
+            ),
+            *(
+                SectionRef(section=listed.section, title=listed.title, characters=None)
+                for listed in statement_notes or []
+            ),
         ],
         documents=[
             DocumentRef(
@@ -165,7 +220,7 @@ async def get_filing(
                 cursor=encode_cursor(
                     Position(
                         accession=accession,
-                        file=target.file,
+                        file=read_file,
                         section=occurrence.section.section,
                         offset=occurrence.page_offset,
                     )
@@ -178,8 +233,9 @@ async def get_filing(
         notes=_notes(
             index=index,
             parsed=parsed,
-            pages=page_of,
-            reads_main=target.file == main.file,
+            pages=main_pages,
+            reads_main=reads_main,
+            statement_notes=statement_notes,
             chosen=chosen,
             wanted=wanted,
             find=find,
@@ -247,6 +303,9 @@ class _Pages:
     def _words(self, section: Section) -> str:
         if self._target.file != self._main.file:
             return f"{self._target.type or 'document'} {self._target.file}"
+        if is_note(section.section):
+            # Not "Note N": the SEC's order is not always the filing's own numbering.
+            return f"notes to the financial statements: {section.title}"
         if section.section == WHOLE_DOCUMENT:
             return "main document"
         codes = [code.removeprefix("II-") for code in (section.section, *section.also)]
@@ -390,6 +449,7 @@ def _notes(
     parsed: ParsedDocument,
     pages: _Pages,
     reads_main: bool,
+    statement_notes: list[Note] | None,
     chosen: Section | None,
     wanted: str | None,
     find: str | None,
@@ -412,13 +472,34 @@ def _notes(
         )
     if listed_only:
         notes.append("Pass a section, such as one listed in `sections`, to read it.")
+    if listed_only and statement_notes:
+        notes.append(
+            "The `note:` sections are the notes to the financial statements, one at a time, "
+            "numbered in the SEC's list of them, which may differ from the filing's own note "
+            "numbers: cite a note by its title. The financial statements hold them all."
+        )
+    if statement_notes is None:
+        notes.append(
+            "The notes to the financial statements could not be listed this time; try again."
+        )
+    elif (
+        reads_main
+        and not statement_notes
+        and lists_notes(index.form)
+        and (listed_only or is_note(wanted))
+    ):
+        notes.append(
+            "This filing lists no notes to the financial statements to read one at a time: an "
+            "amendment may have none, and a filing from before about 2011 has no XBRL page for "
+            "them. Use `find` to locate them in its documents."
+        )
     if wanted and chosen is None:
         searched_nothing = ", so `find` searched nothing" if find else ""
         notes.append(
             f"No section '{wanted}' in this document{searched_nothing}; `sections` lists those "
             "it has."
         )
-    if chosen is not None:
+    if chosen is not None and not is_note(chosen.section):
         notes.extend(_section_notes(parsed, pages, chosen, annual_reports=annual_reports))
     if reads_main and not parsed.sections and index.form.startswith(("10-K", "10-Q", "8-K")):
         notes.append("Its Items could not be told apart, so it is read as one document.")

@@ -611,7 +611,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Read an SEC filing by Item, exhibit or phrase, a page at a time; cite a page by title.",
+    "description": "Read an SEC filing by Item, note, exhibit or phrase, page by page; cite a page by title.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -679,7 +679,7 @@
             }
           ],
           "default": null,
-          "description": "An Item to read: `1A` (risk factors) or `7` (MD&A) in a 10-K, `2` (MD&A) or `1A` in a 10-Q, `2.02` in an 8-K. Leave it out to list the sections."
+          "description": "An Item to read: `1A` (risk factors) or `7` (MD&A) in a 10-K, `2` (MD&A) or `1A` in a 10-Q, `2.02` in an 8-K; or a note to the financial statements, such as `note:3`. Leave it out to list the sections."
         }
       },
       "required": [
@@ -957,19 +957,26 @@
           "description": "`section_not_found` when the section asked for is not in the document; `sections` lists what is. Otherwise null."
         },
         "sections": {
-          "description": "The parts of the document read: its Items in order, or `document`.",
+          "description": "The parts of the document read: its Items in order, or `document`, then for a 10-K, 10-Q, 20-F or 40-F with XBRL its notes to the financial statements, `note:1` on.",
           "items": {
             "properties": {
               "characters": {
-                "description": "The length of its text.",
-                "type": "integer"
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The length of its text; null for a note: its length is known only once it is read."
               },
               "section": {
-                "description": "What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a 10-Q's Part II, or `document` for a document without Items.",
+                "description": "What `section` takes: an Item such as `1A`, `7` or `2.02`, `II-1A` for a 10-Q's Part II, `document` for a document without Items, or a note to the financial statements such as `note:3`, the third in the SEC's list of them.",
                 "type": "string"
               },
               "title": {
-                "description": "The Item's title, e.g. `Risk Factors`.",
+                "description": "The Item's or note's title, e.g. `Risk Factors`, `Leases`.",
                 "type": "string"
               }
             },

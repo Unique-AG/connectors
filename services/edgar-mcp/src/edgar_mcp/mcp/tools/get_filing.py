@@ -50,7 +50,8 @@ async def get_filing(
         StringConstraints(strip_whitespace=True, min_length=1, max_length=20),
         Field(
             description="An Item to read: `1A` (risk factors) or `7` (MD&A) in a 10-K, `2` "
-            "(MD&A) or `1A` in a 10-Q, `2.02` in an 8-K. Leave it out to list the sections."
+            "(MD&A) or `1A` in a 10-Q, `2.02` in an 8-K; or a note to the financial statements, "
+            "such as `note:3`. Leave it out to list the sections."
         ),
     ] = None,
     document: Annotated[
@@ -76,7 +77,7 @@ async def get_filing(
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
 ) -> contexts.GetFilingResult:
-    """Read an SEC filing by Item, exhibit or phrase, a page at a time; cite a page by title."""
+    """Read an SEC filing by Item, note, exhibit or phrase, page by page; cite a page by title."""
     try:
         return await contexts.get_filing(
             upstream=upstream,

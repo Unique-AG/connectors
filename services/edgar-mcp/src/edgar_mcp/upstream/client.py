@@ -35,6 +35,8 @@ from edgar_mcp.upstream.beneficial_ownership import BeneficialOwnershipReport
 from edgar_mcp.upstream.beneficial_ownership import parse_beneficial_ownership
 from edgar_mcp.upstream.filing_index import FilingIndex
 from edgar_mcp.upstream.filing_index import parse_filing_index
+from edgar_mcp.upstream.filing_summary import FilingReport
+from edgar_mcp.upstream.filing_summary import parse_filing_summary
 from edgar_mcp.upstream.nport import looks_like_nport
 from edgar_mcp.upstream.nport import NportReport
 from edgar_mcp.upstream.nport import parse_nport
@@ -102,6 +104,11 @@ class UpstreamError(ToolError):
 class _NotOwnershipXmlError(UpstreamError):
     def __init__(self) -> None:
         super().__init__("Unexpected answer from the SEC: not an ownership XML")
+
+
+class _NotFilingSummaryError(UpstreamError):
+    def __init__(self) -> None:
+        super().__init__("Unexpected answer from the SEC: not a filing summary")
 
 
 class _NotScheduleXmlError(UpstreamError):
@@ -184,6 +191,15 @@ class Upstream:
             f"{_archive(cik, accession)}/{accession}-index.htm",
             _read_filing_index,
             kind="filing_index",
+            ttl_seconds=_YEAR,
+        )
+
+    async def filing_summary(self, cik: int, accession: str) -> list[FilingReport]:
+        """The reports the SEC renders from a filing's XBRL; a filing without them is a 404."""
+        return await self._get_parsed(
+            _document(cik, accession, "FilingSummary.xml"),
+            _read_filing_summary,
+            kind="filing_summary",
             ttl_seconds=_YEAR,
         )
 
@@ -567,6 +583,17 @@ def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
     if ROOT_TAG not in response.body:
         raise _NotOwnershipXmlError
     return response
+
+
+async def _read_filing_summary(response: CachedResponse) -> list[FilingReport]:
+    # Parsed whole before it is cached: a cut body, or an error page, is not kept.
+    body = response.body
+    if b"<FilingSummary" not in body[:1024] or not body.rstrip().endswith(b"</FilingSummary>"):
+        raise _NotFilingSummaryError
+    try:
+        return await asyncio.to_thread(parse_filing_summary, body)
+    except ValueError as error:
+        raise _NotFilingSummaryError from error
 
 
 def _read_schedule_xml(response: CachedResponse) -> BeneficialOwnershipReport:

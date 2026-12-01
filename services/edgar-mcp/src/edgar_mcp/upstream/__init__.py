@@ -10,6 +10,7 @@ from edgar_mcp.upstream.client import Upstream
 from edgar_mcp.upstream.client import UpstreamError
 from edgar_mcp.upstream.filing_index import FilingDocument
 from edgar_mcp.upstream.filing_index import FilingIndex
+from edgar_mcp.upstream.filing_summary import FilingReport
 from edgar_mcp.upstream.nport import NportHolding
 from edgar_mcp.upstream.nport import NportReport
 from edgar_mcp.upstream.nport import SERIES_ID
@@ -41,6 +42,7 @@ __all__ = [
     "FilingColumns",
     "FilingDocument",
     "FilingIndex",
+    "FilingReport",
     "FundTicker",
     "NportHolding",
     "NportReport",
