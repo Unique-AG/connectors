@@ -30,6 +30,11 @@ _SEC_DISCLOSURE = re.compile(
     r"|cybersecurity|erroneously\s+awarded\s+compensation",
     re.IGNORECASE,
 )
+# Before about 2016 a report has no category, only its kind in its long name.
+_DISCLOSURE = re.compile(r"\s-\s*Disclosure\s*-\s")
+_NOT_A_NOTE = re.compile(
+    r"\((?:Polic(?:y|ies)|Tables?|Details?(?:\s+Narrative)?|Narrative)\)\s*$", re.IGNORECASE
+)
 
 
 class Note(BaseModel):
@@ -39,6 +44,10 @@ class Note(BaseModel):
 
 
 _NOTES = TypeAdapter(list[Note])
+
+
+def lists_notes(form: str) -> bool:
+    return form.startswith(_WITH_STATEMENTS)
 
 
 def is_note(section: str | None) -> bool:
@@ -53,7 +62,7 @@ async def filing_notes(
     *, upstream: Upstream, persistence: Persistence, cik: int, accession: str, form: str
 ) -> list[Note]:
     """The filing's notes in the SEC's order; none for a form without XBRL statements."""
-    if not form.startswith(_WITH_STATEMENTS):
+    if not lists_notes(form):
         return []
     key = f"notes:{accession}:v2"
     if (cached := await persistence.response_cache.get(key)) is not None:
@@ -98,8 +107,14 @@ async def read_note(*, upstream: Upstream, cik: int, accession: str, note: Note)
 
 def _is_statement_note(report: FilingReport) -> bool:
     """A note to the financial statements, not a part of one nor one of the SEC's disclosures."""
+    if report.category:
+        listed_as_note = report.category == "Notes"
+    else:
+        listed_as_note = bool(_DISCLOSURE.search(report.long_name)) and not _NOT_A_NOTE.search(
+            report.long_name
+        )
     return (
-        report.category == "Notes"
+        listed_as_note
         and report.parent_role is None
         and not report.role.startswith(_SEC_ROLES)
         and not _SEC_DISCLOSURE.match(report.title)

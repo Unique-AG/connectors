@@ -9,6 +9,7 @@ from tests.fake_notes import FILING_SUMMARY
 from tests.fake_notes import FOLDER
 from tests.fake_notes import LEASE_SENTENCE
 from tests.fake_notes import NOTE_PAGES
+from tests.fake_notes import UNCATEGORIZED_FILING_SUMMARY
 from tests.fake_sec import FakeSec
 
 
@@ -66,6 +67,7 @@ async def test_lists_no_notes_for_a_form_without_financial_statements(
     filing = await read(call_tool, accession=EIGHT_K)
 
     assert not any(part.section.startswith("note:") for part in filing.sections)
+    assert "notes to the financial statements" not in str(filing.notes)
     assert not any(url.endswith("FilingSummary.xml") for url in sec.urls())
 
 
@@ -102,3 +104,27 @@ async def test_fails_a_note_asked_for_when_the_notes_cannot_be_listed(
 
     with pytest.raises(ToolError, match="not a filing summary"):
         await read(call_tool, accession=TEN_K, section="note:1")
+
+
+async def test_lists_the_notes_of_a_summary_without_categories(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages[f"{FOLDER}/FilingSummary.xml"] = UNCATEGORIZED_FILING_SUMMARY
+
+    filing = await read(call_tool, accession=TEN_K)
+
+    assert [(part.section, part.title) for part in filing.sections[4:]] == [
+        ("note:1", "Summary of Significant Accounting Policies"),
+        ("note:2", "Income Taxes"),
+    ]
+
+
+async def test_says_when_a_10_k_lists_no_notes(call_tool: CallTool, sec: FakeSec) -> None:
+    del sec.pages[f"{FOLDER}/FilingSummary.xml"]
+
+    listing = await read(call_tool, accession=TEN_K)
+    asked = await read(call_tool, accession=TEN_K, section="note:1")
+
+    assert "lists no notes to the financial statements" in str(listing.notes)
+    assert asked.reason == "section_not_found"
+    assert "lists no notes to the financial statements" in str(asked.notes)

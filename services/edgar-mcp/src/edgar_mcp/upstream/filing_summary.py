@@ -13,8 +13,10 @@ from pydantic import BaseModel
 class FilingReport(BaseModel):
     file: str
     title: str
-    # `Cover`, `Statements`, `Notes`, `Policies`, `Tables` or `Details`.
+    # `Cover`, `Statements`, `Notes`, `Policies`, `Tables` or `Details`; empty before about 2016.
     category: str
+    # Its place, kind and title, such as `2105100 - Disclosure - Leases`.
+    long_name: str
     # The XBRL role it renders, such as `http://www.apple.com/role/Leases`.
     role: str
     # Set when it renders a part of another report.
@@ -34,6 +36,7 @@ def parse_filing_summary(raw: bytes) -> list[FilingReport]:
             file=file,
             title=(report.findtext("ShortName") or "").strip(),
             category=(report.findtext("MenuCategory") or "").strip(),
+            long_name=(report.findtext("LongName") or "").strip(),
             role=(report.findtext("Role") or "").strip(),
             parent_role=(report.findtext("ParentRole") or "").strip() or None,
         )

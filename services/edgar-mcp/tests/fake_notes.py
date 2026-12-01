@@ -42,6 +42,28 @@ FILING_SUMMARY = (
 ).encode()
 
 
+def _uncategorized(file: str, long_name: str) -> str:
+    title = long_name.split(" - ", 2)[-1]
+    return (
+        f"<Report><HtmlFileName>{file}</HtmlFileName><LongName>{long_name}</LongName>"
+        f"<ShortName>{title}</ShortName></Report>"
+    )
+
+
+# As the SEC wrote it from 2011 to about 2015: no category, the kind only in the long name.
+UNCATEGORIZED_FILING_SUMMARY = (
+    "<?xml version='1.0' encoding='utf-8'?><FilingSummary><MyReports>"
+    + _uncategorized("R1.htm", "0001 - Document - Document and Entity Information")
+    + _uncategorized("R2.htm", "1001 - Statement - CONSOLIDATED BALANCE SHEETS")
+    + _uncategorized("R3.htm", "108 - Disclosure - Summary of Significant Accounting Policies")
+    + _uncategorized("R4.htm", "109 - Disclosure - Income Taxes")
+    + _uncategorized("R5.htm", "117 - Disclosure - Income Taxes (Policies)")
+    + _uncategorized("R6.htm", "118 - Disclosure - Income Taxes (Tables)")
+    + _uncategorized("R7.htm", "141 - Disclosure - Provision for Income Taxes (Detail)")
+    + "</MyReports></FilingSummary>"
+).encode()
+
+
 def note_page(title: str, body: str) -> bytes:
     return (
         "<DOCUMENT>\n<TYPE>XML\n<SEQUENCE>32\n<FILENAME>R7.htm\n<DESCRIPTION>IDEA: XBRL DOCUMENT\n"

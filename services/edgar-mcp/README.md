@@ -199,6 +199,12 @@ the filing's `FilingSummary.xml`, without the SEC's wrapper around the page.
 - `note:N` is the Nth note in the SEC's list. That is often, but not always, the filing's own
   Note N (a lettered note, a note in two parts, a schedule such as Nvidia's Schedule II), so a
   note's page is titled by its title only, and a listing note says to cite it so.
+- From 2011 to about 2015 the SEC gave a report no category, only its kind in its long name, such
+  as `108 - Disclosure - Income Taxes`. A note is then a `Disclosure` that is not a policy, a
+  table or a detail (`(Policies)`, `(Tables)`, `(Details)` and the like at the end).
+- A 10-K, 10-Q, 20-F or 40-F that lists no notes gets a note that says so: an amendment may have
+  none, and a filing from before about 2011 has no `R{n}.htm` page for them (2010's summaries
+  list `R{n}.xml` pages only, and older filings have no summary).
 - A note's length is null in `sections`: it is known only once the note is read.
 - Every read of the main document lists the notes, so `sections` is the same on every call. That
   is one more request, `FilingSummary.xml`, on a filing's first call.

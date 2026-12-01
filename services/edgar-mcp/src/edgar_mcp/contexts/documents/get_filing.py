@@ -20,6 +20,7 @@ from edgar_mcp.contexts.documents.models import SectionText
 from edgar_mcp.contexts.documents.notes import filing_notes
 from edgar_mcp.contexts.documents.notes import find_note
 from edgar_mcp.contexts.documents.notes import is_note
+from edgar_mcp.contexts.documents.notes import lists_notes
 from edgar_mcp.contexts.documents.notes import Note
 from edgar_mcp.contexts.documents.notes import read_note
 from edgar_mcp.contexts.documents.parsed import is_readable_file
@@ -470,6 +471,17 @@ def _notes(
     if statement_notes is None:
         notes.append(
             "The notes to the financial statements could not be listed this time; try again."
+        )
+    elif (
+        reads_main
+        and not statement_notes
+        and lists_notes(index.form)
+        and (listed_only or is_note(wanted))
+    ):
+        notes.append(
+            "This filing lists no notes to the financial statements to read one at a time: an "
+            "amendment may have none, and a filing from before about 2011 has no XBRL page for "
+            "them. Use `find` to locate them in its documents."
         )
     if wanted and chosen is None:
         searched_nothing = ", so `find` searched nothing" if find else ""
