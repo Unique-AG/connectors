@@ -34,7 +34,7 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 | `SEC_USER_AGENT` | none, required | `Company Name admin@company.com` |
 | `SEC_REQUESTS_PER_SECOND` | `2` | This deployment's share of the SEC's 10 a second |
 | `SEC_MAX_CONCURRENT_REQUESTS` | `4` | SEC requests in flight at once |
-| `SEC_TOOL_WAIT_SECONDS` | `20` | How long a request waits for its turn before the call answers that the SEC is busy. Keep it under the MCP Hub's 30 s per tool call |
+| `SEC_TOOL_WAIT_SECONDS` | `20` | How long a request waits for its turn before the call answers that the SEC is busy. A tool call waits no longer than its 25 s deadline leaves, so a value above 25 changes nothing for it |
 | `SEC_THROTTLE_PAUSE_SECONDS` | `600` | How long every request waits after the SEC answers 403 or 429 |
 | `SEC_LEASE_SECONDS` | `90` | How long after its slot a turn left by a process that died is given back |
 | `RESPONSE_CACHE_MAX_BYTES` | `2000000000` | Size of the Postgres cache of SEC answers, gzipped |
@@ -49,8 +49,8 @@ Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
 - **One budget per deployment.** The limiter lives in Postgres (`sec_pacer`,
   `sec_request_leases`), so every process and pod shares it: request starts are spaced
   `1 / SEC_REQUESTS_PER_SECOND` apart by the database's clock, with at most
-  `SEC_MAX_CONCURRENT_REQUESTS` in flight. A call that would wait past `SEC_TOOL_WAIT_SECONDS`
-  answers that the SEC is busy instead.
+  `SEC_MAX_CONCURRENT_REQUESTS` in flight. A call that would wait past `SEC_TOOL_WAIT_SECONDS`,
+  or past what its 25 s deadline leaves, answers that the SEC is busy instead.
 - **Throttled means stop.** A 403 or 429 pauses every request of the deployment for
   `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error. A call already waiting for its turn
   answers busy instead of sending.
