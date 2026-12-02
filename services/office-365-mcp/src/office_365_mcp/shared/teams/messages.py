@@ -240,7 +240,7 @@ class TeamsMessage(BaseModel):
             uri=handle.uri,
             title=None
             if message.deleted_date_time is not None
-            else _message_title(
+            else message_title(
                 message.subject,
                 sender,
                 text,
@@ -275,7 +275,7 @@ class TeamsMessage(BaseModel):
         )
 
 
-def _message_title(
+def message_title(
     subject: str | None,
     sender: MessageSender | None,
     body: str | None,
