@@ -346,6 +346,8 @@ async def _no_report(
         )
     elif found.window_unread_until is not None:
         lead = None
+    elif found.later_unread_until is not None:
+        lead = f"{name}'s 13F-HR for {quarter} was not found among the filings read."
     else:
         latest = await find_latest_filings(
             upstream=upstream,

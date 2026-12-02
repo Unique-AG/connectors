@@ -648,6 +648,10 @@ def _read_series_filings(response: CachedResponse) -> Fetched[SeriesFilings | No
 
 
 def _read_ownership_xml(response: CachedResponse) -> CachedResponse:
+    # The rate-limit page is the SEC's error, not a form without its XML: the call fails rather
+    # than skipping the form.
+    if _SEC_ERROR_PAGE.search(response.body[:_SEC_ERROR_PAGE_BYTES]):
+        raise UpstreamError("Unexpected answer from the SEC: an error, not the ownership XML")
     if ROOT_TAG not in response.body:
         raise _NotOwnershipXmlError
     return response

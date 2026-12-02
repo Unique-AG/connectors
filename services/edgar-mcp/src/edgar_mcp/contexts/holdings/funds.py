@@ -256,9 +256,8 @@ async def _series_found(
             "filing": chosen,
             "report": report,
             "reason": None,
-            "notes": await _series_amendment_notes(
-                upstream, later, cik=found.trust.cik, report=report
-            ),
+            "notes": _amendment_chosen(chosen)
+            + await _series_amendment_notes(upstream, later, cik=found.trust.cik, report=report),
         }
     )
 
@@ -402,7 +401,13 @@ async def _trust_report(
     if period_filings.window_unread_until is not None:
         return found.model_copy(update={"reason": "not_searched", "notes": unread_notes})
     reported = max((filing.period for filing in originals if filing.period), default=None)
-    if reported is None:
+    unread = period_filings.later_unread_until is not None
+    if unread:
+        lead = (
+            f"{trust.name}'s N-PORT-P for {quarter_name(period)} was not found among the filings "
+            "read."
+        )
+    elif reported is None:
         lead = _NOT_A_FUND.format(name=trust.name)
     elif reported < period:
         lead = _not_filed(trust.name, period=period, latest=reported)
@@ -411,7 +416,6 @@ async def _trust_report(
             f"{trust.name} filed no N-PORT-P for {quarter_name(period)}. Its latest is for "
             f"{reported.isoformat()}."
         )
-    unread = period_filings.later_unread_until is not None
     return found.model_copy(
         update={
             "reason": "not_searched" if unread else "no_matching_filings",
@@ -451,7 +455,7 @@ async def _trust_found(
             ),
             "report": report,
             "reason": None,
-            "notes": [_amends(filing) for filing in later],
+            "notes": _amendment_chosen(chosen) + [_amends(filing) for filing in later],
         }
     )
 
@@ -513,6 +517,16 @@ def _not_filed(name: str, *, period: date, latest: date) -> str:
         f"fiscal quarter's end, by {due.isoformat()} at the latest, and has not been filed. "
         f"Its latest is for {latest.isoformat()}."
     )
+
+
+def _amendment_chosen(chosen: _Candidate | FilingRef) -> list[str]:
+    """A note when the period's original was not among the filings read, so an amendment answers."""
+    if chosen.form != _AMENDMENT:
+        return []
+    return [
+        f"This is the amendment {chosen.accession}, filed {chosen.filed.isoformat()}: the "
+        "original report for this period was not among the filings read."
+    ]
 
 
 def _amends(amendment: _Candidate | FilingRef) -> str:
