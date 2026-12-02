@@ -2182,6 +2182,58 @@
           }
         }
       ]
+    },
+    "mcpConfig": {
+      "type": "object",
+      "description": "Per-client, non-secret settings mapped to environment variables on the app container. A field is rendered only when set, so an unset field keeps the app default. Takes precedence over the same variable under env, which reaches the container through a ConfigMap. Secrets stay in envVars.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "If disabled, none of the fields below are mapped to environment variables.",
+          "default": true
+        },
+        "auth": {
+          "type": "object",
+          "description": "Which redirect URIs a dynamically registered OAuth client may use. An https redirect URI must be on an allowed host, and a non-web one must use an allowed scheme. Loopback http (localhost, 127.0.0.1, [::1]) on any port is always accepted. The chart ships the app default in allowedRedirectHosts and allowedRedirectSchemes. A list set in an overlay replaces it, and null keeps the app's own default. extraRedirectHosts is appended to whichever allowedRedirectHosts is in effect.",
+          "properties": {
+            "allowedRedirectHosts": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9.-]+$"
+              },
+              "description": "AUTH_ALLOWED_REDIRECT_HOSTS. Exact hosts an https redirect URI may point at. The chart ships the app default, the hosted clients in the operator authentication doc. A list here is the whole allowlist, and null keeps the app's own default. The Unique chat host is not in the default."
+            },
+            "allowedRedirectSchemes": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*$"
+              },
+              "description": "AUTH_ALLOWED_REDIRECT_SCHEMES. Private-use schemes that open a desktop app, such as cursor. http, https and browser schemes such as javascript are refused at startup. The chart ships the app default, [cursor], and null keeps the app's own default."
+            },
+            "extraRedirectHosts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9.-]+$"
+              },
+              "description": "AUTH_EXTRA_REDIRECT_HOSTS. Hosts appended to whichever allowedRedirectHosts is in effect, such as a single tenant's chat host. Empty adds nothing."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {

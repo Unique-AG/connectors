@@ -1,7 +1,7 @@
 """Config parsing, and the failures it turns into startup errors."""
 
 import ssl
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
@@ -195,14 +195,16 @@ class TestAuthConfig:
             Path(__file__).parents[1] / "deploy/helm-charts/with-intelligence-mcp/values.yaml"
         )
         values = cast(
-            "Mapping[str, Mapping[str, str]]",
+            "Mapping[str, Mapping[str, Mapping[str, Sequence[str]]]]",
             yaml.safe_load(chart_values.read_text(encoding="utf-8")),
         )
-        chart_env = values["env"]
+        chart_auth = values["mcpConfig"]["auth"]
         monkeypatch.delenv("AUTH_EXTRA_REDIRECT_HOSTS", raising=False)
-        monkeypatch.setenv("AUTH_ALLOWED_REDIRECT_HOSTS", chart_env["AUTH_ALLOWED_REDIRECT_HOSTS"])
         monkeypatch.setenv(
-            "AUTH_ALLOWED_REDIRECT_SCHEMES", chart_env["AUTH_ALLOWED_REDIRECT_SCHEMES"]
+            "AUTH_ALLOWED_REDIRECT_HOSTS", ",".join(chart_auth["allowedRedirectHosts"])
+        )
+        monkeypatch.setenv(
+            "AUTH_ALLOWED_REDIRECT_SCHEMES", ",".join(chart_auth["allowedRedirectSchemes"])
         )
 
         config = AuthConfig()
