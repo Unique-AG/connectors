@@ -5557,8 +5557,8 @@ packages:
     resolution: {integrity: sha512-Xa4Nw17FS9ApQFJ9umLiJS4orGjm7ZzwUrwamcGQuHSzDyth9boKDaycYdDcZDuqYATXw4HFXgaqWTctW/v1HA==}
     engines: {node: '>=16 || 14 >=14.18'}
 
-  path-scurry@3.0.0:
-    resolution: {integrity: sha512-1pTbQqH1wIwMi/eleQ5leFTTCkzFsPcgXNjwOA8YGGW/W4/kHT3dssE7Z6NH+zuqNLOzOB0uaD61yl7cAcVhgg==}
+  path-scurry@3.0.1:
+    resolution: {integrity: sha512-ZExgttsvr/PNrWDTZWIMVF37B9KZ9XvSUKqD5AsU31vtfJPMMNchDyvIidHwXMAF28QUUNM6YgYVdZIVbESVeQ==}
     engines: {node: 18 || 20 || >=22}
 
   path-to-regexp@8.4.2:
@@ -9985,7 +9985,7 @@ snapshots:
     dependencies:
       minimatch: 11.0.9
       minipass: 7.1.3
-      path-scurry: 3.0.0
+      path-scurry: 3.0.1
 
   google-logging-utils@1.1.3: {}
 
@@ -10655,7 +10655,7 @@ snapshots:
       lru-cache: 10.4.3
       minipass: 7.1.3
 
-  path-scurry@3.0.0:
+  path-scurry@3.0.1:
     dependencies:
       lru-cache: 11.5.3
       minipass: 7.1.3
