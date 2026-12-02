@@ -55,6 +55,24 @@ IEX_QUOTES = [
     {"ticker": "acme", "last": 120.5, "tngoLast": 120.5, "prevClose": 119, "bidPrice": 120.4},
     {"ticker": "globex", "last": 40.25, "tngoLast": 40.25, "prevClose": 40, "askPrice": 40.3},
 ]
+ACME_FUNDAMENTALS_META = {
+    "permaTicker": "US000000000001",
+    "ticker": "acme",
+    "name": "Acme Corporation",
+    "isActive": True,
+    "isADR": False,
+    "sector": "Industrials",
+    "industry": "Machinery",
+    "sicCode": 3559,
+    "sicSector": "Manufacturing",
+    "sicIndustry": "Special Industry Machinery",
+    "reportingCurrency": "usd",
+    "location": "California, USA",
+    "companyWebsite": "https://www.acme.example",
+    "secFilingWebsite": "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=0000000001",
+    "statementLastUpdated": "2026-10-01T00:00:00Z",
+    "dailyLastUpdated": "2026-10-20T00:00:00Z",
+}
 
 
 class FakeTiingo:
@@ -82,6 +100,8 @@ class FakeTiingo:
                 return httpx2.Response(200, json=[LATEST_CLOSES[ticker]])
             case ["iex"]:
                 return httpx2.Response(200, json=IEX_QUOTES)
+            case ["tiingo", "fundamentals", "meta"]:
+                return httpx2.Response(200, json=[ACME_FUNDAMENTALS_META])
             case _:
                 return httpx2.Response(404, json={"detail": "Not found."})
 

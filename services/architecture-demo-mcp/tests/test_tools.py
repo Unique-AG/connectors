@@ -14,6 +14,7 @@ from architecture_demo_mcp.mcp import http_app
 from architecture_demo_mcp.persistence import list_positions
 from architecture_demo_mcp.persistence import Persistence
 from architecture_demo_mcp.upstream import UpstreamSettings
+from tests.conftest import ACME_FUNDAMENTALS_META
 from tests.conftest import ACME_META
 from tests.conftest import CallTool
 from tests.conftest import daily_bar
@@ -147,6 +148,51 @@ async def test_get_iex_top_of_book_titles_the_quotes_by_their_tickers(
     ]
     (request,) = tiingo.requests
     assert request.url.params["tickers"] == "ACME,GLOBEX"
+
+
+async def test_get_fundamentals_meta_describes_each_company_without_a_link(
+    call_tool: CallTool, tiingo: FakeTiingo
+) -> None:
+    result = await call_tool("get_fundamentals_meta", {"tickers": ["acme"]})
+
+    assert result.structured_content == {
+        "companies": [
+            {
+                "ticker": "ACME",
+                "perma_ticker": "US000000000001",
+                "name": "Acme Corporation",
+                "is_active": True,
+                "is_adr": False,
+                "sector": "Industrials",
+                "industry": "Machinery",
+                "sic_code": 3559,
+                "sic_sector": "Manufacturing",
+                "sic_industry": "Special Industry Machinery",
+                "reporting_currency": "usd",
+                "location": "California, USA",
+                "statement_last_updated": "2026-10-01T00:00:00Z",
+                "daily_last_updated": "2026-10-20T00:00:00Z",
+            }
+        ]
+    }
+    (content,) = result.content
+    assert isinstance(content, TextContent)
+    assert "http" not in content.text
+    (request,) = tiingo.requests
+    assert request.url.params["tickers"] == "ACME"
+
+
+async def test_get_fundamentals_meta_drops_a_company_without_a_ticker(
+    upstream_settings: UpstreamSettings, persistence: Persistence
+) -> None:
+    rows = [{**ACME_FUNDAMENTALS_META, "ticker": None}, ACME_FUNDAMENTALS_META]
+    transport = httpx2.MockTransport(lambda _: httpx2.Response(200, json=rows))
+    async with Client(build_server(upstream_settings, persistence, transport)) as client:
+        result = await client.call_tool("get_fundamentals_meta", {})
+
+    assert result.structured_content is not None
+    companies = cast(list[dict[str, object]], result.structured_content["companies"])
+    assert [company["ticker"] for company in companies] == ["ACME"]
 
 
 SEVEN_TICKERS = ["ACME", "GLOBEX", "INITECH", "HOOLI", "UMBRELLA", "STARK", "WAYNE"]

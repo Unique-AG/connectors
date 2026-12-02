@@ -73,6 +73,70 @@ class DailyPriceBar(BaseModel):
     volume: int | None = Field(None, description="The number of shares traded for the asset.")
 
 
+class FundamentalsMeta(BaseModel):
+    company_website: str | None = Field(
+        None, alias="companyWebsite", description="The website of the company when available."
+    )
+    daily_last_updated: str | None = Field(
+        None,
+        alias="dailyLastUpdated",
+        description="The timestamp the daily data/endpoint was last updated for the ticker.",
+    )
+    industry: str | None = Field(
+        None,
+        description="Sector information that is derived from sicIndustry and is meant to approximate GICS.",
+    )
+    is_adr: bool | None = Field(
+        None,
+        alias="isADR",
+        description="Boolean describing whether or not the ticker is an ADR. Value is true if listed ticker is an ADR.",
+    )
+    is_active: bool | None = Field(
+        None,
+        alias="isActive",
+        description="Boolean describing whether or not the ticker is still actively traded. If false, this ticker is delisted.",
+    )
+    location: str | None = Field(
+        None,
+        description="Location/domicile of the company. States are included for U.S. companies, otherwise countries for non-US companies.",
+    )
+    name: str | None = Field(None, description="Full-length name of the asset.")
+    perma_ticker: str | None = Field(
+        None,
+        alias="permaTicker",
+        description="Permanent Tiingo Ticker mapping to the security. Can be used as a primary key.",
+    )
+    reporting_currency: str | None = Field(
+        None,
+        alias="reportingCurrency",
+        description="The currency the company reports their SEC statement filings in.",
+    )
+    sec_filing_website: str | None = Field(
+        None,
+        alias="secFilingWebsite",
+        description="A URL to where you can find the company's SEC filings directly on the SEC website.",
+    )
+    sector: str | None = Field(
+        None,
+        description="Sector information that is derived from sicSector and is meant to approximate GICS.",
+    )
+    sic_code: int | None = Field(
+        None, alias="sicCode", description="SIC Code that represents company's business activities."
+    )
+    sic_industry: str | None = Field(
+        None, alias="sicIndustry", description="Industry as determined by the SIC Code."
+    )
+    sic_sector: str | None = Field(
+        None, alias="sicSector", description="Sector as determined by the SIC Code."
+    )
+    statement_last_updated: str | None = Field(
+        None,
+        alias="statementLastUpdated",
+        description="The timestamp the statement data/endpoint was last updated for the ticker.",
+    )
+    ticker: str | None = Field(None, description="Ticker related to the asset.")
+
+
 class IexTopOfBook(BaseModel):
     ask_price: float | None = Field(
         None, alias="askPrice", description="The current ask price. IEX entitlement required"

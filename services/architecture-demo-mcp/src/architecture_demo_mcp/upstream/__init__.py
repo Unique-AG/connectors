@@ -8,28 +8,36 @@ from architecture_demo_mcp.upstream.client import upstream_http
 from architecture_demo_mcp.upstream.client import upstream_tools
 from architecture_demo_mcp.upstream.generated.operations import GET_DAILY_META
 from architecture_demo_mcp.upstream.generated.operations import GET_DAILY_PRICES
+from architecture_demo_mcp.upstream.generated.operations import GET_FUNDAMENTALS_META
 from architecture_demo_mcp.upstream.generated.operations import GET_IEX_TOP_OF_BOOK
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetDailyMetaPath
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetDailyMetaRequest
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetDailyPricesPath
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetDailyPricesQuery
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetDailyPricesRequest
+from architecture_demo_mcp.upstream.generated.vendor_requests import GetFundamentalsMetaQuery
+from architecture_demo_mcp.upstream.generated.vendor_requests import GetFundamentalsMetaRequest
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetIexTopOfBookQuery
 from architecture_demo_mcp.upstream.generated.vendor_requests import GetIexTopOfBookRequest
 from architecture_demo_mcp.upstream.generated.vendor_responses import DailyPriceBar
+from architecture_demo_mcp.upstream.generated.vendor_responses import FundamentalsMeta
 from architecture_demo_mcp.upstream.generated.vendor_responses import IexTopOfBook
 from architecture_demo_mcp.upstream.settings import UpstreamSettings
 
 __all__ = [
     "DailyPriceBar",
+    "FundamentalsMeta",
     "GET_DAILY_META",
     "GET_DAILY_PRICES",
+    "GET_FUNDAMENTALS_META",
     "GET_IEX_TOP_OF_BOOK",
     "GetDailyMetaPath",
     "GetDailyMetaRequest",
     "GetDailyPricesPath",
     "GetDailyPricesQuery",
     "GetDailyPricesRequest",
+    "GetFundamentalsMetaQuery",
+    "GetFundamentalsMetaRequest",
     "GetIexTopOfBookQuery",
     "GetIexTopOfBookRequest",
     "IexTopOfBook",

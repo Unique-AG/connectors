@@ -726,117 +726,217 @@
     "title": "Get Fundamentals Daily"
   },
   {
-    "_meta": {
-      "fastmcp": {
-        "tags": [
-          "Fundamentals"
-        ]
-      }
-    },
     "annotations": {
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Get fundamentals metadata for tickers",
+    "description": "Get the company behind each ticker as Tiingo's fundamentals describe it: its name, sector,\nindustry and SIC classification, reporting currency and domicile, whether it is still listed\nor an ADR, and when Tiingo last updated its fundamentals.\n\nFor the fundamentals themselves, call `get_fundamentals_daily` or\n`get_fundamentals_statements`.",
     "inputSchema": {
+      "additionalProperties": false,
       "properties": {
         "tickers": {
-          "description": "Specific tickers to return meta data for. If no string passed, will return meta data for all available tickers. Can either be a single ticker, a comma-separated list of tickers, or an array of strings (string[]).",
-          "type": "string"
+          "anyOf": [
+            {
+              "items": {
+                "description": "A stock, ETF or fund ticker such as `AAPL`, as `search_assets` returns it.",
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The tickers to describe. Leave it out for every company Tiingo has fundamentals for."
         }
       },
-      "required": [],
       "type": "object"
     },
     "name": "get_fundamentals_meta",
     "outputSchema": {
       "properties": {
-        "result": {
+        "companies": {
+          "description": "One company per ticker.",
           "items": {
+            "description": "A company as Tiingo's fundamentals describe it.",
             "properties": {
-              "companyWebsite": {
-                "description": "The website of the company when available.",
-                "type": "string"
-              },
-              "dailyLastUpdated": {
-                "description": "The timestamp the daily data/endpoint was last updated for the ticker.",
-                "format": "date-time",
-                "type": [
-                  "string",
-                  "null"
-                ]
+              "daily_last_updated": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When Tiingo last updated the company's daily metrics."
               },
               "industry": {
-                "description": "Sector information that is derived from sicIndustry and is meant to approximate GICS.",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Industry, derived from the SIC industry to approximate GICS."
               },
-              "isADR": {
-                "description": "Boolean describing whether or not the ticker is an ADR. Value is true if listed ticker is an ADR.",
-                "type": "boolean"
+              "is_active": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "False once the ticker is delisted."
               },
-              "isActive": {
-                "description": "Boolean describing whether or not the ticker is still actively traded. If false, this ticker is delisted.",
-                "type": "boolean"
+              "is_adr": {
+                "anyOf": [
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "True when the ticker is an ADR."
               },
               "location": {
-                "description": "Location/domicile of the company. States are included for U.S. companies, otherwise countries for non-US companies.",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Domicile: the state for a U.S. company, otherwise the country."
               },
               "name": {
-                "description": "Full-length name of the asset.",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The company's full name."
               },
-              "permaTicker": {
-                "description": "Permanent Tiingo Ticker mapping to the security. Can be used as a primary key.",
-                "type": "string"
+              "perma_ticker": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Tiingo's permanent id of the security, which outlives a recycled ticker."
               },
-              "reportingCurrency": {
-                "description": "The currency the company reports their SEC statement filings in.",
-                "type": "string"
-              },
-              "secFilingWebsite": {
-                "description": "A URL to where you can find the company's SEC filings directly on the SEC website.",
-                "type": "string"
+              "reporting_currency": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Currency the company reports its SEC filings in."
               },
               "sector": {
-                "description": "Sector information that is derived from sicSector and is meant to approximate GICS.",
-                "type": "string"
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Sector, derived from the SIC sector to approximate GICS."
               },
-              "sicCode": {
-                "description": "SIC Code that represents company's business activities.",
-                "type": "integer"
+              "sic_code": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "SIC code of the company's business."
               },
-              "sicIndustry": {
-                "description": "Industry as determined by the SIC Code.",
-                "type": "string"
+              "sic_industry": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Industry of the SIC code."
               },
-              "sicSector": {
-                "description": "Sector as determined by the SIC Code.",
-                "type": "string"
+              "sic_sector": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Sector of the SIC code."
               },
-              "statementLastUpdated": {
-                "description": "The timestamp the statement data/endpoint was last updated for the ticker.",
-                "format": "date-time",
-                "type": [
-                  "string",
-                  "null"
-                ]
+              "statement_last_updated": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When Tiingo last updated the company's financial statements."
               },
               "ticker": {
-                "description": "Ticker related to the asset.",
+                "description": "The ticker the company trades under.",
                 "type": "string"
               }
             },
+            "required": [
+              "ticker",
+              "perma_ticker",
+              "name",
+              "is_active",
+              "is_adr",
+              "sector",
+              "industry",
+              "sic_code",
+              "sic_sector",
+              "sic_industry",
+              "reporting_currency",
+              "location",
+              "statement_last_updated",
+              "daily_last_updated"
+            ],
             "type": "object"
           },
           "type": "array"
         }
       },
       "required": [
-        "result"
+        "companies"
       ],
-      "type": "object",
-      "x-fastmcp-wrap-result": true
+      "type": "object"
     },
     "title": "Get Fundamentals Meta"
   },

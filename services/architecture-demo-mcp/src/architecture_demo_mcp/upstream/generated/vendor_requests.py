@@ -54,6 +54,17 @@ class GetDailyPricesRequest(RequestModel):
     query: GetDailyPricesQuery | None = None
 
 
+class GetFundamentalsMetaQuery(RequestModel):
+    tickers: str | None = Field(
+        default=None,
+        description="Specific tickers to return meta data for. If no string passed, will return meta data for all available tickers. Can either be a single ticker, a comma-separated list of tickers, or an array of strings (string[]).",
+    )
+
+
+class GetFundamentalsMetaRequest(RequestModel):
+    query: GetFundamentalsMetaQuery | None = None
+
+
 class GetIexTopOfBookQuery(RequestModel):
     tickers: str | None = Field(default=None, description="Ticker related to the asset.")
 

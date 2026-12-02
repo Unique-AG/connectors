@@ -10,7 +10,6 @@ EXPOSED: list[str] = [
     "getForexTopOfBook",
     "getCryptoTopOfBook",
     "getCryptoPrices",
-    "getFundamentalsMeta",
     "getFundamentalsDaily",
     "getFundamentalsStatements",
     "getTickerDistributions",
