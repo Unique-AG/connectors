@@ -60,6 +60,10 @@ jobs:
               fi
             fi
           fi
+          latest=$(git ls-remote --tags origin "refs/tags/dev-$SERVICE@$base-dev.*" | sed -E 's#.*-dev\.##' | { grep -E '^[0-9]+$' || true; } | sort -n | tail -1)
+          if [ -n "$latest" ] && [ $((10#$latest + 1)) -gt "$counter" ]; then
+            counter=$((10#$latest + 1))
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=$base-dev.$counter" >> "$GITHUB_OUTPUT"
 

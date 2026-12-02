@@ -23,7 +23,7 @@ The tag name does not start with `<service>@`. release-please reads tags with th
 
 ### A run
 
-1. The `plan` job reads the latest commit of `main` and the count from the branch. It makes the version `<release>-dev.<n>`.
+1. The `plan` job reads the latest commit of `main` and the count from the branch and the dev tags. It makes the version `<release>-dev.<n>`.
 2. The `build` job builds, signs, and pushes the image `<release>-dev.<n>` from that commit.
 3. The `publish-branch` job pushes the tag `dev-<service>@<release>-dev.<n>` to that commit.
 4. The same job adds the stamp commit and replaces the branch with it. ArgoCD in QA then deploys the new image.
@@ -138,6 +138,8 @@ The `plan` job reads the version on `dev/<service>/main`. It compares the releas
 | Newer release on `main` | 0 |
 | The branch does not exist, or its version is not `<release>-dev.<n>` | 0 |
 
+The job then reads the dev tags of the release on `main`. If the highest tag `dev-<service>@<release>-dev.<m>` gives a larger count, the count is `m` plus 1. A count is never used twice, even when someone deletes the branch.
+
 ## Set up QA
 
 Do this one time for each service.
@@ -187,11 +189,11 @@ Use the `bump-service` skill with the target `<version>` for the QA cluster. The
 | You use Re-run in GitHub | The run stops with an error. | Start a new run. |
 | The run starts from a branch other than `main` | The run stops. | Start the run from `main`. |
 | You need to test a branch or a pull request | The workflow does not build them. | Merge to `main`, then start a run. |
-| Someone deletes the branch | The count restarts at 0. The build stops if an image `<release>-dev.0` exists from another commit. | Delete that image tag by hand in the registries. Start a new run. |
+| Someone deletes the branch | The count continues from the highest dev tag. The next run creates the branch again. For a build older than the dev tags, the count restarts at 0, and the build stops if an image `<release>-dev.0` exists from another commit. | Start a new run. If it stops on an old image, delete that image tag by hand in the registries, then start a new run. |
 | Someone commits to the branch | The next run replaces the commit. The count restarts if the version is not `<release>-dev.<n>`. | Do not commit to the branch. |
 | The release build fails | The job `dev <service>` of the release run fails. QA stays on the last dev build. | Open the job. Start `[Release] Dev Build` by hand for the service. |
 | The service is not in the dropdown | You cannot choose it for a manual run. A release still builds it. | Add the service to `release-dev.yaml`. |
 | `main` adds, renames, or removes a key in the chart `values.yaml` | The chart ignores an overlay key that it no longer reads. ArgoCD shows green. | Copy each change to the QA overlay values in the monorepo. |
 | `main` changes `deploy/terraform/` | A dev build does not move Terraform. | Use `bump-service` with the target `dev` to pin the SHA of the dev tag. See [Pin Terraform to a dev build](#pin-terraform-to-a-dev-build). |
-| The dev tag exists already | The run stops at the tag step. The branch does not change. | This happens when the count restarts, for example after someone deletes the branch. See the row for a deleted branch. |
+| The dev tag exists already | The run stops at the tag step. The branch does not change. | Start a new run. The new run counts past the highest dev tag. Do not delete the tag. |
 | A prod cluster follows the branch | Prod runs code that is not released. | Never do this. |
