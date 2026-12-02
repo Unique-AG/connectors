@@ -53,9 +53,17 @@ _LIBRARY_LOG_FLOORS = {
 }
 
 
-def _at_least(floor: LogLevel, level: LogLevel | None) -> LogLevel:
+def _clamped(name: str, level: LogLevel) -> LogLevel:
+    floor = next(
+        (
+            floor
+            for floored, floor in _LIBRARY_LOG_FLOORS.items()
+            if name == floored or name.startswith(f"{floored}.")
+        ),
+        None,
+    )
     numeric = logging.getLevelNamesMapping()
-    return level if level is not None and numeric[level] > numeric[floor] else floor
+    return floor if floor is not None and numeric[level] < numeric[floor] else level
 
 
 class _UniqueMcpToolCallLines(logging.Filter):
@@ -76,11 +84,8 @@ def configure_logging(
     )
     secrets = (entra_config.client_secret.get_secret_value(), *database_passwords)
     library_log_levels = {
-        **settings.library_log_levels,
-        **{
-            name: _at_least(floor, settings.library_log_levels.get(name))
-            for name, floor in _LIBRARY_LOG_FLOORS.items()
-        },
+        **_LIBRARY_LOG_FLOORS,
+        **{name: _clamped(name, level) for name, level in settings.library_log_levels.items()},
     }
     configure_pino_logging(
         settings.model_copy(

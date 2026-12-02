@@ -319,6 +319,13 @@ class TestKnownSecretsAndPatternsTogether:
 
         assert json.loads(line) == {"msg": expected}
 
+    def test_a_short_secret_next_to_a_long_secret_stays_redacted(self) -> None:
+        redactor = SecretRedactor(("LongKnownValue", "s3cr3t"))
+
+        line = redactor.redact_line(json.dumps({"msg": "LongKnownValues3cr3t"}))
+
+        assert json.loads(line) == {"msg": "[Redacted]"}
+
     def test_overlapping_matches_become_one_replacement(self) -> None:
         redactor = SecretRedactor(("dXNlcjpwYXNz",), DEFAULT_SECRET_PATTERNS)
 

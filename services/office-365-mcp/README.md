@@ -255,7 +255,8 @@ URL of each outbound request at `info`. Three other loggers write customer data 
 `sse_starlette` writes each SSE event, which is the full tool result. `hpack` and `httpcore` write
 request headers and paths, and the headers can include the `Authorization` header. This service
 keeps these six loggers at `warning` or higher at every `LOG_LEVEL`. An entry in
-`LIBRARY_LOG_LEVELS` can set a higher level for one of these loggers, but not a lower level.
+`LIBRARY_LOG_LEVELS` can set a higher level for one of these loggers or for a child logger of one,
+but not a lower level.
 
 ## Run locally
 

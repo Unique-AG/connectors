@@ -349,12 +349,14 @@ def _decoded(literal: str) -> str | None:
 
 
 def _with_secrets_masked(text: str, spans: list[tuple[int, int]]) -> tuple[str, ...]:
-    if not spans:
-        return (text,)
+    return (text, _masked(text, spans)) if spans else (text,)
+
+
+def _masked(text: str, spans: Iterable[tuple[int, int]]) -> str:
     masked = list(text)
     for start, end in spans:
         masked[start:end] = _SECRET_MASK * (end - start)
-    return (text, "".join(masked))
+    return "".join(masked)
 
 
 def _pattern_spans(texts: tuple[str, ...], pattern: re.Pattern[str]) -> list[tuple[int, int]]:
@@ -447,8 +449,11 @@ def _replace_secrets(text: str, secrets: tuple[str, ...]) -> str:
 
 
 def _secret_spans(text: str, secrets: tuple[str, ...]) -> Iterator[tuple[int, int]]:
+    masked = text
     for secret in secrets:
-        yield from _spans_of_secret(text, secret)
+        spans = list(_spans_of_secret(masked, secret))
+        yield from spans
+        masked = _masked(masked, spans)
 
 
 def _spans_of_secret(text: str, secret: str) -> Iterator[tuple[int, int]]:

@@ -486,7 +486,10 @@ class TestNoPayloadReachesTheLogAtDebug:
         _assert_debug_reaches_the_sink(sink)
         return sink
 
-    @pytest.mark.parametrize("library_log_levels", [{}, {"sse_starlette": LogLevel.DEBUG}])
+    @pytest.mark.parametrize(
+        "library_log_levels",
+        [{}, {"sse_starlette": LogLevel.DEBUG}, {"sse_starlette.sse": LogLevel.DEBUG}],
+    )
     def test_an_sse_event_body_is_not_logged(
         self, sink: _Sink, library_log_levels: Mapping[str, LogLevel]
     ) -> None:
