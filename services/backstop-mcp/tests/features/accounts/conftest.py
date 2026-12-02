@@ -51,8 +51,12 @@ def make_get_product_investors_query(
     )
 
 
-def make_get_capital_flows_query(client: BackstopClient) -> GetCapitalFlowsQuery:
-    return GetCapitalFlowsQuery(client=client)
+def make_get_capital_flows_query(
+    client: BackstopClient, *, ui_base_url: str | None = None
+) -> GetCapitalFlowsQuery:
+    return GetCapitalFlowsQuery(
+        client=client, build_entity_link_util=BuildEntityLinkUtil(ui_base_url=ui_base_url)
+    )
 
 
 def make_search_products_query(client: BackstopClient) -> SearchProductsQuery:

@@ -39,8 +39,9 @@ def get_accounts_for_product_query_factory(
 @lru_cache(maxsize=1)
 def get_capital_flows_query_factory(
     client: BackstopClient = Depends(get_backstop_client_for_current_caller),
+    build_entity_link_util: BuildEntityLinkUtil = Depends(get_build_entity_link_util_factory),
 ) -> GetCapitalFlowsQuery:
-    return GetCapitalFlowsQuery(client=client)
+    return GetCapitalFlowsQuery(client=client, build_entity_link_util=build_entity_link_util)
 
 
 @lru_cache(maxsize=1)
