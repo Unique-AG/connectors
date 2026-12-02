@@ -38,7 +38,7 @@ async def get_court_decision(
     return CourtDecisionText(
         pid=query.pid,
         decision_id=query.decision_id,
-        subject=decision.subject,
+        names=decision.subject,
         court_type=decision.record.court_type,
         country=(decision.record.country or "").upper() or None,
         year=decision.record.year,
@@ -64,7 +64,7 @@ class CourtDecisionText(BaseModel):
 
     pid: str = Field(description="The entity the decision was found for.")
     decision_id: str = Field(description="The decision's id.")
-    subject: DecisionSubject = Field(
+    names: DecisionSubject = Field(
         description="`entity` when it names the entity, `related_party` when a related party."
     )
     court_type: str | None = Field(description="Such as General Instance Court.")

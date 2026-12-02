@@ -23,7 +23,7 @@ async def test_find_court_decisions_lists_those_naming_the_entity_first_without_
     assert [decision.model_dump() for decision in found.decisions] == [
         {
             "decision_id": "ch_2019_1",
-            "subject": "entity",
+            "names": "entity",
             "court_type": "Federal Court",
             "country": "CH",
             "year": "2019",
@@ -32,7 +32,7 @@ async def test_find_court_decisions_lists_those_naming_the_entity_first_without_
         },
         {
             "decision_id": "de_2023_7",
-            "subject": "related_party",
+            "names": "related_party",
             "court_type": "Regional Court",
             "country": "DE",
             "year": "2023",
@@ -58,7 +58,7 @@ async def test_get_court_decision_returns_the_text_in_parts_of_about_8000_tokens
         returns=contexts.CourtDecisionText,
     )
 
-    assert (first.total_characters, len(first.text), first.subject) == (40_000, 32_000, "entity")
+    assert (first.total_characters, len(first.text), first.names) == (40_000, 32_000, "entity")
     assert (len(rest.text), rest.next_cursor) == (8_000, None)
 
 

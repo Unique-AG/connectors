@@ -403,20 +403,20 @@
                 "description": "Its id, for `get_court_decision`.",
                 "type": "string"
               },
-              "snippets": {
-                "description": "Polixis's passages where the name appears, in the decision's own language, without its highlight tags.",
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "subject": {
+              "names": {
                 "description": "Which of Polixis's two lists it came from: `entity` when it names the entity asked about, `related_party` when it names one of its related parties, which Polixis does not say.",
                 "enum": [
                   "entity",
                   "related_party"
                 ],
                 "type": "string"
+              },
+              "snippets": {
+                "description": "Polixis's passages where the name appears, in the decision's own language, without its highlight tags.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               "text_characters": {
                 "description": "Computed by this MCP: the length of its full text, in characters.",
@@ -436,7 +436,7 @@
             },
             "required": [
               "decision_id",
-              "subject",
+              "names",
               "court_type",
               "country",
               "year",
@@ -1459,6 +1459,14 @@
           ],
           "type": "object"
         },
+        "names": {
+          "description": "`entity` when it names the entity, `related_party` when a related party.",
+          "enum": [
+            "entity",
+            "related_party"
+          ],
+          "type": "string"
+        },
         "next_cursor": {
           "anyOf": [
             {
@@ -1472,14 +1480,6 @@
         },
         "pid": {
           "description": "The entity the decision was found for.",
-          "type": "string"
-        },
-        "subject": {
-          "description": "`entity` when it names the entity, `related_party` when a related party.",
-          "enum": [
-            "entity",
-            "related_party"
-          ],
           "type": "string"
         },
         "text": {
@@ -1505,7 +1505,7 @@
       "required": [
         "pid",
         "decision_id",
-        "subject",
+        "names",
         "court_type",
         "country",
         "year",

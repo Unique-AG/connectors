@@ -21,7 +21,7 @@ async def find_court_decisions(
     decisions = [
         CourtDecisionSummary(
             decision_id=decision.record.id or "",
-            subject=decision.subject,
+            names=decision.subject,
             court_type=decision.record.court_type,
             country=(decision.record.country or "").upper() or None,
             year=decision.record.year,
@@ -38,7 +38,7 @@ async def find_court_decisions(
     return CourtDecisionsPage(
         pid=query.pid,
         total_decisions=len(decisions),
-        total_naming_entity=sum(1 for decision in decisions if decision.subject == "entity"),
+        total_naming_entity=sum(1 for decision in decisions if decision.names == "entity"),
         decisions=page,
         next_cursor=(
             encode_cursor(query.model_copy(update={"offset": next_offset, "snapshot": snapshot}))
@@ -63,7 +63,7 @@ class CourtDecisionSummary(BaseModel):
     """A court decision, without its text."""
 
     decision_id: str = Field(description="Its id, for `get_court_decision`.")
-    subject: DecisionSubject = Field(
+    names: DecisionSubject = Field(
         description="Which of Polixis's two lists it came from: `entity` when it names the "
         "entity asked about, `related_party` when it names one of its related parties, which "
         "Polixis does not say."
