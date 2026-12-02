@@ -31,13 +31,17 @@ from backstop_mcp.features.accounts.responses import (
     closed_hint,
 )
 from backstop_mcp.features.custom_fields import stored_custom_field_values
+from backstop_mcp.features.ui_links import AccountLinkTarget, BuildEntityLinkUtil
 
 
 class GetAccountsForProductQuery:
     """Accounts in one product, with owners, and no figures. The tool adds investors."""
 
-    def __init__(self, *, client: BackstopClient) -> None:
+    def __init__(
+        self, *, client: BackstopClient, build_entity_link_util: BuildEntityLinkUtil
+    ) -> None:
         self._client: BackstopClient = client
+        self._build_entity_link_util: BuildEntityLinkUtil = build_entity_link_util
 
     @traced(
         arguments=("product.id", "include_closed", "exclude_custom_fields", "owner_ids"),
@@ -74,6 +78,9 @@ class GetAccountsForProductQuery:
             AccountRowResponse.from_resource(
                 resource,
                 included=included,
+                url=self._build_entity_link_util.canonical_url(
+                    target=AccountLinkTarget(entity_id=resource.id)
+                ),
                 custom_field_values=None
                 if exclude_custom_fields
                 else stored_custom_field_values(resource.attributes.regular_custom_field_values)

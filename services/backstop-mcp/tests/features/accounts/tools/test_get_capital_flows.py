@@ -229,6 +229,51 @@ class TestGetCapitalFlows:
 
     @pytest.mark.asyncio
     @respx.mock
+    async def test_an_attributed_flow_is_titled_and_links_its_account_page(self) -> None:
+        base_url = tenant("cf-cite")
+        account = {
+            **resource("a1", "accounts", name="Litware NGUP"),
+            "relationships": {"owner": {"data": {"id": "o1", "type": "contacts"}}},
+        }
+        respx.get(f"{base_url}/hedge-fund-account-subscriptions").mock(
+            return_value=_page(_sub("s1"), included=[account])
+        )
+        respx.get(f"{base_url}/hedge-fund-account-redemptions").mock(
+            return_value=_page(
+                _red("r1", original_id="s1"),
+                _red("r-orphan"),
+                included=[_sub("s1"), account],
+            )
+        )
+
+        async with tool_client(base_url) as client:
+            result = tool_model(
+                await get_capital_flows(
+                    start_date=date(2026, 1, 1),
+                    end_date=date(2026, 12, 31),
+                    get_capital_flows_query=make_get_capital_flows_query(
+                        client, ui_base_url="https://crm.example"
+                    ),
+                ),
+                CapitalFlowsResolvedResponse,
+            )
+
+        account_page = (
+            "https://crm.example/backstop/fundaccounting/ManageAccount.action?display=&entityId=a1"
+        )
+        flows = {
+            item["id"]: item
+            for item in (object_dict(row) for row in object_list(tool_payload(result)["flows"]))
+        }
+        assert flows["s1"]["title"] == "Subscription to Litware NGUP on 2026-02-01"
+        assert flows["s1"]["url"] == account_page
+        assert flows["r1"]["title"] == "Redemption from Litware NGUP on 2026-03-01"
+        assert flows["r1"]["url"] == account_page
+        assert "title" not in flows["r-orphan"]
+        assert flows["r-orphan"]["url"] is None
+
+    @pytest.mark.asyncio
+    @respx.mock
     async def test_estimates_are_omitted(self) -> None:
         base_url = tenant("cf-est")
         respx.get(f"{base_url}/hedge-fund-account-subscriptions").mock(

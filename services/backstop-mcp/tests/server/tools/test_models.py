@@ -1,6 +1,6 @@
 """`OmitNoneModel` and `published_output_schema`: omitted nulls, documented in the schema."""
 
-from typing import cast
+from typing import ClassVar, cast
 
 import pytest
 from fastmcp.decorators import get_fastmcp_meta
@@ -34,8 +34,20 @@ def _schema(value: object) -> dict[str, object]:
     return cast(dict[str, object], value)
 
 
+class _LinkedPayload(OmitNoneModel):
+    null_kept_fields: ClassVar[frozenset[str]] = frozenset({"url"})
+
+    name: str
+    url: str | None = None
+    website: str | None = None
+
+
 def test_dump_omits_none_keys() -> None:
     assert _Payload(kept="value").model_dump() == {"kept": "value"}
+
+
+def test_dump_keeps_a_null_kept_field_and_still_omits_the_rest() -> None:
+    assert _LinkedPayload(name="Contoso").model_dump_json() == '{"name":"Contoso","url":null}'
 
 
 def test_published_schema_still_documents_the_nullable_field() -> None:

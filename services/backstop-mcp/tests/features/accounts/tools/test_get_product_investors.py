@@ -262,6 +262,39 @@ class TestGetProductInvestors:
 
     @pytest.mark.asyncio
     @respx.mock
+    async def test_each_account_links_its_crm_page(self, client: BackstopClient) -> None:
+        respx.get(_PRODUCT_URL).mock(return_value=_product_document(_ngup()))
+        respx.get(_ACCOUNTS_URL).mock(
+            return_value=_accounts_page(
+                _account("1", owner_id="o1", name="Tailspin NGUP"),
+                included=[_owner("o1", name="Tailspin Investments")],
+            )
+        )
+
+        result = tool_model(
+            await get_product_investors(
+                ctx_never_elicit(),
+                products=[_PRODUCT_ID],
+                client=client,
+                get_product_investors_query=make_get_product_investors_query(
+                    client,
+                    max_valued_accounts=_MAX_VALUED_ACCOUNTS,
+                    ui_base_url="https://tenant.example.test",
+                ),
+            ),
+            ProductInvestorsResolvedResponse,
+        )
+
+        (product,) = object_list(tool_payload(result)["products"])
+        (account,) = object_list(object_dict(product)["accounts"])
+        assert object_dict(account)["name"] == "Tailspin NGUP"
+        assert object_dict(account)["url"] == (
+            "https://tenant.example.test/backstop/fundaccounting/ManageAccount.action"
+            "?display=&entityId=1"
+        )
+
+    @pytest.mark.asyncio
+    @respx.mock
     async def test_exclude_custom_fields_does_not_request_them(
         self, client: BackstopClient
     ) -> None:
