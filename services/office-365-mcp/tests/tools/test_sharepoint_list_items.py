@@ -104,6 +104,42 @@ async def test_an_item_without_a_title_is_named_by_its_file_or_by_nothing(
     assert row.title == title
 
 
+_LIBRARY = "https://contoso.sharepoint.invalid/sites/Marketing"
+
+
+@pytest.mark.parametrize(
+    ("content_type", "web_url", "expected"),
+    [
+        ("0x010102", f"{_LIBRARY}/Images/Banner.png", f"{_LIBRARY}/Images/Banner.png?web=1"),
+        (
+            "0x0101009D1CB255DA76424F860D91F20E6C4118",
+            f"{_LIBRARY}/SitePages/Launch Plan.aspx",
+            f"{_LIBRARY}/SitePages/Launch%20Plan.aspx?web=1",
+        ),
+        ("0x0120", f"{_LIBRARY}/Images/Archive", f"{_LIBRARY}/Images/Archive"),
+        (
+            "0x0101",
+            f"{_LIBRARY}/_layouts/15/Doc.aspx?sourcedoc=x",
+            f"{_LIBRARY}/_layouts/15/Doc.aspx?sourcedoc=x",
+        ),
+    ],
+    ids=["picture", "site-page", "folder", "already-a-page"],
+)
+async def test_a_file_in_a_library_links_to_its_viewer_and_anything_else_to_its_own_address(
+    client: GraphServiceClient,
+    graph: respx.MockRouter,
+    content_type: str,
+    web_url: str,
+    expected: str,
+) -> None:
+    row = {**_ITEM, "webUrl": web_url, "contentType": {"id": content_type, "name": "x"}}
+    _ = graph.get(_ITEMS_ROUTE).mock(return_value=httpx.Response(200, json={"value": [row]}))
+
+    (item,) = (await list_items(client, list_uri=_LIST_URI, limit=25)).items
+
+    assert item.web_url == expected
+
+
 async def test_an_indexed_eq_filter_is_the_only_items_query(
     client: GraphServiceClient, graph: respx.MockRouter
 ) -> None:
