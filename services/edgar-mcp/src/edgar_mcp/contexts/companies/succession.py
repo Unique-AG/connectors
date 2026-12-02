@@ -1,8 +1,8 @@
 """Whether a filer is a new registrant that took over an earlier company's registration.
 
 A holding-company reorganization can move a ticker to a new CIK, as ExxonMobil Holdings Corp
-took XOM from Exxon Mobil Corp in 2026. The new filer's own filings and figures start then, and
-the earlier ones stay under the old CIK. EDGAR's data names no predecessor, and the filing's text
+took XOM from Exxon Mobil Corp in 2026. Most of the new filer's history starts then, and the
+earlier filings stay under the old CIK. EDGAR's data names no predecessor, and the filing's text
 names it in words that don't resolve to a CIK, so the note points to the filing instead.
 """
 
@@ -44,8 +44,8 @@ def succession(cik: int, submissions: Submissions) -> Succession | None:
 
 def succession_note(name: str, found: Succession) -> str:
     return (
-        f"{name} became the successor issuer to an earlier company on {found.filed.isoformat()} "
-        f"(Form {found.form}, {found.url}), so its own filings and figures start then. The "
-        "earlier company's are under that company's own CIK: the form names it, and find_company "
-        "finds it by name."
+        f"{name} filed Form {found.form} on {found.filed.isoformat()} ({found.url}), reporting "
+        "that it succeeded an earlier company as issuer. Filings and figures from before the "
+        "succession may be under the earlier company's own CIK: the form names it, and "
+        "find_company finds it by name."
     )

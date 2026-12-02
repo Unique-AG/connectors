@@ -49,8 +49,9 @@ async def test_list_filings_says_a_new_registrant_by_succession_has_its_history_
     result = await call_tool("list_filings", {"company": "AAPL"})
 
     assert (
-        "Apple Inc. became the successor issuer to an earlier company on 2026-07-01 "
-        f"(Form 8-K12B, {SUCCESSION_URL})"
+        f"Apple Inc. filed Form 8-K12B on 2026-07-01 ({SUCCESSION_URL}), reporting that it "
+        "succeeded an earlier company as issuer. Filings and figures from before the succession "
+        "may be under the earlier company's own CIK"
     ) in notes(result)
     assert "find_company finds it by name" in notes(result)
 
@@ -62,7 +63,7 @@ async def test_list_filings_says_nothing_of_a_succession_that_kept_the_cik(
 
     result = await call_tool("list_filings", {"company": "AAPL"})
 
-    assert "successor issuer" not in notes(result)
+    assert "succeeded an earlier company" not in notes(result)
 
 
 async def test_list_filings_says_nothing_of_a_company_with_older_pages(
@@ -72,7 +73,7 @@ async def test_list_filings_says_nothing_of_a_company_with_older_pages(
 
     result = await call_tool("list_filings", {"company": "AAPL", "since": "2026-01-01"})
 
-    assert "successor issuer" not in notes(result)
+    assert "succeeded an earlier company" not in notes(result)
 
 
 async def test_get_financials_names_the_succession_when_periods_are_short(
@@ -84,7 +85,7 @@ async def test_get_financials_names_the_succession_when_periods_are_short(
         "get_financials", {"companies": ["AAPL"], "metrics": ["revenue"], "periods": 20}
     )
 
-    assert f"(Form 8-K12B, {SUCCESSION_URL})" in notes(result)
+    assert f"Form 8-K12B on 2026-07-01 ({SUCCESSION_URL})" in notes(result)
 
 
 async def test_get_financials_reads_no_filings_when_every_period_is_there(
@@ -96,5 +97,5 @@ async def test_get_financials_reads_no_filings_when_every_period_is_there(
         "get_financials", {"companies": ["AAPL"], "metrics": ["revenue"], "periods": 1}
     )
 
-    assert "successor issuer" not in notes(result)
+    assert "succeeded an earlier company" not in notes(result)
     assert SUBMISSIONS_URL not in sec.urls()

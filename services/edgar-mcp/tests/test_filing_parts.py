@@ -58,6 +58,44 @@ def test_reads_utf8_as_utf8() -> None:
     assert html_lines("<p>café ’</p>".encode()).lines == ["café ’"]
 
 
+@pytest.mark.parametrize(
+    "style",
+    [
+        "display:none",
+        "DISPLAY: NONE",
+        "color: red; display :  none !important",
+        "display:none; /* display:block */",
+        "display:none; display:bogus",
+    ],
+)
+def test_drops_hidden_content_however_its_style_is_written(style: str) -> None:
+    raw = f'<p>shown</p><div style="{style}">dei:EntityCentralIndexKey</div>'.encode()
+
+    assert html_lines(raw).lines == ["shown"]
+
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        "display: block",
+        "display:none-ish",
+        "display : none; display: block",
+        "display: block !important; display: none",
+        "display: n/**/one",
+    ],
+)
+def test_keeps_content_whose_winning_display_is_not_none(style: str) -> None:
+    raw = f'<div style="{style}">shown</div>'.encode()
+
+    assert html_lines(raw).lines == ["shown"]
+
+
+def test_ends_the_line_before_a_nested_block() -> None:
+    raw = b"<div>Overview<p>Revenue increased.</p>Outlook</div>"
+
+    assert html_lines(raw).lines == ["Overview", "Revenue increased.", "Outlook"]
+
+
 def test_drops_the_sgml_wrapper_before_the_html() -> None:
     raw = b"<DOCUMENT><TYPE>EX-99.1<SEQUENCE>2<TEXT><HTML><body><p>Results</p></body></HTML>"
 

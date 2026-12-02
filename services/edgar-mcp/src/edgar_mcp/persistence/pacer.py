@@ -179,7 +179,11 @@ class PostgresPacer:
         if turn.starts_in_seconds <= 0:
             return
         await asyncio.sleep(turn.starts_in_seconds)
-        pause_left = await self._pause_left_seconds()
+        try:
+            async with asyncio.timeout(seconds_left()):
+                pause_left = await self._pause_left_seconds()
+        except TimeoutError:
+            raise SecBusyError(_POLL_WHILE_FULL_SECONDS) from None
         if pause_left > 0:
             raise SecBusyError(pause_left)
 
