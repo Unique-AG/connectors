@@ -129,8 +129,11 @@ trade was under a Rule 10b5-1 plan, and Form 144 shows planned sales by affiliat
 
 1. **Following other managers.** Every quarter, about 45 days after quarter end, investors read
    well-known managers' 13Fs (Berkshire Hathaway's above all) for new, added and sold
-   positions, as idea generation rather than a trade signal: the data is up to 45 days stale,
-   long-only, US-listed equities only, and misses trades opened and closed within the quarter.
+   positions, as idea generation rather than a trade signal: a 13F is filed up to 45 days after
+   the quarter, so the latest holdings can be four and a half months old before the next one,
+   it shows long positions only, in Section 13(f) securities (mostly US-listed stocks, plus some
+   options, warrants and convertible debt), and it misses trades opened and closed within the
+   quarter.
 2. **Shareholder base.** Investor-relations teams, and the bankers who advise them, use 13F
    data to see who owns a stock and to target funds that hold peers but not the issuer. 13D and
    13G show the 5% holders between 13F dates.

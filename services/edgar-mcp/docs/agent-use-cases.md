@@ -14,6 +14,13 @@ figures are as reported in XBRL, from the SEC's nightly file, so a filing made t
 in them until tomorrow. A result with a `cursor` has more: the agent pages on only while the
 question needs it, and says so when it stops early.
 
+A deployment registers only the tools `MCP_TOOLS` lists, by default `find_company`,
+`list_filings`, `find_metrics`, `get_financials` and `get_filing` (see the
+[README](../README.md#settings)). The other tools these cases call need it to list them:
+`get_metric_across_companies` (cases 8 and 9), `search_filings` (14, 16 and 21),
+`get_insider_transactions` (22, 23 and 34), `get_beneficial_owners` (24, 25, 31, 36 and 40),
+`get_institutional_holdings` (26 and 40) and `get_fund_holdings` (27, 28 and 37).
+
 ## Equity research
 
 ### 1. Revenue and margins over five years
@@ -160,6 +167,8 @@ list (for example finance receivables) need `find_metrics` or the notes.
 
 - `find_metrics` with `query` `"maturities"`, for the debt-maturity concepts.
 - `get_filing` on the latest 10-K and 10-Q with `find` `"maturities"` in the debt note.
+- `list_filings` with `forms` `["8-K"]`, `since` the latest 10-Q's filing date, then `get_filing`
+  with `section` `"2.03"` or `"1.01"` on each 8-K that reports one of those items.
 
 A good answer gives the scheduled repayments by year with links, says the 10-K schedule is as of
 year end, and adds what later 10-Qs and 8-Ks (Items 2.03, 1.01) show about new or repaid debt.
@@ -181,7 +190,8 @@ financial covenant, it says so.
 > Summarise the liquidity section of AT&T's latest 10-Q. Any covenant headroom mentioned?
 
 - `list_filings` with `forms` `["10-Q"]`, `limit` 1.
-- `get_filing` with `section` `"7"` (MD&A), `find` `"liquidity"`, then `find` `"covenant"`.
+- `get_filing` with `section` `"2"` (MD&A, Part I Item 2 of a 10-Q), `find` `"liquidity"`, then
+  `find` `"covenant"`.
 
 A good answer gives cash, available facilities and management's statement on compliance, quoted
 with the link, and says plainly when no headroom figure is disclosed.
@@ -248,8 +258,12 @@ with the link. It says bidders are often anonymised ("Party A") and doesn't gues
 
 - `search_filings` with `query` `"tariff"`, `forms` `["8-K"]`, `since` 90 days ago, `limit`
   50, paging with `cursor` while results remain.
+- The agent keeps only hits whose `items` include 2.02 and whose `document_type` is the
+  earnings release exhibit (EX-99.1 or another EX-99), since the word can also appear in a
+  merger agreement or another item's filing.
 
-A good answer lists companies with the filing and link, and says the count is of filings that
+A good answer lists companies with the filing and link, and says the count is of earnings
+releases that
 contain the word, not of companies materially affected. Full-text search matches words, not
 meaning, so it suggests related terms to try.
 
@@ -283,7 +297,12 @@ exist that it did not read.
 
 A good answer lists each holder, the percentage and the date of its latest Schedule 13D or 13G,
 with links, and marks the 13D filers, whose Item 4 may state an intent to influence the company.
-It notes that a 13G filer's stake may have changed since its last amendment.
+It notes that a 13G filer's stake may have changed since its last amendment, and how far back
+the list reaches: the three years searched, or, since a call reads at most 25 schedules, other
+filers' first, the oldest filing date its notes give, when that is later. A holder whose latest
+13D or 13G is older, with nothing material to amend since, is missing, and moving `since` back
+does not reach it once the 25 are full. So the answer gives that date and does not call the list
+complete.
 
 ### 25. An activist's stated purpose
 
@@ -301,11 +320,19 @@ a sale, a buyback) from boilerplate reservations of rights, with links.
 > from the quarter before?
 
 - `find_company` for the manager (Berkshire Hathaway Inc, the 13F filer).
-- `get_institutional_holdings` for the latest `quarter`, `limit` 10, then for the quarter before.
+- `get_institutional_holdings` for the latest `quarter`, `limit` 10, for the top ten.
+- `get_institutional_holdings` for both quarters with `limit` 100, paging with `cursor` until
+  each 13F is read whole, to tell an exit from a position that only dropped out of the top ten.
+- `get_filing` on any amendment that adds holdings, which either quarter's `notes` name and the
+  13F-HR read does not include, before calling a position new, exited or changed.
 
 A good answer is a table of the top ten with values and shares, new and exited positions, and
-changes in share count, with links to both 13Fs. It says 13F is filed up to 45 days after quarter
-end, covers long US-listed equities only, and that confidential positions may be omitted.
+changes in share count, with links to both 13Fs. When it did not read both 13Fs whole, or an
+amendment that adds holdings to either, it calls the changes entries to and exits from the top
+ten instead. It says 13F is filed up to 45 days after quarter end, so its holdings are up to four
+and a half months old by the time the next one is filed, that it reports long positions in Section 13(f) securities (mostly US-listed stocks,
+plus some options, warrants and convertible debt), and that confidential positions may be
+omitted.
 
 ### 27. What an ETF holds
 
@@ -436,8 +463,10 @@ offers its N-PORT holdings (`get_fund_holdings`) or its filing list instead.
 - `get_financials` with `metrics` `["eps_diluted"]`, `periods` 8.
 
 A good answer gives the figures as reported and warns that Nvidia split its stock in 2024 and
-earlier, so figures from before a split are on a different share basis and not comparable
-without adjustment, which the data does not do.
+earlier, so the series may mix share bases: a later 10-K restates the years it repeats for the
+split, and `get_financials` takes those restated figures, but a year no later filing repeats
+stays on its old basis. The answer checks the linked filings before saying which years are not
+comparable, and says the data makes no adjustment of its own.
 
 ### 39. Outside EDGAR
 
