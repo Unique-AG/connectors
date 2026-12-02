@@ -241,8 +241,8 @@ A query value after a different name stays in the line.
 
 An exception's message can contain tool arguments or Graph data. A line below `error` with an
 exception gives only `error_type`. A line at `error` or higher also gives the stack frames and
-exception types, without the messages. `ERROR_DETAILS_POLICY=disclose` adds the messages at `error`
-or higher only. The line for a tool call that failed validation also gives `failed_fields`: the
+exception types, without the messages. This service ignores `ERROR_DETAILS_POLICY`. The line
+for a tool call that failed validation also gives `failed_fields`: the
 name of each field, the error type, and the type of the value. It does not give the value.
 
 A configuration error at startup occurs before logging starts, so the redaction does not see it.
@@ -254,8 +254,8 @@ ids. By default, `httpx`, `httpx2`, and `azure.core.pipeline.policies.http_loggi
 URL of each outbound request at `info`. Three other loggers write customer data at `debug`.
 `sse_starlette` writes each SSE event, which is the full tool result. `hpack` and `httpcore` write
 request headers and paths, and the headers can include the `Authorization` header. This service
-keeps these six loggers at `warning` at every `LOG_LEVEL`. An entry for one of these loggers in
-`LIBRARY_LOG_LEVELS` replaces that level. Thus, a lower level can put customer data in the log.
+keeps these six loggers at `warning` or higher at every `LOG_LEVEL`. An entry in
+`LIBRARY_LOG_LEVELS` can set a higher level for one of these loggers, but not a lower level.
 
 ## Run locally
 

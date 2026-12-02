@@ -3,7 +3,7 @@ import re
 from typing import override
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from mcp_configs import LoggingSettings, LogLevel
+from mcp_configs import ErrorDetailsPolicy, LoggingSettings, LogLevel
 from mcp_observability import DEFAULT_SECRET_PATTERNS, SecretRedaction
 from mcp_observability import configure_logging as configure_pino_logging
 
@@ -34,11 +34,22 @@ _SENSITIVE_QUERY_PATTERNS = (
         rf'(?:%3[Ff]|%26){_SENSITIVE_QUERY_NAME}(?:=|%3[Dd])(?P<secret>(?:(?!%26)[^\s&#"])+)'
     ),
 )
-_LIBRARY_LOG_LEVELS = {
-    "azure.core.pipeline.policies.http_logging_policy": LogLevel.WARNING,
-    "hpack": LogLevel.WARNING,
-    "sse_starlette": LogLevel.WARNING,
+_LIBRARY_LOG_FLOORS = {
+    name: LogLevel.WARNING
+    for name in (
+        "azure.core.pipeline.policies.http_logging_policy",
+        "hpack",
+        "httpcore",
+        "httpx",
+        "httpx2",
+        "sse_starlette",
+    )
 }
+
+
+def _at_least(floor: LogLevel, level: LogLevel | None) -> LogLevel:
+    numeric = logging.getLevelNamesMapping()
+    return level if level is not None and numeric[level] > numeric[floor] else floor
 
 
 class _UniqueMcpToolCallLines(logging.Filter):
@@ -58,9 +69,20 @@ def configure_logging(
         *parse_qs(url.query).get("password", []),
     )
     secrets = (entra_config.client_secret.get_secret_value(), *database_passwords)
-    library_log_levels = {**_LIBRARY_LOG_LEVELS, **settings.library_log_levels}
+    library_log_levels = {
+        **settings.library_log_levels,
+        **{
+            name: _at_least(floor, settings.library_log_levels.get(name))
+            for name, floor in _LIBRARY_LOG_FLOORS.items()
+        },
+    }
     configure_pino_logging(
-        settings.model_copy(update={"library_log_levels": library_log_levels}),
+        settings.model_copy(
+            update={
+                "library_log_levels": library_log_levels,
+                "error_details_policy": ErrorDetailsPolicy.REDACT,
+            }
+        ),
         own_loggers=("office_365_mcp",),
         redaction=SecretRedaction(
             secrets=secrets, patterns=(*DEFAULT_SECRET_PATTERNS, *_SENSITIVE_QUERY_PATTERNS)

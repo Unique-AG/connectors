@@ -98,16 +98,32 @@ class _Sink:
         return lines[0]
 
 
-def _logging_settings(level: LogLevel) -> LoggingSettings:
+def _logging_settings(
+    level: LogLevel,
+    *,
+    library_log_levels: Mapping[str, LogLevel] | None = None,
+    error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT,
+) -> LoggingSettings:
     """Built without reading the environment or `.env`, which could change the levels under test."""
     return LoggingSettings.model_construct(
-        log_level=level, library_log_levels={}, error_details_policy=ErrorDetailsPolicy.REDACT
+        log_level=level,
+        library_log_levels=dict(library_log_levels or {}),
+        error_details_policy=error_details_policy,
     )
 
 
-def _configure(level: LogLevel = LogLevel.INFO) -> None:
+def _configure(
+    level: LogLevel = LogLevel.INFO,
+    *,
+    library_log_levels: Mapping[str, LogLevel] | None = None,
+    error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT,
+) -> None:
     configure_logging(
-        _logging_settings(level),
+        _logging_settings(
+            level,
+            library_log_levels=library_log_levels,
+            error_details_policy=error_details_policy,
+        ),
         entra_config=_ENTRA_CONFIG,
         database_config=_DATABASE_CONFIG,
     )
@@ -307,7 +323,11 @@ class TestNoExceptionTextReachesTheLog:
     """`ERROR_DETAILS_POLICY` defaults to `redact`: an exception's message can quote what the
     model sent or what Graph returned."""
 
-    def test_an_exception_message_is_not_logged(self, sink: _Sink) -> None:
+    @pytest.mark.parametrize("policy", [ErrorDetailsPolicy.REDACT, ErrorDetailsPolicy.DISCLOSE])
+    def test_an_exception_message_is_not_logged(
+        self, sink: _Sink, policy: ErrorDetailsPolicy
+    ) -> None:
+        _configure(error_details_policy=policy)
         message = "honeytoken-exception-message"
         try:
             raise ConnectionRefusedError(message)
@@ -318,6 +338,7 @@ class TestNoExceptionTextReachesTheLog:
         assert message not in sink.stream.getvalue()
         assert line["error_type"] == "ConnectionRefusedError"
 
+    @pytest.mark.parametrize("policy", [ErrorDetailsPolicy.REDACT, ErrorDetailsPolicy.DISCLOSE])
     @pytest.mark.parametrize("level", [LogLevel.INFO, LogLevel.DEBUG])
     @pytest.mark.parametrize(
         ("tool", "arguments", "failed_field"),
@@ -338,11 +359,12 @@ class TestNoExceptionTextReachesTheLog:
         self,
         sink: _Sink,
         level: LogLevel,
+        policy: ErrorDetailsPolicy,
         tool: str,
         arguments: Mapping[str, str],
         failed_field: str,
     ) -> None:
-        app = _app(level)
+        app = _app(level, error_details_policy=policy)
         if level is LogLevel.DEBUG:
             _assert_debug_reaches_the_sink(sink)
 
@@ -463,7 +485,12 @@ class TestNoPayloadReachesTheLogAtDebug:
         _assert_debug_reaches_the_sink(sink)
         return sink
 
-    def test_an_sse_event_body_is_not_logged(self, debug_sink: _Sink) -> None:
+    @pytest.mark.parametrize("library_log_levels", [{}, {"sse_starlette": LogLevel.DEBUG}])
+    def test_an_sse_event_body_is_not_logged(
+        self, sink: _Sink, library_log_levels: Mapping[str, LogLevel]
+    ) -> None:
+        _configure(LogLevel.DEBUG, library_log_levels=library_log_levels)
+        _assert_debug_reaches_the_sink(sink)
         tool_result = "honeytoken-teams-chat-topic"
 
         async def events() -> AsyncIterator[dict[str, str]]:
@@ -476,7 +503,7 @@ class TestNoPayloadReachesTheLogAtDebug:
             response = cast("_HttpResponse", client.get("/sse"))
 
         assert tool_result in response.text
-        assert tool_result not in debug_sink.stream.getvalue()
+        assert tool_result not in sink.stream.getvalue()
 
     def test_an_http2_header_block_is_not_logged(self, debug_sink: _Sink) -> None:
         mailbox = "honeytoken-mailbox@contoso.example"
@@ -592,14 +619,18 @@ def entra(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(AzureProvider, "get_obo_credential", get_obo_credential)
 
 
-def _app(log_level: LogLevel = LogLevel.INFO) -> Starlette:
+def _app(
+    log_level: LogLevel = LogLevel.INFO,
+    *,
+    error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT,
+) -> Starlette:
     """Nothing here reaches Postgres, so the URL only has to parse."""
     return create_app(
         config=AppConfig.model_validate({"public_base_url": _PUBLIC_BASE_URL}),
         database_config=_DATABASE_CONFIG,
         entra_config=_ENTRA_CONFIG,
         surface_config=SurfaceConfig.model_validate({"tools_preset": ToolsPreset.TEAMS}),
-        logging_settings=_logging_settings(log_level),
+        logging_settings=_logging_settings(log_level, error_details_policy=error_details_policy),
     )
 
 
