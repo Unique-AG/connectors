@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from backstop_mcp.features.activity_history import (
     ENTITY_ACTIVITY_TYPES,
+    EntityActivityDto,
     EntityActivityType,
     GetLastActivityForPartiesQuery,
     GetLastActivityForPartiesResponse,
@@ -26,6 +27,11 @@ from backstop_mcp.features.activity_history.dependencies import (
     get_last_activity_for_parties_query_factory,
 )
 from backstop_mcp.features.entity_types import SearchType
+from backstop_mcp.features.ui_links import (
+    BuildEntityLinkUtil,
+    activity_link_target,
+    get_build_entity_link_util_factory,
+)
 from backstop_mcp.models import CoercedId, published_output_schema
 from backstop_mcp.utils import date_window
 
@@ -114,6 +120,7 @@ async def get_last_activity_for_parties(
     get_last_activity_for_parties_query: GetLastActivityForPartiesQuery = Depends(
         get_last_activity_for_parties_query_factory
     ),
+    build_entity_link_util: BuildEntityLinkUtil = Depends(get_build_entity_link_util_factory),
 ) -> GetLastActivityForPartiesResponse:
     """Newest activity and in-window count for each party — who has gone quiet, and since when.
 
@@ -141,7 +148,14 @@ async def get_last_activity_for_parties(
     )
     if all(outcome.error is not None for outcome in outcomes):
         return SearchActivitiesUnavailableResponse(message=_FALLBACK_MESSAGE)
-    rows = tuple(PartyLastActivityResponse.from_dto(outcome, end_date=end) for outcome in outcomes)
+    rows = tuple(
+        PartyLastActivityResponse.from_dto(
+            outcome,
+            end_date=end,
+            activity_url=lambda row: _activity_url(row, build_entity_link_util),
+        )
+        for outcome in outcomes
+    )
     return LastActivityForPartiesResolvedResponse(
         start_date=start,
         end_date=end,
@@ -149,3 +163,11 @@ async def get_last_activity_for_parties(
         parties=rows,
         unknown_count=sum(1 for row in rows if row.status == "unknown"),
     )
+
+
+def _activity_url(
+    row: EntityActivityDto, build_entity_link_util: BuildEntityLinkUtil
+) -> str | None:
+    """The activity's CRM page, as `search_activities` links the same row."""
+    target = activity_link_target(activity_type=row.type, entity_activity_details_id=row.id)
+    return None if target is None else build_entity_link_util.canonical_url(target=target)
