@@ -397,14 +397,35 @@ class TestAFailedGraphCallLeavesFieldsAnOperatorCanSearch:
             "graph_code": "ErrorInternalServerError",
             "graph_inner_code": "ErrorInternalServerError",
             "graph_request_id": REQUEST_ID,
-            "graph_reason": _OR_FILTER,
         }
         assert record.levelno == logging.WARNING
         assert {name: getattr(record, name) for name in expected} == expected
         [span] = exporter.get_finished_spans()
-        assert dict(span.attributes or {}) == {
-            name: value for name, value in expected.items() if name != "graph_reason"
-        }
+        assert dict(span.attributes or {}) == expected
+
+    async def test_the_message_of_graph_is_not_logged(
+        self,
+        client: GraphServiceClient,
+        graph: respx.MockRouter,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        search_term = "honeytoken-search-term"
+        graph.get("/me").mock(
+            return_value=httpx.Response(
+                400, json=error_body("BadRequest", f"Invalid filter clause: '{search_term}'")
+            )
+        )
+
+        with (
+            caplog.at_level(logging.INFO, logger="office_365_mcp.graph_client.errors"),
+            pytest.raises(GraphFailure),
+            measured_graph_operation("a_test"),
+            graph_errors(),
+        ):
+            _ = await client.me.get()
+
+        [record] = [r for r in caplog.records if r.getMessage() == "graph call failed"]
+        assert search_term not in str(record.__dict__)
 
     async def test_a_missing_item_is_logged_below_warning(
         self,

@@ -566,7 +566,11 @@ def _install_filters(handler: logging.Handler) -> None:
 
 
 def configure_logging(config: AppConfig) -> None:
-    configure_pino_logging(level=config.log_level.value.upper())
+    level_name = config.log_level.value.upper()
+    configure_pino_logging(level=level_name)
+    level = logging.getLevelNamesMapping()[level_name]
+    logging.getLogger().setLevel(max(level, logging.INFO))
+    logging.getLogger("office_365_mcp").setLevel(level)
     # Python warnings otherwise reach stderr as plain text the log pipeline cannot parse, and this
     # service's dependencies emit them on every boot.
     logging.captureWarnings(True)

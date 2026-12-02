@@ -715,6 +715,36 @@ class TestNoPayloadReachesTheLogAtDebug:
     def test_the_payload_logger_stays_at_warning(self, name: str) -> None:
         assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
 
+    @pytest.mark.parametrize("name", ["mcp.server.sse", "fastmcp.server", "kiota_http"])
+    def test_a_library_debug_line_is_not_logged(self, debug_sink: _Sink, name: str) -> None:
+        tool_result = "honeytoken-library-debug"
+
+        logging.getLogger(name).debug("Sending message via SSE: %s", tool_result)
+
+        assert tool_result not in debug_sink.stream.getvalue()
+
+    def test_a_debug_line_of_this_service_is_logged(self, debug_sink: _Sink) -> None:
+        logging.getLogger("office_365_mcp.tools").debug("service debug line")
+
+        assert "service debug line" in debug_sink.stream.getvalue()
+
+
+@pytest.mark.usefixtures("sink")
+@pytest.mark.parametrize(
+    ("configured", "expected"),
+    [
+        (LogLevel.DEBUG, logging.INFO),
+        (LogLevel.INFO, logging.INFO),
+        (LogLevel.ERROR, logging.ERROR),
+    ],
+)
+def test_the_root_logger_is_never_below_info(configured: LogLevel, expected: int) -> None:
+    configure_logging(
+        AppConfig.model_validate({"public_base_url": _PUBLIC_BASE_URL, "log_level": configured})
+    )
+
+    assert logging.getLogger().level == expected
+
 
 class TestEveryLineIsJoinable:
     """A line nothing can group is a line nobody reads. `teams-mcp` generates an id when there is

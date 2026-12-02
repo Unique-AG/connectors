@@ -203,9 +203,11 @@ docstring near that function for why.
 
 ## Logs
 
-Every log line is one pino-json object, on **stderr**. An operator sets the level with the
-`LOG_LEVEL` variable (default `info`). This matches what the chart's pod label,
-`logging.unique.app/format: pino-json`, promises the log pipeline.
+Every log line is one pino-json object, on **stderr**. An operator sets the level of this
+service's own lines with the `LOG_LEVEL` variable (default `info`). This matches what the chart's
+pod label, `logging.unique.app/format: pino-json`, promises the log pipeline. The lines of libraries
+stay at `info` or higher at every `LOG_LEVEL`, because a library can write a tool result at
+`debug`.
 
 Nothing goes to stdout. By default, three other sources write outside this contract: uvicorn's
 access lines, FastMCP's own lines, and Python warnings. This service routes all three through the
@@ -225,12 +227,12 @@ appear beside `correlation_id`. This service uses an `x-request-id` header from 
 
 Each failed Microsoft Graph call writes one `graph call failed` line. The line has these fields:
 `graph_operation`, `graph_step`, `graph_remedy`, `graph_status`, `graph_code`, `graph_inner_code`,
-`graph_request_id`, and `graph_reason`. A field that Graph did not send is absent. `graph_reason` is
-the message of Graph, cut to 300 characters. The level is `warning`, or `info` for a 401, 403, or 404.
-The active span carries the same fields as attributes, except `graph_reason`: a message of Graph
-can name a person or a search term, and no filter covers a span. To find a fault on the side of Microsoft,
-search for `graph_reason`. To report it to Microsoft, give them `graph_request_id`. A metric label
-does not carry these values, because `graph_code` and `graph_reason` have no fixed set.
+and `graph_request_id`. A field that Graph did not send is absent. The level is `warning`, or `info`
+for a 401, 403, or 404. The active span carries the same fields as attributes. The message of Graph
+is not in the line or in the span, because it can name a person or a search term. To find a fault
+on the side of Microsoft, search for `graph_code` and `graph_inner_code`. To report it to Microsoft,
+give them `graph_request_id`. A metric label does not carry these values, because `graph_code` has
+no fixed set.
 
 `outlook_search_mail` also sets the span attribute `search_mail.arguments`. It lists the names of
 the arguments of the call that have a value, and never the values. It does not list `mailbox`.

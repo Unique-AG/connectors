@@ -341,14 +341,11 @@ def _report(operation: str | None, step: str | None, failure: GraphFailure) -> N
         "graph_code": failure.code,
         "graph_inner_code": failure.inner_code,
         "graph_request_id": failure.request_id,
-        "graph_reason": failure.reason,
     }
     present = {name: value for name, value in fields.items() if value is not None}
     level = logging.INFO if isinstance(failure, GraphForbidden | GraphNotFound) else logging.WARNING
     logger.log(level, "graph call failed", extra=present)
-    trace.get_current_span().set_attributes(
-        {name: value for name, value in present.items() if name != "graph_reason"}
-    )
+    trace.get_current_span().set_attributes(present)
 
 
 def _status_of(failure: GraphFailure) -> str:
