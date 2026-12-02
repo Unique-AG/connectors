@@ -9,8 +9,10 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import CaseArgument
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 PageSize = Annotated[int, Field(ge=1, le=250, description="Events per page, at most 250.")]
 PageReference = Annotated[
@@ -47,10 +49,16 @@ async def get_case_audit_events(
     *,
     page_reference: PageReference = None,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.AuditPage:
     try:
         return await contexts.get_case_audit_events(
-            upstream=upstream, case=case, query=query, limit=limit, page_reference=page_reference
+            upstream=upstream,
+            web_app=web_app,
+            case=case,
+            query=query,
+            limit=limit,
+            page_reference=page_reference,
         )
     except contexts.CaseNotFoundError as error:
         raise ToolError(str(error)) from error

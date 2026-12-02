@@ -25,6 +25,7 @@ from world_check_mcp.upstream import open_upstream
 from world_check_mcp.upstream import upstream_http
 from world_check_mcp.upstream import upstream_tools
 from world_check_mcp.upstream import UpstreamSettings
+from world_check_mcp.upstream import WebApp
 
 INSTRUCTIONS = (
     "Screens people and organizations in LSEG World-Check One and returns sanctions, PEP, "
@@ -61,6 +62,7 @@ def create_server(
         ):
             yield {
                 "upstream": upstream_resource,
+                "web_app": WebApp(url=upstream.web_url),
                 "persistence": persistence_resource,
                 # A saved match decision or passport check is a regulatory record, so its
                 # approval is asked for even when `for_data_modification` is disabled.

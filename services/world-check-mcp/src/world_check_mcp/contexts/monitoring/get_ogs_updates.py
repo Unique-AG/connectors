@@ -19,6 +19,7 @@ from world_check_mcp.upstream import SortCriterionInput
 from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import UpstreamError
 from world_check_mcp.upstream import WatchlistResults
+from world_check_mcp.upstream import WebApp
 
 _EMPTY = "NO_OGS_CASE_UPDATES_FOUND_WITHIN_DATE_RANGE"
 
@@ -30,6 +31,7 @@ _EMPTY = "NO_OGS_CASE_UPDATES_FOUND_WITHIN_DATE_RANGE"
 async def get_ogs_updates(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     since: datetime | None = None,
     until: datetime | None = None,
     group_id: str | None = None,
@@ -70,6 +72,7 @@ async def get_ogs_updates(
                 case_id=item.case_id,
                 case_system_id=item.case_system_id,
                 group_id=item.group_id,
+                url=web_app.case_page(item.case_system_id),
                 update_date=item.update_date,
                 new_results=_count(counts=item.watchlist_results, updated=False),
                 updated_results=_count(counts=item.watchlist_results, updated=True),

@@ -20,6 +20,7 @@ from world_check_mcp.upstream import RESOLVE_RESULTS
 from world_check_mcp.upstream import ResultWire
 from world_check_mcp.upstream import StatusResolutionField
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(arguments=("request.case", "request.result_id", "request.status", "request.risk"))
@@ -96,6 +97,7 @@ async def prepare_resolution(
 async def apply_resolution(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     request: ResolutionRequest,
     plan: ResolutionPlan,
     actor: str,
@@ -110,13 +112,14 @@ async def apply_resolution(
     )
     async with locks.hold(plan.case_system_id, refuse=refusal) as lease:
         return await _apply_resolution(
-            upstream=upstream, request=request, plan=plan, actor=actor, lease=lease
+            upstream=upstream, web_app=web_app, request=request, plan=plan, actor=actor, lease=lease
         )
 
 
 async def _apply_resolution(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     request: ResolutionRequest,
     plan: ResolutionPlan,
     actor: str,
@@ -142,6 +145,7 @@ async def _apply_resolution(
         resolved=True,
         case_system_id=plan.case_system_id,
         result_id=request.result_id,
+        url=web_app.matches_page(plan.case_system_id),
         status_id=plan.status.id,
         risk_id=plan.risk.id,
         reason_id=plan.reason.id if plan.reason is not None else None,

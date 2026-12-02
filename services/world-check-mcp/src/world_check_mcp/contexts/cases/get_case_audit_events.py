@@ -11,12 +11,14 @@ from world_check_mcp.upstream import next_page
 from world_check_mcp.upstream import PaginationReferenceRequestInput
 from world_check_mcp.upstream import SortCriterionInput
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(arguments=("case", "limit", "page_reference"), result=lambda r: {"events": len(r.events)})
 async def get_case_audit_events(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     case: str,
     query: str | None = None,
     limit: int = 25,
@@ -39,6 +41,8 @@ async def get_case_audit_events(
     )
     return AuditPage(
         case_system_id=resolved.case_system_id,
+        name=resolved.name,
+        url=web_app.audit_page(resolved.case_system_id),
         events=[
             AuditEvent(
                 id=event.id,

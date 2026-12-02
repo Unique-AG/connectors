@@ -16,9 +16,11 @@ from world_check_mcp.mcp.dependencies import get_approvals
 from world_check_mcp.mcp.dependencies import get_case_locks
 from world_check_mcp.mcp.dependencies import get_reviewer
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import CaseArgument
 from world_check_mcp.persistence import CaseLocks
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 Note = Annotated[
     str,
@@ -50,6 +52,7 @@ async def verify_passport_check(
     *,
     note: Note = "",
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
     approvals: ApprovalGate = Depends(get_approvals),
     locks: CaseLocks = Depends(get_case_locks),
     actor: str = Depends(get_reviewer),
@@ -66,7 +69,12 @@ async def verify_passport_check(
             ),
             message=passport_message,
             apply=lambda plan: contexts.apply_passport_verification(
-                upstream=upstream, request=request, plan=plan, actor=actor, locks=locks
+                upstream=upstream,
+                web_app=web_app,
+                request=request,
+                plan=plan,
+                actor=actor,
+                locks=locks,
             ),
         )
     except contexts.CaseNotFoundError as error:

@@ -1,9 +1,12 @@
 from pydantic import BaseModel
 from pydantic import Field
 
+from world_check_mcp.contexts.links import CASE_PAGE
+
 
 class OngoingScreening(BaseModel):
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
+    url: str = Field(description=CASE_PAGE)
     enabled: bool = Field(description="Whether WATCHLIST ongoing screening is now enabled.")
     provider_type: str = Field(description="Provider the monitoring applies to, WATCHLIST.")
     failures: list[str] = Field(description="Reasons LSEG did not enable monitoring, if any.")
@@ -20,6 +23,7 @@ class OgsUpdate(BaseModel):
     )
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
     group_id: str | None = Field(description="ID of the group that owns the case.")
+    url: str = Field(description=CASE_PAGE)
     update_date: str | None = Field(description="When the update was recorded (ISO 8601).")
     new_results: int | None = Field(description="Number of new WATCHLIST results in the update.")
     updated_results: int | None = Field(

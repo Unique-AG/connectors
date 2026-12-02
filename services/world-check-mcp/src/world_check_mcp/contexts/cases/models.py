@@ -3,6 +3,11 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import Field
 
+from world_check_mcp.contexts.links import CASE_AUDIT_PAGE
+from world_check_mcp.contexts.links import CASE_MATCHES_PAGE
+from world_check_mcp.contexts.links import CASE_PAGE
+from world_check_mcp.contexts.links import MATCHED_RECORD_PAGE
+
 
 class CaseDetails(BaseModel):
     matched_by: Literal["case_system_id", "case_id"] = Field(
@@ -23,6 +28,10 @@ class CaseDetails(BaseModel):
     )
 
 
+class LinkedCase(CaseDetails):
+    url: str = Field(description=CASE_PAGE)
+
+
 class CaseReferenceDetails(BaseModel):
     case_id: str = Field(description="Client-provided external case ID.")
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
@@ -40,6 +49,7 @@ class CaseSummary(BaseModel):
     entity_type: str | None = Field(description="Entity type, INDIVIDUAL or ORGANISATION.")
     group_id: str | None = Field(description="ID of the group that owns the case.")
     lifecycle_state: str | None = Field(description="Case lifecycle state, e.g. UNARCHIVED.")
+    url: str = Field(description=CASE_PAGE)
 
 
 class CasePage(BaseModel):
@@ -51,6 +61,7 @@ class CasePage(BaseModel):
 
 class Match(BaseModel):
     result_id: str | None = Field(description="ID of the result within the case.")
+    name: str | None = Field(description="Name of the matched World-Check record.")
     reference_id: str | None = Field(
         description="World-Check record reference ID, for get_profile."
     )
@@ -59,10 +70,15 @@ class Match(BaseModel):
     )
     match_strength: str | None = Field(description="Match strength, e.g. EXACT or WEAK.")
     submitted_term: str | None = Field(description="Submitted term that produced the match.")
+    url: str | None = Field(description=MATCHED_RECORD_PAGE)
 
 
 class CaseResults(BaseModel):
+    # Not `name` and `url`: with those Unique's chat cites the page as one source instead of
+    # citing each match by its own name and page.
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
+    case_name: str = Field(description="Screened entity name of the case.")
+    matches_page: str = Field(description=CASE_MATCHES_PAGE)
     matches: list[Match] = Field(description="Matches on this page.")
     next_page: str | None = Field(
         description="Cursor for the next page, or null when there is none."
@@ -77,7 +93,9 @@ class ProviderSummary(BaseModel):
 
 
 class ScreeningStatus(BaseModel):
+    # A status check, not a source: no `name` or `url`, which Unique's chat would cite.
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
+    matches_page: str = Field(description=CASE_MATCHES_PAGE)
     screening_status: str | None = Field(
         description="Overall screening status, or null when the case has not been screened."
     )
@@ -93,6 +111,8 @@ class AuditEvent(BaseModel):
 
 class AuditPage(BaseModel):
     case_system_id: str = Field(description="LSEG-generated internal case ID (caseSystemId).")
+    name: str = Field(description="Screened entity name.")
+    url: str = Field(description=CASE_AUDIT_PAGE)
     events: list[AuditEvent] = Field(description="Audit events on this page, newest first.")
     next_page: str | None = Field(
         description="Cursor for the next page, or null when there is none."

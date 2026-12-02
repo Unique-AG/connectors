@@ -14,6 +14,7 @@ from world_check_mcp.persistence import CaseLease
 from world_check_mcp.persistence import CaseLocks
 from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import VERIFY_PASSPORT
+from world_check_mcp.upstream import WebApp
 
 _GUIDANCE = (
     "Inspect get_case_audit_events for the verification. "
@@ -72,6 +73,7 @@ async def prepare_passport_verification(
 async def apply_passport_verification(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     request: PassportVerificationRequest,
     plan: PassportVerificationPlan,
     actor: str,
@@ -86,13 +88,14 @@ async def apply_passport_verification(
     )
     async with locks.hold(plan.case_system_id, refuse=refusal) as lease:
         return await _apply_passport_verification(
-            upstream=upstream, request=request, plan=plan, actor=actor, lease=lease
+            upstream=upstream, web_app=web_app, request=request, plan=plan, actor=actor, lease=lease
         )
 
 
 async def _apply_passport_verification(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     request: PassportVerificationRequest,
     plan: PassportVerificationPlan,
     actor: str,
@@ -113,6 +116,7 @@ async def _apply_passport_verification(
     return PassportVerification(
         recorded=True,
         case_system_id=plan.case_system_id,
+        url=web_app.case_page(plan.case_system_id),
         mrz_matched=plan.mrz_matched,
         note=plan.note,
         guidance=_GUIDANCE,

@@ -9,8 +9,10 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import CaseArgument
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 PageSize = Annotated[int, Field(ge=1, le=100, description="Matches to return.")]
 
@@ -37,9 +39,12 @@ async def rescreen_case(
     limit: PageSize = 20,
     *,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.ScreeningOutcome:
     try:
-        return await contexts.rescreen_case(upstream=upstream, case=case, delta=delta, limit=limit)
+        return await contexts.rescreen_case(
+            upstream=upstream, web_app=web_app, case=case, delta=delta, limit=limit
+        )
     except contexts.CaseNotFoundError as error:
         raise ToolError(str(error)) from error
     except contexts.ScreeningError as error:

@@ -20,6 +20,7 @@ from world_check_mcp.upstream import GetCountriesRequest
 from world_check_mcp.upstream import GetNationalitiesRequest
 from world_check_mcp.upstream import SAVE_AND_SCREEN
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(
@@ -32,6 +33,7 @@ from world_check_mcp.upstream import Upstream
 async def passport_check(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     passport: Passport,
     group_id: str,
     case_id: str | None = None,
@@ -99,7 +101,12 @@ async def passport_check(
         case_system_id=saved.case_system_id,
         name=saved.name,
         group_id=saved.group_id,
-        passport_matches=[match_from_result(item=item) for item in passport_results],
-        watchlist_matches=[match_from_result(item=item) for item in watchlist[:limit]],
+        url=web_app.case_page(saved.case_system_id),
+        passport_matches=[
+            match_from_result(item=item, web_app=web_app) for item in passport_results
+        ],
+        watchlist_matches=[
+            match_from_result(item=item, web_app=web_app) for item in watchlist[:limit]
+        ],
         watchlist_truncated=len(watchlist) > limit,
     )

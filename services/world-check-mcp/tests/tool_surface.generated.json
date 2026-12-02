@@ -42,10 +42,15 @@
         "provider_type": {
           "description": "Provider the monitoring applies to, WATCHLIST.",
           "type": "string"
+        },
+        "url": {
+          "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+          "type": "string"
         }
       },
       "required": [
         "case_system_id",
+        "url",
         "enabled",
         "provider_type",
         "failures"
@@ -283,6 +288,10 @@
             "type": "string"
           },
           "type": "array"
+        },
+        "url": {
+          "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+          "type": "string"
         }
       },
       "required": [
@@ -292,7 +301,8 @@
         "name",
         "entity_type",
         "group_id",
-        "provider_types"
+        "provider_types",
+        "url"
       ],
       "type": "object"
     },
@@ -419,6 +429,10 @@
           },
           "type": "array"
         },
+        "name": {
+          "description": "Screened entity name.",
+          "type": "string"
+        },
         "next_page": {
           "anyOf": [
             {
@@ -429,10 +443,16 @@
             }
           ],
           "description": "Cursor for the next page, or null when there is none."
+        },
+        "url": {
+          "description": "Page that opens the case's audit trail in World-Check One, for a user signed in to it.",
+          "type": "string"
         }
       },
       "required": [
         "case_system_id",
+        "name",
+        "url",
         "events",
         "next_page"
       ],
@@ -539,6 +559,10 @@
     "name": "get_case_results",
     "outputSchema": {
       "properties": {
+        "case_name": {
+          "description": "Screened entity name of the case.",
+          "type": "string"
+        },
         "case_system_id": {
           "description": "LSEG-generated internal case ID (caseSystemId).",
           "type": "string"
@@ -557,6 +581,17 @@
                   }
                 ],
                 "description": "Match strength, e.g. EXACT or WEAK."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
               },
               "provider_type": {
                 "anyOf": [
@@ -601,18 +636,35 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
           "type": "array"
+        },
+        "matches_page": {
+          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it.",
+          "type": "string"
         },
         "next_page": {
           "anyOf": [
@@ -628,6 +680,8 @@
       },
       "required": [
         "case_system_id",
+        "case_name",
+        "matches_page",
         "matches",
         "next_page"
       ],
@@ -1079,12 +1133,17 @@
                   }
                 ],
                 "description": "Number of changed WATCHLIST results in the update."
+              },
+              "url": {
+                "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+                "type": "string"
               }
             },
             "required": [
               "case_id",
               "case_system_id",
               "group_id",
+              "url",
               "update_date",
               "new_results",
               "updated_results"
@@ -1127,7 +1186,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Get the World-Check record for a match: its names, categories, and the first public source page LSEG cites for it, if any.\n\nPass the match's referenceId, not its resultId.",
+    "description": "Get the World-Check record for a match: its names, its categories, the page that opens it in World-Check One, and the public source pages LSEG cites for it.\n\nPass the match's referenceId, not its resultId.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1178,16 +1237,16 @@
           "description": "World-Check record reference ID.",
           "type": "string"
         },
+        "source_pages": {
+          "description": "Public source pages LSEG cites for the record, such as a register or an article. They back the record up but are not the record.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "url": {
-          "anyOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "description": "First public source page LSEG cites for the record, or null when it has none."
+          "description": "Page that opens the record in World-Check One, for a user signed in to it.",
+          "type": "string"
         }
       },
       "required": [
@@ -1196,7 +1255,8 @@
         "reference_id",
         "entity_type",
         "names",
-        "categories"
+        "categories",
+        "source_pages"
       ],
       "type": "object"
     },
@@ -1410,6 +1470,10 @@
           "description": "LSEG-generated internal case ID (caseSystemId).",
           "type": "string"
         },
+        "matches_page": {
+          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it.",
+          "type": "string"
+        },
         "providers": {
           "description": "Per-provider screening summaries.",
           "items": {
@@ -1476,6 +1540,7 @@
       },
       "required": [
         "case_system_id",
+        "matches_page",
         "screening_status",
         "providers"
       ],
@@ -1588,6 +1653,10 @@
                   }
                 ],
                 "description": "Screened entity name."
+              },
+              "url": {
+                "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+                "type": "string"
               }
             },
             "required": [
@@ -1596,7 +1665,8 @@
               "name",
               "entity_type",
               "group_id",
-              "lifecycle_state"
+              "lifecycle_state",
+              "url"
             ],
             "type": "object"
           },
@@ -2063,6 +2133,17 @@
                 "default": null,
                 "description": "Third MRZ line, passport results only."
               },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
+              },
               "provider_type": {
                 "anyOf": [
                   {
@@ -2106,18 +2187,35 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
           "type": "array"
+        },
+        "url": {
+          "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+          "type": "string"
         },
         "watchlist_matches": {
           "description": "WATCHLIST matches, truncated to the requested limit.",
@@ -2170,6 +2268,17 @@
                 "default": null,
                 "description": "Third MRZ line, passport results only."
               },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
+              },
               "provider_type": {
                 "anyOf": [
                   {
@@ -2213,14 +2322,27 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
@@ -2236,6 +2358,7 @@
         "case_system_id",
         "name",
         "group_id",
+        "url",
         "passport_matches",
         "watchlist_matches",
         "watchlist_truncated"
@@ -2384,6 +2507,17 @@
                 "default": null,
                 "description": "Third MRZ line, passport results only."
               },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
+              },
               "provider_type": {
                 "anyOf": [
                   {
@@ -2427,18 +2561,35 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
           "type": "array"
+        },
+        "url": {
+          "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+          "type": "string"
         },
         "watchlist_matches": {
           "description": "WATCHLIST matches, truncated to the requested limit.",
@@ -2491,6 +2642,17 @@
                 "default": null,
                 "description": "Third MRZ line, passport results only."
               },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
+              },
               "provider_type": {
                 "anyOf": [
                   {
@@ -2534,14 +2696,27 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
@@ -2558,6 +2733,7 @@
         "name",
         "entity_type",
         "group_id",
+        "url",
         "matches_returned",
         "watchlist_matches",
         "watchlist_truncated",
@@ -2715,6 +2891,18 @@
           ],
           "default": null,
           "description": "Applied resolution status ID."
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Page that opens the case's World-Check matches in World-Check One, for a user signed in to it. Null when cancelled."
         }
       },
       "required": [
@@ -3074,6 +3262,17 @@
                 "default": null,
                 "description": "Third MRZ line, passport results only."
               },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
+              },
               "provider_type": {
                 "anyOf": [
                   {
@@ -3117,18 +3316,35 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
           "type": "array"
+        },
+        "url": {
+          "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+          "type": "string"
         },
         "watchlist_matches": {
           "description": "WATCHLIST matches, truncated to the requested limit.",
@@ -3181,6 +3397,17 @@
                 "default": null,
                 "description": "Third MRZ line, passport results only."
               },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Name of the matched World-Check record."
+              },
               "provider_type": {
                 "anyOf": [
                   {
@@ -3224,14 +3451,27 @@
                   }
                 ],
                 "description": "Submitted term that produced the match."
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Page that opens the matched record in World-Check One, for a user signed in to it, or null without a referenceId."
               }
             },
             "required": [
               "result_id",
+              "name",
               "reference_id",
               "provider_type",
               "match_strength",
-              "submitted_term"
+              "submitted_term",
+              "url"
             ],
             "type": "object"
           },
@@ -3248,6 +3488,7 @@
         "name",
         "entity_type",
         "group_id",
+        "url",
         "matches_returned",
         "watchlist_matches",
         "watchlist_truncated",
@@ -3403,6 +3644,10 @@
                   }
                 ],
                 "description": "Screened entity name."
+              },
+              "url": {
+                "description": "Page that opens the case in World-Check One, for a user signed in to it.",
+                "type": "string"
               }
             },
             "required": [
@@ -3411,7 +3656,8 @@
               "name",
               "entity_type",
               "group_id",
-              "lifecycle_state"
+              "lifecycle_state",
+              "url"
             ],
             "type": "object"
           },
@@ -3537,6 +3783,18 @@
           ],
           "default": null,
           "description": "'cancelled' when the reviewer declined, otherwise null."
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Page that opens the case in World-Check One, for a user signed in to it. Null when cancelled."
         }
       },
       "required": [
