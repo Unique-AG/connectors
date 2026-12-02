@@ -94,6 +94,9 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
 
+      - name: Tag the source commit
+        run: git push origin "$SOURCE_SHA:refs/tags/dev-$SERVICE@$VERSION"
+
       - name: Stamp the dev version and push the dev branch
         run: |
           set -euo pipefail
@@ -117,5 +120,6 @@ jobs:
             echo
             echo "- Image: \`ghcr.io/$GITHUB_REPOSITORY/services/$SERVICE:$VERSION\`"
             echo "- Source commit: \`$SOURCE_SHA\`"
+            echo "- Tag for Terraform: \`dev-$SERVICE@$VERSION\`"
             echo "- Branch for ArgoCD: \`dev/$SERVICE/main\`"
           } >> "$GITHUB_STEP_SUMMARY"
