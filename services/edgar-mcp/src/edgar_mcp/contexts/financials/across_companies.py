@@ -67,6 +67,7 @@ class _Answer(BaseModel):
     end: date
     val: float
     accession: str
+    derivation: str | None = None
     checked: bool = False
     unchecked: _Unchecked | None = None
 
@@ -84,6 +85,14 @@ class RankedValue(BaseModel):
     accession: str = Field(description="The accession number of the filing that reported it.")
     url: str = Field(description="That filing's index page on sec.gov.")
     checked: bool = Field(description="Whether it is get_financials' figure; false: the frame's.")
+    derived: bool = Field(
+        description="Computed here from reported figures, as `derivation` says: no filing "
+        "reports it as such, and `accession` is the filing of the longer period."
+    )
+    derivation: str | None = Field(
+        description="How a derived figure was computed, e.g. `9 months to 2026-06-27 − 6 months "
+        "to 2026-03-28 from 0000320193-26-000010`; null for a reported one."
+    )
 
 
 class MetricAcrossCompaniesResult(BaseModel):
@@ -357,6 +366,7 @@ def _from_figure(answer: _Answer, figure: Reported) -> _Answer:
             "end": figure.fact.end,
             "val": figure.fact.val,
             "accession": figure.fact.accn,
+            "derivation": figure.derivation,
             "checked": True,
         }
     )
@@ -371,7 +381,8 @@ def _ranked(rank: int, *, answer: _Answer, metric: str, listed: CompanyRef | Non
     )
     folder = answer.accession.replace("-", "")
     return RankedValue(
-        title=f"{company.name} {metric}, {period}",
+        title=f"{company.name} {metric}, {period}"
+        + (" (derived)" if answer.derivation is not None else ""),
         rank=rank,
         company=company,
         concept=answer.concept,
@@ -382,6 +393,8 @@ def _ranked(rank: int, *, answer: _Answer, metric: str, listed: CompanyRef | Non
         url=f"https://www.sec.gov/Archives/edgar/data/{answer.cik}/{folder}/"
         f"{answer.accession}-index.htm",
         checked=answer.checked,
+        derived=answer.derivation is not None,
+        derivation=answer.derivation,
     )
 
 
