@@ -283,6 +283,13 @@ class AccountRowResponse(OmitNoneModel):
         )
     )
     name: str | None = Field(default=None, description="Account name as Backstop stores it.")
+    url: str | None = Field(
+        default=None,
+        description=(
+            "Canonical CRM UI URL for this account (no tab). Omitted when this deployment "
+            "has no UI origin. Echo it; never invent one."
+        ),
+    )
     owner: OwnerResponse | None = Field(
         default=None,
         description="The party on this account. Omitted when the owner include was missing.",
