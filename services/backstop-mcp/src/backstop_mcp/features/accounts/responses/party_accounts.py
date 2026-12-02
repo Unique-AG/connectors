@@ -110,6 +110,13 @@ class HoldingRowResponse(OmitNoneModel):
             "account's series history."
         )
     )
+    name: str = Field(
+        description=(
+            "A label for this account, e.g. `NGUP account ACC-0042`: the product short name "
+            "and the tenant's account reference, or the account id when there is none. "
+            "Backstop's table has no account name; this is built from those fields."
+        )
+    )
     product_id: str | None = Field(
         default=None, description="The product this account is invested in."
     )
@@ -200,8 +207,14 @@ class HoldingRowResponse(OmitNoneModel):
 
     @classmethod
     def from_dto(cls, row: HoldingRowDto, *, url: str | None) -> Self:
+        reference = row.other_id or row.account_id
         return cls(
             account_id=row.account_id,
+            name=(
+                f"{row.product_short_name} account {reference}"
+                if row.product_short_name
+                else f"Account {reference}"
+            ),
             product_id=row.product_id,
             product_short_name=row.product_short_name,
             investor_id=row.investor_id,

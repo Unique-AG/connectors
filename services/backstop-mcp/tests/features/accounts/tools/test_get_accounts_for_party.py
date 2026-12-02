@@ -165,7 +165,12 @@ def _mock_quick_search_hit() -> None:
     )
 
 
-async def _call(client: BackstopClient, *, include_closed: bool = False) -> object:
+async def _call(
+    client: BackstopClient,
+    *,
+    include_closed: bool = False,
+    build_entity_link_util: BuildEntityLinkUtil = _NO_UI_LINKS,
+) -> object:
     """The trusted-`party_id` path.
 
     No name, so an empty result is verified before being reported as "owns nothing".
@@ -178,7 +183,7 @@ async def _call(client: BackstopClient, *, include_closed: bool = False) -> obje
         resolve_party_query=make_resolve_party_query(client),
         get_party_name_query=make_get_party_name_query(client),
         get_holdings_query=make_get_holdings_query(client),
-        build_entity_link_util=_NO_UI_LINKS,
+        build_entity_link_util=build_entity_link_util,
     )
 
 
@@ -433,6 +438,39 @@ class TestClosedFiltering:
             {"start": "2016-01-01", "end": "2018-06-30", "years": 2.49, "held_today": False},
         ]
         assert payload["holdings"] == []
+
+
+class TestCitation:
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_each_holding_is_named_and_links_its_account_page(
+        self, client: BackstopClient
+    ) -> None:
+        respx.get(_TABLE_URL).mock(
+            return_value=_table(
+                _table_row("1"),
+                _table_row("2", otherId=None),
+                _table_row("3", otherId=None, product=_ref(_PRODUCT_ID, "hedge-fund-products")),
+            )
+        )
+
+        result = tool_model(
+            await _call(
+                client,
+                build_entity_link_util=BuildEntityLinkUtil(ui_base_url="https://crm.example"),
+            ),
+            PartyAccountsResolvedResponse,
+        )
+
+        holdings = object_list(tool_payload(result)["holdings"])
+        assert [object_dict(row)["name"] for row in holdings] == [
+            "NGUP account 90007828_NGUP",
+            "NGUP account 2",
+            "Account 3",
+        ]
+        assert object_dict(holdings[0])["url"] == (
+            "https://crm.example/backstop/fundaccounting/ManageAccount.action?display=&entityId=1"
+        )
 
 
 class TestResolution:
