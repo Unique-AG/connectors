@@ -32,7 +32,6 @@ from backstop_mcp.features.accounts.responses import (
 )
 from backstop_mcp.features.accounts.utils import tenure_runs
 from backstop_mcp.features.ui_links import (
-    AccountLinkTarget,
     BuildEntityLinkUtil,
     OrganizationLinkTarget,
     PersonLinkTarget,
@@ -97,7 +96,7 @@ class GetProductInvestorsQuery:
                 for product in products
             )
         )
-        listings = [self._with_account_urls(accounts.listing) for accounts in per_product]
+        listings = [accounts.listing for accounts in per_product]
         latest_value_hint: str | None = None
         if include_latest_value:
             listings, latest_value_hint = await self._with_latest_values(listings)
@@ -111,22 +110,6 @@ class GetProductInvestorsQuery:
             investor_ids_not_found=(
                 self._not_found(investor_ids, per_product) if investor_ids else None
             ),
-        )
-
-    def _with_account_urls(self, listing: ProductListingResponse) -> ProductListingResponse:
-        return listing.model_copy(
-            update={
-                "accounts": tuple(
-                    account.model_copy(
-                        update={
-                            "url": self._build_entity_link_util.canonical_url(
-                                target=AccountLinkTarget(entity_id=account.id)
-                            )
-                        }
-                    )
-                    for account in listing.accounts
-                )
-            }
         )
 
     async def _with_latest_values(

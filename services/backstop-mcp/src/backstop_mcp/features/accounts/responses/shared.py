@@ -410,12 +410,14 @@ class AccountRowResponse(OmitNoneModel):
         resource: AccountApiResource,
         *,
         included: Included,
+        url: str | None,
         custom_field_values: tuple[StoredCustomFieldValueResponse, ...] | None = None,
     ) -> Self:
         attributes = resource.attributes
         return cls(
             id=resource.id,
             name=attributes.name,
+            url=url,
             owner=OwnerResponse.from_included(
                 included.first(resource, "owner", schema=IncludedResource[OwnerAttributes])
             ),
