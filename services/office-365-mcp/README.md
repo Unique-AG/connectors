@@ -207,6 +207,10 @@ Every log line is one pino-json object, on **stderr**. An operator sets the leve
 `LOG_LEVEL` variable (default `info`). This matches what the chart's pod label,
 `logging.unique.app/format: pino-json`, promises the log pipeline.
 
+`LOG_LEVEL` applies to all loggers, including those of FastMCP, the MCP SDK and uvicorn. A debug
+line of a library shows only its message template, without the values. These values can contain a
+request body, a tool argument, or a tool result. A debug line of this service shows its values.
+
 Nothing goes to stdout. By default, three other sources write outside this contract: uvicorn's
 access lines, FastMCP's own lines, and Python warnings. This service routes all three through the
 same handler instead, onto stderr as pino-json. The file `src/office_365_mcp/logging.py` states how

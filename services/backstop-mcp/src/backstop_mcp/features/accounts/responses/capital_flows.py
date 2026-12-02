@@ -1,7 +1,7 @@
 """Subscriptions and redemptions in a date window — the `get_capital_flows` published shape."""
 
 from datetime import date
-from typing import Literal, Self
+from typing import ClassVar, Literal, Self
 
 from pydantic import Field
 
@@ -44,9 +44,25 @@ class CapitalFlowPartyResponse(OmitNoneModel):
 class CapitalFlowRowResponse(OmitNoneModel):
     """One actual subscription or redemption."""
 
+    null_kept_fields: ClassVar[frozenset[str]] = frozenset({"url"})
+
     id: str = Field(description="Backstop id of this subscription or redemption.")
     kind: Literal["subscription", "redemption"] = Field(
         description="Inflow or outflow. Share class lives on the subscription, not the account."
+    )
+    title: str | None = Field(
+        default=None,
+        description=(
+            "The flow in words: kind, account and transaction date, e.g. "
+            "`Subscription to Litware NGUP on 2026-02-01`. Absent on an unattributed flow."
+        ),
+    )
+    url: str | None = Field(
+        default=None,
+        description=(
+            "CRM page of `account`: a flow has no page of its own. Null on an unattributed "
+            "flow or when this deployment has no UI origin. Echo it; never invent one."
+        ),
     )
     amount: float | None = Field(
         default=None, description="Transaction amount as Backstop stored it."

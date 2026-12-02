@@ -25,15 +25,17 @@ from backstop_mcp.features.activity_history.tools.get_last_activity_for_parties 
     get_last_activity_for_parties,
 )
 from backstop_mcp.features.entity_types import SearchType
+from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
 from tests.features.activity_history.conftest import make_search_activities_query
 from tests.helpers import BASE_URL, recorded_json_bodies
-from tests.server.tools.helpers import object_dict, object_list, tool_model
+from tests.server.tools.helpers import object_dict, object_list, tool_model, tool_payload
 
 _URL = f"{BASE_URL}/entity-activities"
 _QUERY_LOGGER = "backstop_mcp.features.activity_history.queries.get_last_activity_for_parties_query"
 _END = date(2026, 9, 30)
 _START = date(2025, 9, 30)
+_NO_UI_LINKS = BuildEntityLinkUtil(ui_base_url=None)
 
 
 def _page(*rows: dict[str, object], total: int) -> httpx.Response:
@@ -114,6 +116,7 @@ class TestGetLastActivityForParties:
                 start_date=_START,
                 end_date=_END,
                 get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=_NO_UI_LINKS,
             ),
             LastActivityForPartiesResolvedResponse,
         )
@@ -167,6 +170,7 @@ class TestGetLastActivityForParties:
                 end_date=_END,
                 types=["meeting", "meeting_call"],
                 get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=_NO_UI_LINKS,
             ),
             LastActivityForPartiesResolvedResponse,
         )
@@ -194,6 +198,7 @@ class TestGetLastActivityForParties:
                 ],
                 end_date=_END,
                 get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=_NO_UI_LINKS,
             ),
             LastActivityForPartiesResolvedResponse,
         )
@@ -215,6 +220,7 @@ class TestGetLastActivityForParties:
                 parties=[PartyRef(party_id="100", search_type="organizations")],
                 end_date=_END,
                 get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=_NO_UI_LINKS,
             ),
             SearchActivitiesUnavailableResponse,
         )
@@ -234,6 +240,7 @@ class TestGetLastActivityForParties:
                 parties=[PartyRef(party_id="100", search_type="organizations")],
                 end_date=_END,
                 get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=_NO_UI_LINKS,
             ),
             LastActivityForPartiesResolvedResponse,
         )
@@ -270,6 +277,7 @@ class TestGetLastActivityForParties:
                 parties=[PartyRef(party_id="100", search_type="organizations")],
                 end_date=_END,
                 get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=_NO_UI_LINKS,
             ),
             LastActivityForPartiesResolvedResponse,
         )
@@ -280,6 +288,37 @@ class TestGetLastActivityForParties:
         assert found.last_activity.id == "11"
         assert found.activity_count == 1
         assert result.unknown_count == 0
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_a_found_party_is_titled_and_links_its_last_activity(
+        self, client: BackstopClient
+    ) -> None:
+        _by_entity(
+            {
+                100: _page(_row("100", row_id=11, effective_date="8/20/2026"), total=1),
+                200: _page(total=0),
+            }
+        )
+
+        result = tool_model(
+            await get_last_activity_for_parties(
+                parties=[
+                    PartyRef(party_id="100", search_type="organizations"),
+                    PartyRef(party_id="200", search_type="organizations"),
+                ],
+                end_date=_END,
+                get_last_activity_for_parties_query=_query(client),
+                build_entity_link_util=BuildEntityLinkUtil(ui_base_url="https://crm.example"),
+            ),
+            LastActivityForPartiesResolvedResponse,
+        )
+
+        found, none = (object_dict(party) for party in object_list(tool_payload(result)["parties"]))
+        assert found["title"] == "Quarterly review"
+        assert found["url"] == "https://crm.example/backstop/activities.jsp/meetings/11"
+        assert "title" not in none
+        assert "url" not in none
 
 
 class TestPartyRefValidation:

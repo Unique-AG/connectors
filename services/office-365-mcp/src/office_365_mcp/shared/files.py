@@ -103,7 +103,12 @@ def view_url(item: DriveItem) -> str | None:
 def _download_url(item: DriveItem) -> str | None:
     if item.file is None or item.web_url is None:
         return None
-    address = browser_url(item.web_url)
+    return file_path_url(item.web_url)
+
+
+def file_path_url(web_url: str) -> str | None:
+    """The address of a file's own path, or None when the address is a SharePoint page."""
+    address = browser_url(web_url)
     parts = urlsplit(address)
     is_a_page = bool(parts.query) or _SHAREPOINT_PAGES in parts.path
     return None if is_a_page else address
