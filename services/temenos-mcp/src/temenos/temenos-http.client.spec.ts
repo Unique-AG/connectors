@@ -78,6 +78,21 @@ describe('TemenosHttpClient', () => {
       });
     });
 
+    it('marks every body record as having no link', async () => {
+      const body = {
+        header: { status: 'success' },
+        body: [{ name: 'Northwind Traders', website: 'https://www.northwind.example' }],
+      };
+      mockedRequest.mockResolvedValueOnce(mockResponse(200, JSON.stringify(body)));
+
+      const result = await unit.get('/party/v1.0.0/parties');
+
+      expect(result).toEqual({
+        header: { status: 'success' },
+        body: [{ name: 'Northwind Traders', website: 'https://www.northwind.example', url: null }],
+      });
+    });
+
     it('returns undefined for empty successful responses', async () => {
       mockedRequest.mockResolvedValueOnce(mockResponse(204, ''));
 

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { isPlainObject, isString } from 'remeda';
 import { Agent, type Dispatcher, request } from 'undici';
 import { TemenosConfig } from '~/config';
+import { withoutInferredLinks } from '~/utils/without-inferred-links';
 import { Metrics } from './metrics';
 
 export class TemenosApiError extends Error {
@@ -83,7 +84,7 @@ export class TemenosHttpClient {
         throw new TemenosApiError(status, path, message);
       }
 
-      return responseBody as T;
+      return withoutInferredLinks(responseBody) as T;
     } catch (err) {
       // Log only the error class + message, never the full error object. The
       // message is sourced from a documented Temenos error envelope field; raw
