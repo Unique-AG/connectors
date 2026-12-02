@@ -1,7 +1,7 @@
 """Shared pydantic bases and field types used by tool-facing models."""
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated, ClassVar, cast
 
 from pydantic import (
     BaseModel,
@@ -55,14 +55,24 @@ class OmitNoneModel(BaseModel):
     A wrap serializer that returns a dict erases pydantic's serialization JSON schema, so a
     tool whose return type uses this base must pass `output_schema=published_output_schema(...)`
     (the validation schema still lists every field, including ones omitted when null).
+
+    `null_kept_fields` are written as `null` rather than dropped. A citation reader takes a
+    present-but-null `url` as "this record has no link", and an absent one as licence to cite
+    the first other http value on the record, such as a firm's website.
     """
+
+    null_kept_fields: ClassVar[frozenset[str]] = frozenset()
 
     @model_serializer(mode="wrap")
     def _omit_none(self, serializer: SerializerFunctionWrapHandler) -> dict[str, object]:
         dumped: object = serializer(self)  # pyright: ignore[reportAny]
         assert isinstance(dumped, dict)
         items = {str(key): value for key, value in cast("dict[object, object]", dumped).items()}
-        return {key: value for key, value in items.items() if value is not None}
+        return {
+            key: value
+            for key, value in items.items()
+            if value is not None or key in self.null_kept_fields
+        }
 
 
 def published_output_schema(annotation: object) -> dict[str, object]:
