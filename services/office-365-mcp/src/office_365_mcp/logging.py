@@ -21,18 +21,24 @@ def _alternatives(names: tuple[str, ...]) -> str:
     return "|".join(_either_spelling(name) for name in names)
 
 
-_NAME_CHARACTER = r"(?:[A-Za-z0-9_.\[\]+-]|%(?!26|3[DdFf])[0-9A-Fa-f]{2})"
 _SENSITIVE_NAME_PARTS = _alternatives(("token", "key", "secret", "password", "auth"))
 _SENSITIVE_WHOLE_NAMES = _alternatives(("code", "state", "login_hint", "login-hint", "loginhint"))
-_SENSITIVE_QUERY_NAME = (
-    rf"(?:(?={_NAME_CHARACTER}*?(?:{_SENSITIVE_NAME_PARTS}))(?>{_NAME_CHARACTER}+)"
-    + rf"|{_SENSITIVE_WHOLE_NAMES})"
+
+
+def _sensitive_query_name(character: str) -> str:
+    return (
+        rf"(?:(?={character}*?(?:{_SENSITIVE_NAME_PARTS}))(?>{character}+)"
+        + rf"|{_SENSITIVE_WHOLE_NAMES})"
+    )
+
+
+_RAW_QUERY_NAME = _sensitive_query_name(r"(?:[A-Za-z0-9_.\[\]+-]|%(?!3[DdFf])[0-9A-Fa-f]{2})")
+_ENCODED_QUERY_NAME = _sensitive_query_name(
+    r"(?:[A-Za-z0-9_.\[\]+-]|%(?!26|3[DdFf])[0-9A-Fa-f]{2})"
 )
 _SENSITIVE_QUERY_PATTERNS = (
-    re.compile(rf'[?&#;]{_SENSITIVE_QUERY_NAME}(?:=|%3[Dd])(?P<secret>[^\s&#"]+)'),
-    re.compile(
-        rf'(?:%3[Ff]|%26){_SENSITIVE_QUERY_NAME}(?:=|%3[Dd])(?P<secret>(?:(?!%26)[^\s&#"])+)'
-    ),
+    re.compile(rf'[?&#;]{_RAW_QUERY_NAME}(?:=|%3[Dd])(?P<secret>[^\s&#"]+)'),
+    re.compile(rf'(?:%3[Ff]|%26){_ENCODED_QUERY_NAME}(?:=|%3[Dd])(?P<secret>(?:(?!%26)[^\s&#"])+)'),
 )
 _LIBRARY_LOG_FLOORS = {
     name: LogLevel.WARNING

@@ -270,6 +270,7 @@ class TestNothingSecretReachesTheLog:
             "graph_access%5Ftoken=honeypot-value",
             "x_auth=honeypot-value",
             "client%5Fsecret=honeypot-value",
+            "token%26suffix=honeypot-value",
         ],
     )
     def test_a_credential_under_an_encoded_or_compound_name_is_redacted(
