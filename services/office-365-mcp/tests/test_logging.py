@@ -143,6 +143,16 @@ def sink() -> Iterator[_Sink]:
         handler.setLevel(handler_level)
 
 
+class _Records(logging.Handler):
+    def __init__(self) -> None:
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+
+    @override
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
 def _log(message: str, *args: object, **extra: object) -> None:
     """From a logger this service has never heard of: the filters are on the handler, so what
     redacts a line does not depend on which logger wrote it."""
@@ -709,6 +719,58 @@ class TestNoPayloadReachesTheLogAtDebug:
         assert len(failed) == 1, "the call was not refused"
         assert failed[0]["failed_fields"] == ["query (unexpected_keyword_argument, got str)"]
         assert rejected not in sink.stream.getvalue()
+
+    @pytest.mark.parametrize("name", ["mcp.server.sse", "fastmcp.server", "uvicorn"])
+    def test_a_library_debug_line_keeps_only_its_template(
+        self, debug_sink: _Sink, name: str
+    ) -> None:
+        tool_argument = "honeytoken-library-debug-value"
+        library = logging.getLogger(name)
+        level = library.level
+        library.setLevel(logging.DEBUG)
+        try:
+            library.debug("call_tool %s with %s", "a_tool", tool_argument)
+        finally:
+            library.setLevel(level)
+
+        written = debug_sink.stream.getvalue()
+        assert "call_tool %s with %s" in written
+        assert tool_argument not in written
+
+    @pytest.mark.usefixtures("debug_sink")
+    def test_a_library_debug_record_never_holds_the_values(self) -> None:
+        library = logging.getLogger("fastmcp.server")
+        capture = _Records()
+        library.addHandler(capture)
+        try:
+            library.debug("call_tool %s with %s", "a_tool", "honeytoken-record-value")
+        finally:
+            library.removeHandler(capture)
+
+        assert [record.getMessage() for record in capture.records] == ["call_tool %s with %s"]
+
+    @pytest.mark.usefixtures("debug_sink")
+    def test_a_record_built_from_a_dict_still_works(self) -> None:
+        record = logging.makeLogRecord({"msg": "rebuilt %s", "args": ("value",)})
+
+        assert record.getMessage() == "rebuilt value"
+
+    def test_log_level_debug_applies_to_library_loggers(self, debug_sink: _Sink) -> None:
+        logging.getLogger("fastmcp").setLevel(logging.INFO)
+        configure_logging(
+            AppConfig.model_validate(
+                {"public_base_url": _PUBLIC_BASE_URL, "log_level": LogLevel.DEBUG}
+            )
+        )
+
+        logging.getLogger("fastmcp.server").debug("library debug line")
+
+        assert "library debug line" in debug_sink.stream.getvalue()
+
+    def test_the_service_own_debug_line_keeps_its_values(self, debug_sink: _Sink) -> None:
+        logging.getLogger("office_365_mcp.tools").debug("service debug %s", "value")
+
+        assert "service debug value" in debug_sink.stream.getvalue()
 
     @pytest.mark.usefixtures("debug_sink")
     @pytest.mark.parametrize("name", ["hpack", "httpcore", "sse_starlette"])

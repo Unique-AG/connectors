@@ -503,7 +503,24 @@ def _reclaim(name: str) -> None:
     reclaimed = logging.getLogger(name)
     for handler in list(reclaimed.handlers):
         reclaimed.removeHandler(handler)
+    reclaimed.setLevel(logging.NOTSET)
     reclaimed.propagate = True
+
+
+_SERVICE_LOGGER = "office_365_mcp"
+_new_record = logging.getLogRecordFactory()
+
+
+def _is_service_logger(name: str) -> bool:
+    return name == _SERVICE_LOGGER or name.startswith(f"{_SERVICE_LOGGER}.")
+
+
+def _record_without_library_debug_values(*args: object, **kwargs: object) -> logging.LogRecord:
+    record = _new_record(*args, **kwargs)
+    level = cast("int | None", record.levelno)
+    if level is not None and level < logging.INFO and not _is_service_logger(record.name):
+        record.args = None
+    return record
 
 
 _WARNING_ONLY_LOGGERS: tuple[str, ...] = (
@@ -567,6 +584,7 @@ def _install_filters(handler: logging.Handler) -> None:
 
 def configure_logging(config: AppConfig) -> None:
     configure_pino_logging(level=config.log_level.value.upper())
+    logging.setLogRecordFactory(_record_without_library_debug_values)
     # Python warnings otherwise reach stderr as plain text the log pipeline cannot parse, and this
     # service's dependencies emit them on every boot.
     logging.captureWarnings(True)
