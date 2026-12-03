@@ -24,14 +24,14 @@ async def postgres(postgres_url: str) -> AsyncGenerator[Persistence]:
         yield persistence
 
 
-def first_pair(family_id: str) -> IssuedToken:
+def first_pair(family_id: str, subject: str) -> IssuedToken:
     return IssuedToken(
         id=f"token-{family_id}",
         family_id=family_id,
         client_id="client",
         scopes="",
         resource=None,
-        subject="ada",
+        subject=subject,
         access_token_expires_at=100,
         refresh_token_expires_at=100,
     )
@@ -65,6 +65,7 @@ async def test_a_code_replayed_at_once_still_revokes_the_pair_its_first_exchange
     postgres: Persistence,
 ) -> None:
     store = postgres.auth
+    ada = await store.save_sign_in(sign_in("ada"), now=0)
     await store.save_client(client_id="client", registration="{}", now=0)
     for round_ in range(20):
         request_id, code = f"request-{round_}", f"code-{round_}"
@@ -81,15 +82,13 @@ async def test_a_code_replayed_at_once_still_revokes_the_pair_its_first_exchange
                 expires_at=100,
             )
         )
-        await store.complete_sign_in(
-            request_id, code=code, subject="ada", code_expires_at=100, now=0
-        )
+        await store.complete_sign_in(request_id, code=code, subject=ada, code_expires_at=100, now=0)
 
         exchanged = await asyncio.gather(
             *(
                 store.exchange_authorization_code(
                     code,
-                    first_pair(f"{round_}-{attempt}"),
+                    first_pair(f"{round_}-{attempt}", ada),
                     access_hash=f"a-{round_}-{attempt}",
                     refresh_hash=f"r-{round_}-{attempt}",
                     now=10,
@@ -126,6 +125,7 @@ async def test_a_code_replayed_during_a_refresh_revokes_the_refresh_s_successor(
     postgres: Persistence,
 ) -> None:
     store = postgres.auth
+    ada = await store.save_sign_in(sign_in("ada"), now=0)
     await store.save_client(client_id="client", registration="{}", now=0)
     await store.save_pending_sign_in(
         PendingSignIn(
@@ -140,8 +140,8 @@ async def test_a_code_replayed_during_a_refresh_revokes_the_refresh_s_successor(
             expires_at=100,
         )
     )
-    await store.complete_sign_in("request", code="code", subject="ada", code_expires_at=100, now=0)
-    first = first_pair("family")
+    await store.complete_sign_in("request", code="code", subject=ada, code_expires_at=100, now=0)
+    first = first_pair("family", ada)
     assert await store.exchange_authorization_code(
         "code", first, access_hash="a1", refresh_hash="r1", now=10
     )
@@ -161,12 +161,12 @@ async def test_a_code_replayed_during_a_refresh_revokes_the_refresh_s_successor(
         await refresh.flush()
         replay = asyncio.create_task(
             store.exchange_authorization_code(
-                "code", first_pair("replay"), access_hash="a3", refresh_hash="r3", now=20
+                "code", first_pair("replay", ada), access_hash="a3", refresh_hash="r3", now=20
             )
         )
         await until_a_session_waits_on_a_lock(postgres)
 
-    successor = await store.get_token_by_access_hash("a2")
     assert not await replay
+    successor = await store.get_token_by_access_hash("a2")
     assert successor is not None
     assert successor.revoked_at == 20

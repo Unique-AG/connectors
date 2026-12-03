@@ -142,26 +142,27 @@ async def test_a_new_encryption_key_makes_the_old_sign_ins_unreadable(
 
 
 async def test_a_pending_sign_in_completes_once(persistence: Persistence) -> None:
+    ada = await persistence.auth.save_sign_in(sign_in("ada", password=None), now=0)
     await persistence.auth.save_client(client_id="client", registration="{}", now=0)
     await persistence.auth.save_pending_sign_in(pending("request", expires_at=100))
 
     first = await persistence.auth.complete_sign_in(
-        "request", code="code", subject="ada", code_expires_at=100, now=10
+        "request", code="code", subject=ada, code_expires_at=100, now=10
     )
     second = await persistence.auth.complete_sign_in(
-        "request", code="other", subject="ada", code_expires_at=100, now=10
+        "request", code="other", subject=ada, code_expires_at=100, now=10
     )
 
     exchanged = await persistence.auth.exchange_authorization_code(
         "code",
-        issued("ada", refresh_token_expires_at=100),
+        issued(ada, refresh_token_expires_at=100),
         access_hash="a",
         refresh_hash="r",
         now=10,
     )
     again = await persistence.auth.exchange_authorization_code(
         "code",
-        issued("ada", refresh_token_expires_at=100).model_copy(update={"id": "again"}),
+        issued(ada, refresh_token_expires_at=100).model_copy(update={"id": "again"}),
         access_hash="a2",
         refresh_hash="r2",
         now=10,
@@ -177,10 +178,11 @@ async def test_a_replayed_code_revokes_the_tokens_its_first_exchange_issued(
     persistence: Persistence,
 ) -> None:
     store = persistence.auth
+    ada = await store.save_sign_in(sign_in("ada", password=None), now=0)
     await store.save_client(client_id="client", registration="{}", now=0)
     await store.save_pending_sign_in(pending("request", expires_at=100))
-    await store.complete_sign_in("request", code="code", subject="ada", code_expires_at=100, now=0)
-    first_tokens = issued("ada", refresh_token_expires_at=100)
+    await store.complete_sign_in("request", code="code", subject=ada, code_expires_at=100, now=0)
+    first_tokens = issued(ada, refresh_token_expires_at=100)
     assert await store.exchange_authorization_code(
         "code", first_tokens, access_hash="a", refresh_hash="r", now=10
     )
@@ -358,11 +360,12 @@ async def test_a_burst_of_attempts_lets_the_limit_through(persistence: Persisten
 
 async def test_rotating_replaces_the_pair_once(persistence: Persistence) -> None:
     store = persistence.auth
+    ada = await store.save_sign_in(sign_in("ada", password=None), now=0)
     await store.save_client(client_id="client", registration="{}", now=0)
-    replaced = issued("ada", refresh_token_expires_at=100)
+    replaced = issued(ada, refresh_token_expires_at=100)
     await save_tokens(store, replaced, access_hash="a1", refresh_hash="r1", now=0)
-    first = issued("ada", refresh_token_expires_at=200).model_copy(update={"id": "next"})
-    second = issued("ada", refresh_token_expires_at=200).model_copy(update={"id": "racer"})
+    first = issued(ada, refresh_token_expires_at=200).model_copy(update={"id": "next"})
+    second = issued(ada, refresh_token_expires_at=200).model_copy(update={"id": "racer"})
 
     rotated = await store.rotate_tokens(
         replaced.id, first, access_hash="a2", refresh_hash="r2", now=10
@@ -409,18 +412,20 @@ async def test_renewing_a_sign_in_that_was_signed_out_keeps_nothing(
 
 async def test_purging_deletes_the_clients_nobody_uses(persistence: Persistence) -> None:
     store = persistence.auth
+    ada = await store.save_sign_in(sign_in("ada", password=None), now=0)
+    grace = await store.save_sign_in(sign_in("grace", password=None), now=0)
     for client_id in ["never-used", "idle", "in-use", "pending"]:
         await store.save_client(client_id=client_id, registration="{}", now=0)
     await save_tokens(
         store,
-        issued("ada", refresh_token_expires_at=1).model_copy(update={"client_id": "idle"}),
+        issued(ada, refresh_token_expires_at=1).model_copy(update={"client_id": "idle"}),
         access_hash="a-idle",
         refresh_hash="r-idle",
         now=1,
     )
     await save_tokens(
         store,
-        issued("grace", refresh_token_expires_at=100).model_copy(update={"client_id": "in-use"}),
+        issued(grace, refresh_token_expires_at=100).model_copy(update={"client_id": "in-use"}),
         access_hash="a-in-use",
         refresh_hash="r-in-use",
         now=1,
@@ -458,3 +463,62 @@ async def test_a_renewal_leaves_a_sign_in_saved_since_it_started(persistence: Pe
     assert kept.token.value.get_secret_value() == "again"
     assert kept.password is not None
     assert kept.password.get_secret_value() == "new-password"
+
+
+async def test_a_sign_out_for_a_refused_token_leaves_a_sign_in_made_since(
+    persistence: Persistence,
+) -> None:
+    store = persistence.auth
+    await store.save_client(client_id="client", registration="{}", now=0)
+    subject = await store.save_sign_in(sign_in("ada", password=None, token="refused"), now=0)
+    await save_tokens(
+        store,
+        issued(subject, refresh_token_expires_at=100),
+        access_hash="a",
+        refresh_hash="r",
+        now=0,
+    )
+    await store.save_sign_in(sign_in("ada", password=None, token="new"), now=1)
+
+    stale = await store.revoke_subject(
+        subject, now=2, holding=sign_in("ada", password=None, token="refused").token
+    )
+    current = await store.revoke_subject(
+        subject, now=3, holding=sign_in("ada", password=None, token="new").token
+    )
+
+    assert (stale, current) == (False, True)
+    token = await store.get_token_by_access_hash("a")
+    assert token is not None
+    assert token.revoked_at == 3
+
+
+async def test_a_code_exchanged_after_its_user_signed_out_issues_nothing(
+    persistence: Persistence,
+) -> None:
+    store = persistence.auth
+    await store.save_client(client_id="client", registration="{}", now=0)
+    subject = await store.save_sign_in(sign_in("ada", password=None), now=0)
+    await save_tokens(
+        store,
+        issued(subject, refresh_token_expires_at=100),
+        access_hash="a1",
+        refresh_hash="r1",
+        now=0,
+    )
+    await store.save_pending_sign_in(pending("request", expires_at=100))
+    await store.complete_sign_in(
+        "request", code="code", subject=subject, code_expires_at=100, now=0
+    )
+    await store.revoke_subject(subject, now=1)
+
+    exchanged = await store.exchange_authorization_code(
+        "code",
+        issued(subject, refresh_token_expires_at=100).model_copy(update={"id": "from-code"}),
+        access_hash="a2",
+        refresh_hash="r2",
+        now=2,
+    )
+
+    assert not exchanged
+    assert await store.get_token_by_access_hash("a2") is None

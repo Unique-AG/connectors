@@ -353,7 +353,7 @@ async def test_a_late_refusal_of_a_token_already_renewed_retries_with_the_new_on
         renewals.append(token)
         return new
 
-    async def sign_out() -> None:
+    async def sign_out(_: UpstreamToken) -> None:
         sign_outs.append(True)
 
     bearer = _RenewingBearer(old, renew=renew, sign_out=sign_out)
@@ -399,3 +399,12 @@ async def test_an_answer_to_another_request_is_no_initialize_answer(
 
     with pytest.raises(UpstreamError, match="no result"):
         await has_mcp_access(settings, Answers(answer))
+
+
+async def test_mcp_access_reads_an_event_that_ends_in_carriage_returns(
+    settings: UpstreamSettings,
+) -> None:
+    stream = f"data: {json.dumps(INITIALIZED)}\r\r"
+    answer = httpx2.Response(200, headers={"content-type": "text/event-stream"}, text=stream)
+
+    assert await has_mcp_access(settings, Answers(answer))

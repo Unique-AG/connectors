@@ -158,6 +158,9 @@ class SqlAuthStore:
                 .returning(AuthorizationCodeRow.code)
             )
             if taken is not None:
+                if await self._locked_sign_in(session, token.subject) is None:
+                    # Signed out since the exchange began: the code is spent, and nothing issued.
+                    return False
                 await _add_tokens(
                     session, token, access_hash=access_hash, refresh_hash=refresh_hash, now=now
                 )
@@ -188,7 +191,7 @@ class SqlAuthStore:
                 .values(revoked_at=now)
                 .returning(TokenRow.id)
             )
-            if revoked is None:
+            if revoked is None or await self._locked_sign_in(session, token.subject) is None:
                 return False
             await _add_tokens(
                 session, token, access_hash=access_hash, refresh_hash=refresh_hash, now=now
@@ -213,10 +216,20 @@ class SqlAuthStore:
         async with self._database.begin() as session:
             await _revoke(session, TokenRow.family_id == family_id, now=now)
 
-    async def revoke_subject(self, subject: str, *, now: float) -> None:
+    async def revoke_subject(
+        self, subject: str, *, now: float, holding: UpstreamToken | None = None
+    ) -> bool:
         async with self._database.begin() as session:
+            # Tokens before the sign-in, in the order a refresh locks them.
+            live = and_(TokenRow.subject == subject, TokenRow.revoked_at.is_(None))
+            await session.execute(select(TokenRow.id).where(live).with_for_update())
+            if holding is not None:
+                kept = await self._locked_sign_in(session, subject)
+                if kept is not None and kept.token != holding:
+                    return False
             await _revoke(session, TokenRow.subject == subject, now=now)
             await session.execute(delete(CredentialRow).where(CredentialRow.id == subject))
+        return True
 
     async def save_sign_in(self, sign_in: UserSignIn, *, now: float) -> str:
         encrypted = self._seal(sign_in)
@@ -264,6 +277,15 @@ class SqlAuthStore:
     async def get_sign_in(self, subject: str) -> UserSignIn | None:
         async with self._database() as session:
             row = await session.get(CredentialRow, subject)
+        return None if row is None else self._unsealed(row)
+
+    async def _locked_sign_in(self, session: AsyncSession, subject: str) -> UserSignIn | None:
+        """What is kept for `subject`, locked until `session` ends, so no sign-out or sign-in
+        changes it meanwhile.
+        """
+        row = await session.scalar(
+            select(CredentialRow).where(CredentialRow.id == subject).with_for_update()
+        )
         return None if row is None else self._unsealed(row)
 
     def _unsealed(self, row: CredentialRow) -> UserSignIn | None:

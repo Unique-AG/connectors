@@ -122,6 +122,10 @@ sequenceDiagram
 - **Switching `MCP_AUTH_STORE_PASSWORD` from `true` to `false`** signs out every user whose
   password was stored, and refresh tokens issued before the switch stop working. That is
   intended.
+- **Each pod applies the key and `MCP_AUTH_STORE_PASSWORD` it runs with.** During a rollout that
+  changes either, old and new pods share the database: each one's purge signs out what the
+  other wrote, and an old pod still keeps passwords. Change them with a rollout that replaces
+  every pod before users sign in again, or expect sign-ins made during it to end once more.
 - **Never log Morningstar's error text or what a caller asked for.** Its bodies and reason
   phrases can name the user, so `_status_error` builds messages from the status code alone, a
   failed list reaches the client in our own words, and the server uses

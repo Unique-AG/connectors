@@ -115,9 +115,18 @@ class UpstreamTokens:
             return None
         return CallerRequest(subject=subject, token=sign_in.token)
 
-    async def sign_out(self, subject: str) -> None:
-        """Signs the user out of every client and forgets what was kept for them."""
-        await self._store().revoke_subject(subject, now=time.time())
+    async def lost_access(self, subject: str, token: UpstreamToken) -> None:
+        """Morningstar refused `token`, renewed for the request, too: the account lost its MCP
+        access. Signs the user out, unless they signed in again since.
+        """
+        await self.sign_out(subject, holding=token)
+
+    async def sign_out(self, subject: str, *, holding: UpstreamToken | None = None) -> None:
+        """Signs the user out of every client and forgets what was kept for them. With `holding`,
+        only while what is kept still holds that token.
+        """
+        if not await self._store().revoke_subject(subject, now=time.time(), holding=holding):
+            return
         request = _REQUEST.get()
         if request is not None and request.subject == subject:
             request.signed_out = True

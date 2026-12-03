@@ -262,10 +262,10 @@ class _RenewingBearer(httpx2.Auth):
             request.headers.update(_bearer(self._token))
             response = yield request
             if response.status_code in _REFUSED:
-                await self._sign_out()
+                await self._sign_out(self._token)
             return
         if self._renewed:
-            await self._sign_out()
+            await self._sign_out(self._token)
             return
         renewed = await self._renew(self._token)
         if renewed is None:
@@ -275,7 +275,7 @@ class _RenewingBearer(httpx2.Auth):
         request.headers.update(_bearer(self._token))
         response = yield request
         if response.status_code in _REFUSED:
-            await self._sign_out()
+            await self._sign_out(self._token)
 
 
 def _bearer(token: UpstreamToken) -> dict[str, str]:
@@ -354,9 +354,8 @@ def _complete_events(stream: bytes) -> list[bytes]:
     """The data of each complete event so far of a server-sent event stream, but for events that
     carry none, such as a comment or one with only an id or a retry delay.
     """
-    # A CR at the end may be the first half of a CRLF still on its way.
-    lines = stream.removeprefix(_SSE_BOM).removesuffix(b"\r")
-    lines = lines.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    # Read whole each time, so a CRLF split across chunks counts once its LF arrives.
+    lines = stream.removeprefix(_SSE_BOM).replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     events = [
         b"\n".join(
             line.removeprefix(b"data:").removeprefix(b" ")

@@ -48,8 +48,9 @@ class UserSignIn(BaseModel):
 
 # Called with a token the upstream refused: the token to retry with, or None when there is none.
 type RenewToken = Callable[[UpstreamToken], Awaitable[UpstreamToken | None]]
-# Signs out the user a request acts for, once the upstream refused the token renewed for it too.
-type SignOut = Callable[[], Awaitable[None]]
+# Called with a token the upstream refused though it was renewed for the request: signs out the
+# user the request acts for, unless they signed in again since.
+type SignOut = Callable[[UpstreamToken], Awaitable[None]]
 
 
 class RegisteredClient(BaseModel):
@@ -143,7 +144,8 @@ class AuthStore(Protocol):
         """Takes the code of `token`'s client and saves `token`, the first pair of the family the
         exchange starts, in one transaction, so a replay that comes at once still finds the
         pair to revoke. False, saving nothing, when the code is gone, expired or was exchanged
-        already, and then the family its first exchange started is revoked.
+        already, and then the family its first exchange started is revoked; or when the user
+        was signed out meanwhile.
         """
         ...
 
@@ -157,8 +159,8 @@ class AuthStore(Protocol):
         now: float,
     ) -> bool:
         """Revokes the pair `replaced_id` and saves its successor in one transaction, so its family
-        always holds a live pair. False, saving nothing, when it was revoked already, such as by
-        a refresh that won a race.
+        always holds a live pair. False, saving no successor, when it was revoked already, such
+        as by a refresh that won a race, or the user was signed out meanwhile.
         """
         ...
 
@@ -168,8 +170,13 @@ class AuthStore(Protocol):
 
     async def revoke_family(self, family_id: str, *, now: float) -> None: ...
 
-    async def revoke_subject(self, subject: str, *, now: float) -> None:
-        """Revokes every token of `subject` and deletes what `save_sign_in` kept for them."""
+    async def revoke_subject(
+        self, subject: str, *, now: float, holding: UpstreamToken | None = None
+    ) -> bool:
+        """Revokes every token of `subject` and deletes what `save_sign_in` kept for them. With
+        `holding`, only while what is kept still holds that token: False, changing nothing, when
+        they signed in again since.
+        """
         ...
 
     async def save_sign_in(self, sign_in: UserSignIn, *, now: float) -> str:

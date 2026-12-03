@@ -110,7 +110,7 @@ def create_server(
         return opened_upstream().mcp_client(
             request.token,
             renew=partial(tokens.refused, request.subject),
-            sign_out=partial(tokens.sign_out, request.subject),
+            sign_out=partial(tokens.lost_access, request.subject),
         )
 
     mcp = FastMCP(
