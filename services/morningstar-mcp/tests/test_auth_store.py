@@ -385,13 +385,19 @@ async def test_renewing_a_sign_in_that_was_signed_out_keeps_nothing(
     store = persistence.auth
     subject = await store.save_sign_in(sign_in("ada", password="s3cret", token="old"), now=0)
     renewed = await store.renew_sign_in(
-        subject, sign_in("ada", password="s3cret", token="new"), now=5
+        subject,
+        sign_in("ada", password="s3cret", token="new"),
+        replacing=sign_in("ada", password=None, token="old").token,
+        now=5,
     )
     kept = await store.get_sign_in(subject)
     await store.revoke_subject(subject, now=6)
 
     after_sign_out = await store.renew_sign_in(
-        subject, sign_in("ada", password="s3cret", token="newer"), now=7
+        subject,
+        sign_in("ada", password="s3cret", token="newer"),
+        replacing=sign_in("ada", password=None, token="new").token,
+        now=7,
     )
 
     assert renewed
@@ -432,3 +438,23 @@ async def test_purging_deletes_the_clients_nobody_uses(persistence: Persistence)
         if await store.get_client(client_id) is not None
     ]
     assert kept == ["too-new", "in-use", "pending"]
+
+
+async def test_a_renewal_leaves_a_sign_in_saved_since_it_started(persistence: Persistence) -> None:
+    store = persistence.auth
+    subject = await store.save_sign_in(sign_in("ada", password="old-password", token="old"), now=0)
+    again = await store.save_sign_in(sign_in("ada", password="new-password", token="again"), now=1)
+
+    renewed = await store.renew_sign_in(
+        subject,
+        sign_in("ada", password="old-password", token="renewed"),
+        replacing=sign_in("ada", password=None, token="old").token,
+        now=2,
+    )
+
+    kept = await store.get_sign_in(again)
+    assert not renewed
+    assert kept is not None
+    assert kept.token.value.get_secret_value() == "again"
+    assert kept.password is not None
+    assert kept.password.get_secret_value() == "new-password"

@@ -43,6 +43,7 @@ _MAX_ANSWER_BYTES = 64 * 1024
 _KEEPS_METHOD = frozenset({307, 308})
 _NO_TOKEN = "Morningstar's token response holds no usable token"
 _SSE_BOM = b"\xef\xbb\xbf"
+_INITIALIZE_ID = 1
 
 
 class UpstreamError(ToolError):
@@ -61,8 +62,13 @@ class _TokenBody(BaseModel):
     access_token: str = Field(pattern=_TOKEN_PATTERN, max_length=_MAX_TOKEN_LENGTH)
 
 
-class _InitializeAnswer(BaseModel):
-    result: dict[str, object]
+class _JsonRpcMessage(BaseModel):
+    """Any message a server sends: a response carries an id and a result or an error, and a
+    notification or request of its own neither.
+    """
+
+    id: int | str | None = None
+    result: dict[str, object] | None = None
 
 
 class _TokenAnswer(BaseModel):
@@ -177,7 +183,7 @@ class Upstream:
             headers={**_bearer(token), "Accept": "application/json, text/event-stream"},
             json={
                 "jsonrpc": "2.0",
-                "id": 1,
+                "id": _INITIALIZE_ID,
                 "method": "initialize",
                 "params": {
                     "protocolVersion": _PROTOCOL_VERSION,
@@ -246,9 +252,17 @@ class _RenewingBearer(httpx2.Auth):
         self, request: httpx2.Request
     ) -> AsyncGenerator[httpx2.Request, httpx2.Response]:
         await request.aread()
-        request.headers.update(_bearer(self._token))
+        sent = self._token
+        request.headers.update(_bearer(sent))
         response = yield request
         if response.status_code not in _REFUSED:
+            return
+        if sent != self._token:
+            # Another request of the session renewed the token after this one was sent.
+            request.headers.update(_bearer(self._token))
+            response = yield request
+            if response.status_code in _REFUSED:
+                await self._sign_out()
             return
         if self._renewed:
             await self._sign_out()
@@ -291,7 +305,7 @@ async def _opened_session(response: httpx2.Response) -> _Session | None:
     return _Session(
         url=str(response.request.url),
         id=response.headers.get("mcp-session-id"),
-        answered=await _initialize_answer(response) is not None,
+        answered=await _initialize_answered(response),
     )
 
 
@@ -304,40 +318,54 @@ async def _read_at_most(response: httpx2.Response, what: str) -> bytes:
     return bytes(body)
 
 
-async def _initialize_answer(response: httpx2.Response) -> _InitializeAnswer | None:
-    """The JSON-RPC answer to the initialize, sent as JSON or as the first event of a stream
-    that carries data. None when it holds no result. Reads at most `_MAX_ANSWER_BYTES`.
+async def _initialize_answered(response: httpx2.Response) -> bool:
+    """Whether the answer to the initialize holds a result. It comes as JSON, or as an event of
+    a stream that may carry notifications and requests of the server's before it (MCP
+    2025-06-18). Reads at most `_MAX_ANSWER_BYTES`.
     """
-    streamed = "text/event-stream" in response.headers.get("content-type", "")
-    body = b""
+    if "text/event-stream" not in response.headers.get("content-type", ""):
+        answer = _initialize_answer(await _read_at_most(response, "initialize answer"))
+        return answer is not None and answer.result is not None
+    stream = b""
+    checked = 0
     async for chunk in response.aiter_bytes():
-        body += chunk
-        if len(body) > _MAX_ANSWER_BYTES:
+        stream += chunk
+        if len(stream) > _MAX_ANSWER_BYTES:
             raise UpstreamError("Morningstar sent too large an initialize answer")
-        if streamed and _first_data(body) is not None:
-            break
-    if streamed:
-        body = _first_data(body) or b""
+        events = _complete_events(stream)
+        for data in events[checked:]:
+            answer = _initialize_answer(data)
+            if answer is not None:
+                return answer.result is not None
+        checked = len(events)
+    return False
+
+
+def _initialize_answer(data: bytes) -> _JsonRpcMessage | None:
+    """The message in `data` when it is the response to the initialize, else None."""
     try:
-        return _InitializeAnswer.model_validate_json(body)
+        message = _JsonRpcMessage.model_validate_json(data)
     except ValidationError:
         return None
+    return message if message.id == _INITIALIZE_ID else None
 
 
-def _first_data(stream: bytes) -> bytes | None:
-    """The data of the first complete event of a server-sent event stream that has any. A
-    server may send a comment, or an event with only an id or a retry delay, before it.
+def _complete_events(stream: bytes) -> list[bytes]:
+    """The data of each complete event so far of a server-sent event stream, but for events that
+    carry none, such as a comment or one with only an id or a retry delay.
     """
-    lines = stream.removeprefix(_SSE_BOM).replace(b"\r\n", b"\n").replace(b"\r", b"\n")
-    for event in lines.split(b"\n\n")[:-1]:
-        data = b"\n".join(
+    # A CR at the end may be the first half of a CRLF still on its way.
+    lines = stream.removeprefix(_SSE_BOM).removesuffix(b"\r")
+    lines = lines.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    events = [
+        b"\n".join(
             line.removeprefix(b"data:").removeprefix(b" ")
             for line in event.split(b"\n")
             if line.startswith(b"data:")
         )
-        if data.strip():
-            return data
-    return None
+        for event in lines.split(b"\n\n")[:-1]
+    ]
+    return [data for data in events if data.strip()]
 
 
 def _token_of(answer: _TokenAnswer) -> str:

@@ -2193,7 +2193,7 @@
           "properties": {
             "stateful": {
               "type": "boolean",
-              "description": "MCP_STATEFUL_HTTP. Keeps a session per client, so Morningstar's MCP server can ask the user for input during a tool call. Needs replicaCount 1 and autoscaling off, which the chart enforces. App default: false."
+              "description": "MCP_STATEFUL_HTTP. Keeps a session per client, so Morningstar's MCP server can ask the user for input during a tool call. Needs replicaCount 1 and autoscaling, keda and eventBasedAutoscaling off, which the chart enforces. App default: false."
             },
             "baseUrl": {
               "type": "string",
@@ -2242,7 +2242,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "^[A-Za-z0-9.-]+$"
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.?$"
               },
               "description": "MCP_AUTH_EXTRA_REDIRECT_HOSTS. Callback hosts added to whichever allowedRedirectHosts is in effect, such as the deployment's chat host."
             },
@@ -2255,7 +2255,7 @@
               "items": {
                 "type": "string",
                 "minLength": 1,
-                "pattern": "^[A-Za-z0-9.-]+$"
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.?$"
               },
               "description": "MCP_AUTH_ALLOWED_REDIRECT_HOSTS. A list replaces the hosted clients' callback hosts; null keeps them. It cannot be emptied: the app reads an empty value as unset. Loopback is always accepted."
             },

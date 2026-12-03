@@ -79,6 +79,8 @@ def csrf_cookie(request_id: str) -> str:
 
 
 def csrf_token_matches(request: Request, request_id: str, submitted: str) -> bool:
-    """The double-submit check: the form's token is the one in the cookie the page set."""
+    """The double-submit check: the form's token is the one in the cookie the page set. Compared
+    as bytes, since `compare_digest` refuses a string that is not ASCII.
+    """
     expected = request.cookies.get(csrf_cookie(request_id))
-    return expected is not None and hmac.compare_digest(expected, submitted)
+    return expected is not None and hmac.compare_digest(expected.encode(), submitted.encode())

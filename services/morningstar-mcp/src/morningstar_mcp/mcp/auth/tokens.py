@@ -135,12 +135,18 @@ class UpstreamTokens:
         fresh = await self._fetch_token(
             UpstreamCredentials(username=sign_in.username, password=sign_in.password)
         )
-        if fresh is None:
-            return None
-        renewed = sign_in.model_copy(update={"token": fresh})
-        if not await store.renew_sign_in(subject, renewed, now=time.time()):
-            return None
-        return renewed
+        if fresh is not None:
+            renewed = sign_in.model_copy(update={"token": fresh})
+            if await store.renew_sign_in(
+                subject, renewed, replacing=sign_in.token, now=time.time()
+            ):
+                return renewed
+        # The user may have signed in again while Morningstar answered, with a new password even:
+        # that sign-in stands, and neither this answer nor a refusal of the old password ends it.
+        newer = await store.get_sign_in(subject)
+        if newer is not None and newer.token != sign_in.token and _lasts(newer.token):
+            return newer
+        return None
 
 
 def has_caller() -> bool:

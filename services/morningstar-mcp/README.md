@@ -45,7 +45,8 @@ the new token too, as for an account whose MCP access was turned off, the user i
 Refresh tokens rotate, and one used twice revokes its whole family, as does an authorization
 code used twice. A client revokes its tokens at `/revoke`, with or without a `client_secret`.
 
-A purge runs at startup and every five minutes. It deletes what is kept for a user once no token
+A purge runs at startup and every five minutes, and the server does not serve until the first
+one succeeds. It deletes what is kept for a user once no token
 or authorization code of theirs is still live, and signs out, deleting what is kept for them,
 every user whose sign-in another encryption key sealed. With `MCP_AUTH_STORE_PASSWORD=false` it
 also signs out every user whose password was kept while it was `true`, and refresh tokens issued

@@ -10,6 +10,7 @@ import pytest
 from sqlalchemy import text
 
 from morningstar_mcp.persistence import Persistence
+from morningstar_mcp.persistence.auth.tables import TokenRow
 from morningstar_mcp.shared import IssuedToken
 from morningstar_mcp.shared import PendingSignIn
 from morningstar_mcp.shared import UpstreamToken
@@ -119,3 +120,53 @@ async def test_a_sign_in_saved_while_the_purge_deletes_its_row_is_kept(
     kept = await store.get_sign_in(await saving)
     assert kept is not None
     assert kept.token.value.get_secret_value() == "new"
+
+
+async def test_a_code_replayed_during_a_refresh_revokes_the_refresh_s_successor(
+    postgres: Persistence,
+) -> None:
+    store = postgres.auth
+    await store.save_client(client_id="client", registration="{}", now=0)
+    await store.save_pending_sign_in(
+        PendingSignIn(
+            request_id="request",
+            client_id="client",
+            scopes="",
+            code_challenge="challenge",
+            redirect_uri="http://localhost:6274/callback",
+            redirect_uri_provided_explicitly=True,
+            state=None,
+            resource=None,
+            expires_at=100,
+        )
+    )
+    await store.complete_sign_in("request", code="code", subject="ada", code_expires_at=100, now=0)
+    first = first_pair("family")
+    assert await store.exchange_authorization_code(
+        "code", first, access_hash="a1", refresh_hash="r1", now=10
+    )
+
+    async with postgres.database.begin() as refresh:
+        # Stands in for the refresh: it revokes the first pair and adds its successor.
+        await refresh.execute(
+            text("UPDATE mcp_auth_tokens SET revoked_at = 20 WHERE id = :id"), {"id": first.id}
+        )
+        refresh.add(
+            TokenRow(
+                **first.model_copy(update={"id": "successor"}).model_dump(),
+                access_token_hash="a2",
+                refresh_token_hash="r2",
+            )
+        )
+        await refresh.flush()
+        replay = asyncio.create_task(
+            store.exchange_authorization_code(
+                "code", first_pair("replay"), access_hash="a3", refresh_hash="r3", now=20
+            )
+        )
+        await until_a_session_waits_on_a_lock(postgres)
+
+    successor = await store.get_token_by_access_hash("a2")
+    assert not await replay
+    assert successor is not None
+    assert successor.revoked_at == 20

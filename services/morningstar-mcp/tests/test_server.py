@@ -24,6 +24,13 @@ DEPLOYED = ServerSettings(
 
 
 @pytest.fixture
+def database_url() -> None:
+    """SQLite only: `TestClient` serves the app on an event loop of its own, which a Postgres
+    pool opened on the test's loop cannot serve. These tests check HTTP, not the stores.
+    """
+
+
+@pytest.fixture
 def client(server: FastMCP, server_settings: ServerSettings) -> Iterator[TestClient]:
     with TestClient(http_app(server, server_settings)) as test_client:
         yield test_client

@@ -85,8 +85,9 @@ def create_server(
         ):
             resources = (upstream_resource, persistence_resource)
             opened.append(resources)
-            # Before serving, so a user a new key or setting signs out gets the 401 at once.
-            await _purge(sign_in.purge)
+            # Before serving, and it must succeed: a user a new key or setting signs out gets the
+            # 401 at once, and no kept password outlives MCP_AUTH_STORE_PASSWORD=false.
+            await sign_in.purge()
             purging = asyncio.create_task(_purge_every(PURGE_EVERY_SECONDS, sign_in.purge))
             try:
                 yield {"upstream": upstream_resource, "persistence": persistence_resource}

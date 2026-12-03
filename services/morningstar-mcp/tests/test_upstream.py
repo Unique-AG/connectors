@@ -17,6 +17,7 @@ from morningstar_mcp.upstream import TOKEN_SECONDS
 from morningstar_mcp.upstream import UpstreamError
 from morningstar_mcp.upstream import UpstreamSettings
 from morningstar_mcp.upstream import UpstreamUnavailableError
+from morningstar_mcp.upstream.client import _RenewingBearer
 
 ADA = UpstreamCredentials(username="ada@example.com", password=SecretStr("s3cret"))
 GRACE = UpstreamCredentials(username="grace@example.com", password=SecretStr("hopper"))
@@ -340,3 +341,61 @@ async def test_a_session_that_does_not_close_leaves_the_access_confirmed(
     quick = settings.model_copy(update={"timeout_seconds": 0.3})
     async with open_upstream(quick, httpx2.MockTransport(answer)) as upstream:
         assert await upstream.has_mcp_access(TOKEN)
+
+
+async def test_a_late_refusal_of_a_token_already_renewed_retries_with_the_new_one() -> None:
+    old = UpstreamToken(value=SecretStr("old"), expires_at=0)
+    new = UpstreamToken(value=SecretStr("new"), expires_at=0)
+    renewals: list[UpstreamToken] = []
+    sign_outs: list[bool] = []
+
+    async def renew(token: UpstreamToken) -> UpstreamToken:
+        renewals.append(token)
+        return new
+
+    async def sign_out() -> None:
+        sign_outs.append(True)
+
+    bearer = _RenewingBearer(old, renew=renew, sign_out=sign_out)
+    late = bearer.async_auth_flow(httpx2.Request("POST", "https://mcp.example.com/mcp"))
+    first = bearer.async_auth_flow(httpx2.Request("POST", "https://mcp.example.com/mcp"))
+    late_sent = (await anext(late)).headers["Authorization"]
+    await anext(first)
+    await first.asend(httpx2.Response(401))
+    with pytest.raises(StopAsyncIteration):
+        await first.asend(httpx2.Response(200))
+
+    late_retried = (await late.asend(httpx2.Response(401))).headers["Authorization"]
+    with pytest.raises(StopAsyncIteration):
+        await late.asend(httpx2.Response(200))
+
+    assert late_sent == "Bearer old"
+    assert late_retried == "Bearer new"
+    assert renewals == [old]
+    assert sign_outs == []
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        {"jsonrpc": "2.0", "method": "notifications/message", "params": {"level": "info"}},
+        {"jsonrpc": "2.0", "id": "server-1", "method": "ping"},
+    ],
+    ids=["a notification", "a request of the server's"],
+)
+async def test_mcp_access_reads_past_other_messages_to_the_initialize_answer(
+    settings: UpstreamSettings, before: dict[str, object]
+) -> None:
+    stream = f"data: {json.dumps(before)}\n\ndata: {json.dumps(INITIALIZED)}\n\n"
+    answer = httpx2.Response(200, headers={"content-type": "text/event-stream"}, text=stream)
+
+    assert await has_mcp_access(settings, Answers(answer))
+
+
+async def test_an_answer_to_another_request_is_no_initialize_answer(
+    settings: UpstreamSettings,
+) -> None:
+    answer = httpx2.Response(200, json={**INITIALIZED, "id": 2})
+
+    with pytest.raises(UpstreamError, match="no result"):
+        await has_mcp_access(settings, Answers(answer))

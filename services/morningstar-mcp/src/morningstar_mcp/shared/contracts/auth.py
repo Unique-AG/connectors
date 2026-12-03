@@ -178,9 +178,11 @@ class AuthStore(Protocol):
         """
         ...
 
-    async def renew_sign_in(self, subject: str, sign_in: UserSignIn, *, now: float) -> bool:
-        """Replaces what is kept for `subject`. False when nothing is kept for them any longer,
-        such as once they were signed out meanwhile.
+    async def renew_sign_in(
+        self, subject: str, sign_in: UserSignIn, *, replacing: UpstreamToken, now: float
+    ) -> bool:
+        """Replaces what is kept for `subject`, if it still holds the token `replacing`. False,
+        changing nothing, when they were signed out or signed in again meanwhile.
         """
         ...
 

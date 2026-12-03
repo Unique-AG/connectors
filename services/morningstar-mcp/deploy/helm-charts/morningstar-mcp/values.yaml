@@ -20,8 +20,8 @@ mcpConfig:
     baseUrl: ""
     # MCP_STATEFUL_HTTP. true keeps a session per client, so Morningstar's MCP server can ask the
     # user for input in the middle of a tool call (elicitation). Sessions live in one pod's
-    # memory, so it needs replicaCount 1 and no autoscaling; a restart ends them and clients
-    # start a new one.
+    # memory, so it needs replicaCount 1 and no autoscaling, KEDA or event-based scaling; a
+    # restart ends them and clients start a new one.
     stateful: false
   auth:
     # MCP_AUTH_ENCRYPTION_KEY, read from this Secret. The defaults match the ExternalSecret in

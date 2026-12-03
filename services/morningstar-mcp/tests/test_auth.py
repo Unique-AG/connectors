@@ -28,8 +28,11 @@ from sqlalchemy import text
 
 from morningstar_mcp.mcp import http_app
 from morningstar_mcp.mcp.auth import CredentialsAuthProvider
+from morningstar_mcp.mcp.auth import UpstreamTokens
 from morningstar_mcp.persistence import Persistence
+from morningstar_mcp.shared import UpstreamCredentials
 from morningstar_mcp.shared import UpstreamToken
+from morningstar_mcp.shared import UserSignIn
 from morningstar_mcp.telemetry import init_telemetry
 from morningstar_mcp.upstream import UpstreamSettings
 from tests.fake_morningstar import FakeMorningstar
@@ -716,8 +719,8 @@ async def test_concurrent_wrong_passwords_reach_morningstar_no_more_than_the_lim
 
         reached = morningstar.token_requests - requests_before
         statuses = sorted(response.status_code for response in responses)
-        assert reached <= 3
-        assert statuses == [401] * reached + [429] * (8 - reached)
+        assert reached == 3
+        assert statuses == [401] * 3 + [429] * 5
 
 
 async def authorize(
@@ -1471,3 +1474,96 @@ async def test_each_stateful_call_reaches_morningstar_with_its_users_token(
 
     assert callers == ["ada", "grace", "ada"]
     assert read == ["Watchlist of grace", "Fund F0GBR04SX9 for grace", "grace compares A with B."]
+
+
+async def test_a_csrf_token_that_is_not_ascii_is_refused_as_a_mismatch(
+    app: StarletteWithLifespan, server_settings: ServerSettings, morningstar: FakeMorningstar
+) -> None:
+    async with serving(app, server_settings, morningstar) as client:
+        request_id, _ = await sign_in_form(client, await register(client))
+
+        response = await submit(client, request_id, "töken", username="ada", password="s3cret")
+
+    assert response.status_code == 400
+    assert "Your session expired" in response.text
+
+
+async def test_a_refresh_token_that_ends_while_morningstar_renews_is_refused(
+    *,
+    upstream_settings: UpstreamSettings,
+    server_settings: ServerSettings,
+    morningstar: FakeMorningstar,
+    persistence: Persistence,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app = app_for(
+        upstream_settings=upstream_settings,
+        persistence=persistence,
+        server_settings=server_settings,
+        transport=morningstar,
+        store_password=True,
+    )
+    async with serving(app, server_settings, morningstar) as client:
+        tokens = await sign_in(client, "ada")
+        await expire_morningstar_token(persistence, cast(str, tokens["access_token"]))
+        handle = morningstar.handle_async_request
+        after_the_refresh_token = time.time() + 31 * 24 * HOUR
+
+        async def slow_renewal(request: httpx2.Request) -> httpx2.Response:
+            if request.url.path == "/token/oauth":
+                monkeypatch.setattr(time, "time", lambda: after_the_refresh_token)
+            return await handle(request)
+
+        monkeypatch.setattr(morningstar, "handle_async_request", slow_renewal)
+        refreshed = await client.post("/token", data=refresh(tokens, tokens["refresh_token"]))
+
+    assert refreshed.json() == {
+        "error": "invalid_grant",
+        "error_description": "Refresh token has expired",
+    }
+
+
+async def test_the_server_does_not_serve_until_its_first_purge_succeeds(
+    app: StarletteWithLifespan, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def failing(_: CredentialsAuthProvider) -> None:
+        raise RuntimeError("the database is unreachable")
+
+    monkeypatch.setattr(CredentialsAuthProvider, "purge", failing)
+
+    with pytest.raises(RuntimeError, match="unreachable"):
+        async with app.router.lifespan_context(app):
+            pass
+
+
+@pytest.mark.parametrize("old_password_still_works", [True, False])
+async def test_a_sign_in_made_while_a_renewal_waits_on_morningstar_stands(
+    persistence: Persistence, old_password_still_works: bool
+) -> None:
+    """The user changes their password and signs in again while a renewal with the old one waits
+    for Morningstar's answer.
+    """
+    store = persistence.auth
+    expired = UpstreamToken(value=SecretStr("expired"), expires_at=0)
+    subject = await store.save_sign_in(
+        UserSignIn(username="ada", password=SecretStr("old-password"), token=expired), now=0
+    )
+    again = UserSignIn(
+        username="ada",
+        password=SecretStr("new-password"),
+        token=UpstreamToken(value=SecretStr("token-of-ada"), expires_at=time.time() + HOUR),
+    )
+
+    async def fetch_token(_: UpstreamCredentials) -> UpstreamToken | None:
+        await store.save_sign_in(again, now=time.time())
+        if not old_password_still_works:
+            return None
+        return UpstreamToken(value=SecretStr("renewed"), expires_at=time.time() + HOUR)
+
+    tokens = UpstreamTokens(lambda: store, fetch_token, store_password=True)
+
+    current = await tokens.current(subject)
+    kept = await store.get_sign_in(subject)
+
+    assert current == again
+    assert kept == again

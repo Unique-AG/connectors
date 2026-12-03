@@ -342,6 +342,9 @@ class CredentialsAuthProvider(OAuthProvider):
             resource=token.resource,
             subject=token.subject,
         )
+        # Fetching the next Morningstar token can take long enough for the refresh token to end.
+        if token.refresh_token_expires_at < pair.issued_at:
+            raise TokenError(error="invalid_grant", error_description="Refresh token has expired")
         if not await store.rotate_tokens(
             token.id,
             pair.token,

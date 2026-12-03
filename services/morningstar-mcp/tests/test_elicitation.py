@@ -45,16 +45,21 @@ class OverSocket(FakeMorningstar):
         return await self._socket.handle_async_request(request)
 
 
-def free_port() -> int:
-    with socket.socket() as bound:
-        bound.bind(("127.0.0.1", 0))
-        return cast(tuple[str, int], bound.getsockname())[1]
+def bound_socket() -> socket.socket:
+    """A socket on a free port, held until the server that serves on it starts."""
+    bound = socket.socket()
+    bound.bind(("127.0.0.1", 0))
+    return bound
+
+
+def port_of(bound: socket.socket) -> int:
+    return cast(tuple[str, int], bound.getsockname())[1]
 
 
 @asynccontextmanager
-async def listening(app: StarletteWithLifespan, port: int) -> AsyncGenerator[None]:
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None))
-    task = asyncio.create_task(server.serve())
+async def listening(app: StarletteWithLifespan, bound: socket.socket) -> AsyncGenerator[None]:
+    server = uvicorn.Server(uvicorn.Config(app, log_config=None))
+    task = asyncio.create_task(server.serve(sockets=[bound]))
     while not server.started:
         await asyncio.sleep(0.01)
     try:
@@ -72,19 +77,20 @@ async def confirm_order(*, stateful: bool) -> tuple[list[str], str]:
         asked.append(message)
         return True
 
-    upstream_port, port = free_port(), free_port()
+    upstream_socket, server_socket = bound_socket(), bound_socket()
+    port = port_of(server_socket)
     settings = ServerSettings(
         host="127.0.0.1",
         port=port,
         mcp_base_url=AnyHttpUrl(f"http://127.0.0.1:{port}"),
         mcp_allowed_origins=[AnyHttpUrl("http://localhost:6274")],
     )
-    morningstar = OverSocket(upstream_port)
+    morningstar = OverSocket(port_of(upstream_socket))
     async with open_fake_persistence() as persistence:
         server = build_server(fake_upstream_settings(), persistence, morningstar)
         async with (
-            listening(morningstar.mcp_app, upstream_port),
-            listening(http_app(server, settings, stateful=stateful), port),
+            listening(morningstar.mcp_app, upstream_socket),
+            listening(http_app(server, settings, stateful=stateful), server_socket),
             httpx2.AsyncClient(base_url=settings.base_url) as http,
         ):
             tokens = await sign_in(http, "ada")

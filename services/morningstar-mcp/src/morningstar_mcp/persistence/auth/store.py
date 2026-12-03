@@ -20,7 +20,6 @@ from sqlalchemy import delete
 from sqlalchemy import func
 from sqlalchemy import or_
 from sqlalchemy import select
-from sqlalchemy import Update
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -170,7 +169,7 @@ class SqlAuthStore:
                 )
             )
             if replayed is not None:
-                await session.execute(_revoke_family(replayed, now=now))
+                await _revoke(session, TokenRow.family_id == replayed, now=now)
         return False
 
     async def rotate_tokens(
@@ -212,15 +211,11 @@ class SqlAuthStore:
 
     async def revoke_family(self, family_id: str, *, now: float) -> None:
         async with self._database.begin() as session:
-            await session.execute(_revoke_family(family_id, now=now))
+            await _revoke(session, TokenRow.family_id == family_id, now=now)
 
     async def revoke_subject(self, subject: str, *, now: float) -> None:
         async with self._database.begin() as session:
-            await session.execute(
-                update(TokenRow)
-                .where(TokenRow.subject == subject, TokenRow.revoked_at.is_(None))
-                .values(revoked_at=now)
-            )
+            await _revoke(session, TokenRow.subject == subject, now=now)
             await session.execute(delete(CredentialRow).where(CredentialRow.id == subject))
 
     async def save_sign_in(self, sign_in: UserSignIn, *, now: float) -> str:
@@ -250,26 +245,28 @@ class SqlAuthStore:
             row.updated_at = now
             return row.id
 
-    async def renew_sign_in(self, subject: str, sign_in: UserSignIn, *, now: float) -> bool:
+    async def renew_sign_in(
+        self, subject: str, sign_in: UserSignIn, *, replacing: UpstreamToken, now: float
+    ) -> bool:
         async with self._database.begin() as session:
-            renewed = await session.scalar(
-                update(CredentialRow)
-                .where(CredentialRow.id == subject)
-                .values(
-                    sealed=self._seal(sign_in),
-                    key_id=self._key_id,
-                    has_password=sign_in.password is not None,
-                    updated_at=now,
-                )
-                .returning(CredentialRow.id)
+            row = await session.scalar(
+                select(CredentialRow).where(CredentialRow.id == subject).with_for_update()
             )
-        return renewed is not None
+            kept = None if row is None else self._unsealed(row)
+            if row is None or kept is None or kept.token != replacing:
+                return False
+            row.sealed = self._seal(sign_in)
+            row.key_id = self._key_id
+            row.has_password = sign_in.password is not None
+            row.updated_at = now
+        return True
 
     async def get_sign_in(self, subject: str) -> UserSignIn | None:
         async with self._database() as session:
             row = await session.get(CredentialRow, subject)
-        if row is None:
-            return None
+        return None if row is None else self._unsealed(row)
+
+    def _unsealed(self, row: CredentialRow) -> UserSignIn | None:
         try:
             sealed = _Sealed.model_validate_json(self._fernet.decrypt(row.sealed.encode()))
         except InvalidToken, ValidationError:
@@ -403,12 +400,14 @@ class SqlAuthStore:
             await session.execute(delete(ClientRow).where(client_unused, ~client_in_use))
 
 
-def _revoke_family(family_id: str, *, now: float) -> Update:
-    return (
-        update(TokenRow)
-        .where(TokenRow.family_id == family_id, TokenRow.revoked_at.is_(None))
-        .values(revoked_at=now)
-    )
+async def _revoke(session: AsyncSession, tokens: ColumnElement[bool], *, now: float) -> None:
+    """Revokes the live `tokens`, the successor of a refresh that commits meanwhile too. Locking
+    them first waits for that refresh, which holds the pair it replaces, and the update after
+    the lock then sees its successor: a single update reads the tokens from before it began.
+    """
+    live = and_(tokens, TokenRow.revoked_at.is_(None))
+    await session.execute(select(TokenRow.id).where(live).with_for_update())
+    await session.execute(update(TokenRow).where(live).values(revoked_at=now))
 
 
 async def _add_tokens(

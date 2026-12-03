@@ -11,8 +11,8 @@ when not empty, any other value when not null, so 0, false and an empty allowlis
 {{- $config := .Values.mcpConfig }}
 {{- $auth := $config.auth }}
 {{- $morningstar := $config.morningstar }}
-{{- if and $config.server.stateful (or (gt (int .Values.replicaCount) 1) (.Values.autoscaling).enabled) }}
-{{- fail "mcpConfig.server.stateful keeps each session in one pod's memory: set replicaCount to 1 and autoscaling.enabled to false" }}
+{{- if and $config.server.stateful (or (gt (int .Values.replicaCount) 1) (.Values.autoscaling).enabled (.Values.keda).enabled (.Values.eventBasedAutoscaling).enabled) }}
+{{- fail "mcpConfig.server.stateful keeps each session in one pod's memory: set replicaCount to 1, and autoscaling.enabled, keda.enabled and eventBasedAutoscaling.enabled to false" }}
 {{- end }}
 - name: MCP_AUTH_ENCRYPTION_KEY
   valueFrom:

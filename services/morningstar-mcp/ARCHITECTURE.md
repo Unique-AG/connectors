@@ -171,8 +171,8 @@ sequenceDiagram
 - **`MCP_STATEFUL_HTTP=true`** (`mcpConfig.server.stateful`) keeps a session per client, so the
   question reaches the user and the answer gets back. A session belongs to the user who opened
   it: another user's token with its id gets a 404. Sessions live in the pod's memory, so the
-  chart refuses to render with more than one replica or with autoscaling, and a restart ends
-  them. Clients on the 2026-07-28 protocol still cannot answer one: the proxy does not turn the
+  chart refuses to render with more than one replica or with any autoscaler (HPA, KEDA or
+  event-based), and a restart ends them. Clients on the 2026-07-28 protocol still cannot answer one: the proxy does not turn the
   question into that version's input-required result.
 
 **Known gaps**
