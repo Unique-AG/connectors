@@ -171,11 +171,16 @@ class AuthStore(Protocol):
     async def revoke_family(self, family_id: str, *, now: float) -> None: ...
 
     async def revoke_subject(
-        self, subject: str, *, now: float, holding: UpstreamToken | None = None
+        self,
+        subject: str,
+        *,
+        now: float,
+        holding: UpstreamToken | None = None,
+        unless_lasting_past: float | None = None,
     ) -> bool:
-        """Revokes every token of `subject` and deletes what `save_sign_in` kept for them. With
-        `holding`, only while what is kept still holds that token: False, changing nothing, when
-        they signed in again since.
+        """Revokes every token of `subject` and deletes what `save_sign_in` kept for them. False,
+        changing nothing, when what is kept no longer holds `holding`, or holds a token that
+        lasts past `unless_lasting_past`: they signed in again since.
         """
         ...
 

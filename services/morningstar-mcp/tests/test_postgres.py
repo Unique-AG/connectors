@@ -170,3 +170,73 @@ async def test_a_code_replayed_during_a_refresh_revokes_the_refresh_s_successor(
     successor = await store.get_token_by_access_hash("a2")
     assert successor is not None
     assert successor.revoked_at == 20
+
+
+async def test_a_sign_out_during_a_code_exchange_revokes_the_pair_it_issues(
+    postgres: Persistence,
+) -> None:
+    store = postgres.auth
+    await store.save_client(client_id="client", registration="{}", now=0)
+    ada = await store.save_sign_in(sign_in("ada"), now=0)
+
+    async with postgres.database.begin() as exchange:
+        # Stands in for the exchange: it locks the sign-in, then adds the first pair.
+        await exchange.execute(
+            text("SELECT id FROM mcp_auth_credentials WHERE id = :id FOR UPDATE"), {"id": ada}
+        )
+        exchange.add(
+            TokenRow(
+                **first_pair("family", ada).model_dump(),
+                access_token_hash="a1",
+                refresh_token_hash="r1",
+            )
+        )
+        await exchange.flush()
+        sign_out = asyncio.create_task(store.revoke_subject(ada, now=20))
+        await until_a_session_waits_on_a_lock(postgres)
+
+    assert await sign_out
+    issued = await store.get_token_by_access_hash("a1")
+    assert issued is not None
+    assert issued.revoked_at == 20
+
+
+async def test_a_pair_refreshed_twice_at_once_has_one_successor(postgres: Persistence) -> None:
+    store = postgres.auth
+    await store.save_client(client_id="client", registration="{}", now=0)
+    ada = await store.save_sign_in(sign_in("ada"), now=0)
+    await store.save_pending_sign_in(
+        PendingSignIn(
+            request_id="request",
+            client_id="client",
+            scopes="",
+            code_challenge="challenge",
+            redirect_uri="http://localhost:6274/callback",
+            redirect_uri_provided_explicitly=True,
+            state=None,
+            resource=None,
+            expires_at=100,
+        )
+    )
+    await store.complete_sign_in("request", code="code", subject=ada, code_expires_at=100, now=0)
+    first = first_pair("family", ada)
+    assert await store.exchange_authorization_code(
+        "code", first, access_hash="a0", refresh_hash="r0", now=1
+    )
+
+    rotated = await asyncio.gather(
+        *(
+            store.rotate_tokens(
+                first.id,
+                first.model_copy(update={"id": f"successor-{attempt}"}),
+                access_hash=f"a{attempt}",
+                refresh_hash=f"r{attempt}",
+                now=2,
+            )
+            for attempt in (1, 2)
+        )
+    )
+
+    successors = [await store.get_token_by_access_hash(f"a{attempt}") for attempt in (1, 2)]
+    assert sorted(rotated) == [False, True]
+    assert sum(successor is not None for successor in successors) == 1

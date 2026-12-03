@@ -100,7 +100,7 @@ class UpstreamTokens:
                 _LOGGER.warning("Morningstar could not renew a refused token", exc_info=True)
                 return None
         if sign_in is None:
-            await self.sign_out(subject)
+            await self.sign_out(subject, holding=token)
             return None
         return sign_in.token
 
@@ -122,10 +122,17 @@ class UpstreamTokens:
         await self.sign_out(subject, holding=token)
 
     async def sign_out(self, subject: str, *, holding: UpstreamToken | None = None) -> None:
-        """Signs the user out of every client and forgets what was kept for them. With `holding`,
-        only while what is kept still holds that token.
+        """Signs the user out of every client and forgets what was kept for them, unless they
+        signed in again since: while what is kept still holds `holding`, or without it, while
+        nothing kept for them lasts.
         """
-        if not await self._store().revoke_subject(subject, now=time.time(), holding=holding):
+        now = time.time()
+        if not await self._store().revoke_subject(
+            subject,
+            now=now,
+            holding=holding,
+            unless_lasting_past=None if holding is not None else now + TOKEN_MARGIN_SECONDS,
+        ):
             return
         request = _REQUEST.get()
         if request is not None and request.subject == subject:

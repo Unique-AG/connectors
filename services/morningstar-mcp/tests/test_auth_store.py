@@ -522,3 +522,18 @@ async def test_a_code_exchanged_after_its_user_signed_out_issues_nothing(
 
     assert not exchanged
     assert await store.get_token_by_access_hash("a2") is None
+
+
+async def test_a_sign_out_for_an_ended_token_leaves_a_sign_in_that_lasts(
+    persistence: Persistence,
+) -> None:
+    store = persistence.auth
+    lasting = await store.save_sign_in(sign_in("ada", password=None), now=0)
+    ended = await store.save_sign_in(sign_in("grace", password=None), now=0)
+
+    kept = await store.revoke_subject(lasting, now=1, unless_lasting_past=3000)
+    signed_out = await store.revoke_subject(ended, now=1, unless_lasting_past=4000)
+
+    assert (kept, signed_out) == (False, True)
+    assert await store.get_sign_in(lasting) is not None
+    assert await store.get_sign_in(ended) is None

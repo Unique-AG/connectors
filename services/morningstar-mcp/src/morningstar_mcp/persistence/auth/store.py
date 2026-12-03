@@ -217,16 +217,24 @@ class SqlAuthStore:
             await _revoke(session, TokenRow.family_id == family_id, now=now)
 
     async def revoke_subject(
-        self, subject: str, *, now: float, holding: UpstreamToken | None = None
+        self,
+        subject: str,
+        *,
+        now: float,
+        holding: UpstreamToken | None = None,
+        unless_lasting_past: float | None = None,
     ) -> bool:
         async with self._database.begin() as session:
-            # Tokens before the sign-in, in the order a refresh locks them.
+            # Tokens, then the sign-in, as a refresh locks them. With the sign-in locked, no
+            # exchange or refresh adds a token that the revocation below misses.
             live = and_(TokenRow.subject == subject, TokenRow.revoked_at.is_(None))
             await session.execute(select(TokenRow.id).where(live).with_for_update())
-            if holding is not None:
-                kept = await self._locked_sign_in(session, subject)
-                if kept is not None and kept.token != holding:
-                    return False
+            kept = await self._locked_sign_in(session, subject)
+            if kept is not None and (
+                (holding is not None and kept.token != holding)
+                or (unless_lasting_past is not None and kept.token.expires_at > unless_lasting_past)
+            ):
+                return False
             await _revoke(session, TokenRow.subject == subject, now=now)
             await session.execute(delete(CredentialRow).where(CredentialRow.id == subject))
         return True
