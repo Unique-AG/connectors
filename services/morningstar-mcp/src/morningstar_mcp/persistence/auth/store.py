@@ -407,12 +407,15 @@ class SqlAuthStore:
             and_(ClientRow.last_used_at.is_(None), ClientRow.created_at < unused_clients_before),
             ClientRow.last_used_at < idle_clients_before,
         )
+        signed_out = and_(TokenRow.subject.in_(unusable), TokenRow.revoked_at.is_(None))
         async with self._database.begin() as session:
+            # As in `revoke_subject`: tokens, then the sign-ins, so no exchange or refresh adds a
+            # token for a user this purge signs out that the update below misses.
+            await session.execute(select(TokenRow.id).where(signed_out).with_for_update())
             await session.execute(
-                update(TokenRow)
-                .where(TokenRow.subject.in_(unusable), TokenRow.revoked_at.is_(None))
-                .values(revoked_at=now)
+                select(CredentialRow.id).where(or_(*unusable_when)).with_for_update()
             )
+            await session.execute(update(TokenRow).where(signed_out).values(revoked_at=now))
             await session.execute(delete(CredentialRow).where(CredentialRow.id.in_(unusable)))
             await session.execute(delete(PendingSignInRow).where(PendingSignInRow.expires_at < now))
             await session.execute(

@@ -240,3 +240,43 @@ async def test_a_pair_refreshed_twice_at_once_has_one_successor(postgres: Persis
     successors = [await store.get_token_by_access_hash(f"a{attempt}") for attempt in (1, 2)]
     assert sorted(rotated) == [False, True]
     assert sum(successor is not None for successor in successors) == 1
+
+
+async def test_a_purge_during_a_code_exchange_revokes_the_pair_it_issues(
+    postgres: Persistence,
+) -> None:
+    """With passwords no longer kept, the purge signs out a user whose password was kept."""
+    store = postgres.auth
+    await store.save_client(client_id="client", registration="{}", now=0)
+    ada = await store.save_sign_in(
+        sign_in("ada").model_copy(update={"password": SecretStr("s3cret")}), now=0
+    )
+
+    async with postgres.database.begin() as exchange:
+        await exchange.execute(
+            text("SELECT id FROM mcp_auth_credentials WHERE id = :id FOR UPDATE"), {"id": ada}
+        )
+        exchange.add(
+            TokenRow(
+                **first_pair("family", ada).model_dump(),
+                access_token_hash="a1",
+                refresh_token_hash="r1",
+            )
+        )
+        await exchange.flush()
+        purge = asyncio.create_task(
+            store.purge_expired(
+                now=20,
+                failed_sign_ins_before=0,
+                sign_ins_before=0,
+                unused_clients_before=0,
+                idle_clients_before=0,
+                keep_passwords=False,
+            )
+        )
+        await until_a_session_waits_on_a_lock(postgres)
+
+    await purge
+    # Revoked, its family then has no live pair, so the same purge deletes it.
+    assert await store.get_token_by_access_hash("a1") is None
+    assert await store.get_sign_in(ada) is None
