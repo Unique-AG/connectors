@@ -103,9 +103,9 @@ class AppConfig(BaseSettings):
 
     app_env: AppEnv = AppEnv.PRODUCTION
     version: str = PKG_VERSION
-    port: int = Field(default=9011, ge=0, le=65535)
+    port: int = Field(default=9547, ge=0, le=65535)
     log_level: LogLevel = LogLevel.INFO
-    public_base_url: HttpUrl = HttpUrl("http://localhost:9011")
+    public_base_url: HttpUrl = HttpUrl("http://localhost:9547")
 
     @model_validator(mode="after")
     def _require_public_https_base_url_in_production(self) -> Self:

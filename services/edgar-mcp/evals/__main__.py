@@ -180,7 +180,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m evals", description=__doc__)
     parser.add_argument("mode", choices=["tools", "agent"])
     parser.add_argument("--cases", help="ids and ranges, e.g. 1,4-7; all when left out")
-    parser.add_argument("--url", default="http://127.0.0.1:8000/mcp")
+    parser.add_argument("--url", default="http://127.0.0.1:9550/mcp")
     parser.add_argument("--max-seconds", type=float, default=Limits().max_seconds)
     parser.add_argument("--max-bytes", type=int, default=Limits().max_bytes)
     parser.add_argument("--model", default="grok-4.7-medium-fast")

@@ -103,7 +103,7 @@ uv run alembic upgrade head
 uv run backstop-mcp
 ```
 
-- MCP endpoint: `http://localhost:9010/mcp` (HTTP transport)
+- MCP endpoint: `http://localhost:9546/mcp` (HTTP transport)
 - Health: `GET /health` — liveness via `mcp_observability.setup_ops`
 - Probe: `GET /probe` — process-up (setup_ops)
 - Ready: `GET /ready` — 503 when Postgres is unreachable

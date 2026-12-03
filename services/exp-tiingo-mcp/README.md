@@ -7,7 +7,7 @@ Experimental: a demo, not a released or supported service. It is an MCP server f
 Copy `.env.example` to `.env` and set `TIINGO_API_KEY` (the file is gitignored), then:
 
 ```sh
-uv run tiingo-mcp   # http://localhost:8741/mcp, plus /probe, /health and /metrics
+uv run tiingo-mcp   # http://localhost:9549/mcp, plus /probe, /health and /metrics
 ```
 
 - `MCP_AUTH_MODE=none` (the example's default) only works for non-production servers bound to loopback. Behind a tunnel with an https `MCP_BASE_URL`, anyone with the URL can spend your Tiingo quota.

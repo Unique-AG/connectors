@@ -27,7 +27,7 @@ from with_intelligence_mcp.config import (
 class TestAppConfig:
     def test_defaults_to_the_local_port(self) -> None:
         config = AppConfig(app_env=AppEnv.DEVELOPMENT)
-        assert config.port == 9011
+        assert config.port == 9547
 
     def test_rejects_a_loopback_issuer_in_production(self) -> None:
         with pytest.raises(ValidationError, match="PUBLIC_BASE_URL"):
@@ -35,7 +35,7 @@ class TestAppConfig:
 
     def test_allows_a_loopback_issuer_outside_production(self) -> None:
         config = AppConfig(app_env=AppEnv.DEVELOPMENT)
-        assert config.issuer == "http://localhost:9011"
+        assert config.issuer == "http://localhost:9547"
 
     def test_accepts_a_real_issuer_in_production(self) -> None:
         config = AppConfig.model_validate(

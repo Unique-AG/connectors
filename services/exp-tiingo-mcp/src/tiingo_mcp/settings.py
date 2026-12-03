@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     )
 
     host: str = Field(default="127.0.0.1", description="Bind address")
-    port: int = Field(default=8741, ge=1, le=65535)
+    port: int = Field(default=9549, ge=1, le=65535)
     python_env: _PythonEnv = _PythonEnv.DEVELOPMENT
     log_level: _LogLevel = _LogLevel.INFO
     mcp_base_url: AnyHttpUrl = Field(

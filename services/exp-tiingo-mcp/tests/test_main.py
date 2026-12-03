@@ -28,17 +28,17 @@ def client(local_settings: Settings) -> TestClient:
 
 @pytest.mark.parametrize("path", sorted(OPS_PATHS))
 def test_ops_routes_answer_to_any_host(client: TestClient, path: str) -> None:
-    assert client.get(path, headers={"Host": "10.1.2.3:8741"}).status_code == 200
+    assert client.get(path, headers={"Host": "10.1.2.3:9549"}).status_code == 200
 
 
 def test_mcp_route_still_checks_the_host(client: TestClient) -> None:
     def ping(host: str) -> int:
         return client.post("/mcp", json=PING, headers={**MCP_HEADERS, "Host": host}).status_code
 
-    assert ping("localhost:8741") == 200
-    assert ping("10.1.2.3:8741") == 421
+    assert ping("localhost:9549") == 200
+    assert ping("10.1.2.3:9549") == 421
 
 
 def test_mcp_route_still_checks_the_origin(client: TestClient) -> None:
-    headers = {**MCP_HEADERS, "Host": "localhost:8741", "Origin": "https://evil.example.com"}
+    headers = {**MCP_HEADERS, "Host": "localhost:9549", "Origin": "https://evil.example.com"}
     assert client.post("/mcp", json=PING, headers=headers).status_code == 403

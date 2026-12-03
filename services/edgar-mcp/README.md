@@ -20,7 +20,7 @@ contains, so they double as a test plan.
 cp .env.example .env   # set SEC_USER_AGENT, and DATABASE_URL to a local Postgres
 uv sync
 uv run alembic upgrade head
-uv run edgar-mcp       # http://127.0.0.1:8000/mcp, without sign-in
+uv run edgar-mcp       # http://127.0.0.1:9550/mcp, without sign-in
 ```
 
 Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
