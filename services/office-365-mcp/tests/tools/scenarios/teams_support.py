@@ -14,6 +14,12 @@ from tests.e2e.test_scenarios import Person, build_server, items, mapping, patch
 __all__ = ["Says", "call_on_the_newer_protocol", "refused_on_the_newer_protocol"]
 
 
+def _do_not_validate_form_content(
+    _content: Mapping[str, object], _schema: Mapping[str, object]
+) -> None:
+    return None
+
+
 @dataclass
 class Says:
     choice: int | str
@@ -39,7 +45,8 @@ async def call_on_the_newer_protocol(
             # schema. This case sends a word outside the enum so the server still
             # handles an unusable answer.
             patch.setattr(
-                "fastmcp.client.elicitation._validate_form_content", lambda _content, _schema: None
+                "fastmcp.client.elicitation._validate_form_content",
+                _do_not_validate_form_content,
             )
         async with Client(FastMCPTransport(build_server()), elicitation_handler=person) as client:
             assert client.protocol_version == LATEST_MODERN_VERSION, (
