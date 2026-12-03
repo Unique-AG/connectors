@@ -77,7 +77,7 @@ flowchart TD
 | Slack | The PR run posts no Slack message. |
 | Limits | The agent never merges, never approves, and never edits a lockfile by hand. |
 | Run again | Comment `/recreate`. The job rebuilds the PR and starts a new run. It deletes the commits of a person and the agent, so use it only when you can discard them. |
-| Run by hand | Start an agent session in this repository and say: "Run the skill `vulna-squash` in mode `pr` for PR <number>". |
+| Run by hand | Start an agent session in this repository and say: "Run the skill `vulna-squash` in mode `pr` for PR <number>, by hand". The entry check then accepts a branch `vulna-squash/<batch>` too, for a findings run that stopped before its report. |
 
 Only the event "Label added" starts a run. This table shows when a PR gets a new run.
 
@@ -103,7 +103,7 @@ These causes give the result `human-required` in the report:
 
 | Rule | Value |
 |---|---|
-| Labels | The workflow `deps-ci-label.yaml` sets the label from the `[CI] Gatekeeper` result, not from the verdict. Green CI gives `ai-assisted`. Red CI or a timeout gives `human-required`. It removes the other label, so a PR never has both. The agent sets no label. Read the verdict in the report. |
+| Labels | The workflow `deps-ci-label.yaml` sets the label from the `[CI] Gatekeeper` result, not from the verdict. Green CI gives `ai-assisted`. Red CI or a timeout gives `human-required`. It removes the other label before it adds the new one, so a PR never has both. A new push keeps the old label until its own run completes. The agent sets no label. Read the verdict in the report. |
 | Ticket | The agent never files a Jira ticket. The report gets the section "Hand-off: log a Jira ticket" with a ticket draft (project `UN`, component `mcp-servers`). A person logs it. An assistant can do it from `agentic/skills/jira/SKILL.md`. |
 
 ## Review a dependency PR
@@ -261,9 +261,9 @@ The job lists each ignored update in its summary. Pins are `override-dependencie
 ## Each day
 
 1. List the open dependency PRs: `gh pr list --label dependencies --state open`.
-2. If a PR has the label `ai-assisted`, CI is green. Read the report in its comment. If the verdict is "safe to merge", merge the PR. If the verdict is "safe with a gap", run the check that the report names first.
+2. If a PR has the label `ai-assisted`, CI is green. Read the report in its comment. If its `Reviewed commit` is not the head commit of the PR, the report is out of date. Then go to step 4. If the verdict is "safe to merge", merge the PR. If the verdict is "safe with a gap", run the check that the report names first.
 3. If a PR has the label `human-required`, CI is red. Read the report. Log the ticket from the draft. Then finish the work.
-4. If a PR has no report comment, run the review by hand.
+4. If a PR has no report comment, or its report is out of date, run the review by hand. A rebuild PR (label `rebuild`) gets no report. Follow the [Rebuild rules](./image-vulnerabilities.md#rebuild-rules) for it.
 5. Read the job summary of the last nightly run. The list "Needs a person" holds what the job cannot update.
 6. Every month, read each pin and override. Remove the entry when upstream fixes the problem.
 

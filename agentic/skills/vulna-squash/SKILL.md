@@ -70,7 +70,7 @@ The script prints the message, with at most 5 lines. Post its output without a c
 
 ## Part B: Entry check (both modes)
 
-Run `bash agentic/skills/vulna-squash/scripts/entry-check.sh <n>`. If it exits with a non-zero code, stop with no change. It prints the reason: the PR is not open, it comes from a fork, it lacks the label `dependencies`, it has the label `rebuild`, or a findings run opened it (branch `vulna-squash/<batch>`). The labels `ai-assisted` and `human-required` do not stop the run.
+Run `bash agentic/skills/vulna-squash/scripts/entry-check.sh <n>`. If a person started this run by hand in this session, add `--by-hand`. If it exits with a non-zero code, stop with no change. It prints the reason: the PR is not open, it comes from a fork, it lacks the label `dependencies`, it has the label `rebuild`, or a findings run opened it (branch `vulna-squash/<batch>`, not checked with `--by-hand`). The labels `ai-assisted` and `human-required` do not stop the run.
 
 ## Part C: Assess
 
@@ -135,7 +135,7 @@ Next steps:
 1. <exact action for a person>
 ```
 
-5. Save the report to a file. Run `bash agentic/skills/vulna-squash/scripts/post-report.sh <n> <file>`. It posts ONE comment, or it updates the comment that starts with `<!-- vulna-squash-report -->` in place.
+5. Save the report to a file. Run `bash agentic/skills/vulna-squash/scripts/post-report.sh <n> <file>`. It writes the head commit of the PR under the marker as `Reviewed commit`. It posts ONE comment, or it updates the comment that starts with `<!-- vulna-squash-report -->` in place.
 
 Do not merge. Do not close the PR. Do not create a GitHub issue. Stop.
 
