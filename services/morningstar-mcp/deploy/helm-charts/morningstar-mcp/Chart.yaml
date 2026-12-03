@@ -1,0 +1,11 @@
+# mcp-scaffold-commit: f85551d102fc, timestamp: 2026-12-02T09:36:28+00:00
+apiVersion: v2
+name: morningstar-mcp
+description: "Gives each user Morningstar's MCP tools, signed in with their own Morningstar account."
+type: application
+version: 0.0.0
+appVersion: 0.0.0
+dependencies:
+  - name: base
+    repository: oci://ghcr.io/unique-ag/helm
+    version: 0.1.0-3aa55e

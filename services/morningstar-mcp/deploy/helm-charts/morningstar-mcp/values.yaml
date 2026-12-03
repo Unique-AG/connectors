@@ -1,0 +1,225 @@
+# mcp-scaffold-commit: f85551d102fc, timestamp: 2026-12-02T09:36:28+00:00
+# morningstar-mcp chart defaults — portable app only.
+# Unique hostname / TLS / NP-on live in the monorepo Argo overlay (Gateway API routes).
+# Third parties: helm install + expose however they want (LB, Ingress controller, Mesh…).
+
+nameOverride: morningstar-mcp
+fullnameOverride: morningstar-mcp
+selectorComponentLabel: server
+
+# Loki scrapes use this label to parse stderr as pino-json (mcp_observability.configure_logging).
+podLabels:
+  logging.unique.app/format: pino-json
+
+# Per-deployment settings, mapped to environment variables on the app container. A field renders
+# only when set, so an empty or null one keeps the app default. The overlay must set
+# server.baseUrl, and usually auth.extraRedirectHosts.
+mcpConfig:
+  server:
+    # MCP_BASE_URL, the public https origin users sign in at. Must match routes.hostname.
+    baseUrl: ""
+    # MCP_STATEFUL_HTTP. true keeps a session per client, so Morningstar's MCP server can ask the
+    # user for input in the middle of a tool call (elicitation). Sessions live in one pod's
+    # memory, so it needs replicaCount 1 and no autoscaling; a restart ends them and clients
+    # start a new one.
+    stateful: false
+  auth:
+    # MCP_AUTH_ENCRYPTION_KEY, read from this Secret. The defaults match the ExternalSecret in
+    # README.md; a deployment on the Key Vault secret of deploy/terraform/azure/morningstar-mcp-secrets
+    # maps it to the same Secret. A new key signs every user out.
+    encryptionKey:
+      secretName: morningstar-mcp-encryption-key
+      secretKey: MCP_AUTH_ENCRYPTION_KEY
+    # MCP_AUTH_STORE_PASSWORD. true keeps each password, encrypted, to fetch the next hourly
+    # token; false makes users sign in again every hour.
+    storePassword: false
+    # MCP_AUTH_EXTRA_REDIRECT_HOSTS. Callback hosts added to the allowlist, such as the
+    # deployment's chat host (MCP Hub's), or its client registration is refused.
+    extraRedirectHosts: []
+    # MCP_AUTH_ALLOWED_REDIRECT_HOSTS. A list replaces the hosted clients' callback hosts in
+    # mcp/auth/redirects.py; null keeps them. Neither list can be emptied: the app reads an
+    # empty value as unset.
+    allowedRedirectHosts: null
+    # MCP_AUTH_ALLOWED_REDIRECT_SCHEMES. App default: [cursor].
+    allowedRedirectSchemes: null
+    # MCP_AUTH_MAX_FAILED_SIGN_INS within MCP_AUTH_FAILED_SIGN_IN_WINDOW_MINUTES lock a username
+    # out for the rest of the window. App default: 10 in 15.
+    maxFailedSignIns: null
+    failedSignInWindowMinutes: null
+    # MCP_AUTH_ACCESS_TOKEN_MINUTES and MCP_AUTH_REFRESH_TOKEN_DAYS, read only with storePassword.
+    # App default: 15 and 30.
+    accessTokenMinutes: null
+    refreshTokenDays: null
+  morningstar:
+    # UPSTREAM_API_URL, Morningstar's API host for the region, which issues the tokens.
+    # App default: https://www.emea-api.morningstar.com. Americas:
+    # https://www.us-api.morningstar.com, APAC: https://www.apac-api.morningstar.com.
+    apiUrl: ""
+    # UPSTREAM_MCP_URL. App default: https://mcp.morningstar.com/mcp.
+    mcpUrl: ""
+    # UPSTREAM_TIMEOUT_SECONDS. App default: 30.
+    timeoutSeconds: null
+    retry:
+      # UPSTREAM_RETRY_MAX_ATTEMPTS, the first attempt included. App default: 5.
+      maxAttempts: null
+      # UPSTREAM_RETRY_MAX_WAIT_SECONDS. App default: 30.
+      maxWaitSeconds: null
+  logging:
+    # LOG_LEVEL, the level of morningstar-mcp's own loggers.
+    level: info
+    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, over the app's defaults, e.g.
+    # {httpx: INFO}. A library not named logs at INFO. The MCP client's DEBUG lines stay out at
+    # any level: they hold the tool arguments and results proxied to Morningstar.
+    libraryLevels: {}
+    # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become hmac-sha256:<hex>.
+    # disclose: the original, for debugging.
+    diagnosticsDataPolicy: conceal
+    # ERROR_DETAILS_POLICY. redact: exception messages and stack text stay out of logs and spans.
+    # disclose: all, for debugging.
+    errorDetailsPolicy: redact
+
+env:
+  HOST: "0.0.0.0"
+  PORT: "8000"
+  # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
+  DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
+
+image:
+  registry: ghcr.io
+  repository: unique-ag/connectors/services/morningstar-mcp
+  tag: 0.0.0 # x-release-please-version
+  pullPolicy: IfNotPresent
+
+ports:
+  application: 8000
+
+resources:
+  limits:
+    memory: 256Mi
+  requests:
+    cpu: 10m
+    memory: 128Mi
+
+probes:
+  enabled: true
+  liveness:
+    failureThreshold: 6
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  readiness:
+    failureThreshold: 6
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  startup:
+    failureThreshold: 30
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+serviceAccount:
+  enabled: true
+
+# Writable /tmp — base chart defaults to readOnlyRootFilesystem: true.
+volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+  # Optional for a managed Postgres. An overlay that sets volumes repeats it.
+  - name: pg-cluster-ca
+    secret:
+      secretName: morningstar-mcp-pg-cluster-ca
+      optional: true
+      items:
+        - key: ca.crt
+          path: ca.crt
+
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+  - name: pg-cluster-ca
+    mountPath: /etc/postgresql-ca
+    readOnly: true
+
+postgresql:
+  enabled: true
+  connection:
+    sslMode: verify
+    # The overlay supplies the host or URL. The base chart injects DATABASE_URL and
+    # PG_DATABASE_SSL_MODE, which mcp_configs.PostgresSettings reads.
+
+rabbitmq:
+  enabled: false
+
+service:
+  port: 80
+
+# Who may call this service (used by base NetworkPolicy generators).
+internalServices:
+  dependents:
+    ingressGateway:
+      name: gateway
+      namespace: system
+
+# Gateway API (HTTPRoute) via base chart — off until overlay sets hostname + paths.
+# Unique QA example overlay:
+#   routes:
+#     hostname: morningstar-mcp.mcp.qa.unique.app
+#     auth:
+#       jwt: false
+#     paths:
+#       default:
+#         enabled: true
+#       probe:
+#         enabled: true
+routes:
+  hostname: ""
+  auth:
+    jwt: false
+
+hooks:
+  migration:
+    enabled: true
+    command: |
+      alembic upgrade head
+
+# NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
+# Kong ingress allow is generated from internalServices.dependents.ingressGateway.
+# connection.url hides the Postgres host, so no Postgres egress renders: set connection.host, or
+# postgresql.networkPolicyEgressManaged: true plus a networkPolicy.egress[] rule.
+networkPolicy:
+  enabled: false
+  flavor: cilium
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  egressDeny:
+    - toCIDR:
+        - 169.254.169.254/32
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+  baseline:
+    prometheus:
+      enabled: false
+    ephemeralPorts:
+      enabled: false
+    # Every region's token host, since mcpConfig.morningstar.apiUrl picks one, and the MCP server.
+    egress:
+      morningstar:
+        toFQDNs:
+          - matchName: www.emea-api.morningstar.com
+          - matchName: www.us-api.morningstar.com
+          - matchName: www.apac-api.morningstar.com
+          - matchName: mcp.morningstar.com
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP
