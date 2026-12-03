@@ -6148,8 +6148,8 @@ packages:
     resolution: {integrity: sha512-0OJWD12D7XX3KUg1DYkMaTTjSTo2k/mhIYI3HlBlceXSMcJhW/1qO735fPKS5prcyjvn57Ub151vvASYXpQrEw==}
     engines: {node: '>=18'}
 
-  systeminformation@5.33.28:
-    resolution: {integrity: sha512-WTUQXga/NSQvBYOT5DJPOq4O5twFc1ZPlb+PmBWv+tyC9AoUpLghZafnQjywBU2rinf+wWG7MIJ7OBCOayJZOg==}
+  systeminformation@5.33.30:
+    resolution: {integrity: sha512-T3gfaqLhyQpPLvFlP1Kfrr68ur0f1K2WiQ80MCsSt7BQfBUiBHxA2ME6k/KcTdN6FDDGSiFT5DWKsKTE2LLR1w==}
     engines: {node: '>=10.0.0'}
     os: [darwin, linux, win32, freebsd, openbsd, netbsd, sunos, android]
     hasBin: true
@@ -7530,7 +7530,7 @@ snapshots:
   '@opentelemetry/host-metrics@0.38.3(@opentelemetry/api@1.10.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
-      systeminformation: 5.33.28
+      systeminformation: 5.33.30
 
   '@opentelemetry/instrumentation-amqplib@0.72.0(@opentelemetry/api@1.10.0)':
     dependencies:
@@ -7660,7 +7660,7 @@ snapshots:
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/instrumentation': 0.301.2(@opentelemetry/api@1.10.0)
-      systeminformation: 5.33.28
+      systeminformation: 5.33.30
     transitivePeerDependencies:
       - supports-color
 
@@ -11347,7 +11347,7 @@ snapshots:
 
   system-architecture@1.0.0: {}
 
-  systeminformation@5.33.28: {}
+  systeminformation@5.33.30: {}
 
   tagged-tag@1.0.0: {}
 
