@@ -408,7 +408,7 @@ Some answers are better as a picture. `plot_cumulative_returns` compares 1 to 5 
 <!--
 Demo steps:
 1. uv run tiingo-mcp (TIINGO_API_KEY set, MCP_AUTH_MODE=none)
-2. npx @modelcontextprotocol/inspector, Streamable HTTP, http://localhost:8741/mcp
+2. npx @modelcontextprotocol/inspector, Streamable HTTP, http://localhost:9549/mcp
 3. Apps tab, run plot_cumulative_returns with 2 to 3 tickers
 4. Show the same call in a client without MCP Apps: text summary only
 Fallback if the API is down: show the tests (uv run pytest), they use a mocked transport.

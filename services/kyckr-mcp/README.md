@@ -120,7 +120,7 @@ uv sync
 uv run kyckr-mcp
 ```
 
-The MCP endpoint is `http://127.0.0.1:8000/mcp`. Without sign-in no database is needed: the dummy `DATABASE_URL` in `.env.example` is enough. `.env.example` sets `UPSTREAM_API_URL` to the Kyckr test API, so no real credits are spent by accident. The app has no default for it and refuses to start without one.
+The MCP endpoint is `http://127.0.0.1:9551/mcp`. Without sign-in no database is needed: the dummy `DATABASE_URL` in `.env.example` is enough. `.env.example` sets `UPSTREAM_API_URL` to the Kyckr test API, so no real credits are spent by accident. The app has no default for it and refuses to start without one.
 
 `uv run poe ci` runs every check CI runs.
 

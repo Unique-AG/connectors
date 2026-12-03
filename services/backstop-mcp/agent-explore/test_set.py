@@ -16,7 +16,7 @@ JSON shape in the 1Password item (notes or file):
     {"cases": [{"id": "A1", "group": "optional", "question": "...", "expected": "..."}]}
 
 Both the Cursor agent and backstop-mcp run on this machine. Start the server
-with `uv run backstop-mcp` (http://localhost:9010/mcp), then this script.
+with `uv run backstop-mcp` (http://localhost:9546/mcp), then this script.
 Requires `op` signed in, `CURSOR_API_KEY`, and `BACKSTOP_SERVICE_USERNAME` /
 `BACKSTOP_SERVICE_API_TOKEN`. The script completes the local MCP OAuth form
 itself; no Cursor-app login is needed.
@@ -61,7 +61,7 @@ from test_set_classify import (
 )
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_MCP_URL = "http://localhost:9010/mcp"
+DEFAULT_MCP_URL = "http://localhost:9546/mcp"
 DEFAULT_MODEL = "grok-4.6"
 RUNS_DIR = HERE / ".test-set-runs"
 _OAUTH_REDIRECT = "http://127.0.0.1:9/callback"
@@ -230,7 +230,7 @@ def _parse_args() -> _Args:
     parser.add_argument(
         "--mcp-url",
         default="",
-        help="Local MCP URL. Defaults to BACKSTOP_MCP_URL or http://localhost:9010/mcp.",
+        help="Local MCP URL. Defaults to BACKSTOP_MCP_URL or http://localhost:9546/mcp.",
     )
     parser.add_argument("--list", dest="list_only", action="store_true")
     parser.add_argument("--no-judge", action="store_true")

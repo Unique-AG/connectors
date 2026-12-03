@@ -40,7 +40,7 @@ class Settings(BaseSettings):
         default=None, validation_alias="UNIQUE_MCP_PUBLIC_BASE_URL"
     )
     local_base_url: HttpUrl = Field(
-        default=HttpUrl("http://localhost:8003"),
+        default=HttpUrl("http://localhost:9548"),
         validation_alias="UNIQUE_MCP_LOCAL_BASE_URL",
     )
     frontend_base_url: HttpUrl | None = Field(

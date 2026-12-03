@@ -64,7 +64,7 @@ uv run alembic upgrade head
 uv run with-intelligence-mcp
 ```
 
-- MCP endpoint: `http://localhost:9011/mcp` (HTTP transport, OAuth required)
+- MCP endpoint: `http://localhost:9547/mcp` (HTTP transport, OAuth required)
 - Login form: `GET /login?request_id=...` — reached by redirect, not by hand
 - Health: `GET /health` — liveness via `unique_mcp.monitoring.setup_ops`
 - Probe: `GET /probe` — process-up (setup_ops)
