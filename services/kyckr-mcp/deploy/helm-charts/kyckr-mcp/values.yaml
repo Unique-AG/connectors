@@ -42,8 +42,9 @@ mcpConfig:
     baseUrl: '{{ fail "mcpConfig.zitadel.baseUrl is mandatory. Override in your deployment values." }}'
     # ZITADEL_CLIENT_ID, the public client id of the Zitadel application. Not a secret.
     clientId: ""
-    # ZITADEL_ORG_ID, optional. Verify in Zitadel that the id token carries the resourceowner
-    # claim, or every sign-in is refused.
+    # ZITADEL_ORG_ID, optional. Restricts sign-in to one organisation. The id token must carry
+    # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused. Check the Zitadel
+    # application setting and one sign-in before you set it.
     orgId: ""
   kyckr:
     # UPSTREAM_API_URL. No default, so no deployment calls the Kyckr test API by accident:
