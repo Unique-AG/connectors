@@ -90,7 +90,11 @@ async def test_the_sign_in_state_stays_readable_under_the_salt_it_was_written_wi
 ) -> None:
     signing_key = "k" * 32
     at_rest = MemoryStore()
-    monkeypatch.setattr(zitadel_auth, "sign_in_store", lambda _: at_rest)
+
+    def sign_in_store(_: StoreSettings) -> MemoryStore:
+        return at_rest
+
+    monkeypatch.setattr(zitadel_auth, "sign_in_store", sign_in_store)
     written_before = FernetEncryptionWrapper(
         key_value=at_rest,
         source_material=signing_key,
