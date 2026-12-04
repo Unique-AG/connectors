@@ -4,7 +4,13 @@ from typing import cast
 
 from fastmcp import Context
 from mcp.shared.exceptions import MCPError
-from mcp.types import METHOD_NOT_FOUND, ClientCapabilities, ElicitationCapability, ElicitResult
+from mcp.types import (
+    METHOD_NOT_FOUND,
+    ClientCapabilities,
+    ElicitationCapability,
+    ElicitResult,
+    InitializeRequestParams,
+)
 from mcp_elicitation import SKIP_CONFIRMATION_KEY
 
 from backstop_mcp.backstop_client import BackstopClient
@@ -43,13 +49,14 @@ type ElicitFn = Callable[[str, dict[str, object]], Awaitable[ElicitResult]]
 
 
 class FakeSession:
-    """Stands in for the MCP `ServerSession`: its capabilities and `elicit`."""
+    """Stands in for the MCP `ServerSession`: the client, its capabilities and `elicit`."""
 
     def __init__(self, elicit: ElicitFn, *, supports_elicitation: bool) -> None:
         self._elicit: ElicitFn = elicit
         self.client_capabilities: ClientCapabilities = ClientCapabilities(
             elicitation=ElicitationCapability() if supports_elicitation else None
         )
+        self.client_params: InitializeRequestParams | None = None
 
     async def elicit(
         self, *, message: str, requested_schema: dict[str, object], related_request_id: object

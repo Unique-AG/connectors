@@ -53,6 +53,7 @@ logger = logging.getLogger(__name__)
 _OPEN_SECONDS = 600.0
 _COLLECTION = "mcp-elicitation-questions"
 _ROUND = "mcp_elicitation.round"
+_SHOWS_QUESTIONS_FROM_GET_ONLY = frozenset({"cursor-vscode"})
 _ASK_AGAIN = (
     "Do not call this tool again for the same request unless the user asks for it in a new message."
 )
@@ -279,7 +280,7 @@ class Elicitation:
         try:
             async with asyncio.timeout(self._timeout_seconds):
                 result = await ctx.session.elicit(
-                    message=message, requested_schema=form, related_request_id=ctx.request_id
+                    message=message, requested_schema=form, related_request_id=_carrier(ctx)
                 )
         except TimeoutError:
             logger.warning("Not answered in time", extra={"timeout_seconds": self._timeout_seconds})
@@ -291,6 +292,20 @@ class Elicitation:
             logger.warning("The client answered with an error", exc_info=error)
             return _NoAnswer(reason="no_answer")
         return _Answer(action=result.action, content=result.content)
+
+
+def _carrier(ctx: Context) -> str | None:
+    """The request whose stream carries the question; `None` sends it on the GET stream.
+
+    Cursor shows a question only once the stream carrying it closes, so on the open `tools/call`
+    it would wait for its own answer. Every other client gets it there: MCP Hub links a question
+    to its chat only through the `tools/call` it came with.
+    """
+    params = ctx.session.client_params
+    if params is not None and params.client_info.name in _SHOWS_QUESTIONS_FROM_GET_ONLY:
+        logger.info("Asking on the GET stream", extra={"client": params.client_info.name})
+        return None
+    return ctx.request_id
 
 
 def _question_key(message: str, form: Form) -> str:
