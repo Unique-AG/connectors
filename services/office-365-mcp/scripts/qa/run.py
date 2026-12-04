@@ -160,6 +160,8 @@ def learn_identity(config: Config, loki: Loki) -> QaUser | list[str]:
     calls = loki.settled_calls(turn.started_ns - _WINDOW_NS, turn.ended_ns + _WINDOW_NS)
     subjects = {call.subject for call in calls}
     problems = []
+    if turn.timed_out or not turn.text.strip():
+        problems.append("the canary got no answer: run check again")
     if len(subjects) != 1:
         problems.append(f"the canary window holds {len(subjects)} log subjects, not 1: run again")
     if problems:
@@ -230,23 +232,23 @@ def run_sample(
     who = Identity(config.user_id, config.company_id)
     chat_turns: list[ChatTurn] = []
     chat_id = None
-    for ask in scenario.asks_for(run):
-        turn = run_turn(
-            who,
-            assistant_id=config.assistant_id,
-            title=f"QA {run} {scenario.id}",
-            prompt=ask,
-            known_tools=frozenset(TOOL_NAMES),
-            approve=approver(scenario),
-            chat_id=chat_id,
-        )
-        chat_turns.append(turn)
-        chat_id = turn.chat_id
-        if turn.timed_out:
-            break
     verify = scenario.live.get("verify")
     problems: list[str] = []
     try:
+        for ask in scenario.asks_for(run):
+            turn = run_turn(
+                who,
+                assistant_id=config.assistant_id,
+                title=f"QA {run} {scenario.id}",
+                prompt=ask,
+                known_tools=frozenset(TOOL_NAMES),
+                approve=approver(scenario),
+                chat_id=chat_id,
+            )
+            chat_turns.append(turn)
+            chat_id = turn.chat_id
+            if turn.timed_out:
+                break
         calls = loki.settled_calls(chat_turns[0].started_ns, chat_turns[-1].ended_ns + _WINDOW_NS)
         turns = graded_turns(chat_turns, calls, identity.subject)
     finally:
@@ -349,7 +351,9 @@ def exit_code(results: Sequence[Result]) -> int:
     ran = [result for result in results if result.status != "skip"]
     if any(result.status == "fail" for result in ran):
         return FAIL
-    if ran and all(result.status == "void" for result in ran):
+    if not ran:
+        return NEEDS_HUMAN
+    if all(result.status == "void" for result in ran):
         return PLATFORM
     return PASS
 

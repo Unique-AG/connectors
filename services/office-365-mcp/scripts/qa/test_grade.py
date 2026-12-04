@@ -225,3 +225,10 @@ class TestOptionalSteps:
         verdict = grade(self.ENTRY, run)
 
         assert (verdict.hard, verdict.chain) == ((), True)
+
+
+def test_the_gate_compares_rates_when_samples_were_void() -> None:
+    good = Verdict((), True, True, None)
+    void = Verdict((), False, None, None, "timeout")
+
+    assert gate(score([good, good, good, void, void]), score([good] * 5)) == "pass"

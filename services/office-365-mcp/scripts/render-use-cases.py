@@ -79,7 +79,12 @@ def _follow_ups(entry: Mapping[str, object]) -> list[str]:
     asks = live.get("asks", []) if isinstance(live, Mapping) else []
     if not asks:
         return []
-    return ["Then:", "", *(f'- "{ask}"' for ask in asks), ""]
+    declined = any(
+        isinstance(step, Mapping) and step.get("approval") == "no"
+        for step in cast("list[object]", entry.get("chain", []))
+    )
+    refusal = ["- Say no when the assistant asks to approve."] if declined else []
+    return ["Then:", "", *(f'- "{ask}"' for ask in asks), *refusal, ""]
 
 
 def _object(value: object) -> Mapping[str, object]:

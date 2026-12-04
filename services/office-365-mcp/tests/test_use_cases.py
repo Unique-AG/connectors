@@ -429,7 +429,8 @@ def _live_problems(entry: Mapping[str, object]) -> list[str]:
         (f"`persona` is one of {sorted(_PERSONAS)}", live.get("persona", "mia") in _PERSONAS),
         (
             f"`samples` is 1 up to {_MAX_SAMPLES}",
-            live.get("samples", 1) in range(1, _MAX_SAMPLES + 1),
+            type(live.get("samples", 1)) is int
+            and cast("int", live.get("samples", 1)) in range(1, _MAX_SAMPLES + 1),
         ),
         ("`verify` names a function of scripts/qa/state.py", verify in (None, *VERIFIERS)),
         (

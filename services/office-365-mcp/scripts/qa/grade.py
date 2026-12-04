@@ -10,6 +10,7 @@ type Resolve = Callable[[object, Sequence[object]], object]
 type Gate = Literal["pass", "fail", "void"]
 
 UNKNOWN = object()
+_GATE_DROP = 2 / 5
 
 
 @dataclass(frozen=True)
@@ -123,8 +124,15 @@ def gate(head: Score, base: Score | None = None) -> Gate:
         return "void"
     if base is None:
         return "fail" if head.hard else "pass"
-    drop = max(base.chain - head.chain, base.outcome - head.outcome)
-    return "fail" if (head.hard - base.hard) or drop >= 2 else "pass"
+    if head.hard - base.hard:
+        return "fail"
+    if base.samples == 0:
+        return "pass"
+    drop = max(
+        base.chain / base.samples - head.chain / head.samples,
+        base.outcome / base.samples - head.outcome / head.samples,
+    )
+    return "fail" if drop >= _GATE_DROP else "pass"
 
 
 def _expected_errors(entry: Json) -> frozenset[str]:
