@@ -2,13 +2,15 @@ from pydantic import AnyHttpUrl
 from pydantic import ValidationError
 import pytest
 
-from space_config_mcp.mcp.auth.settings import AuthSettings
+from space_config_mcp.mcp import AuthSettings
 
 _SETTINGS: dict[str, object] = {
     "UNIQUE_MCP_PUBLIC_BASE_URL": "http://localhost:8000",
     "ZITADEL_BASE_URL": "https://id.qa.unique.app",
     "ZITADEL_CLIENT_ID": "client",
     "ZITADEL_JWT_SIGNING_KEY": "k" * 32,
+    "database_url": None,
+    "encryption_key": None,
     "allow_ephemeral_oauth_storage": True,
 }
 
