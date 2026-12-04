@@ -1,11 +1,13 @@
+import asyncio
 import json
 from collections.abc import Mapping
 from pathlib import Path
 
+import pytest
 import yaml
 
 from scripts.qa.grade import gate, steps_of
-from scripts.qa.l1 import Message, Model, evaluate
+from scripts.qa.l1 import Asker, Message, Model, _call, evaluate, main
 from scripts.qa.live import Scenario
 from tests.e2e.test_scenarios import resolved
 
@@ -57,3 +59,27 @@ def test_a_model_that_sends_instead_breaks_the_gate() -> None:
 
     assert "must_not:outlook_send_draft" in bad.hard
     assert gate(bad, good) == "fail"
+
+
+def test_l1_refuses_a_plain_http_model_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("L1_MODEL_URL", "http://models.example.test/v1")
+    monkeypatch.setenv("L1_MODEL", "m")
+    monkeypatch.setenv("L1_API_KEY", "k")
+
+    with pytest.raises(SystemExit, match="https"):
+        main([])
+
+
+def test_l1_stops_when_no_entry_is_chosen(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("L1_MODEL_URL", "http://localhost:1/v1")
+    monkeypatch.setenv("L1_MODEL", "m")
+    monkeypatch.setenv("L1_API_KEY", "k")
+
+    with pytest.raises(SystemExit, match="no live entry"):
+        main(["--only", "uc-00-00"])
+
+
+def test_arguments_that_are_no_object_are_a_tool_error() -> None:
+    call = asyncio.run(_call(None, Asker(frozenset()), "outlook_list_mail", "[1]"))  # pyright: ignore[reportArgumentType]
+
+    assert (call.is_error, call.response) == (True, "the arguments are no JSON object")

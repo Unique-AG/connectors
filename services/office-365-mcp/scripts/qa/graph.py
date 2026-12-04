@@ -48,6 +48,21 @@ def _values(response: httpx.Response) -> list[dict[str, Any]]:
     return response.json()["value"]
 
 
+def _all_values(
+    graph: httpx.Client, path: str, params: Mapping[str, str] | None = None
+) -> list[dict[str, Any]]:
+    response = graph.get(path, params=params)
+    found: list[dict[str, Any]] = []
+    while True:
+        response.raise_for_status()
+        page = response.json()
+        found += page["value"]
+        link = page.get("@odata.nextLink")
+        if not link:
+            return found
+        response = graph.get(link)
+
+
 def find_messages(graph: httpx.Client, folder: str, tag: str) -> list[dict[str, Any]]:
     found = _values(
         graph.get(
@@ -55,7 +70,7 @@ def find_messages(graph: httpx.Client, folder: str, tag: str) -> list[dict[str, 
             params={
                 "$top": str(_PAGE),
                 "$orderby": "lastModifiedDateTime desc",
-                "$select": "id,subject,body,toRecipients,ccRecipients,bccRecipients",
+                "$select": "id,subject,body,conversationId,toRecipients,ccRecipients,bccRecipients",
             },
         )
     )
@@ -63,26 +78,42 @@ def find_messages(graph: httpx.Client, folder: str, tag: str) -> list[dict[str, 
 
 
 def find_events(graph: httpx.Client, tag: str, start: str, end: str) -> list[dict[str, Any]]:
-    found = _values(
-        graph.get(
-            "/me/calendarView",
-            params={
-                "startDateTime": start,
-                "endDateTime": end,
-                "$top": "200",
-                "$select": "id,subject,body,isAllDay,start,end",
-            },
-        )
+    found = _all_values(
+        graph,
+        "/me/calendarView",
+        {
+            "startDateTime": start,
+            "endDateTime": end,
+            "$top": "200",
+            "$select": "id,subject,body,isAllDay,start,end",
+        },
     )
     return [event for event in found if tag in str(event.get("subject", ""))]
 
 
 def find_tasks(graph: httpx.Client, tag: str) -> list[tuple[str, dict[str, Any]]]:
     found = []
-    for task_list in _values(graph.get("/me/todo/lists")):
-        tasks = _values(graph.get(f"/me/todo/lists/{task_list['id']}/tasks"))
+    for task_list in _all_values(graph, "/me/todo/lists"):
+        tasks = _all_values(graph, f"/me/todo/lists/{task_list['id']}/tasks")
         found += [(task_list["id"], task) for task in tasks if tag in str(task.get("title", ""))]
     return found
+
+
+def newest_from(graph: httpx.Client, address: str, count: int) -> list[dict[str, Any]]:
+    return _values(
+        graph.get(
+            "/me/mailFolders/inbox/messages",
+            params={
+                "$top": str(count),
+                "$orderby": "receivedDateTime desc",
+                "$filter": (
+                    "receivedDateTime ge 1900-01-01T00:00:00Z"
+                    f" and from/emailAddress/address eq '{address}'"
+                ),
+                "$select": "id,conversationId",
+            },
+        )
+    )
 
 
 def unread_count(graph: httpx.Client) -> int:

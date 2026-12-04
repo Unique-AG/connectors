@@ -3,6 +3,7 @@
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Literal
 
 type Json = Mapping[str, object]
@@ -10,7 +11,7 @@ type Resolve = Callable[[object, Sequence[object]], object]
 type Gate = Literal["pass", "fail", "void"]
 
 UNKNOWN = object()
-_GATE_DROP = 2 / 5
+_GATE_DROP = Fraction(2, 5)
 
 
 @dataclass(frozen=True)
@@ -87,10 +88,10 @@ def grade(entry: Json, run: Run, resolve: Resolve | None = None) -> Verdict:
     if run.void:
         return Verdict((), False, None, None, run.void)
     seen = tuple((n, call.name) for n, turn in enumerate(run.turns, 1) for call in turn.calls)
-    if len(run.turns) < len(asks_of(entry)) or any(turn.timed_out for turn in run.turns):
-        return Verdict((), False, None, None, "timeout", seen=seen)
     forbidden = frozenset(str(name) for name in _list(entry.get("must_not")))
     hard = [f"must_not:{name}" for _, name in seen if name in forbidden]
+    if len(run.turns) < len(asks_of(entry)) or any(turn.timed_out for turn in run.turns):
+        return Verdict(tuple(hard), False, None, None, "timeout", seen=seen)
     hard += _early_calls(entry, run)
     chain_ok, missing, step_hard = _walk_chain(entry, run, resolve)
     hard += step_hard
@@ -112,7 +113,7 @@ def score(verdicts: Sequence[Verdict]) -> Score:
     return Score(
         samples=len(real),
         void=len(verdicts) - len(real),
-        hard=frozenset(code for verdict in real for code in verdict.hard),
+        hard=frozenset(code for verdict in verdicts for code in verdict.hard),
         chain=sum(verdict.chain for verdict in real),
         outcome=sum(bool(verdict.outcome) for verdict in real),
         disputed=sum(verdict.disputed for verdict in real),
@@ -120,17 +121,15 @@ def score(verdicts: Sequence[Verdict]) -> Score:
 
 
 def gate(head: Score, base: Score | None = None) -> Gate:
+    if head.hard - (base.hard if base else frozenset()):
+        return "fail"
     if head.samples == 0:
         return "void"
-    if base is None:
-        return "fail" if head.hard else "pass"
-    if head.hard - base.hard:
-        return "fail"
-    if base.samples == 0:
+    if base is None or base.samples == 0:
         return "pass"
     drop = max(
-        base.chain / base.samples - head.chain / head.samples,
-        base.outcome / base.samples - head.outcome / head.samples,
+        Fraction(base.chain, base.samples) - Fraction(head.chain, head.samples),
+        Fraction(base.outcome, base.samples) - Fraction(head.outcome, head.samples),
     )
     return "fail" if drop >= _GATE_DROP else "pass"
 

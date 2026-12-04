@@ -19,7 +19,7 @@ from scripts.qa.chat import Approval, Identity, run_turn
 from scripts.qa.chat import Turn as ChatTurn
 from scripts.qa.grade import Run, Score, Turn, Verdict, gate, grade, score, steps_of, tools_of
 from scripts.qa.judge import Judge, command_judge
-from scripts.qa.live import Scenario, scenarios
+from scripts.qa.live import Scenario, read_only_tools, scenarios
 from scripts.qa.state import VERIFIERS, Tenant
 
 ENV_FILES = (Path("~/.config/dogfood/env"), Path("~/.config/dogfood/qa.env"))
@@ -200,7 +200,10 @@ def approver(scenario: Scenario) -> Callable[[Approval], bool]:
         if step.get("approval") == "no"
         for name in tools_of(step)
     }
-    return lambda approval: approval.tool not in declined
+    allowed = None if scenario.writes else read_only_tools()
+    return lambda approval: (
+        approval.tool not in declined and (allowed is None or approval.tool in allowed)
+    )
 
 
 def graded_turns(
