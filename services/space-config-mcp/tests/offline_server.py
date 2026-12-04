@@ -7,6 +7,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
+from pydantic import AnyHttpUrl
 from pydantic import HttpUrl
 from pydantic import SecretStr
 
@@ -32,7 +33,7 @@ def fake_auth_settings() -> AuthSettings:
     """Ephemeral OAuth storage — suitable for offline tests only."""
     return AuthSettings(
         public_base_url=HttpUrl("http://localhost:8000"),
-        zitadel_base_url="https://id.qa.unique.app",
+        zitadel_base_url=AnyHttpUrl("https://id.qa.unique.app"),
         zitadel_client_id="dummy-client-id",
         zitadel_jwt_signing_key=SecretStr("a" * 64),
         database_url=None,
