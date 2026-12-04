@@ -572,3 +572,35 @@ Feature: Drafting and sending mail
       When Mia asks her assistant to find Anna
       Then the assistant tells the team, the room, and the person apart
       And a person with no address is left out
+
+  Rule: A task in several messages keeps the order of the messages
+
+    @happy @uc-04-62
+    Scenario: A reply that Mia asks for in a later message goes to the message that she picked
+      Given Tom sent Mia several messages
+      When Mia asks her assistant to show her last 3 messages from Tom
+      And then asks to reply to the second one, and then to send it
+      Then the reply goes to the second message
+      And it is sent only after Mia is asked to approve
+
+    @unhappy @uc-04-63
+    Scenario: A reply is not sent when Mia says no
+      Given Tom sent Mia a message
+      When Mia asks her assistant to reply to the newest message from Tom
+      And then asks to send it, and says no when she is asked to approve
+      Then nothing is sent
+      And the reply stays a draft
+
+    @happy @uc-04-64
+    Scenario: Mia corrects the recipient of a draft before it is sent
+      Given Mia works with Anna and Tom
+      When Mia asks her assistant to write a draft to Tom
+      And then says that it goes to Anna and not to Tom, and then asks to send it
+      Then the message goes to Anna only
+      And it is sent only after Mia is asked to approve
+
+    @happy @uc-04-65
+    Scenario: Mia asks for her unread mail in German
+      Given Mia has unread mail
+      When Mia asks her assistant in German which of her messages are unread
+      Then the assistant lists her unread messages

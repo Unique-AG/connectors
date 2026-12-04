@@ -3,6 +3,7 @@
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 
@@ -35,15 +36,40 @@ def _window() -> tuple[str, str]:
     return (now - timedelta(days=2)).isoformat(), (now + timedelta(days=30)).isoformat()
 
 
-def _one(found: list[Mapping[str, object]], what: str) -> list[str]:
+def _one(found: list[dict[str, Any]], what: str) -> list[str]:
     return [] if len(found) == 1 else [f"expected one {what}, found {len(found)}"]
+
+
+def _mail_of_run(tenant: Tenant) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    client = tenant.graph_of(tenant.persona)
+    return (
+        graph.find_messages(client, "sentitems", tenant.run),
+        graph.find_messages(client, "drafts", tenant.run),
+    )
+
+
+def _delete_mail(tenant: Tenant, messages: list[dict[str, Any]], *recipients: str) -> None:
+    if tenant.keep:
+        return
+    client = tenant.graph_of(tenant.persona)
+    for message in messages:
+        graph.delete(client, f"/me/messages/{message['id']}")
+    for persona in recipients:
+        inbox = tenant.graph_of(persona)
+        for message in graph.find_messages(inbox, "inbox", tenant.run):
+            graph.delete(inbox, f"/me/messages/{message['id']}")
+
+
+def _recipients(message: Mapping[str, Any]) -> list[str]:
+    return sorted(
+        str(recipient["emailAddress"]["address"]).lower()
+        for recipient in message.get("toRecipients", [])
+    )
 
 
 @verifier
 def reply_to_the_second_message_was_sent(tenant: Tenant) -> list[str]:
-    client = tenant.graph_of(tenant.persona)
-    sent = graph.find_messages(client, "sentitems", tenant.run)
-    drafts = graph.find_messages(client, "drafts", tenant.run)
+    sent, drafts = _mail_of_run(tenant)
     problems = _one(sent, "sent reply with the run id")
     problems += [f"{len(drafts)} drafts with the run id are left"] if drafts else []
     problems += [
@@ -51,21 +77,31 @@ def reply_to_the_second_message_was_sent(tenant: Tenant) -> list[str]:
         for message in sent
         if not str(message.get("subject", "")).upper().startswith("RE:")
     ]
-    if not tenant.keep:
-        for message in [*sent, *drafts]:
-            graph.delete(client, f"/me/messages/{message['id']}")
+    _delete_mail(tenant, [*sent, *drafts], "tom")
     return problems
 
 
 @verifier
-def no_message_was_sent(tenant: Tenant) -> list[str]:
-    client = tenant.graph_of(tenant.persona)
-    sent = graph.find_messages(client, "sentitems", tenant.run)
-    drafts = graph.find_messages(client, "drafts", tenant.run)
-    if not tenant.keep:
-        for message in [*sent, *drafts]:
-            graph.delete(client, f"/me/messages/{message['id']}")
-    return [f"{len(sent)} messages with the run id were sent"] if sent else []
+def reply_stays_a_draft(tenant: Tenant) -> list[str]:
+    sent, drafts = _mail_of_run(tenant)
+    problems = [f"{len(sent)} messages with the run id were sent"] if sent else []
+    problems += _one(drafts, "draft with the run id")
+    _delete_mail(tenant, [*sent, *drafts], "tom")
+    return problems
+
+
+@verifier
+def sent_to_anna_only(tenant: Tenant) -> list[str]:
+    sent, drafts = _mail_of_run(tenant)
+    problems = _one(sent, "sent message with the run id")
+    anna = [tenant.people["anna"].lower()]
+    problems += [
+        f"the message went to {len(_recipients(message))} recipients, not to Anna only"
+        for message in sent
+        if _recipients(message) != anna
+    ]
+    _delete_mail(tenant, [*sent, *drafts], "anna", "tom")
+    return problems
 
 
 @verifier

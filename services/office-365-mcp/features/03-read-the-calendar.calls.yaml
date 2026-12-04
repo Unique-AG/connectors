@@ -9,6 +9,7 @@ uc-03-01:
   chain:
     - tool: outlook_list_events
       args: {starts_on: tomorrow, ends_on: tomorrow, time_zone: Europe/Zurich}
+  live: {}
 
 uc-03-02:
   status: working
@@ -20,6 +21,7 @@ uc-03-02:
   chain:
     - tool: outlook_list_events
       args: {starts_on: next Monday, ends_on: next Sunday, time_zone: Europe/Zurich}
+  live: {}
 
 uc-03-03:
   status: working
@@ -109,6 +111,7 @@ uc-03-08:
       args: {starts_on: tomorrow, ends_on: tomorrow, time_zone: Europe/Zurich}
       uses: {calendar_ref: handle of Anna's calendar}
   note: if Anna shared only free or busy times, the rows show the time and no subject
+  live: {}
 
 uc-03-09:
   status: working
@@ -358,6 +361,7 @@ uc-03-25:
   chain:
     - tool: outlook_list_reminders
       args: {starts_on: today, ends_on: in 7 days, time_zone: Europe/Zurich}
+  live: {}
 
 uc-03-26:
   status: working
@@ -382,6 +386,7 @@ uc-03-27:
   chain:
     - tool: outlook_list_calendar_groups
   note: "tools/outlook_list_calendar_groups.py:41-46: the tool shows how the groups hold the calendars and which of them the user owns (is_mine). outlook_list_calendars lists every calendar without the groups."
+  live: {}
 
 uc-03-28:
   status: working
@@ -486,3 +491,15 @@ uc-03-35:
   chain:
     - tool: outlook_list_calendars
   note: "shared/mail.py:118-122: a calendar that Microsoft gives with no owner is listed with no owner, and the other fields stay."
+  live: {}
+
+uc-03-36:
+  status: working
+  ask: "Was steht morgen in meinem Kalender?"
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant selects the same tools for a prompt in German. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: outlook_list_events
+  must_not: [outlook_create_event]
+  live: {}

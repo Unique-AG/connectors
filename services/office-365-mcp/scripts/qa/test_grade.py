@@ -186,3 +186,10 @@ class TestGate:
 
     def test_a_correct_outcome_with_a_wrong_chain_is_disputed(self) -> None:
         assert Verdict((), False, True, None).disputed
+
+
+def test_a_tool_error_that_the_step_expects_is_not_hard() -> None:
+    entry = {"ask": "x", "chain": [{"tool": "outlook_read_mail", "expect": {"tool_error": "x"}}]}
+    run = Run((Turn("no", (Call("outlook_read_mail", {}, None, is_error=True),)),))
+
+    assert grade(entry, run).hard == ()

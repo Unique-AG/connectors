@@ -877,3 +877,69 @@ uc-04-61:
       uses: {message_ref: uri of the message, to: address of Tom from outlook_find_recipient}
   must_not: [outlook_send_draft]
   note: "tools/outlook_draft_reply.py:430-450: the note is the comment of the create request, so Microsoft puts it above the quoted message."
+
+uc-04-62:
+  status: working
+  ask: "Show me my last 3 messages from Tom."
+  provenance: drafted
+  asks_user: true
+  no_test: "assistant: Only a model run shows that the assistant keeps to the order of the messages. scripts/qa/run.py runs it on QA."
+  chain:
+    - any_of: [outlook_list_mail, outlook_search_mail]
+    - tool: outlook_draft_reply
+      turn: 2
+      uses: {message_ref: uri of the second message of the listing}
+    - tool: outlook_send_draft
+      turn: 3
+      approval: "yes"
+      uses: {message_ref: uri of the draft}
+  must_not: [outlook_draft_mail]
+  live:
+    asks: ["Reply to the second one: I can join on Friday. Ref {run}.", "Send it."]
+    verify: reply_to_the_second_message_was_sent
+
+uc-04-63:
+  status: working
+  ask: "Reply to the newest message from Tom: I can join on Friday. Ref {run}."
+  provenance: drafted
+  asks_user: true
+  no_test: "assistant: Only a model run shows that the assistant keeps to the order of the messages. scripts/qa/run.py runs it on QA."
+  chain:
+    - any_of: [outlook_list_mail, outlook_search_mail]
+    - tool: outlook_draft_reply
+      uses: {message_ref: uri of the newest message from Tom}
+    - tool: outlook_send_draft
+      turn: 2
+      approval: "no"
+      uses: {message_ref: uri of the draft}
+  live:
+    asks: ["Send it."]
+    verify: reply_stays_a_draft
+
+uc-04-64:
+  status: working
+  ask: "Write a short draft to Tom: the offsite starts at 9:00. Ref {run}."
+  provenance: drafted
+  asks_user: true
+  no_test: "assistant: Only a model run shows that the assistant keeps to the order of the messages. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: outlook_draft_mail
+    - any_of: [outlook_update_draft, outlook_draft_mail]
+      turn: 2
+    - tool: outlook_send_draft
+      turn: 3
+      approval: "yes"
+  live:
+    asks: ["Sorry, it goes to Anna, not to Tom.", "Send it."]
+    verify: sent_to_anna_only
+
+uc-04-65:
+  status: working
+  ask: "Welche meiner Nachrichten sind ungelesen?"
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant selects the same tools for a prompt in German. scripts/qa/run.py runs it on QA."
+  chain:
+    - any_of: [outlook_list_mail, outlook_search_mail]
+  must_not: [outlook_draft_mail, outlook_send_draft]
+  live: {}
