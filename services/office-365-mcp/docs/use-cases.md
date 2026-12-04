@@ -6523,7 +6523,7 @@ What happens:
 
 ### Posting in Teams
 
-Mia lets her assistant write in Teams for her. Everyone in a chat or a channel sees what the assistant posts, so the assistant posts only after Mia approves it.
+Mia lets her assistant write in Teams for her. Everyone in a chat or a channel sees what the assistant posts, so the assistant posts only after Mia approves it. A note that Mia sends to herself reaches nobody else, so it needs no approval.
 
 #### A message is posted after Mia approves it
 
@@ -7083,6 +7083,36 @@ What happens:
 - The assistant tells Mia that Microsoft rejected the message.
 - It does not invent a reason.
 - The assistant asks Mia to approve first.
+
+#### A note that Mia sends to herself needs no approval
+
+**A reminder goes to Mia's own chat without a question**
+
+Ask your assistant: "Send me a reminder in Teams to send the board pack on Friday."
+
+Tests: 1
+
+Situation: Mia has her own chat in Teams.
+
+What happens:
+
+- The reminder is in Mia's own chat.
+- No question comes to Mia before the reminder is sent.
+- Nobody else gets the reminder.
+
+**A note to herself that Microsoft fails is not sent again before her chat is checked**
+
+Ask your assistant: "Send me a reminder in Teams to send the board pack on Friday."
+
+Tests: 1
+
+Situation: Microsoft fails the note that the assistant sends to Mia's own chat.
+
+What happens:
+
+- The assistant does not send the note again first.
+- The assistant reads Mia's own chat before it sends the note again, if it can read chats.
+- If it cannot read chats, the assistant tells Mia to look in her own chat first.
 
 ### Running Teams chats and online meetings
 

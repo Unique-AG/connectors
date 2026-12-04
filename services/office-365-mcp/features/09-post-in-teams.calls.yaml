@@ -576,3 +576,31 @@ uc-09-40:
       args: {body_html: "<p>the build is green</p>"}
       uses: {chat_id: id of the chat}
   note: "The failing step is teams_send_chat_message, after Mia agrees. Expected behaviour from src/office_365_mcp/shared/seam/advice.py:316: the request is bad, not an outage or a permission problem; the same call fails the same way; the answer has no reason when Microsoft gave none."
+
+uc-09-41:
+  status: working
+  tests:
+    - "tests/tools/scenarios/test_09_post_in_teams.py::TestANoteToHerselfNeedsNoApproval::test_it_sends_a_note_to_her_own_chat_without_asking_her"
+  ask: "Send me a reminder in Teams to send the board pack on Friday."
+  provenance: drafted
+  asks_user: false
+  chain:
+    - tool: teams_send_to_self
+      args: {body_html: "<p>Send the board pack on Friday</p>"}
+  must_not: [teams_send_chat_message, teams_list_chats]
+
+uc-09-42:
+  status: working
+  tests:
+    - "tests/tools/scenarios/test_09_post_in_teams.py::TestANoteToHerselfNeedsNoApproval::test_it_does_not_send_a_failed_note_again_before_the_chat_is_checked"
+  ask: "Send me a reminder in Teams to send the board pack on Friday."
+  provenance: drafted
+  asks_user: false
+  chain:
+    - tool: teams_send_to_self
+      args: {body_html: "<p>Send the board pack on Friday</p>"}
+    - tool: teams_list_chat_messages
+      optional: true
+      args: {chat_id: "48:notes"}
+  note: "The failing step is teams_send_to_self, which is called once. The tool sends the post with no retry. A second call is allowed only after the chat shows that the note is not there. The preset teams-self has no read tool, so teams_list_chat_messages is there only when the deployment also enables it. Without it, the assistant tells Mia to look in her own chat."
+

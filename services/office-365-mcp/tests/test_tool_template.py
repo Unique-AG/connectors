@@ -110,6 +110,7 @@ _NEVER_ASKS = frozenset(
         "outlook_set_focused_override",
         "outlook_disable_mail_rule",
         "outlook_update_contact",
+        "teams_send_to_self",
     }
 )
 

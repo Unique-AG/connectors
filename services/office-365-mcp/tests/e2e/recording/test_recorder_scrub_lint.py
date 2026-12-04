@@ -257,6 +257,11 @@ def test_the_lint_fails_closed_without_identities(
     assert "scrub lint: clean (7 identities)" in capsys.readouterr().out
 
 
+def test_the_self_chat_id_is_a_teams_constant_and_stays_as_it_is() -> None:
+    assert map_id("48:notes") == "48:notes"
+    assert map_id("19:release@thread.v2") != "19:release@thread.v2"
+
+
 def test_amapped_id_keeps_its_format_and_is_stable() -> None:
     raw = stand_in.exchange_id(b"\x00\x03\x24\x00", 101)
     mapped = map_id(raw)
