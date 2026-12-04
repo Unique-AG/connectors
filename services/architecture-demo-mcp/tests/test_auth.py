@@ -9,6 +9,7 @@ from architecture_demo_mcp.mcp import create_auth
 from architecture_demo_mcp.persistence import StoreSettings
 
 ISSUER = "https://zitadel.example.com"
+IDENTITY_SCOPES = ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
 STORE = StoreSettings(url=SecretStr("redis://localhost:6379/0"), _env_file=None)  # pyright: ignore[reportCallIssue]
 
 
@@ -32,7 +33,7 @@ def test_create_auth_signs_in_through_the_zitadel_it_is_given(
 
     assert isinstance(auth, OIDCProxy)
     assert zitadel_discovery == [f"{ISSUER}/.well-known/openid-configuration"]
-    assert auth.required_scopes == zitadel.required_scopes
+    assert auth.required_scopes == IDENTITY_SCOPES
 
 
 @pytest.mark.usefixtures("zitadel_discovery")
@@ -54,6 +55,7 @@ def test_create_auth_asks_for_the_organisation_scope_without_registering_it(
     assert registration is not None
     assert registration.valid_scopes is not None
     assert "urn:zitadel:iam:org:id:123456789" not in registration.valid_scopes
+    assert "urn:zitadel:iam:org:id:123456789" not in auth.required_scopes
     assert "urn:zitadel:iam:org:id:123456789" in auth._extra_authorize_params["scope"].split()
 
 
