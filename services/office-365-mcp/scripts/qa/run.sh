@@ -7,7 +7,7 @@ if [ -f "$HOME/.config/dogfood/qa.env" ]; then . "$HOME/.config/dogfood/qa.env";
 set +a
 : "${QA_OP_ITEM:?Set QA_OP_ITEM in ~/.config/dogfood/qa.env to the id of the 1Password item with the QA app key.}"
 vault="${QA_OP_VAULT:-Employee}"
-if ! op whoami >/dev/null 2>&1; then
+if ! op vault get "$vault" >/dev/null 2>&1; then
   echo "needs a person: unlock 1Password and approve the op prompt, then run again" >&2
   exit 2
 fi
