@@ -20,9 +20,8 @@ _IDENTITY_SCOPES = (
     "profile",
     "urn:zitadel:iam:user:resourceowner",
 )
-# Asked for and registrable, never required: Zitadel drops custom scopes such as `mcp:*` from the
-# token, so requiring them refuses every sign-in. `offline_access` makes Zitadel send a refresh
-# token.
+# Asked for and registrable, never required: Zitadel omits custom scopes such as `mcp:*` from the
+# token, so requiring them would refuse every sign-in.
 _DEFAULT_SCOPES = (
     "mcp:tools",
     "mcp:prompts",
@@ -84,13 +83,13 @@ def create_zitadel_oidc_proxy(
     The identity scopes are always asked for and required. `scopes` replaces the default scopes a
     client may register and the proxy asks for, and `extra_scopes` adds to them. Neither is ever
     required. With an org id, that org's scope is asked for and checked on the id token.
-    `encryption_salt` encrypts `client_storage` with a key derived from the JWT signing key. It
-    has no default, so every caller says whether the store is encrypted here: None only for a
-    store that encrypts itself or a memory store.
+    `encryption_salt` encrypts `client_storage` with a key derived from the JWT signing key; None
+    is only for a store that encrypts itself or a memory store.
     """
     secret = _client_secret(zitadel)
     store = client_storage
-    if encryption_salt:
+    assert encryption_salt != "", "encryption_salt is empty; pass None to leave the store as is"
+    if encryption_salt is not None:
         store = FernetEncryptionWrapper(
             key_value=client_storage,
             source_material=zitadel.jwt_signing_key.get_secret_value(),

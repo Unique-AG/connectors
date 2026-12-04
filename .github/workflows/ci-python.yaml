@@ -91,9 +91,8 @@ jobs:
               - 'packages/mcp-configs/**'
             mcp_observability:
               - 'packages/mcp-observability/**'
-            # The MCPs the scaffold's tests generate depend on mcp-configs and mcp-observability, run
-            # mcp-architecture's rules, use mcp-openapi for an OpenAPI upstream and mcp-auth for
-            # Zitadel sign-in, so a change to any of them runs them too.
+            # The MCPs the scaffold's tests generate use mcp-configs, mcp-observability,
+            # mcp-architecture, mcp-openapi and mcp-auth.
             # The scaffold also edits the registry files below by matching their text.
             mcp_scaffold:
               - 'packages/mcp-scaffold/**'

@@ -25,8 +25,7 @@ class ZitadelSettings(BaseSettings):
     # Signs the tokens the proxy issues to MCP clients.
     jwt_signing_key: SecretStr = Field(min_length=32)
     # Restricts sign-in to one organisation. The id token must carry
-    # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused. Check the Zitadel
-    # application setting and one sign-in before you set it.
+    # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
     org_id: str | None = None
 
     @model_validator(mode="after")

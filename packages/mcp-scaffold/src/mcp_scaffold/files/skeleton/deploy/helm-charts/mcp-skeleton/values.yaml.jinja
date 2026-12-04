@@ -29,9 +29,8 @@ env:
 # - MCP_BASE_URL: the public https origin, matching routes.hostname
 {% if options.zitadel %}
 # - ZITADEL_BASE_URL and ZITADEL_CLIENT_ID, and ZITADEL_JWT_SIGNING_KEY from a secret. Optional:
-#   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID. ZITADEL_ORG_ID restricts sign-in
-#   to one organisation. The id token must carry urn:zitadel:iam:user:resourceowner:id, or every
-#   sign-in is refused. Check the Zitadel application setting and one sign-in before you set it.
+#   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID, which restricts sign-in to one
+#   organisation (see packages/mcp-architecture/guides/auth.md).
 {% if "postgres" not in options.persistence %}
 # - Sign-ins are kept in memory, so every user signs in again after each restart or on another
 #   replica. Add Postgres before running more than a demo.

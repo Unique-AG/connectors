@@ -19,6 +19,8 @@ Adding one:
    `ZITADEL_ORG_ID`, the proxy asks for `urn:zitadel:iam:org:id:<org>` and does not let a client
    register that scope, nor take it in `scopes`. `IdTokenVerifier` refuses an id token whose
    `urn:zitadel:iam:user:resourceowner:id` claim is missing or names another organisation.
+   Before you set `ZITADEL_ORG_ID`, find the Zitadel application setting that puts that claim
+   in the id token (possibly "User Info inside ID Token") and check one sign-in.
    `encryption_salt` is required: pass `<name>-sign-in` so the sign-in store is encrypted with a
    key derived from `ZITADEL_JWT_SIGNING_KEY`, or `None` only for a store that encrypts itself or
    a memory store. Changing the salt or the signing key signs every user out.

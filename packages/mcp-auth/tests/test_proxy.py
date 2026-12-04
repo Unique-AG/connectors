@@ -285,6 +285,16 @@ async def test_consent_is_asked_for_on_every_sign_in_by_default() -> None:
     assert 'name="csrf_token"' in response.text
 
 
+def test_an_empty_salt_is_refused_rather_than_leaving_the_store_unencrypted() -> None:
+    with pytest.raises(AssertionError, match="encryption_salt is empty"):
+        create_zitadel_oidc_proxy(
+            zitadel=_zitadel(),
+            base_url=BASE_URL,
+            client_storage=MemoryStore(),
+            encryption_salt="",
+        )
+
+
 @pytest.mark.parametrize("client_secret", [None, ""])
 def test_a_missing_or_empty_client_secret_is_a_public_client(client_secret: str | None) -> None:
     auth = create_zitadel_oidc_proxy(
