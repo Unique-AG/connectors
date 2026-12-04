@@ -1,6 +1,7 @@
 {% set postgres = "postgres" in options.persistence %}
 {% set redis = "redis" in options.persistence %}
-{% set auth = options.auth %}
+{% set auth = options.credentials %}
+{% set sign_in = options.zitadel and postgres %}
 {% set names = [
     auth and "AuthStoreSettings",
     postgres and "Base",
@@ -10,6 +11,7 @@
     auth and "SqlAuthStore",
     redis and "StoreSettings",
     "open_persistence",
+    sign_in and "sign_in_store",
 ] | select | list %}
 {% if auth %}
 from mcp_skeleton.persistence.auth import AuthStoreSettings, SqlAuthStore
@@ -19,6 +21,9 @@ from mcp_skeleton.persistence.database import DatabaseSettings
 from mcp_skeleton.persistence.models import Base
 {% endif %}
 from mcp_skeleton.persistence.persistence import Persistence, PersistenceSettings, open_persistence
+{% if sign_in %}
+from mcp_skeleton.persistence.sign_in import sign_in_store
+{% endif %}
 {% if redis %}
 from mcp_skeleton.persistence.store import StoreSettings
 {% endif %}

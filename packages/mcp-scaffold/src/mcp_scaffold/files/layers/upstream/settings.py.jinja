@@ -4,7 +4,7 @@ from mcp_configs import RetrySettings
 from mcp_configs import shared_config
 from pydantic import AnyHttpUrl
 from pydantic import Field
-{% if not options.auth %}
+{% if not options.credentials %}
 from pydantic import SecretStr
 {% endif %}
 from pydantic_settings import BaseSettings
@@ -14,7 +14,7 @@ from pydantic_settings import SettingsConfigDict
 class UpstreamSettings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = shared_config("UPSTREAM_")
 
-{% if options.auth %}
+{% if options.credentials %}
     # Where the sign-in asks the upstream whether a user's credentials are right: a GET that
     # answers 2xx to right ones and 401 or 403 to wrong ones, never a public page.
     verify_path: str = Field(min_length=1)

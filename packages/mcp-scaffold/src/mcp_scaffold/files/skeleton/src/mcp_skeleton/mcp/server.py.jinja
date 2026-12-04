@@ -4,9 +4,10 @@
     options.opens_persistence and "open_persistence: Callable[[], AbstractAsyncContextManager[Persistence]]",
     options.opens_upstream and "transport: httpx2.AsyncBaseTransport | None = None",
     options.auth and "*",
-    options.auth and "auth: AuthSettings",
+    options.credentials and "auth: AuthSettings",
+    options.zitadel and "auth: AuthProvider | None",
     options.auth and "rate_limit: RateLimitSettings | None",
-    options.auth and "base_url: str",
+    options.credentials and "base_url: str",
 ] | select | join(", ") %}
 {% set resources = [
     options.opens_upstream and "upstream",
@@ -14,7 +15,7 @@
 ] | select | list %}
 {# An OpenAPI upstream shares its client with the tools served straight from the spec. #}
 {% set openers = {
-    "upstream": "open_upstream(http, upstream)" if openapi else ("open_upstream(upstream, transport, caller_credentials(auth_store))" if options.auth else "open_upstream(upstream, transport)"),
+    "upstream": "open_upstream(http, upstream)" if openapi else ("open_upstream(upstream, transport, caller_credentials(auth_store))" if options.credentials else "open_upstream(upstream, transport)"),
     "persistence": "open_persistence()",
 } %}
 {% if resources %}
@@ -25,7 +26,7 @@ from contextlib import AbstractAsyncContextManager
 {% endif %}
 from contextlib import asynccontextmanager
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
 from functools import partial
 {% endif %}
 from importlib.metadata import version
@@ -35,6 +36,9 @@ from pathlib import Path
 import httpx2
 {% endif %}
 from fastmcp import FastMCP
+{% if options.zitadel %}
+from fastmcp.server.auth import AuthProvider
+{% endif %}
 from fastmcp.server.providers import FileSystemProvider
 {% if options.auth %}
 from mcp_configs import RateLimitSettings
@@ -48,7 +52,7 @@ from mcp_observability import (
 from mcp_observability import ToolCallObservabilityMiddleware, validate_trace_declarations
 {% endif %}
 
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.mcp.auth import AuthSettings, CredentialsAuthProvider, caller_credentials
 from mcp_skeleton.persistence import Persistence
 from mcp_skeleton.shared import AuthStore
@@ -56,9 +60,9 @@ from mcp_skeleton.shared import AuthStore
 from mcp_skeleton.persistence import Persistence
 {% endif %}
 {% if openapi %}
-from mcp_skeleton.upstream import UpstreamSettings, open_upstream, upstream_http, upstream_tools{{ ", verify_credentials" if options.auth else "" }}
+from mcp_skeleton.upstream import UpstreamSettings, open_upstream, upstream_http, upstream_tools{{ ", verify_credentials" if options.credentials else "" }}
 {% elif options.opens_upstream %}
-from mcp_skeleton.upstream import UpstreamSettings, open_upstream{{ ", verify_credentials" if options.auth else "" }}
+from mcp_skeleton.upstream import UpstreamSettings, open_upstream{{ ", verify_credentials" if options.credentials else "" }}
 {% endif %}
 
 INSTRUCTIONS = (
@@ -69,7 +73,7 @@ INSTRUCTIONS = (
 
 
 def create_server({{ parameters }}) -> FastMCP:
-{% if options.auth %}
+{% if options.credentials %}
     """Build the server. `open_persistence` opens every store, so the tests can open their own.
 
     Users sign in at `base_url`, and each call reaches the upstream with the credentials of the
@@ -84,7 +88,7 @@ def create_server({{ parameters }}) -> FastMCP:
 {% elif options.opens_persistence %}
     """Build the server. `open_persistence` opens every store, so the tests can open their own."""
 {% endif %}
-{% if openapi and options.auth %}
+{% if openapi and options.credentials %}
     http = upstream_http(upstream, transport, caller_credentials(auth_store))
 
 {% elif openapi %}
@@ -99,7 +103,7 @@ def create_server({{ parameters }}) -> FastMCP:
             {{ openers[key] }} as {{ key }}_resource,
 {% endfor %}
         ):
-{% if options.auth %}
+{% if options.credentials %}
             opened.append(persistence_resource)
             try:
                 yield {
@@ -141,13 +145,16 @@ def create_server({{ parameters }}) -> FastMCP:
 {% if resources %}
         lifespan=lifespan,
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
         auth=CredentialsAuthProvider(
             base_url=base_url,
             settings=auth,
             store=auth_store,
             verify=partial(verify_credentials, upstream, transport=transport),
         ),
+{% elif options.zitadel %}
+        # None serves on loopback only. `run_server` refuses anything else.
+        auth=auth,
 {% endif %}
     )
 {% if openapi %}

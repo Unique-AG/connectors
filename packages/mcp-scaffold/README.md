@@ -32,15 +32,15 @@ tool of our own replaces it. A spec given as a URL is recorded as `spec-source`,
 | `--upstream` | `openapi` (mcp-openapi's typed client and codegen), `custom` (a small HTTP client to start from, which the agent shapes to the upstream with the user). Leave it out for an MCP without an upstream client: `upstream/` stays an empty layer |
 | `--spec` | The vendor's OpenAPI 3.0 spec, a path or an http(s) URL, JSON or YAML. `openapi` needs it |
 | `--persistence` | One or more of `postgres` (SQLAlchemy, asyncpg, Alembic, the chart's database) and `redis`, e.g. `--persistence postgres redis`. Leave it out for an MCP that stores nothing |
-| `--auth` | `credentials`: each user signs in on the MCP's `/sign-in` page with their own credentials for the upstream, kept encrypted in Postgres, and every call reaches the upstream as them. Needs an `--upstream` and `--persistence postgres`. Leave it out for an MCP that starts without sign-in |
+| `--auth` | `credentials`: each user signs in on the MCP's `/sign-in` page with their own credentials for the upstream, kept encrypted in Postgres, and every call reaches the upstream as them. Needs an `--upstream` and `--persistence postgres`. `zitadel`: each user signs in with Zitadel through `mcp_auth.zitadel.create_zitadel_oidc_proxy`, configured by `ZITADEL_*`, and the upstream is called with the MCP's own credentials. The sign-ins are kept in Postgres with `--persistence postgres`, in a `kv_store` table that a first migration makes, and in memory otherwise, which loses them on every restart and suits a demo only. `MCP_AUTH_MODE=none` runs it without sign-in, on loopback only. Leave it out for an MCP that starts without sign-in |
 | `--no-release` | skip release-please and the dev build and release re-run lists |
 
 A `custom` upstream starts as `upstream/client.py`: one `request(method, path, adapter)` that
 parses every body into a pydantic model, retried by mcp-openapi's `RetryAfterPolicy` built from
 `RetrySettings`. An upstream with a status or header of its own gets another `RetryPolicy`.
 
-There is no auth option. Every MCP starts without auth, and `run_server` refuses to serve beyond
-loopback until the server has an auth provider. The `new-mcp` skill works out the auth with the
+Without `--auth`, an MCP starts without auth, and `run_server` refuses to serve beyond loopback
+until the server has an auth provider. The `new-mcp` skill works out any other auth with the
 user and has the agent write it.
 
 ## The stamp
@@ -94,7 +94,7 @@ needs belongs in their code, put it in one of those packages instead.
   `mcp_skeleton`.
 - `src/mcp_scaffold/files/layers/`: one folder per `--upstream` and `--persistence` choice, and
   `auth/` for `--auth credentials`, laid over the `mcp`, `persistence`, `shared` and `upstream`
-  layers.
+  layers, and `zitadel/` for `--auth zitadel`, laid over `mcp` and, with Postgres, `persistence`.
 - `src/mcp_scaffold/files/root/`: files outside the package a choice brings, such as `alembic.ini`
   or a custom upstream's `tests/test_upstream.py`.
 - A file under `files/` named `*.jinja` depends on the combination of choices. Once every layer

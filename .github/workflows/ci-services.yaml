@@ -10,6 +10,7 @@ on:
       - "services/**"
       - "packages/**"
       - "!packages/mcp-architecture/**"
+      - "!packages/mcp-auth/**"
       - "!packages/mcp-configs/**"
       - "!packages/mcp-credential-auth/**"
       - "!packages/mcp-elicitation/**"
@@ -62,6 +63,7 @@ jobs:
             packages:
               - 'packages/**'
               - '!packages/mcp-architecture/**'
+              - '!packages/mcp-auth/**'
               - '!packages/mcp-configs/**'
               - '!packages/mcp-credential-auth/**'
               - '!packages/mcp-elicitation/**'
