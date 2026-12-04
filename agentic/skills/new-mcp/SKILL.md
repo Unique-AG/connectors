@@ -192,7 +192,8 @@ or `scopes` to ask for more scopes than the default; the identity scopes stay re
 is passed. Set `ZITADEL_ORG_ID` only after checking that the id token carries
 `urn:zitadel:iam:user:resourceowner:id`, or every sign-in is refused. Without Postgres, the
 sign-ins are in memory, as `main.py` says; to keep them, add Postgres and a sign-in store as
-`--persistence postgres` writes it in `persistence/sign_in.py`.
+`--persistence postgres` writes it: `persistence/sign_in.py` with its `kv_store` model, and the
+migration `0001_create_kv_store` that makes the table.
 
 **Otherwise**, ask the user, in one round: who uses the MCP and how they sign in (Unique's Zitadel, another
 OIDC or OAuth provider, a static token for a machine client, or nobody because it stays local),
