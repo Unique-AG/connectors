@@ -6,9 +6,6 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from mcp_configs.config import shared_config
 from mcp_configs.hosts import LOCAL_HOSTS
 
-# What every MCP needs from the token: who the user is and which organisation they belong to.
-_REQUIRED_SCOPES = ("openid", "profile", "urn:zitadel:iam:user:resourceowner")
-
 
 class ZitadelSettings(BaseSettings):
     """The Zitadel instance an MCP signs its users in with.
@@ -41,8 +38,3 @@ class ZitadelSettings(BaseSettings):
     @property
     def config_url(self) -> str:
         return f"{self.issuer}/.well-known/openid-configuration"
-
-    @property
-    def required_scopes(self) -> list[str]:
-        organisation = [f"urn:zitadel:iam:org:id:{self.org_id}"] if self.org_id else []
-        return [*_REQUIRED_SCOPES, *organisation]
