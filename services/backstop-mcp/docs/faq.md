@@ -412,8 +412,9 @@ The deployment does not know your Backstop web address. An administrator sets it
 
 ### Can a delete be undone?
 
-No. Backstop has no recycle bin. When the AI assistant supports it, it shows the record and asks for
-confirmation first; otherwise the record is deleted immediately.
+No. Backstop has no recycle bin. The delete tools show the record and ask the user to confirm first.
+When the assistant cannot ask, nothing is deleted, unless it already asked the user itself and says
+so, as Unique's MCP Hub does.
 
 ### Why was a record created twice?
 

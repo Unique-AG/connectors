@@ -123,10 +123,8 @@ env:
   BACKSTOP_SYSTEM_USER_CACHE_ENABLED: "false"
   BACKSTOP_TIME_ZONE_CACHE_ENABLED: "false"
 
-  # Bounds how long a tool waits for the user to pick between ambiguous matches or to confirm
-  # a delete. Unanswered, a pick returns the candidate list and a delete deletes nothing. The
-  # server waits 2 minutes. The Unique chat client can still cancel a tool call at 60s, and
-  # then the candidates are discarded.
+  # How long a tool waits for the user to pick a match or confirm a delete. See
+  # docs/operator/configuration.md.
   ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS: "120"
 
   # Most accounts get_product_investors values in one call. Each is one Backstop request
