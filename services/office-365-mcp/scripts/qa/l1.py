@@ -211,10 +211,12 @@ def base_scores(ref: str, argv: Sequence[str]) -> dict[str, Score]:
                 env=env,
                 capture_output=True,
                 text=True,
-                check=True,
+                check=False,
             )
         finally:
             subprocess.run(["git", "worktree", "remove", "--force", folder], cwd=root, check=True)
+    if done.returncode != 0:
+        sys.exit(f"the run on {ref} failed:\n{done.stderr[-2000:]}")
     return {
         key: Score(**value | {"hard": frozenset(value["hard"])})
         for key, value in json.loads(done.stdout).items()

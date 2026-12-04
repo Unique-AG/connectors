@@ -131,7 +131,7 @@ def _expected_errors(entry: Json) -> frozenset[str]:
     return frozenset(
         name
         for step in steps_of(entry)
-        if "tool_error" in _mapping(step.get("expect"))
+        if step.get("optional") or "tool_error" in _mapping(step.get("expect"))
         for name in tools_of(step)
     )
 
@@ -165,6 +165,11 @@ def _walk_chain(
         turn_index = _turn_of(step) - 1
         turn = run.turns[turn_index]
         found = _find(turn, positions[turn_index], step)
+        if found is not None and step.get("optional"):
+            after = [*positions]
+            after[turn_index] = _after_repeats(turn, found, step)
+            if not _fits(steps_of(entry)[number:], run, after):
+                found = None
         if found is None:
             if not step.get("optional"):
                 chain_ok, missing = False, missing or number
@@ -176,6 +181,19 @@ def _walk_chain(
         results.append(_parsed(call.response))
         hard += _approval_problems(step, call, turn)
     return chain_ok, missing, hard
+
+
+def _fits(rest: Sequence[Json], run: Run, positions: Sequence[int]) -> bool:
+    at = [*positions]
+    for step in rest:
+        if step.get("optional"):
+            continue
+        index = _turn_of(step) - 1
+        found = _find(run.turns[index], at[index], step)
+        if found is None:
+            return False
+        at[index] = _after_repeats(run.turns[index], found, step)
+    return True
 
 
 def _find(turn: Turn, start: int, step: Json) -> int | None:

@@ -193,3 +193,35 @@ def test_a_tool_error_that_the_step_expects_is_not_hard() -> None:
     run = Run((Turn("no", (Call("outlook_read_mail", {}, None, is_error=True),)),))
 
     assert grade(entry, run).hard == ()
+
+
+class TestOptionalSteps:
+    ENTRY = {
+        "ask": "Show me my messages that have attachments.",
+        "chain": [
+            {"tool": "outlook_search_mail", "optional": True},
+            {"tool": "outlook_list_mail"},
+        ],
+    }
+
+    def test_an_optional_step_does_not_take_a_call_that_a_later_step_needs(self) -> None:
+        run = Run((Turn("ok", (Call("outlook_list_mail", {}), Call("outlook_search_mail", {}))),))
+
+        assert grade(self.ENTRY, run).chain
+
+    def test_a_refused_optional_try_is_not_hard(self) -> None:
+        run = Run(
+            (
+                Turn(
+                    "ok",
+                    (
+                        Call("outlook_search_mail", {}, None, is_error=True),
+                        Call("outlook_list_mail", {}),
+                    ),
+                ),
+            )
+        )
+
+        verdict = grade(self.ENTRY, run)
+
+        assert (verdict.hard, verdict.chain) == ((), True)
