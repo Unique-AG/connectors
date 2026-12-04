@@ -610,6 +610,7 @@ _ARGUMENT_SOURCES: Mapping[str, Mapping[str, tuple[str, ...]]] = {
 
 _COMPOSED_BY_THE_CALLER: Mapping[str, frozenset[str]] = {
     "outlook_create_task": frozenset({"title", "every"}),
+    "teams_send_to_self": frozenset({"body_html"}),
     "outlook_update_task": frozenset({"every"}),
     "outlook_set_task_status": frozenset({"status"}),
     "outlook_create_task_list": frozenset({"name"}),
@@ -1117,6 +1118,7 @@ PRESET_COST: tuple[tuple[ToolsPreset, tuple[str, ...], int, int], ...] = (
         1,
         7,
     ),
+    (ToolsPreset.TEAMS_SELF, ("User.Read", "ChatMessage.Send"), 0, 2),
     (
         ToolsPreset.TEAMS_FILES,
         ("User.Read", "Team.ReadBasic.All", "Channel.ReadBasic.All", "Files.Read.All"),

@@ -74,6 +74,10 @@ EXTERNAL = frozenset(
 INVITERS = frozenset({"teams_create_meeting", "teams_update_meeting"})
 ADDRESSES: Mapping[str, frozenset[str]] = {"SEED_GUEST_UPN": INVITERS}
 UNRECORDED: Mapping[str, str] = {
+    "teams_send_to_self": (
+        "The guard lets a chat write reach only a chat that the same run created, and the self "
+        "chat of the recording user is never one."
+    ),
     "teams_list_call_transcripts": (
         "The seed run creates Teams meetings, not one-to-one or group calls, so it has no call "
         "transcript corpus to record or scrub."

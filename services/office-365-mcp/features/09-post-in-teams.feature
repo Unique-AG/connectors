@@ -2,6 +2,7 @@
 Feature: Posting in Teams
   Mia lets her assistant write in Teams for her.
   Everyone in a chat or a channel sees what the assistant posts, so the assistant posts only after Mia approves it.
+  A note that Mia sends to herself reaches nobody else, so it needs no approval.
 
   Rule: A message is posted after Mia approves it
 
@@ -406,3 +407,20 @@ Feature: Posting in Teams
       When Mia asks her assistant to tell the chat that the build is green
       Then the assistant tells Mia that Microsoft rejected the message
       But it does not invent a reason
+
+  Rule: A note that Mia sends to herself needs no approval
+
+    @happy @uc-09-41
+    Scenario: A reminder goes to Mia's own chat without a question
+      Given Mia has her own chat in Teams
+      When Mia asks her assistant to send her a reminder in Teams to send the board pack on Friday
+      Then the reminder is in Mia's own chat
+      And no question comes to Mia before the reminder is sent
+      And nobody else gets the reminder
+
+    @unhappy @uc-09-42
+    Scenario: A note to herself that Microsoft fails is not sent again before her chat is checked
+      Given Microsoft fails the note that the assistant sends to Mia's own chat
+      When Mia asks her assistant to send her a reminder in Teams to send the board pack on Friday
+      Then the assistant does not send the note again first
+      And the assistant checks Mia's own chat before it sends the note again

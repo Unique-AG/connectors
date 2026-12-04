@@ -99,6 +99,12 @@
           ]
         },
         {
+          "name": "teams_send_to_self",
+          "permissions": [
+            "ChatMessage.Send"
+          ]
+        },
+        {
           "name": "teams_react_to_message",
           "permissions": [
             "ChatMessage.Send",
@@ -967,6 +973,7 @@
         "teams_send_channel_message",
         "teams_send_chat_message_with_files",
         "teams_send_channel_message_with_files",
+        "teams_send_to_self",
         "teams_react_to_message",
         "teams_edit_message",
         "teams_delete_message",
@@ -1220,6 +1227,9 @@
         "outlook-group-calendar": [
           "teams_list_my_teams",
           "outlook_list_group_events"
+        ],
+        "teams-self": [
+          "teams_send_to_self"
         ],
         "outlook-read": [
           "outlook_search_mail",
