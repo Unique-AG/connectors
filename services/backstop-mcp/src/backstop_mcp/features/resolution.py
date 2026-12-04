@@ -173,9 +173,7 @@ def collect_batch[T](
 
 
 # --- Elicitation (policy steps 2 and 4) -----------------------------------------------------
-# `mcp_elicitation` asks on either protocol era. Every way a person does not pick (the client
-# cannot ask, they decline or don't answer in time, or the call carries skip-confirmation)
-# comes back as `NeedsChoice`, which degrades to the `Ambiguous` the caller already handles.
+# Whenever nobody picks, `choose_one` returns `NeedsChoice`, which maps back to `Ambiguous`.
 
 
 def _options[T](candidates: Sequence[Candidate[T]]) -> list[Option]:
