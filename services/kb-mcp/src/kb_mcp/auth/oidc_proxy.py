@@ -24,4 +24,6 @@ def build_auth(settings: Settings) -> OIDCProxy:
         ),
         base_url=settings.base_url.encoded_string(),
         client_storage=build_storage(settings),
+        # build_storage encrypts with ENCRYPTION_KEY itself.
+        encryption_salt=None,
     )
