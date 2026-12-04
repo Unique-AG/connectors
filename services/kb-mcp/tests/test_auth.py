@@ -14,7 +14,6 @@ from unittest.mock import MagicMock, patch
 import httpx2
 import pytest
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
-from key_value.aio.stores.memory import MemoryStore
 
 from kb_mcp.auth import build_auth
 from kb_mcp.auth.storage import build_storage
@@ -125,17 +124,25 @@ def test_build_storage_treats_decryption_errors_as_misses(durable_settings):
     assert store.raise_on_decryption_error is False
 
 
-def test_build_auth_passes_storage_even_in_ephemeral_dev_mode(ephemeral_settings):
-    store = MemoryStore()
-    with (
-        patch("kb_mcp.auth.oidc_proxy.build_storage", return_value=store),
-        patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create,
-    ):
+async def test_build_auth_passes_the_ephemeral_dev_store_in_ephemeral_dev_mode(
+    ephemeral_settings, tmp_path
+):
+    with patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create:
         mock_create.return_value = MagicMock()
         build_auth(ephemeral_settings)
 
     _, kwargs = mock_create.call_args
-    assert kwargs["client_storage"] is store
+    storage = kwargs["client_storage"]
+    await storage.put("client-1", {"token": "plain-token"}, collection="clients")
+
+    assert await storage.get("client-1", collection="clients") == {
+        "token": "plain-token"
+    }
+    written = [
+        path for path in (tmp_path / "kb-mcp-oauth-dev").rglob("*") if path.is_file()
+    ]
+    assert written
+    assert not any("plain-token" in path.read_text() for path in written)
 
 
 def test_missing_database_url_raises_instead_of_falling_back(monkeypatch):
@@ -145,5 +152,13 @@ def test_missing_database_url_raises_instead_of_falling_back(monkeypatch):
     monkeypatch.setenv("ALLOW_EPHEMERAL_OAUTH_STORAGE", "false")
     get_settings.cache_clear()
     with pytest.raises(Exception, match="OAuth storage is not durable"):
+        get_settings()
+    get_settings.cache_clear()
+
+
+def test_a_signing_key_under_32_characters_is_refused(monkeypatch):
+    monkeypatch.setenv("ZITADEL_JWT_SIGNING_KEY", "k" * 31)
+    get_settings.cache_clear()
+    with pytest.raises(Exception, match="ZITADEL_JWT_SIGNING_KEY"):
         get_settings()
     get_settings.cache_clear()
