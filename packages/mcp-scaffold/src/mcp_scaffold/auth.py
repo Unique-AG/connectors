@@ -17,8 +17,7 @@ def write_auth(options: Options, target: Path) -> None:
     elif options.zitadel:
         shutil.copytree(LAYERS / "zitadel" / "mcp", package / "mcp", dirs_exist_ok=True)
         if Persistence.POSTGRES in options.persistence:
-            shutil.copy(
-                LAYERS / "zitadel" / "persistence" / "sign_in.py",
-                package / "persistence" / "sign_in.py",
+            shutil.copytree(
+                LAYERS / "zitadel" / "persistence", package / "persistence", dirs_exist_ok=True
             )
         copy_root_files("zitadel", target)

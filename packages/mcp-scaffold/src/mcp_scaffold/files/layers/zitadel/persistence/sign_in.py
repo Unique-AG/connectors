@@ -1,13 +1,46 @@
+from datetime import datetime
 from typing import override
 
 import asyncpg
 import httpx2
 from key_value.aio.stores.postgresql import PostgreSQLStore
+from sqlalchemy import JSON
+from sqlalchemy import DateTime
+from sqlalchemy import Double
+from sqlalchemy import Index
+from sqlalchemy import Text
+from sqlalchemy import text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped
+from sqlalchemy.orm import mapped_column
 
 from mcp_skeleton.persistence.database import DatabaseSettings
+from mcp_skeleton.persistence.models import Base
 
 _SQLALCHEMY_ONLY = "prepared_statement_cache_size"
 _ASYNCPG_DEFAULT_CACHE = 100
+
+
+class KeyValueRow(Base):
+    """The table `PostgreSQLStore` keeps the sign-ins in, as it would make it. The store is told
+    not to make it: the migrations make every table, so autogenerate keeps this one."""
+
+    __tablename__: str = "kv_store"
+    __table_args__: tuple[Index, ...] = (
+        Index(
+            "idx_kv_store_expires_at",
+            "expires_at",
+            postgresql_where=text("expires_at IS NOT NULL"),
+        ),
+    )
+
+    collection: Mapped[str] = mapped_column(Text, primary_key=True)
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    # JSON on SQLite, where the tests run without Postgres.
+    value: Mapped[dict[str, object]] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    ttl: Mapped[float | None] = mapped_column(Double)
+    created_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 def sign_in_store(settings: DatabaseSettings) -> PostgreSQLStore:
@@ -26,7 +59,7 @@ class _SignInStore(PostgreSQLStore):
 
     def __init__(self, settings: DatabaseSettings) -> None:
         dsn, statement_cache_size = _asyncpg_dsn(settings.connection_url)
-        super().__init__(url=dsn)
+        super().__init__(url=dsn, table_name=KeyValueRow.__tablename__, auto_create=False)
         self._settings = settings
         self._dsn = dsn
         self._statement_cache_size = statement_cache_size
