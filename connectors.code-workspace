@@ -2,6 +2,7 @@
   "folders": [
     { "name": "connectors", "path": "." },
     { "path": "packages/mcp-architecture" },
+    { "path": "packages/mcp-auth" },
     { "path": "packages/mcp-configs" },
     { "path": "packages/mcp-credential-auth" },
     { "path": "packages/mcp-elicitation" },

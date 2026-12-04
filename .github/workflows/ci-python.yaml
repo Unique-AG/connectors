@@ -77,8 +77,10 @@ jobs:
               - 'packages/mcp-credential-auth/**'
             mcp_architecture:
               - 'packages/mcp-architecture/**'
+            # mcp-auth depends on mcp-configs, so a change to either runs its tests.
             mcp_auth:
               - 'packages/mcp-auth/**'
+              - 'packages/mcp-configs/**'
             mcp_openapi:
               - 'packages/mcp-openapi/**'
             mcp_configs:
