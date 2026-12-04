@@ -160,8 +160,9 @@ The outcome follows one policy, in [`features/resolution.py`](https://github.com
    client's approval of the write call is the only prompt.
 3. Several matches inside a batch: everything that resolved plus every unresolved item, in one
    payload, so the model asks once.
-4. The client cannot elicit, the user declines or cancels, nobody answers within
-   `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`, or the call carries skip-confirmation: the same
+4. The client cannot elicit, the user declines or cancels, nobody answers in time
+   (`ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` up to protocol 2025-11-25; on 2026-07-28 a question
+   stays open for 10 minutes), or the call carries skip-confirmation: the same
    structured candidate list as step 3.
 5. No match: `not_found`, naming the query that was used.
 

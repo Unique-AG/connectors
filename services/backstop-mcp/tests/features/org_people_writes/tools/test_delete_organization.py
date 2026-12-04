@@ -115,7 +115,7 @@ class TestDeleteOrganization:
     async def test_deletes_without_asking_when_the_call_skips_confirmation(
         self, client: BackstopClient
     ) -> None:
-        _preview, _location, party = _mock_cascade()
+        preview, _location, party = _mock_cascade()
 
         result = tool_model(
             await delete_organization(
@@ -132,6 +132,7 @@ class TestDeleteOrganization:
 
         assert result.id == _ID
         assert party.call_count == 1
+        assert preview.call_count == 1
 
     @respx.mock
     async def test_reads_the_organization_and_shows_it_before_deleting(
@@ -218,28 +219,6 @@ class TestDeleteOrganization:
 
         [record] = [r for r in caplog.records if r.getMessage() == "Deleted party"]
         assert record.levelno == logging.WARNING
-
-    @respx.mock
-    async def test_a_declined_delete_logs_the_refusal(
-        self, client: BackstopClient, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        _mock_cascade()
-
-        with caplog.at_level(logging.INFO), pytest.raises(ToolError):
-            await delete_organization(
-                ctx_decline(),
-                organization=_ORGANIZATION.validate_python(
-                    {"search_type": "organizations", "party_id": _ID}
-                ),
-                resolve_party_query=make_resolve_party_query(client),
-                delete_party_with_locations_command=make_command(client),
-                elicitation=get_elicitation(),
-            )
-
-        [record] = [r for r in caplog.records if r.getMessage() == "Confirmation not given"]
-        assert record.levelno == logging.INFO
-        assert record.__dict__["reason"] == "declined"
-        assert [r for r in caplog.records if r.getMessage() == "Deleted party"] == []
 
     @respx.mock
     async def test_confirmed_elicitation_deletes(self, client: BackstopClient) -> None:

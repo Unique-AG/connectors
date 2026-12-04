@@ -91,7 +91,7 @@ class TestDeleteActivity:
     async def test_deletes_without_asking_when_the_call_skips_confirmation(
         self, client: BackstopClient
     ) -> None:
-        respx.get(f"{BASE_URL}/entity-activity-details/{_NOTE_ID}").mock(
+        details = respx.get(f"{BASE_URL}/entity-activity-details/{_NOTE_ID}").mock(
             return_value=httpx.Response(
                 200,
                 json=_detail_document(_NOTE_ID, type="note", title="Follow up"),
@@ -112,6 +112,7 @@ class TestDeleteActivity:
 
         assert result.id == _NOTE_ID
         assert route.call_count == 1
+        assert details.call_count == 0
 
     @respx.mock
     async def test_reads_the_activity_then_deletes_after_elicit_accept(

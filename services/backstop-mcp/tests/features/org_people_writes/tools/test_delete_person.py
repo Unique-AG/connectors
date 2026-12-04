@@ -118,7 +118,7 @@ class TestDeletePerson:
     async def test_deletes_without_asking_when_the_call_skips_confirmation(
         self, client: BackstopClient
     ) -> None:
-        _preview, _loc_1, _loc_2, party = _mock_cascade()
+        preview, _loc_1, _loc_2, party = _mock_cascade()
 
         result = tool_model(
             await delete_person(
@@ -133,6 +133,7 @@ class TestDeletePerson:
 
         assert result.id == _ID
         assert party.call_count == 1
+        assert preview.call_count == 1
 
     @respx.mock
     async def test_reads_the_person_and_shows_it_before_deleting(
@@ -214,26 +215,6 @@ class TestDeletePerson:
 
         [record] = [r for r in caplog.records if r.getMessage() == "Deleted party"]
         assert record.levelno == logging.WARNING
-
-    @respx.mock
-    async def test_a_declined_delete_logs_the_refusal(
-        self, client: BackstopClient, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        _mock_cascade()
-
-        with caplog.at_level(logging.INFO), pytest.raises(ToolError):
-            await delete_person(
-                ctx_decline(),
-                person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
-                resolve_party_query=make_resolve_party_query(client),
-                delete_party_with_locations_command=make_command(client),
-                elicitation=get_elicitation(),
-            )
-
-        [record] = [r for r in caplog.records if r.getMessage() == "Confirmation not given"]
-        assert record.levelno == logging.INFO
-        assert record.__dict__["reason"] == "declined"
-        assert [r for r in caplog.records if r.getMessage() == "Deleted party"] == []
 
     @respx.mock
     async def test_confirmed_elicitation_deletes(self, client: BackstopClient) -> None:

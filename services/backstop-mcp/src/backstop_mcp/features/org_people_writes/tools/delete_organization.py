@@ -73,10 +73,14 @@ async def delete_organization(
         return unresolved_party_response(result)
     party = result.value
 
-    prompt = await delete_party_with_locations_command.preview(
-        collection=_COLLECTION, party_id=party.id
+    answer = await confirm_hard_delete(
+        ctx,
+        elicitation,
+        lambda: delete_party_with_locations_command.preview(
+            collection=_COLLECTION, party_id=party.id
+        ),
+        record="organization",
     )
-    answer = await confirm_hard_delete(ctx, elicitation, prompt, record="organization")
     if needs_answer(answer):
         return answer
     deleted_location_ids = await delete_party_with_locations_command.run(

@@ -32,7 +32,7 @@ Layering rules, all enforced by `tests/test_layering.py`:
   else takes its collaborators as parameters.
 
 Note the asymmetry in the first list item: `features/` may read `config` directly, while
-`backstop_client/` may not (a third rule, also enforced by `tests/test_layering.py`). A feature is
+`backstop_client/` may not (a fourth rule, also enforced by `tests/test_layering.py`). A feature is
 allowed to be configured — `auth/cleanup.py` takes an `AuthConfig` and is clearer for it. A
 transport is only allowed to be *told*: it takes the frozen settings types in
 `backstop_client/settings.py`, which `dependencies.transport_settings` translates config into.

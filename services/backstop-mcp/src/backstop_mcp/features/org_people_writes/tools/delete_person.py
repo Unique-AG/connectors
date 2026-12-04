@@ -72,10 +72,14 @@ async def delete_person(
     party = result.value
     collection = as_person_collection(party.search_type)
 
-    prompt = await delete_party_with_locations_command.preview(
-        collection=collection, party_id=party.id
+    answer = await confirm_hard_delete(
+        ctx,
+        elicitation,
+        lambda: delete_party_with_locations_command.preview(
+            collection=collection, party_id=party.id
+        ),
+        record="person",
     )
-    answer = await confirm_hard_delete(ctx, elicitation, prompt, record="person")
     if needs_answer(answer):
         return answer
     deleted_location_ids = await delete_party_with_locations_command.run(

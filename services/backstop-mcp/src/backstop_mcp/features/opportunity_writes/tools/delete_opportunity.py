@@ -63,8 +63,12 @@ async def delete_opportunity(
     Call like: {"opportunity": {"opportunity_id": "<id from get_opportunities>"}}
     """
 
-    prompt = await _deletion_prompt(client=client, opportunity_id=opportunity.opportunity_id)
-    answer = await confirm_hard_delete(ctx, elicitation, prompt, record="opportunity")
+    answer = await confirm_hard_delete(
+        ctx,
+        elicitation,
+        lambda: _deletion_prompt(client=client, opportunity_id=opportunity.opportunity_id),
+        record="opportunity",
+    )
     if needs_answer(answer):
         return answer
     return await delete_opportunity_command.run(opportunity=opportunity)

@@ -1260,6 +1260,33 @@ class TestElicitChoice:
         }
 
     @pytest.mark.asyncio
+    async def test_a_candidate_listed_twice_is_offered_once(self) -> None:
+        shown: list[dict[str, object]] = []
+
+        async def elicit(message: str, schema: dict[str, object]) -> ElicitResult:
+            _ = message
+            shown.append(schema)
+            return ElicitResult(action="accept", content={"choice": "o2"})
+
+        ambiguous = _ambiguous(
+            _candidate("o1", "Acme"), _candidate("o1", "Acme"), _candidate("o2", "Beta")
+        )
+        result = await elicit_if_ambiguous(
+            as_context(FakeContext(elicit)), get_elicitation(), ambiguous
+        )
+
+        assert isinstance(result, Resolved)
+        assert result.value.id == "o2"
+        [schema] = shown
+        assert schema["properties"] == {
+            "choice": {
+                "type": "string",
+                "title": "Choice",
+                "oneOf": [{"const": "o1", "title": "Acme"}, {"const": "o2", "title": "Beta"}],
+            }
+        }
+
+    @pytest.mark.asyncio
     async def test_duplicate_labels_are_made_unique(self) -> None:
         ambiguous = _ambiguous(_candidate("o1", "Acme"), _candidate("o2", "Acme"))
 

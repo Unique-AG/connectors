@@ -498,10 +498,11 @@ UN-27224 confirmation protocol and both protocol eras. A hard delete calls
 client that cannot ask gets a refusal, and a call with `skip-confirmation` deletes without
 asking. Only a tool asks: it injects `Elicitation` with `Depends(get_elicitation)` and passes it
 to any helper that asks. Name disambiguation on a read goes through `elicit_if_ambiguous`, which
-maps every `NeedsChoice` back to the candidate list. A write never asks: it returns the candidate list, so
-the model asks in chat and the client's approval of the write is the only prompt. Nothing may change before the question: on 2026-07-28 the tool runs
-again from the top with the answer. Every wait is bounded by
-`ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`. Do not wait on `elicit_if_ambiguous` before a
+maps every `NeedsChoice` back to the candidate list. A write never asks: it returns the
+candidate list, so the model asks in chat and the client's approval of the write is the only
+prompt. Nothing may change before the question: on 2026-07-28 the tool runs again from the top
+with the answer. Up to 2025-11-25 a wait is bounded by `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`;
+on 2026-07-28 a question stays open for the SDK's 10-minute seal. Do not wait on `elicit_if_ambiguous` before a
 delete confirm — return the candidate list.
 
 **Do not premature-optimize a small catalog.** A linear scan of ~200 time zones is fine.

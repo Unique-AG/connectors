@@ -118,7 +118,7 @@ Both. Reading is always safe. Creating and changing records works the way it doe
 recorded under the user's own name. Deleting a record is permanent, because Backstop has no recycle
 bin. Assistants that honour Backstop MCP's safety hints ask the user before running a change, and the
 delete tools show the record and ask for confirmation first. An assistant that cannot ask cannot
-delete. See
+delete, unless it already asked the user itself and says so, as Unique's MCP Hub does. See
 [Making Changes](#Making-Changes).
 
 ### Does it copy our Backstop data into Unique?
@@ -134,7 +134,8 @@ to an hour. See [Architecture: Caching](./technical/architecture.md#Caching).
 Any assistant that supports MCP over streamable HTTP with OAuth 2.1, PKCE, and dynamic client
 registration. If the assistant can ask the user questions during a task, it asks which record is meant
 when a name matches several on a read, and asks for confirmation before a delete. If it cannot, the
-server returns the list of matches instead, and deletes are refused.
+server returns the list of matches instead, and deletes are refused unless the assistant already
+asked the user itself.
 
 ### Do all our users share one Backstop login?
 
