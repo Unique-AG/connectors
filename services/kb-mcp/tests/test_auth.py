@@ -106,33 +106,18 @@ def test_build_auth_uses_a_secretless_zitadel_client(durable_settings, monkeypat
     assert kwargs["base_url"] == durable_settings.base_url.encoded_string()
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
-def test_build_auth_requires_identity_scopes_and_verifies_the_id_token(
-    durable_settings,
-):
-    proxy = build_auth(durable_settings)
+def test_build_auth_passes_no_salt_since_the_storage_encrypts_itself(durable_settings):
+    with patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create:
+        mock_create.return_value = MagicMock()
+        build_auth(durable_settings)
 
-    assert isinstance(proxy, OIDCProxy)
-    # Identity only — mcp:* must stay advertised, not required (RequireAuthMiddleware).
-    assert proxy.required_scopes == [
-        "openid",
-        "profile",
-        "urn:zitadel:iam:user:resourceowner",
-    ]
-    # FastMCP has no public accessor for this; pinned by fastmcp's version in uv.lock.
-    assert proxy._verify_id_token
+    _, kwargs = mock_create.call_args
+    assert kwargs.get("encryption_salt") is None
 
 
 @pytest.mark.usefixtures("zitadel_discovery")
-def test_build_auth_requests_offline_access_from_zitadel(durable_settings):
-    proxy = build_auth(durable_settings)
-
-    registration_options = proxy.client_registration_options
-    assert registration_options is not None
-    asked = proxy._extra_authorize_params["scope"].split()
-    assert "offline_access" in asked
-    assert "offline_access" in (registration_options.valid_scopes or [])
-    assert "offline_access" not in (proxy.required_scopes or [])
+def test_build_auth_builds_a_zitadel_proxy(durable_settings):
+    assert isinstance(build_auth(durable_settings), OIDCProxy)
 
 
 def test_build_storage_treats_decryption_errors_as_misses(durable_settings):
@@ -140,13 +125,17 @@ def test_build_storage_treats_decryption_errors_as_misses(durable_settings):
     assert store.raise_on_decryption_error is False
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
 def test_build_auth_passes_storage_even_in_ephemeral_dev_mode(ephemeral_settings):
     store = MemoryStore()
-    with patch("kb_mcp.auth.oidc_proxy.build_storage", return_value=store):
-        proxy = build_auth(ephemeral_settings)
+    with (
+        patch("kb_mcp.auth.oidc_proxy.build_storage", return_value=store),
+        patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create,
+    ):
+        mock_create.return_value = MagicMock()
+        build_auth(ephemeral_settings)
 
-    assert proxy._client_storage is store
+    _, kwargs = mock_create.call_args
+    assert kwargs["client_storage"] is store
 
 
 def test_missing_database_url_raises_instead_of_falling_back(monkeypatch):

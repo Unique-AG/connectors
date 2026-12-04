@@ -21,7 +21,6 @@ def build_auth(settings: Settings) -> OIDCProxy:
             client_secret=None,
             jwt_signing_key=settings.zitadel_jwt_signing_key,
             org_id=None,
-            _env_file=None,  # pyright: ignore[reportCallIssue]
         ),
         base_url=settings.base_url.encoded_string(),
         client_storage=build_storage(settings),
