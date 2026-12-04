@@ -18,8 +18,9 @@ The policy itself:
    the only prompt.
 3. Several matches inside a batch → resolve what resolves and return **one** combined payload,
    so the model asks once rather than N times.
-4. Client can't elicit, the user declines or doesn't answer before
-   `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`, or the call carries skip-confirmation → degrade
+4. Client can't elicit, the user declines or doesn't answer in time
+   (`ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` up to 2025-11-25), or the call carries
+   skip-confirmation → degrade
    from (2) to the same structured payload as (3), the payload a write returns straight away.
 5. Zero matches → `NotFound`, naming the query that was actually used.
 """
@@ -178,8 +179,11 @@ def collect_batch[T](
 
 
 def _options[T](candidates: Sequence[Candidate[T]]) -> list[Option]:
-    """One option per candidate. A label two candidates share gets `[key]`, so both differ."""
-    seen = Counter(candidate.label for candidate in candidates)
+    """One option per candidate key. A label two candidates share gets `[key]`, so both differ."""
+    by_key: dict[str, Candidate[T]] = {}
+    for candidate in candidates:
+        _ = by_key.setdefault(candidate.key, candidate)
+    seen = Counter(candidate.label for candidate in by_key.values())
     return [
         Option(
             ref=candidate.key,
@@ -189,7 +193,7 @@ def _options[T](candidates: Sequence[Candidate[T]]) -> list[Option]:
                 else f"{candidate.label} [{candidate.key}]"
             ),
         )
-        for candidate in candidates
+        for candidate in by_key.values()
     ]
 
 

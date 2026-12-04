@@ -71,10 +71,14 @@ async def delete_activity(
     Call like: {"activity": {"kind": "note", "activity_id": "<id from a create echo>"}}
     """
 
-    prompt = await _deletion_prompt(
-        activity=activity, get_activity_detail_query=get_activity_detail_query
+    answer = await confirm_hard_delete(
+        ctx,
+        elicitation,
+        lambda: _deletion_prompt(
+            activity=activity, get_activity_detail_query=get_activity_detail_query
+        ),
+        record=activity.kind,
     )
-    answer = await confirm_hard_delete(ctx, elicitation, prompt, record=activity.kind)
     if needs_answer(answer):
         return answer
     return await delete_activity_command.run(activity=activity)

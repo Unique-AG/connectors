@@ -79,7 +79,7 @@ class TestDeleteOpportunity:
     async def test_deletes_without_asking_when_the_call_skips_confirmation(
         self, client: BackstopClient
     ) -> None:
-        respx.get(f"{BASE_URL}/opportunities/{_ID}").mock(
+        preview = respx.get(f"{BASE_URL}/opportunities/{_ID}").mock(
             return_value=httpx.Response(200, json=_opportunity_document())
         )
         route = respx.delete(f"{BASE_URL}/opportunities/{_ID}").mock(
@@ -99,6 +99,7 @@ class TestDeleteOpportunity:
 
         assert result.id == _ID
         assert route.call_count == 1
+        assert preview.call_count == 0
 
     @respx.mock
     async def test_reads_the_opportunity_and_shows_it_before_deleting(

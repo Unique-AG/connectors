@@ -41,7 +41,8 @@ between them.
 - Current versus former employment is derived from Backstop's relationship records, including firms
   that record a departure as its own relationship type
   ([configurable](../operator/configuration.md#Departed-Contact-Detection)).
-- Deletes are permanent and ask the user to confirm. A client that cannot ask cannot delete.
+- Deletes are permanent and ask the user to confirm. A client that cannot ask cannot delete, unless
+  it already asked the user and sends `skip-confirmation`.
 
 Code: [`org_people`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/features/org_people),
 [`org_people_writes`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/features/org_people_writes),

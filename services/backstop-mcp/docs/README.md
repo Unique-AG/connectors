@@ -105,7 +105,7 @@ See [Architecture](./technical/architecture.md) for components and request flow.
 |---|---|
 | **No shared service account** | Every user needs their own Backstop login and API token |
 | **5 concurrent Backstop requests per user, per pod** | Backstop allows each user's token 5 requests at once, and every pod holds a gate of the same size. That gate counts one pod only, so two replicas can put 10 requests in flight for the same user. Backstop answers the excess with `429`, and the server retries those with backoff rather than preventing them. Read [Scaling](./operator/README.md#Scaling) before adding replicas |
-| **Deletes are permanent** | Backstop has no recycle bin. The four delete tools show the record and ask the user to confirm. When the assistant cannot put a question to the user mid-task, nothing is deleted |
+| **Deletes are permanent** | Backstop has no recycle bin. The four delete tools show the record and ask the user to confirm. When the assistant cannot put a question to the user mid-task, nothing is deleted, unless the client already asked the user and says so (`skip-confirmation`) |
 | **Creates are not idempotent** | Repeating a create call makes a second record |
 | **Read-only areas** | Funds, accounts, flows, reports, and catalogs (tags, categories, sources, users) cannot be written |
 | **File size** | `attach_file` accepts files up to 3,096,576 bytes (about 2.95 MiB) |
