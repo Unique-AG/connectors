@@ -4,7 +4,7 @@
     options.opens_upstream and "upstream_settings: UpstreamSettings",
     options.opens_persistence and "persistence: Persistence",
     options.opens_upstream and "upstream_transport: httpx2.MockTransport",
-    options.zitadel and "auth: AuthProvider | None = None",
+    options.zitadel and "*, auth: AuthProvider | None = None",
 ] | select | join(", ") %}
 {% set arguments = [
     options.opens_upstream and "upstream_settings",

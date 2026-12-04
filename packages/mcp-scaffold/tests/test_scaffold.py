@@ -125,6 +125,8 @@ PROBES = {
         probe(Upstream.OPENAPI, {Persistence.POSTGRES}, Auth.CREDENTIALS),
         probe(None, {Persistence.POSTGRES}, Auth.ZITADEL),
         probe(Upstream.CUSTOM, set(), Auth.ZITADEL),
+        probe(Upstream.CUSTOM, {Persistence.POSTGRES}, Auth.ZITADEL),
+        probe(Upstream.OPENAPI, {Persistence.REDIS}, Auth.ZITADEL),
     ]
 }
 # The commit a run is stamped with, which the CLI reads from git.
