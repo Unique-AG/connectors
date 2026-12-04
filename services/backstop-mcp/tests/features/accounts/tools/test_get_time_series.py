@@ -9,6 +9,7 @@ from fastmcp.decorators import get_fastmcp_meta
 from fastmcp.tools.function_tool import ToolMeta
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.accounts import (
     ProductAmbiguousResponse,
     TimeSeriesResolvedResponse,
@@ -82,6 +83,7 @@ class TestGetTimeSeries:
                 series="values",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             ),
             TimeSeriesResolvedResponse,
         )
@@ -113,6 +115,7 @@ class TestGetTimeSeries:
             end_date=date(2025, 12, 31),
             client=client,
             get_time_series_query=make_get_time_series_query(client),
+            elicitation=get_elicitation(),
         )
 
         params = recorded_params(route)[0]
@@ -141,6 +144,7 @@ class TestGetTimeSeries:
                 series="aums",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             ),
             TimeSeriesResolvedResponse,
         )
@@ -171,6 +175,7 @@ class TestGetTimeSeries:
                 series="aums",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             ),
             TimeSeriesResolvedResponse,
         )
@@ -194,6 +199,7 @@ class TestGetTimeSeries:
                 series="values",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             ),
             NotFoundResponse,
         )
@@ -218,6 +224,7 @@ class TestGetTimeSeries:
                 series="values",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             )
 
         assert caught.value.status_code == 500
@@ -240,6 +247,7 @@ class TestGetTimeSeries:
                 series="aums",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             )
 
         assert caught.value.status_code == 404
@@ -272,6 +280,7 @@ class TestGetTimeSeries:
                 series="aums",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             ),
             TimeSeriesResolvedResponse,
         )
@@ -313,6 +322,7 @@ class TestGetTimeSeries:
                 series="aums",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             ),
             ProductAmbiguousResponse,
         )
@@ -331,6 +341,7 @@ class TestGetTimeSeries:
                 end_date=date(2026, 1, 1),
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             )
 
     async def test_series_on_the_wrong_entity_fails_before_any_request(
@@ -344,6 +355,7 @@ class TestGetTimeSeries:
                 series="aums",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             )
 
     async def test_slash_in_entity_id_fails_before_any_request(
@@ -357,6 +369,7 @@ class TestGetTimeSeries:
                 series="values",
                 client=client,
                 get_time_series_query=make_get_time_series_query(client),
+                elicitation=get_elicitation(),
             )
 
     def test_is_registered_and_names_the_zero_trap(self) -> None:

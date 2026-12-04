@@ -14,11 +14,12 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopClient
-from backstop_mcp.dependencies import get_backstop_client_for_current_caller
+from backstop_mcp.dependencies import get_backstop_client_for_current_caller, get_elicitation
 from backstop_mcp.features.accounts import (
     GetTimeSeriesQuery,
     ProductAmbiguousResponse,
@@ -29,7 +30,7 @@ from backstop_mcp.features.accounts import (
     resolve_product_query,
 )
 from backstop_mcp.features.accounts.dependencies import get_time_series_query_factory
-from backstop_mcp.features.resolution import NotFoundResponse, Resolved, input_required
+from backstop_mcp.features.resolution import NotFoundResponse, Resolved
 from backstop_mcp.models import published_output_schema
 
 type GetTimeSeriesResponse = (
@@ -119,6 +120,7 @@ async def get_time_series(
     ] = None,
     client: BackstopClient = Depends(get_backstop_client_for_current_caller),
     get_time_series_query: GetTimeSeriesQuery = Depends(get_time_series_query_factory),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetTimeSeriesResponse | InputRequiredResult:
     """Dated points of one time series on one account or one product.
 
@@ -150,8 +152,8 @@ async def get_time_series(
 
     resolved_id = entity_id
     if entity_type == "products":
-        outcome = await resolve_product_query(ctx, client, query=entity_id)
-        if input_required(outcome):
+        outcome = await resolve_product_query(ctx, elicitation, client, query=entity_id)
+        if needs_answer(outcome):
             return outcome
         if not isinstance(outcome, Resolved):
             return ProductAmbiguousResponse.from_unresolved(outcome)

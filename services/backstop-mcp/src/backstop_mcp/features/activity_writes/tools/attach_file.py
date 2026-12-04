@@ -2,10 +2,9 @@
 
 from typing import Annotated
 
-from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
-from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp.types import ToolAnnotations
 from mcp_observability import trace_arguments
 from pydantic import Field
 
@@ -23,7 +22,7 @@ from backstop_mcp.features.party_resolver import (
     get_resolve_party_query_factory,
     unresolved_party_response,
 )
-from backstop_mcp.features.resolution import Resolved, elicit_if_ambiguous, input_required
+from backstop_mcp.features.resolution import Resolved
 from backstop_mcp.features.system_users import SystemUserDto, get_current_caller_system_user
 from backstop_mcp.models import published_output_schema
 
@@ -44,12 +43,11 @@ from backstop_mcp.models import published_output_schema
     identifying=("activity.search",),
 )
 async def attach_file(
-    ctx: Context,
     activity: Annotated[AttachFileInput, Field(description=ATTACH_FILE_INPUT_DESCRIPTION)],
     resolve_party_query: ResolvePartyQuery = Depends(get_resolve_party_query_factory),
     attach_file_command: AttachFileCommand = Depends(get_attach_file_command_factory),
     caller: SystemUserDto = Depends(get_current_caller_system_user),
-) -> AttachFileResponse | InputRequiredResult:
+) -> AttachFileResponse:
     """Attach a document or import a real `.msg`/`.eml` email against a party.
 
     Required on `activity`: `kind`, `search_type`, `file_name`, `content` (standard base64
@@ -75,9 +73,6 @@ async def attach_file(
         party_id=activity.party_id,
         search=activity.search,
     )
-    result = await elicit_if_ambiguous(ctx, result)
-    if input_required(result):
-        return result
     if not isinstance(result, Resolved):
         return unresolved_party_response(result)
     party = result.value

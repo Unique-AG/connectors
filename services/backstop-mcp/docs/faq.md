@@ -117,7 +117,8 @@ in Backstop. See [Not Supported](./technical/features.md#Not-Supported) for the 
 Both. Reading is always safe. Creating and changing records works the way it does in Backstop and is
 recorded under the user's own name. Deleting a record is permanent, because Backstop has no recycle
 bin. Assistants that honour Backstop MCP's safety hints ask the user before running a change, and the
-delete tools show the record and ask for confirmation first when the assistant supports it. See
+delete tools show the record and ask for confirmation first. An assistant that cannot ask cannot
+delete. See
 [Making Changes](#Making-Changes).
 
 ### Does it copy our Backstop data into Unique?
@@ -132,8 +133,8 @@ to an hour. See [Architecture: Caching](./technical/architecture.md#Caching).
 
 Any assistant that supports MCP over streamable HTTP with OAuth 2.1, PKCE, and dynamic client
 registration. If the assistant can ask the user questions during a task, it asks which record is meant
-when a name matches several, and asks for confirmation before a delete. If it cannot, the server
-returns the list of matches instead, and deletes run without a prompt.
+when a name matches several on a read, and asks for confirmation before a delete. If it cannot, the
+server returns the list of matches instead, and deletes are refused.
 
 ### Do all our users share one Backstop login?
 
@@ -292,8 +293,9 @@ Backstop, the stored copy is useless. An administrator can delete it; see
 
 ### Why was I asked which record I meant?
 
-Several records matched the name. The assistant asks the user to pick one. If it cannot ask, or nobody
-answers within 2 minutes, it lists the matches instead. See
+Several records matched the name. On a read, the assistant asks the user to pick one. If it cannot ask,
+or nobody answers within 2 minutes, it lists the matches instead. A change, such as logging a note,
+never asks mid-task: it lists the matches, and the assistant asks in chat before trying again. See
 [Architecture: Party Resolution](./technical/architecture.md#Party-resolution).
 
 ### Why are search results not in alphabetical order?

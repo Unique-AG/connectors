@@ -1,6 +1,4 @@
-"""`delete_organization`: format a confirmation prompt, then delete unless elicitation
-was declined.
-"""
+"""`delete_organization`: format a confirmation prompt, then delete only once it is confirmed."""
 
 import logging
 from collections.abc import AsyncGenerator
@@ -8,13 +6,12 @@ from collections.abc import AsyncGenerator
 import httpx
 import pytest
 import respx
-from fastmcp import Context
 from fastmcp.exceptions import ToolError
-from fastmcp.server.elicitation import AcceptedElicitation
+from mcp_elicitation import NotConfirmedError
 from pydantic import TypeAdapter
 
 from backstop_mcp.backstop_client import BackstopClient
-from backstop_mcp.features.elicitation_utils import DELETE, KEEP, DeletionChoice
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.org_people_writes import (
     DeletedOrganizationResponse,
     DeleteOrganizationInput,
@@ -25,12 +22,12 @@ from backstop_mcp.features.org_people_writes import (
 from backstop_mcp.features.org_people_writes.tools.delete_organization import delete_organization
 from backstop_mcp.server.tools import TOOLS
 from tests.features.party_resolver.helpers import (
-    FakeContext,
-    as_context,
-    ctx_accept,
     ctx_cancel,
+    ctx_confirm,
     ctx_decline,
+    ctx_keep,
     ctx_no_elicitation_capability,
+    ctx_skip_confirmation,
     make_resolve_party_query,
 )
 from tests.helpers import BASE_URL, client_factory, credential
@@ -90,26 +87,15 @@ def _mock_cascade() -> tuple[respx.Route, respx.Route, respx.Route]:
     return preview, location, party
 
 
-def ctx_capture(prompts: list[str]) -> Context:
-    """Accepts the delete, recording the prompt the user was shown."""
-
-    async def elicit(*, message: str, response_type: object) -> AcceptedElicitation[object]:
-        _ = response_type
-        prompts.append(message)
-        return AcceptedElicitation(data=DeletionChoice(choice=DELETE))
-
-    return as_context(FakeContext(elicit))
-
-
 class TestDeleteOrganization:
     def test_is_registered(self) -> None:
         assert delete_organization in TOOLS
 
     @respx.mock
-    async def test_deletes_when_the_client_cannot_elicit(self, client: BackstopClient) -> None:
-        preview, location, party = _mock_cascade()
+    async def test_refuses_when_the_client_cannot_ask(self, client: BackstopClient) -> None:
+        _preview, location, party = _mock_cascade()
 
-        result = tool_model(
+        with pytest.raises(NotConfirmedError) as raised:
             await delete_organization(
                 ctx_no_elicitation_capability(),
                 organization=_ORGANIZATION.validate_python(
@@ -117,16 +103,34 @@ class TestDeleteOrganization:
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
+            )
+
+        assert raised.value.result.reason == "unavailable"
+        assert str(raised.value).startswith("The organization was not deleted.")
+        assert location.call_count == 0
+        assert party.call_count == 0
+
+    @respx.mock
+    async def test_deletes_without_asking_when_the_call_skips_confirmation(
+        self, client: BackstopClient
+    ) -> None:
+        _preview, _location, party = _mock_cascade()
+
+        result = tool_model(
+            await delete_organization(
+                ctx_skip_confirmation(),
+                organization=_ORGANIZATION.validate_python(
+                    {"search_type": "organizations", "party_id": _ID}
+                ),
+                resolve_party_query=make_resolve_party_query(client),
+                delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedOrganizationResponse,
         )
 
         assert result.id == _ID
-        assert result.resource_type == "organizations"
-        assert result.permanent is True
-        assert result.deleted_location_ids == (_LOC_1,)
-        assert preview.call_count == 1
-        assert location.call_count == 1
         assert party.call_count == 1
 
     @respx.mock
@@ -138,12 +142,13 @@ class TestDeleteOrganization:
 
         result = tool_model(
             await delete_organization(
-                ctx_capture(prompts),
+                ctx_confirm(prompts),
                 organization=_ORGANIZATION.validate_python(
                     {"search_type": "organizations", "party_id": _ID}
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedOrganizationResponse,
         )
@@ -163,12 +168,13 @@ class TestDeleteOrganization:
 
         with pytest.raises(ToolError, match="not confirmed"):
             await delete_organization(
-                ctx_accept(DeletionChoice(choice=KEEP)),
+                ctx_keep(),
                 organization=_ORGANIZATION.validate_python(
                     {"search_type": "organizations", "party_id": _ID}
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
         assert preview.call_count == 1
@@ -187,6 +193,7 @@ class TestDeleteOrganization:
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
         assert location.call_count == 0
@@ -200,19 +207,20 @@ class TestDeleteOrganization:
 
         with caplog.at_level(logging.INFO):
             await delete_organization(
-                ctx_no_elicitation_capability(),
+                ctx_confirm(),
                 organization=_ORGANIZATION.validate_python(
                     {"search_type": "organizations", "party_id": _ID}
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
         [record] = [r for r in caplog.records if r.getMessage() == "Deleted party"]
         assert record.levelno == logging.WARNING
 
     @respx.mock
-    async def test_a_declined_delete_logs_one_info_sentence(
+    async def test_a_declined_delete_logs_the_refusal(
         self, client: BackstopClient, caplog: pytest.LogCaptureFixture
     ) -> None:
         _mock_cascade()
@@ -225,13 +233,12 @@ class TestDeleteOrganization:
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
-        [record] = [
-            r for r in caplog.records if r.getMessage() == "Organization deletion not confirmed"
-        ]
+        [record] = [r for r in caplog.records if r.getMessage() == "Confirmation not given"]
         assert record.levelno == logging.INFO
-        assert record.__dict__["party_id"] == _ID
+        assert record.__dict__["reason"] == "declined"
         assert [r for r in caplog.records if r.getMessage() == "Deleted party"] == []
 
     @respx.mock
@@ -240,12 +247,13 @@ class TestDeleteOrganization:
 
         result = tool_model(
             await delete_organization(
-                ctx_accept(DeletionChoice(choice=DELETE)),
+                ctx_confirm(),
                 organization=_ORGANIZATION.validate_python(
                     {"search_type": "organizations", "party_id": _ID}
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedOrganizationResponse,
         )
@@ -265,8 +273,9 @@ class TestDeleteOrganization:
                 ),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
-        assert "Nothing was deleted" in str(raised.value)
+        assert str(raised.value).startswith("The organization was not deleted.")
         assert location.call_count == 0
         assert party.call_count == 0

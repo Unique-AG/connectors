@@ -16,6 +16,7 @@ from urllib.parse import quote
 
 from fastmcp import Context
 from mcp.types import InputRequiredResult
+from mcp_elicitation import Elicitation, needs_answer
 from pydantic import BaseModel, ConfigDict
 
 from backstop_mcp.backstop_client import (
@@ -34,7 +35,6 @@ from backstop_mcp.features.resolution import (
     Unresolved,
     elicit_if_ambiguous,
     from_candidates,
-    input_required,
 )
 
 logger = logging.getLogger(__name__)
@@ -193,6 +193,7 @@ async def _index_products(client: BackstopClient) -> tuple[ResolvedProductDto, .
 
 async def resolve_product(
     ctx: Context,
+    elicitation: Elicitation,
     client: BackstopClient,
     *,
     product_id: str | None = None,
@@ -215,11 +216,12 @@ async def resolve_product(
     if not product.strip():
         return NotFound(query=product.strip(), scope=_SCOPE)
     outcome = _match_product(await _index_products(client), product).resolution
-    return await elicit_if_ambiguous(ctx, outcome)
+    return await elicit_if_ambiguous(ctx, elicitation, outcome)
 
 
 async def resolve_product_family(
     ctx: Context,
+    elicitation: Elicitation,
     client: BackstopClient,
     *,
     product: str,
@@ -240,14 +242,14 @@ async def resolve_product_family(
     selected = _select_product_family(await _index_products(client), product)
     if isinstance(selected, tuple):
         return selected
-    outcome = await elicit_if_ambiguous(ctx, selected)
-    if input_required(outcome) or not isinstance(outcome, Resolved):
+    outcome = await elicit_if_ambiguous(ctx, elicitation, selected)
+    if needs_answer(outcome) or not isinstance(outcome, Resolved):
         return outcome
     return (outcome.value,)
 
 
 async def resolve_product_query(
-    ctx: Context, client: BackstopClient, *, query: str
+    ctx: Context, elicitation: Elicitation, client: BackstopClient, *, query: str
 ) -> ProductResolution | InputRequiredResult:
     """Resolve a product from one string that may be an id, a short name, or a display name.
 
@@ -259,8 +261,8 @@ async def resolve_product_query(
     if not query:
         return NotFound(query=query, scope=_SCOPE)
     if not query.isdigit():
-        return await resolve_product(ctx, client, product=query)
-    by_id = await resolve_product(ctx, client, product_id=query)
+        return await resolve_product(ctx, elicitation, client, product=query)
+    by_id = await resolve_product(ctx, elicitation, client, product_id=query)
     if not isinstance(by_id, NotFound):
         return by_id
-    return await resolve_product(ctx, client, product=query)
+    return await resolve_product(ctx, elicitation, client, product=query)

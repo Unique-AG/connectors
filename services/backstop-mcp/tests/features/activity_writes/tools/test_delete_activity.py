@@ -1,15 +1,15 @@
-"""`delete_activity`: format a confirmation prompt, then delete unless elicitation was declined."""
+"""`delete_activity`: format a confirmation prompt, then delete only once it is confirmed."""
 
-import logging
 from collections.abc import AsyncGenerator
 
 import httpx
 import pytest
 import respx
 from fastmcp.exceptions import ToolError
-from fastmcp.server.elicitation import AcceptedElicitation
+from mcp_elicitation import NotConfirmedError
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.activity_history import GetActivityDetailQuery, GetMeetingAttendeesQuery
 from backstop_mcp.features.activity_writes import (
     DeleteActivityInput,
@@ -17,16 +17,15 @@ from backstop_mcp.features.activity_writes import (
     get_delete_activity_command_factory,
 )
 from backstop_mcp.features.activity_writes.tools.delete_activity import delete_activity
-from backstop_mcp.features.elicitation_utils import DELETE, KEEP, DeletionChoice
 from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
 from tests.features.party_resolver.helpers import (
-    FakeContext,
-    as_context,
-    ctx_accept,
     ctx_cancel,
+    ctx_confirm,
     ctx_decline,
+    ctx_keep,
     ctx_no_elicitation_capability,
+    ctx_skip_confirmation,
     ctx_unsupported,
 )
 from tests.helpers import BASE_URL, client_factory, credential
@@ -41,6 +40,14 @@ async def client() -> AsyncGenerator[BackstopClient]:
     factory = client_factory()
     yield factory.for_credential(credential())
     await factory.aclose()
+
+
+def _detail_query(client: BackstopClient) -> GetActivityDetailQuery:
+    return GetActivityDetailQuery(
+        client=client,
+        build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
+        get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
+    )
 
 
 def _detail_document(resource_id: str, **attributes: object) -> dict[str, object]:
@@ -58,10 +65,8 @@ class TestDeleteActivity:
         assert delete_activity in TOOLS
 
     @respx.mock
-    async def test_deletes_when_the_client_cannot_elicit(
-        self, client: BackstopClient, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        details = respx.get(f"{BASE_URL}/entity-activity-details/{_NOTE_ID}").mock(
+    async def test_refuses_when_the_client_cannot_ask(self, client: BackstopClient) -> None:
+        respx.get(f"{BASE_URL}/entity-activity-details/{_NOTE_ID}").mock(
             return_value=httpx.Response(
                 200,
                 json=_detail_document(_NOTE_ID, type="note", title="Follow up"),
@@ -69,35 +74,44 @@ class TestDeleteActivity:
         )
         route = respx.delete(f"{BASE_URL}/notes/{_NOTE_ID}").mock(return_value=httpx.Response(204))
 
-        with caplog.at_level(
-            logging.INFO, logger="backstop_mcp.features.activity_writes.tools.delete_activity"
-        ):
-            result = tool_model(
-                await delete_activity(
-                    ctx_no_elicitation_capability(),
-                    activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                    get_activity_detail_query=GetActivityDetailQuery(
-                        client=client,
-                        build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                        get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                    ),
-                    delete_activity_command=get_delete_activity_command_factory(client),
-                ),
-                DeletedActivityResponse,
+        with pytest.raises(NotConfirmedError) as raised:
+            await delete_activity(
+                ctx_no_elicitation_capability(),
+                activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
+                get_activity_detail_query=_detail_query(client),
+                delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
-        assert result.id == _NOTE_ID
-        assert result.resource_type == "notes"
-        assert result.permanent is True
-        assert details.call_count == 0
-        assert route.call_count == 1
-        record = next(
-            item
-            for item in caplog.records
-            if item.getMessage() == "Deleting activity without confirmation, client cannot elicit"
+        assert raised.value.result.reason == "unavailable"
+        assert str(raised.value).startswith("The note was not deleted.")
+        assert route.call_count == 0
+
+    @respx.mock
+    async def test_deletes_without_asking_when_the_call_skips_confirmation(
+        self, client: BackstopClient
+    ) -> None:
+        respx.get(f"{BASE_URL}/entity-activity-details/{_NOTE_ID}").mock(
+            return_value=httpx.Response(
+                200,
+                json=_detail_document(_NOTE_ID, type="note", title="Follow up"),
+            )
         )
-        assert record.__dict__["kind"] == "note"
-        assert record.__dict__["activity_id"] == _NOTE_ID
+        route = respx.delete(f"{BASE_URL}/notes/{_NOTE_ID}").mock(return_value=httpx.Response(204))
+
+        result = tool_model(
+            await delete_activity(
+                ctx_skip_confirmation(),
+                activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
+                get_activity_detail_query=_detail_query(client),
+                delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
+            ),
+            DeletedActivityResponse,
+        )
+
+        assert result.id == _NOTE_ID
+        assert route.call_count == 1
 
     @respx.mock
     async def test_reads_the_activity_then_deletes_after_elicit_accept(
@@ -117,23 +131,13 @@ class TestDeleteActivity:
         route = respx.delete(f"{BASE_URL}/notes/{_NOTE_ID}").mock(return_value=httpx.Response(204))
         prompts: list[str] = []
 
-        async def elicit(
-            *, message: str, response_type: object
-        ) -> AcceptedElicitation[DeletionChoice]:
-            _ = response_type
-            prompts.append(message)
-            return AcceptedElicitation(data=DeletionChoice(choice=DELETE))
-
         result = tool_model(
             await delete_activity(
-                as_context(FakeContext(elicit)),
+                ctx_confirm(prompts),
                 activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             ),
             DeletedActivityResponse,
         )
@@ -160,12 +164,9 @@ class TestDeleteActivity:
             await delete_activity(
                 ctx_decline(),
                 activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert route.call_count == 0
@@ -184,12 +185,9 @@ class TestDeleteActivity:
             await delete_activity(
                 ctx_cancel(),
                 activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert route.call_count == 0
@@ -206,20 +204,19 @@ class TestDeleteActivity:
 
         with pytest.raises(ToolError, match="not confirmed"):
             await delete_activity(
-                ctx_accept(DeletionChoice(choice=KEEP)),
+                ctx_keep(),
                 activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert route.call_count == 0
 
     @respx.mock
-    async def test_elicit_error_does_not_delete(self, client: BackstopClient) -> None:
+    async def test_a_client_that_refuses_to_elicit_does_not_delete(
+        self, client: BackstopClient
+    ) -> None:
         respx.get(f"{BASE_URL}/entity-activity-details/{_NOTE_ID}").mock(
             return_value=httpx.Response(
                 200,
@@ -228,16 +225,13 @@ class TestDeleteActivity:
         )
         route = respx.delete(f"{BASE_URL}/notes/{_NOTE_ID}").mock(return_value=httpx.Response(204))
 
-        with pytest.raises(ToolError, match="not confirmed"):
+        with pytest.raises(NotConfirmedError, match="was not deleted"):
             await delete_activity(
                 ctx_unsupported(),
                 activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert route.call_count == 0
@@ -251,14 +245,11 @@ class TestDeleteActivity:
 
         with pytest.raises(BackstopApiError) as raised:
             await delete_activity(
-                ctx_accept(DeletionChoice(choice=DELETE)),
+                ctx_confirm(),
                 activity=DeleteActivityInput(kind="note", activity_id=_NOTE_ID),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert raised.value.status_code == 404
@@ -276,23 +267,13 @@ class TestDeleteActivity:
         )
         prompts: list[str] = []
 
-        async def elicit(
-            *, message: str, response_type: object
-        ) -> AcceptedElicitation[DeletionChoice]:
-            _ = response_type
-            prompts.append(message)
-            return AcceptedElicitation(data=DeletionChoice(choice=DELETE))
-
         result = tool_model(
             await delete_activity(
-                as_context(FakeContext(elicit)),
+                ctx_confirm(prompts),
                 activity=DeleteActivityInput(kind="email", activity_id=f"emails_{_EMAIL_ID}"),
-                get_activity_detail_query=GetActivityDetailQuery(
-                    client=client,
-                    build_entity_link_util=BuildEntityLinkUtil(ui_base_url=None),
-                    get_meeting_attendees_query=GetMeetingAttendeesQuery(client=client),
-                ),
+                get_activity_detail_query=_detail_query(client),
                 delete_activity_command=get_delete_activity_command_factory(client),
+                elicitation=get_elicitation(),
             ),
             DeletedActivityResponse,
         )

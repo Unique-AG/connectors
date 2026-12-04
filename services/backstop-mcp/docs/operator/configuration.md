@@ -15,7 +15,7 @@ supported.
 - Most values are validated at startup, and a value outside its allowed range stops the server.
   The error names the settings class and field, for example `BackstopConfig` / `max_retry_attempts`
   for `BACKSTOP_MAX_RETRY_ATTEMPTS`. `BACKSTOP_CUSTOM_FIELD_SCHEMA_TTL_MINUTES` is clamped instead.
-- `SEARCH_*`, `RESOLUTION_*`, `PRODUCT_INVESTORS_*`, and `ACTIVITY_HISTORY_*` are read on the first
+- `SEARCH_*`, `PRODUCT_INVESTORS_*`, and `ACTIVITY_HISTORY_*` are read on the first
   tool call that uses them. A bad value there does not stop startup; it fails those tool calls.
 - Variable names are case-insensitive, except `DATABASE_URL`, which must be upper case. Booleans
   accept `true` / `false`.
@@ -211,7 +211,7 @@ types mean employment and which mean it has ended.
 | Variable | App default | Chart default | Description |
 |---|---|---|---|
 | `SEARCH_RESULT_SIZE` | `100` | `100` | Rows one call of `search_organizations`, `search_people`, `search_opportunities`, or `search_activities` returns before handing back a cursor. 1 to 1000 |
-| `RESOLUTION_ELICIT_TIMEOUT_SECONDS` | `120` | `120` | How long a tool waits for the user to pick between several matching records before returning the candidate list instead. The Unique chat client can cancel a tool call at 60 seconds |
+| `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` | `120` | `120` | How long a tool waits for the user to pick between several matching records, or to confirm a delete. Unanswered, a pick returns the candidate list and a delete deletes nothing. The Unique chat client can cancel a tool call at 60 seconds |
 | `PRODUCT_INVESTORS_MAX_VALUED_ACCOUNTS` | `100` | `150` | Most accounts `get_product_investors` fetches a latest value for (`include_latest_value`). Each is one Backstop request; measured at about 0.14 s per account warm |
 | `ACTIVITY_HISTORY_PAGE_SIZE` | `10` | | Page size per stream in `get_activity_history`. Up to five streams are fetched at this size, so one page can return up to five times this many rows |
 | `ACTIVITY_HISTORY_GIST_CHARS` | `300` | | Characters each activity body is cut to in `get_activity_history`. A gist is the start of the body, not a summary |

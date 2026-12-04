@@ -9,10 +9,12 @@ from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import ASKS_CONFIRMATION, Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
 from backstop_mcp.backstop_client import BackstopApiError
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.activity_history import (
     ActivityDetailResponse,
     GetActivityDetailQuery,
@@ -26,12 +28,7 @@ from backstop_mcp.features.activity_writes import (
     DeleteActivityResponse,
     get_delete_activity_command_factory,
 )
-from backstop_mcp.features.elicitation_utils import (
-    DELETION_NOT_CONFIRMED,
-    EntityDeletion,
-    elicit_entity_deletion,
-)
-from backstop_mcp.features.resolution import input_required
+from backstop_mcp.features.confirm_hard_delete import confirm_hard_delete
 from backstop_mcp.models import published_output_schema
 
 logger = logging.getLogger(__name__)
@@ -47,6 +44,7 @@ _DETAIL_OPTIONAL_KINDS = frozenset({"email", "task"})
         idempotent_hint=False,
         open_world_hint=False,
     ),
+    meta=ASKS_CONFIRMATION,
     output_schema=published_output_schema(DeleteActivityResponse),
 )
 @trace_arguments("activity.kind", "activity.activity_id")
@@ -55,6 +53,7 @@ async def delete_activity(
     activity: Annotated[DeleteActivityInput, Field(description=DELETE_ACTIVITY_INPUT_DESCRIPTION)],
     get_activity_detail_query: GetActivityDetailQuery = Depends(get_activity_detail_query_factory),
     delete_activity_command: DeleteActivityCommand = Depends(get_delete_activity_command_factory),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> DeleteActivityResponse | InputRequiredResult:
     """Permanently delete a CRM note, meeting, call, task, email, or document.
 
@@ -66,31 +65,18 @@ async def delete_activity(
     search-then-delete sweep. Use this to undo a wrongly logged activity or an
     `attach_file` upload.
 
-    When the client supports elicitation, this tool reads the activity first and asks the
-    user to confirm before deleting. When the client cannot elicit, it deletes immediately.
+    This tool reads the activity first and asks the user to confirm before deleting. When
+    the client cannot ask, nothing is deleted.
 
     Call like: {"activity": {"kind": "note", "activity_id": "<id from a create echo>"}}
     """
 
-    async def prompt() -> str:
-        return await _deletion_prompt(
-            activity=activity, get_activity_detail_query=get_activity_detail_query
-        )
-
-    outcome = await elicit_entity_deletion(ctx, callback=prompt)
-    if input_required(outcome):
-        return outcome
-    if outcome is EntityDeletion.DECLINED:
-        logger.info(
-            "Activity deletion not confirmed",
-            extra={"kind": activity.kind, "activity_id": activity.activity_id},
-        )
-        raise ToolError(DELETION_NOT_CONFIRMED)
-    if outcome is EntityDeletion.NOT_AVAILABLE:
-        logger.info(
-            "Deleting activity without confirmation, client cannot elicit",
-            extra={"kind": activity.kind, "activity_id": activity.activity_id},
-        )
+    prompt = await _deletion_prompt(
+        activity=activity, get_activity_detail_query=get_activity_detail_query
+    )
+    answer = await confirm_hard_delete(ctx, elicitation, prompt, record=activity.kind)
+    if needs_answer(answer):
+        return answer
     return await delete_activity_command.run(activity=activity)
 
 

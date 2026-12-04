@@ -131,6 +131,7 @@ dependencies = [
     { name = "markdownify" },
     { name = "mcp" },
     { name = "mcp-configs" },
+    { name = "mcp-elicitation" },
     { name = "mcp-observability" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-prometheus" },
@@ -170,6 +171,7 @@ requires-dist = [
     { name = "markdownify", specifier = "==1.2.4" },
     { name = "mcp", specifier = "==2.3.0" },
     { name = "mcp-configs", directory = "../../packages/mcp-configs" },
+    { name = "mcp-elicitation", directory = "../../packages/mcp-elicitation" },
     { name = "mcp-observability", directory = "../../packages/mcp-observability" },
     { name = "opentelemetry-api", specifier = "==1.45.3" },
     { name = "opentelemetry-exporter-prometheus", specifier = "==0.66b1" },
@@ -1118,6 +1120,36 @@ dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
     { name = "poethepoet", specifier = "==0.49.0" },
     { name = "pytest", specifier = "==9.2.0" },
+    { name = "ruff", specifier = "==0.17.6" },
+]
+
+[[package]]
+name = "mcp-elicitation"
+version = "0.1.0"
+source = { directory = "../../packages/mcp-elicitation" }
+dependencies = [
+    { name = "fastmcp" },
+    { name = "mcp" },
+    { name = "mcp-configs" },
+    { name = "py-key-value-aio" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastmcp", specifier = ">=4.1,<5" },
+    { name = "mcp", specifier = ">=2.3,<3" },
+    { name = "mcp-configs", directory = "../../packages/mcp-configs" },
+    { name = "py-key-value-aio", specifier = ">=0.4,<0.5" },
+    { name = "pydantic", specifier = ">=2.13,<3" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "basedpyright", specifier = "==1.40.2" },
+    { name = "poethepoet", specifier = "==0.49.0" },
+    { name = "pytest", specifier = "==9.2.0" },
+    { name = "pytest-asyncio", specifier = "==1.5.0" },
     { name = "ruff", specifier = "==0.17.6" },
 ]
 
