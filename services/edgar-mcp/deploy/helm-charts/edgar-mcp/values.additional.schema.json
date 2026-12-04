@@ -53,7 +53,7 @@
                 "orgId": {
                   "type": "string",
                   "pattern": "^[0-9]*$",
-                  "description": "ZITADEL_ORG_ID. Restricts sign-in to one organisation. Empty allows every organisation. The id token must carry urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused. Check the Zitadel application setting and one sign-in before you set it."
+                  "description": "ZITADEL_ORG_ID. Restricts sign-in to one organisation. Empty allows every organisation. The id token must carry urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused."
                 }
               },
               "additionalProperties": false
