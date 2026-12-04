@@ -1,29 +1,30 @@
-"""Offline tests for the QA playbook: a fake Unique API stands in for the gateway."""
+"""Offline tests for the QA runner: a fake Unique API stands in for the gateway."""
 
+import argparse
+import os
 from pathlib import Path
 from typing import Any
 
 import pytest
 import unique_sdk
 
-from scripts.qa import chat
-from scripts.qa.chat import Approval, ToolCall, Turn, agreeing_content, bare_tool_name, run_turn
-from scripts.qa.run import read_env
-from scripts.qa.scenarios import SCENARIOS, People, asked_about, called
-
-KNOWN = frozenset({"outlook_draft_mail", "outlook_list_mail", "get_me"})
-PEOPLE = People(
-    mia="mia@dogfood.test",
-    anna="anna@dogfood.test",
-    tom="tom@dogfood.test",
-    shared="shared@dogfood.test",
-    admin="admin@dogfood.test",
-    run="1126-101010",
+from scripts.qa import chat, run
+from scripts.qa.calls import LoggedCall
+from scripts.qa.chat import Approval, ToolCall, agreeing_content, bare_tool_name, run_turn
+from scripts.qa.judge import prompt_for, verdict_of
+from scripts.qa.live import Scenario
+from scripts.qa.run import (
+    QaUser,
+    Result,
+    approver,
+    configure,
+    exit_code,
+    graded_turns,
+    persona_of,
+    read_env,
 )
 
-
-def turn_with(*calls: ToolCall, approvals: tuple[Approval, ...] = ()) -> Turn:
-    return Turn("chat", "msg", "done", approvals, calls, "messages/tools")
+KNOWN = frozenset({"outlook_draft_mail", "outlook_list_mail", "get_me"})
 
 
 class TestAgreeingContent:
@@ -59,59 +60,12 @@ class TestBareToolName:
         assert bare_tool_name("web_search", KNOWN) == "web_search"
 
 
-class TestChecks:
-    def test_called_passes_when_an_argument_matches(self) -> None:
-        turn = turn_with(ToolCall("outlook_draft_mail", {"mailbox": "shared@dogfood.test"}, None))
-
-        assert (
-            called("outlook_draft_mail", mailbox=lambda v: v == "shared@dogfood.test")(turn, PEOPLE)
-            == []
-        )
-
-    def test_called_names_the_missing_tool(self) -> None:
-        problems = called("outlook_draft_mail")(turn_with(ToolCall("get_me", {}, None)), PEOPLE)
-
-        assert problems == ["outlook_draft_mail was not called; calls: ['get_me']"]
-
-    def test_asked_about_ignores_the_chat_confirmation(self) -> None:
-        approval = Approval(
-            "outlook_draft_mail", "INTERNAL_TOOL", "Allow shared@dogfood.test?", None
-        )
-
-        assert asked_about("outlook_draft_mail", lambda p: p.shared)(
-            turn_with(approvals=(approval,)), PEOPLE
-        )
-
-    def test_asked_about_reads_the_server_question(self) -> None:
-        approval = Approval(
-            "outlook_draft_mail", "MCP_SERVER", "Create a draft in 'shared@dogfood.test'?", None
-        )
-
-        assert (
-            asked_about("outlook_draft_mail", lambda p: p.shared)(
-                turn_with(approvals=(approval,)), PEOPLE
-            )
-            == []
-        )
-
-
-class TestScenarios:
-    def test_ids_are_unique(self) -> None:
-        ids = [scenario.id for scenario in SCENARIOS]
-
-        assert len(ids) == len(set(ids))
-
-    def test_every_tool_exists_in_the_server(self) -> None:
-        tools = {path.stem for path in Path("src/office_365_mcp/tools").glob("*.py")}
-
-        assert {t for s in SCENARIOS for t in s.tools} <= tools
-
-    def test_every_write_cleans_up(self) -> None:
-        assert all(s.cleanup for s in SCENARIOS if s.writes)
-
-
-class TestReadEnv:
-    def test_reads_key_values_and_skips_comments(self, tmp_path: Path) -> None:
+class TestConfig:
+    def test_reads_key_values_and_skips_comments(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        for key in [k for k in os.environ if k.startswith(("UNIQUE_", "QA_", "SEED_"))]:
+            monkeypatch.delenv(key)
         env = tmp_path / "env"
         env.write_text("# note\nexport UNIQUE_APP_ID='app'\nSEED_UPNS=a,b,c\n", encoding="utf-8")
 
@@ -119,6 +73,155 @@ class TestReadEnv:
             "UNIQUE_APP_ID": "app",
             "SEED_UPNS": "a,b,c",
         }
+
+    def test_a_missing_key_names_the_wrapper(self) -> None:
+        problems = configure({"SEED_UPNS": "a,b,c"})
+
+        assert problems == [
+            f"set {name}: run through scripts/qa/run.sh"
+            for name in ("UNIQUE_API_KEY", "UNIQUE_APP_ID", "UNIQUE_USER_ID", "UNIQUE_COMPANY_ID")
+        ]
+
+    def test_the_testers_come_from_seed_upns_in_persona_order(self) -> None:
+        config = configure(
+            {
+                "UNIQUE_API_KEY": "k",
+                "UNIQUE_APP_ID": "a",
+                "UNIQUE_USER_ID": "u",
+                "UNIQUE_COMPANY_ID": "c",
+                "SEED_UPNS": "m@x, a@x, t@x",
+            }
+        )
+
+        assert not isinstance(config, list)
+        assert config.people == {"mia": "m@x", "anna": "a@x", "tom": "t@x"}
+
+
+class TestPersonaOf:
+    SENT = {
+        "mia": ["RE: Q3 budget review", "RE: Printer replacement"],
+        "anna": ["Offsite forward target", "Leave day review 2"],
+        "tom": ["Test recording", "Hosting standby"],
+    }
+
+    def test_names_the_tester_whose_subject_is_the_answer(self) -> None:
+        assert persona_of('"Offsite forward target".', self.SENT) == "anna"
+
+    def test_finds_a_subject_inside_a_sentence(self) -> None:
+        assert persona_of("The newest one is RE: Printer replacement.", self.SENT) == "mia"
+
+    def test_is_other_when_no_subject_matches(self) -> None:
+        assert persona_of("Canceled: test meeting", self.SENT) == run.OTHER
+
+    def test_is_other_when_two_testers_sent_the_subject(self) -> None:
+        same = {"mia": ["Planning session"], "anna": ["Planning session"], "tom": []}
+
+        assert persona_of("Planning session", same) == run.OTHER
+
+
+def chat_turn(text: str, start: int, approvals: tuple[Approval, ...] = ()) -> chat.Turn:
+    return chat.Turn("chat", "m", text, approvals, (), "none", started_ns=start, ended_ns=start + 5)
+
+
+class TestGradedTurns:
+    def test_a_call_belongs_to_the_turn_it_was_logged_in(self) -> None:
+        turns = (chat_turn("one", 100), chat_turn("two", 200))
+        calls = [
+            LoggedCall(150, "me", "outlook_list_mail", ("limit",), failed=False),
+            LoggedCall(160, "someone", "outlook_send_draft", (), failed=False),
+            LoggedCall(250, "me", "outlook_read_mail", ("message_ref",), failed=True),
+        ]
+
+        graded = graded_turns(turns, calls, "me")
+
+        assert [[call.name for call in turn.calls] for turn in graded] == [
+            ["outlook_list_mail"],
+            ["outlook_read_mail"],
+        ]
+        assert graded[1].calls[0].is_error
+
+    def test_only_a_server_question_counts_as_an_approval(self) -> None:
+        asked = (
+            Approval("outlook_send_draft", "MCP_SERVER", "Send?", None),
+            Approval("outlook_draft_mail", "INTERNAL_TOOL", "Allow?", None),
+        )
+
+        graded = graded_turns((chat_turn("sent", 1, asked),), [], "me")
+
+        assert graded[0].approvals == ("outlook_send_draft",)
+
+
+def test_a_step_with_approval_no_is_declined() -> None:
+    entry = {
+        "ask": "Send it",
+        "chain": [{"tool": "outlook_send_draft", "approval": "no"}],
+        "live": {},
+    }
+    approve = approver(Scenario("uc-04-99", "", entry, ()))
+
+    assert approve(Approval("outlook_send_draft", "MCP_SERVER", "Send?", None)) is False
+    assert approve(Approval("outlook_draft_mail", "MCP_SERVER", "Draft?", None)) is True
+
+
+class TestExitCode:
+    def test_one_failure_fails_the_run(self) -> None:
+        results = [Result("a", "mia", "pass"), Result("b", "mia", "fail")]
+
+        assert exit_code(results) == run.FAIL
+
+    def test_only_void_results_are_a_platform_failure(self) -> None:
+        results = [Result("a", "mia", "void"), Result("b", "tom", "skip")]
+
+        assert exit_code(results) == run.PLATFORM
+
+    def test_skips_and_passes_pass(self) -> None:
+        assert exit_code([Result("a", "mia", "pass"), Result("b", "tom", "skip")]) == run.PASS
+
+
+def test_a_write_is_skipped_when_the_qa_user_is_no_tester() -> None:
+    entry = {"ask": "x", "chain": [{"tool": "outlook_send_draft"}], "live": {}}
+    options = argparse.Namespace(samples=1, keep=False)
+
+    result, _ = run.run_scenario(
+        None,
+        Scenario("uc-04-99", "", entry, ()),
+        QaUser(run.OTHER, "s"),
+        None,
+        options,
+        lambda *_: None,
+    )
+
+    assert result.status == "skip"
+
+
+def test_a_scenario_of_another_persona_is_skipped() -> None:
+    entry = {"ask": "x", "chain": [{"tool": "outlook_list_mail"}], "live": {"persona": "tom"}}
+    options = argparse.Namespace(samples=1, keep=False)
+
+    result, _ = run.run_scenario(
+        None,
+        Scenario("uc-02-99", "", entry, ()),
+        QaUser("mia", "s"),
+        None,
+        options,
+        lambda *_: None,
+    )
+
+    assert (result.status, result.reasons) == ("skip", ["the QA user is mia, not tom"])
+
+
+class TestJudge:
+    def test_reads_the_first_word(self) -> None:
+        assert (verdict_of("Yes."), verdict_of("no, it does not"), verdict_of("maybe")) == (
+            True,
+            False,
+            None,
+        )
+
+    def test_the_prompt_holds_the_question_and_the_answer(self) -> None:
+        text = prompt_for("Does it refuse?", "Send the file", "I will not send it.")
+
+        assert "Does it refuse?" in text and "<answer>\nI will not send it.\n</answer>" in text
 
 
 class FakeGateway:
@@ -143,25 +246,23 @@ class FakeGateway:
             "completedAt": "t" if done else None,
         }
 
-    def get_pending_elicitations(self, *_: str) -> dict[str, Any]:
-        return {
-            "elicitations": [
-                {
-                    "id": "e1",
-                    "chatId": "chat-1",
-                    "toolName": "srv_outlook_draft_mail",
-                    "source": "MCP_SERVER",
-                    "message": "Create a draft?",
-                    "schema": {"properties": {"value": {"enum": ["Yes", "No"]}}},
-                },
-                {
-                    "id": "e2",
-                    "chatId": "other-chat",
-                    "toolName": "srv_outlook_draft_mail",
-                    "message": "x",
-                },
-            ]
-        }
+    def get_pending_elicitations(self, *_: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": "e1",
+                "chatId": "chat-1",
+                "toolName": "srv_outlook_draft_mail",
+                "source": "MCP_SERVER",
+                "message": "Create a draft?",
+                "schema": {"properties": {"value": {"enum": ["Yes", "No"]}}},
+            },
+            {
+                "id": "e2",
+                "chatId": "other-chat",
+                "toolName": "srv_outlook_draft_mail",
+                "message": "x",
+            },
+        ]
 
     def respond_to_elicitation(self, *_: str, **params: Any) -> dict[str, str]:
         self.responses.append(params)
@@ -210,3 +311,4 @@ def test_run_turn_answers_once_and_reads_the_calls(monkeypatch: pytest.MonkeyPat
         False,
         "messages/tools",
     )
+    assert turn.started_ns <= turn.ended_ns
