@@ -1141,29 +1141,24 @@ class TestAFileInAReplyAndAMentionInAPost:
 
 
 SELF_CHAT_PATH = f"/chats/{quote('48:notes', safe='')}/messages"
-NOTE_TO_SELF = {"body_html": "<p>Send the board pack on Friday</p>"}
+NOTE_TO_SELF = {
+    "body_html": "<p>seed-v1 case-teams_send_to_self-note send the board pack on Friday</p>"
+}
 
 
 class TestANoteToHerselfNeedsNoApproval:
     async def test_it_sends_a_note_to_her_own_chat_without_asking_her(
         self, graph: respx.MockRouter
     ) -> None:
-        post = graph.post(SELF_CHAT_PATH).mock(
-            return_value=httpx.Response(
-                201, json=message_payload(content=NOTE_TO_SELF["body_html"], sender=TEAMS_SENDER)
-            )
-        )
+        routes = serve(graph, "rec-tool-teams_send_to_self-note")
         mia = Person()
 
         sent = await call("teams_send_to_self", person=mia, **NOTE_TO_SELF)
 
+        assert _uncalled(routes) == []
         assert mia.asked == []
-        assert post.call_count == 1
-        assert _request_body(post)["body"] == {
-            "content": NOTE_TO_SELF["body_html"],
-            "contentType": "html",
-        }
         assert sent["chat_id"] == "48:notes"
+        assert sent["body"] == NOTE_TO_SELF["body_html"]
 
     async def test_it_does_not_send_a_failed_note_again_before_the_chat_is_checked(
         self, graph: respx.MockRouter
