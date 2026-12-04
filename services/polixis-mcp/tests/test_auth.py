@@ -18,6 +18,7 @@ from polixis_mcp.persistence import StoreSettings
 from polixis_mcp.upstream import UpstreamSettings
 
 ISSUER = "https://zitadel.example.com"
+IDENTITY_SCOPES = ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
 OIDC_CONFIGURATION = {
     "issuer": ISSUER,
     "authorization_endpoint": f"{ISSUER}/oauth/v2/authorize",
@@ -81,7 +82,7 @@ def test_create_auth_signs_in_through_the_zitadel_it_is_given(
 
     assert isinstance(auth, OIDCProxy)
     assert zitadel_discovery == [f"{ISSUER}/.well-known/openid-configuration"]
-    assert auth.required_scopes == zitadel.required_scopes
+    assert auth.required_scopes == IDENTITY_SCOPES
 
 
 @pytest.mark.usefixtures("zitadel_discovery")

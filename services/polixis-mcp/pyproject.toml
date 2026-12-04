@@ -50,7 +50,6 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src", "."]
-filterwarnings = ["ignore::DeprecationWarning:unique_toolkit.*"]
 
 [tool.poe.tasks]
 # Run from the MCP's folder: uv run poe <task>

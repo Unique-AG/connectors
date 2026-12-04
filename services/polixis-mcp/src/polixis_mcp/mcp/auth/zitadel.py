@@ -22,4 +22,5 @@ def create_auth(
         base_url=server.base_url,
         client_storage=postgres_store(store),
         encryption_salt="polixis-mcp-sign-in",
+        require_authorization_consent="remember",
     )
