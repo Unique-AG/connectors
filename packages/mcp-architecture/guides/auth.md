@@ -10,7 +10,8 @@ Adding one:
    `fastmcp.server.auth.providers`, providers for common identity services. For Zitadel, call
    `mcp_auth.zitadel.create_zitadel_oidc_proxy` with `ZitadelSettings` from `mcp-configs`. Add
    `mcp-auth` to the dependencies and `COPY packages/mcp-auth` in the Dockerfile, as
-   `kyckr-mcp` does. The proxy requires `openid`, `profile` and
+   `kyckr-mcp` does, or start the MCP with `mcp-scaffold <name> ... --auth zitadel`, which writes
+   all of it. The proxy requires `openid`, `profile` and
    `urn:zitadel:iam:user:resourceowner`, and nothing passed to it removes them. Clients may
    register `email`, `offline_access` and the `mcp:*` scopes. Those scopes are asked for and are
    not required, because Zitadel does not put custom scopes such as `mcp:*` on the token.

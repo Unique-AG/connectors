@@ -17,5 +17,6 @@ dependencies = ["mcp-auth==0.1.0"]
 mcp-auth = { path = "../../packages/mcp-auth" }
 ```
 
-The service Dockerfile has to `COPY packages/mcp-auth` before `uv sync`. The scaffold does not
-add the package. Add it when the MCP signs users in.
+The service Dockerfile has to `COPY packages/mcp-auth` before `uv sync`. `mcp-scaffold --auth
+zitadel` adds the package, the Dockerfile line and the wiring. In an MCP scaffolded without it,
+add them when the MCP signs users in.

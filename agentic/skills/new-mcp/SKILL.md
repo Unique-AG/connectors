@@ -1,6 +1,6 @@
 ---
 name: new-mcp
-description: Starts a new Python MCP server in this repo with packages/mcp-scaffold. Use whenever the user asks to create, scaffold, bootstrap or add a new MCP, MCP server or connector service in Python. Asks whether the MCP talks to an upstream (an OpenAPI spec, or one the agent writes a client for with the user, or none) what it stores (Postgres, Redis or nothing) and whether users sign in with their own upstream credentials, runs the scaffold, then writes the upstream client, the auth, the persistence and the first tool.
+description: Starts a new Python MCP server in this repo with packages/mcp-scaffold. Use whenever the user asks to create, scaffold, bootstrap or add a new MCP, MCP server or connector service in Python. Asks whether the MCP talks to an upstream (an OpenAPI spec, or one the agent writes a client for with the user, or none) what it stores (Postgres, Redis or nothing) and how users sign in (their own upstream credentials, Zitadel or not at all), runs the scaffold, then writes the upstream client, the auth, the persistence and the first tool.
 metadata:
   internal: true
 ---
@@ -27,7 +27,7 @@ Never guess these. Ask them in one round, with the AskUserQuestion tool when you
 | One or two sentences on what it does for the user | `--description`, the server instructions and the pyproject description |
 | Does it call an upstream, a system of its own such as a vendor API? If so, does it publish an OpenAPI 3.0 spec we can use? | `--upstream openapi` with `--spec`, `--upstream custom`, or no `--upstream` at all |
 | What does it store? Nothing, or any of Postgres and Redis (multi-select) | no `--persistence`, or every store chosen: `--persistence postgres redis` |
-| Do users sign in with their own username and password for the upstream, so each call acts as them? | `--auth credentials`, which needs an upstream and Postgres; otherwise no `--auth`, and step 4 settles the auth |
+| How do users sign in? With their own username and password for the upstream, so each call acts as them; with Unique's Zitadel, while the upstream sees the MCP's own credentials; or not at all for now | `--auth credentials`, which needs an upstream and Postgres; `--auth zitadel`; or no `--auth`, and step 4 settles the auth |
 | Will it be released and deployed, or is it an example or experiment? | nothing, or `--no-release`, which skips release-please and the dev build and release re-run lists |
 
 Then ask the follow-ups for what they chose, again in one round:
@@ -43,12 +43,19 @@ Then ask the follow-ups for what they chose, again in one round:
 - **No upstream**: nothing to ask. The MCP works over its own storage or logic alone, and
   `upstream/` stays an empty layer until it needs one.
 - **Postgres or Redis**: what is stored, for how long, and who reads it.
+- **Zitadel**: where its sign-ins are kept. With `--persistence postgres` they are kept in the
+  MCP's database, encrypted, and survive a restart: what a deployment needs. Without Postgres
+  they are kept in memory, so every user signs in again after each restart or on another
+  replica: fine for a demo or a trial. Tell the user which one their choices give, and add
+  Postgres when they want a deployment. Redis is not offered as the sign-in store.
 
-`--auth credentials` is the one sign-in the scaffold writes: the MCP is the OAuth server its
+The scaffold writes two sign-ins. With `--auth credentials`, the MCP is the OAuth server its
 clients use, each user signs in on its `/sign-in` page with their credentials for the upstream,
-which the upstream checks, and every call reaches the upstream as that user. Any other auth, such
-as Zitadel or a machine token, step 4 settles with the user. Without `--auth`, `run_server`
-refuses to serve beyond loopback until the server has an auth provider.
+which the upstream checks, and every call reaches the upstream as that user. With
+`--auth zitadel`, each user signs in with Zitadel through `mcp_auth.zitadel.create_zitadel_oidc_proxy`,
+and the upstream is called with the MCP's own credentials. Any other auth, such as a machine
+token, step 4 settles with the user. Without `--auth`, `run_server` refuses to serve beyond
+loopback until the server has an auth provider.
 
 ## 2. Scaffold
 
@@ -57,7 +64,7 @@ From the repository root:
 ```bash
 uv run --project packages/mcp-scaffold mcp-scaffold <name> \
     --description "<description>" [--upstream openapi|custom] [--spec <path or URL>] \
-    [--persistence postgres|redis ...] [--auth credentials] [--no-release]
+    [--persistence postgres|redis ...] [--auth credentials|zitadel] [--no-release]
 ```
 
 It refuses to start unless `git status` is clean, untracked files included. Ask the user to
@@ -174,6 +181,17 @@ username and password. Shape three things to the upstream, and nothing in `mcp/a
 `guides/auth.md` in `packages/mcp-architecture` says which layer owns what, and how a request
 takes credentials of its own. Set `MCP_AUTH_ENCRYPTION_KEY` in the overlay's secrets.
 
+**Scaffolded with `--auth zitadel`**: the sign-in works as it is once the overlay sets
+`ZITADEL_BASE_URL`, `ZITADEL_CLIENT_ID` and, from a secret, `ZITADEL_JWT_SIGNING_KEY`.
+`mcp/auth/zitadel.py` calls `create_zitadel_oidc_proxy` with the salt `<name>-sign-in`: changing
+the salt or the signing key signs every user out. Pass `require_authorization_consent="remember"`
+there to show the consent page once per client instead of on every sign-in, and `extra_scopes`
+or `scopes` to ask for more scopes than the default; the identity scopes stay required whatever
+is passed. Set `ZITADEL_ORG_ID` only after checking that the id token carries
+`urn:zitadel:iam:user:resourceowner:id`, or every sign-in is refused. Without Postgres, the
+sign-ins are in memory, as `main.py` says; to keep them, add Postgres and a sign-in store as
+`--persistence postgres` writes it in `persistence/sign_in.py`.
+
 **Otherwise**, ask the user, in one round: who uses the MCP and how they sign in (Unique's Zitadel, another
 OIDC or OAuth provider, a static token for a machine client, or nobody because it stays local),
 and whether the upstream needs the signed-in user's own credentials or only the MCP's.
@@ -186,9 +204,9 @@ If it stays local, leave it: `run_server` keeps it on loopback. Otherwise write 
    (`.venv/lib/python3.14/site-packages/fastmcp/server/auth/`): `JWTVerifier`,
    `StaticTokenVerifier`, the introspection verifier, `OAuthProxy`, `OIDCProxy`, and the
    providers under `fastmcp.server.auth.providers`. For Zitadel, call
-   `mcp_auth.zitadel.create_zitadel_oidc_proxy` with `ZitadelSettings` from `mcp-configs`. The
-   scaffold does not add `mcp-auth`, so add it the way `kyckr-mcp` does, including
-   `COPY packages/mcp-auth` in the Dockerfile. `guides/auth.md` says which scopes are
+   `mcp_auth.zitadel.create_zitadel_oidc_proxy` with `ZitadelSettings` from `mcp-configs`. Only
+   `--auth zitadel` adds `mcp-auth`, so in an MCP scaffolded without it, add it the way
+   `kyckr-mcp` does, including `COPY packages/mcp-auth` in the Dockerfile. `guides/auth.md` says which scopes are
    required and how `ZITADEL_ORG_ID` is checked. If one of them does the job, pass it to
    `FastMCP(auth=...)` in `create_server` and write nothing else.
 2. **Our code in `mcp/auth/`.** Only what FastMCP and `mcp-auth` lack goes there, exported
