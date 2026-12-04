@@ -38,9 +38,7 @@ _logger = logging.getLogger(__name__)
 
 class IdTokenVerifier(TokenVerifier):
     """`verifier` plus, with `org_id`, a check that the user is in that org: no claim, no access.
-
-    `required_scopes` is the floor FastMCP checks on its own tokens, never on the id token.
-    """
+    `required_scopes` is what FastMCP checks on its own tokens, never on the id token."""
 
     _verifier: TokenVerifier
     _org_id: str | None
@@ -78,14 +76,8 @@ def create_zitadel_oidc_proxy(
     scopes: Sequence[str] | None = None,
     extra_scopes: Sequence[str] = (),
 ) -> OIDCProxy:
-    """Signs users in with Zitadel from `ZitadelSettings`.
-
-    The identity scopes are always asked for and required. `scopes` replaces the default scopes a
-    client may register and the proxy asks for, and `extra_scopes` adds to them. Neither is ever
-    required. With an org id, that org's scope is asked for and checked on the id token.
-    `encryption_salt` encrypts `client_storage` with a key derived from the JWT signing key; None
-    is only for a store that encrypts itself or a memory store.
-    """
+    """Signs users in with Zitadel from `ZitadelSettings`. The scopes, `encryption_salt` and consent
+    are described in packages/mcp-architecture/guides/auth.md."""
     secret = _client_secret(zitadel)
     store = client_storage
     assert encryption_salt != "", "encryption_salt is empty; pass None to leave the store as is"
