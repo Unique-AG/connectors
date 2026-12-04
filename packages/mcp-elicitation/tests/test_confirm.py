@@ -13,6 +13,7 @@ from tests.server import Era
 from tests.server import Mailbox
 from tests.server import answering
 from tests.server import build_server
+from tests.server import call_tool_with_form_answer
 from tests.server import returned
 
 
@@ -66,11 +67,9 @@ async def test_the_form_is_one_required_choice_without_a_default(era: Era) -> No
 )
 async def test_anything_but_an_explicit_agree_refuses(era: Era, answer: ElicitResult) -> None:
     mailbox = Mailbox()
-    handler, _ = answering(answer)
 
-    async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
-        with pytest.raises(ToolError, match="The rule was not deleted. The person was asked"):
-            await client.call_tool("delete_rule", {})
+    with pytest.raises(ToolError, match="The rule was not deleted. The person was asked"):
+        await call_tool_with_form_answer(mailbox, "delete_rule", answer, era)
 
     assert mailbox.deleted == []
 

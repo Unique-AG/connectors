@@ -5,14 +5,17 @@ from collections.abc import Callable
 from typing import Literal
 from typing import cast
 
+from fastmcp import Client
 from fastmcp import Context
 from fastmcp import FastMCP
 from fastmcp.client.client import CallToolResult
+from fastmcp.exceptions import ToolError
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.memory import MemoryStore
 from mcp.types import ElicitRequestFormParams
 from mcp.types import ElicitResult
 from mcp.types import InputRequiredResult
+from mcp.types import TextContent
 from mcp_configs import ElicitationSettings
 from pydantic import BaseModel
 from pydantic import Field
@@ -140,6 +143,49 @@ def answering(*contents: Content | ElicitResult) -> tuple[Handler, list[ElicitRe
         return ElicitResult(action="accept", content=answer)
 
     return handler, shown
+
+
+def _elicit_result(answer: Content | ElicitResult) -> ElicitResult:
+    if isinstance(answer, ElicitResult):
+        return answer
+    return ElicitResult(action="accept", content=answer)
+
+
+async def call_tool_with_form_answer(
+    mailbox: Mailbox, tool: str, answer: Content | ElicitResult, era: Era
+) -> object:
+    """Call `tool` with one form answer and return what the tool returned.
+
+    FastMCP 4.2's Client checks accepted form content against the schema and raises
+    `MCPError` before the server sees an invalid answer. MCP Hub can still send those
+    answers on 2026-07-28, so auto-era tests inject them as `input_responses`.
+    """
+    elicit = _elicit_result(answer)
+    if era == "legacy":
+        handler, _ = answering(elicit)
+        async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
+            return returned(await client.call_tool(tool, {}))
+    handler, _ = answering()
+    async with Client(build_server(mailbox), elicitation_handler=handler) as client:
+        asked = await client.session.call_tool(tool, {}, allow_input_required=True)
+        assert isinstance(asked, InputRequiredResult)
+        assert asked.input_requests is not None
+        [key] = asked.input_requests
+        raw = await client.session.call_tool(
+            tool,
+            {},
+            input_responses={key: elicit},
+            request_state=asked.request_state,
+            allow_input_required=True,
+        )
+        assert not isinstance(raw, InputRequiredResult)
+        if raw.is_error:
+            [block] = raw.content
+            assert isinstance(block, TextContent)
+            raise ToolError(block.text)
+        structured = cast("dict[str, object] | None", raw.structured_content)
+        assert structured is not None
+        return structured["result"]
 
 
 def returned(result: CallToolResult) -> object:
