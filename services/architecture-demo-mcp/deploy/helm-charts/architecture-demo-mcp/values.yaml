@@ -24,8 +24,7 @@ env:
 # - MCP_BASE_URL: the public https origin, matching routes.hostname
 # - ZITADEL_BASE_URL and ZITADEL_CLIENT_ID
 # - ZITADEL_ORG_ID, optional. Restricts sign-in to one organisation. The id token must carry
-#   urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused. Check the Zitadel
-#   application setting and one sign-in before you set it.
+#   urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
 # - REDIS_URL
 # - every secret in .env.example, e.g. UPSTREAM_API_KEY and ZITADEL_JWT_SIGNING_KEY, from a
 #   secret through envVars
