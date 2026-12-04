@@ -104,8 +104,12 @@ the tool goes ahead without a second question.
 
 | | Up to 2025-11-25 (MCP Hub today) | 2026-07-28 |
 |---|---|---|
-| How it asks | `elicitation/create` on the open `tools/call`, waited on for `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` | returns an `InputRequiredResult`; the client calls the tool again with the answer |
+| How it asks | `elicitation/create` on the open `tools/call` (Cursor IDE: on the GET stream), waited on for `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` | returns an `InputRequiredResult`; the client calls the tool again with the answer |
 | What `confirm` and `choose_*` return | the answer | `InputRequiredResult` on the first call, the answer on the call that brings it |
+
+Up to 2025-11-25 the question goes on the open `tools/call` stream, where MCP Hub links it to
+the chat it came from. Cursor IDE shows a question there only once that stream closes, so for
+Cursor (`cursor-vscode`) it goes on the GET stream instead.
 
 On 2026-07-28 an answer counts only for the same tool, arguments and signed-in user (the SDK
 binds the sealed state to them), only once, and only for the question the person saw: if the
