@@ -312,3 +312,18 @@ def test_run_turn_answers_once_and_reads_the_calls(monkeypatch: pytest.MonkeyPat
         "messages/tools",
     )
     assert turn.started_ns <= turn.ended_ns
+
+
+def test_a_run_where_nothing_ran_needs_a_person() -> None:
+    assert exit_code([Result("a", "tom", "skip")]) == run.NEEDS_HUMAN
+
+
+def test_a_copy_recipient_counts_as_a_recipient() -> None:
+    from scripts.qa.state import _recipients
+
+    message = {
+        "toRecipients": [{"emailAddress": {"address": "Anna@x"}}],
+        "ccRecipients": [{"emailAddress": {"address": "tom@x"}}],
+    }
+
+    assert _recipients(message) == ["anna@x", "tom@x"]

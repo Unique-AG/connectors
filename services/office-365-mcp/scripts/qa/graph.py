@@ -55,7 +55,7 @@ def find_messages(graph: httpx.Client, folder: str, tag: str) -> list[dict[str, 
             params={
                 "$top": str(_PAGE),
                 "$orderby": "lastModifiedDateTime desc",
-                "$select": "id,subject,body,toRecipients",
+                "$select": "id,subject,body,toRecipients,ccRecipients,bccRecipients",
             },
         )
     )

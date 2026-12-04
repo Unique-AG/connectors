@@ -65,14 +65,13 @@ class Asker:
 
 
 def openai_model(base_url: str, model: str, api_key: str) -> Model:
-    client = httpx.AsyncClient(
-        base_url=base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=120
-    )
-
     async def complete(messages: list[Message], tools: list[Message]) -> Message:
-        answer = await client.post(
-            "/chat/completions", json={"model": model, "messages": messages, "tools": tools}
-        )
+        async with httpx.AsyncClient(
+            base_url=base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=120
+        ) as client:
+            answer = await client.post(
+                "/chat/completions", json={"model": model, "messages": messages, "tools": tools}
+            )
         answer.raise_for_status()
         return answer.json()["choices"][0]["message"]
 
@@ -123,7 +122,11 @@ async def _call(client: Client[FastMCPTransport], asker: Asker, name: str, raw: 
 
 
 async def converse(
-    server: FastMCP[None], scenario: Scenario, model: Model, fixture: str | None
+    server: FastMCP[None],
+    scenario: Scenario,
+    model: Model,
+    fixture: str | None,
+    model_host: str | None = None,
 ) -> Run:
     interactions = (
         json.loads((HERE / "fixtures" / f"{fixture}.json").read_text()) if fixture else []
@@ -135,6 +138,8 @@ async def converse(
     ]
     turns: list[Turn] = []
     with respx.mock(assert_all_mocked=True, assert_all_called=False) as graph:
+        if model_host:
+            graph.route(host=model_host).pass_through()
         graph.route().mock(side_effect=replay)
         async with Client(FastMCPTransport(server), elicitation_handler=asker, mode="legacy") as c:
             tools = [function_of(tool) for tool in await c.list_tools()]
@@ -166,7 +171,9 @@ async def converse(
     return Run(tuple(turns))
 
 
-def evaluate(model: Model, chosen: Sequence[Scenario], samples: int) -> dict[str, Score]:
+def evaluate(
+    model: Model, chosen: Sequence[Scenario], samples: int, model_host: str | None = None
+) -> dict[str, Score]:
     server = build_server()
     totals: dict[str, Score] = {}
     with pytest.MonkeyPatch.context() as monkeypatch:
@@ -176,7 +183,7 @@ def evaluate(model: Model, chosen: Sequence[Scenario], samples: int) -> dict[str
             verdicts: list[Verdict] = []
             for _ in range(samples):
                 run = asyncio.run(
-                    converse(server, scenario, model, str(fixture) if fixture else None)
+                    converse(server, scenario, model, str(fixture) if fixture else None, model_host)
                 )
                 verdicts.append(grade(scenario.entry, run, resolved))
             totals[scenario.id] = score(verdicts)
@@ -235,7 +242,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         for s in scenarios()
         if "fixture" in s.entry and (not options.only or s.id in options.only)
     ]
-    head = evaluate(_from_env(), chosen, options.samples)
+    head = evaluate(
+        _from_env(), chosen, options.samples, httpx.URL(os.environ["L1_MODEL_URL"]).host
+    )
     if options.json:
         print(json.dumps({k: asdict(v) | {"hard": sorted(v.hard)} for k, v in head.items()}))
         return 0
@@ -248,7 +257,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     failed = False
     for scenario_id, total in head.items():
         verdict = gate(total, base.get(scenario_id))
-        failed |= verdict == "fail"
+        failed |= verdict in ("fail", "void")
         print(
             f"{verdict:4}  {scenario_id}  chain {total.chain}/{total.samples}  "
             f"outcome {total.outcome}/{total.samples}  {', '.join(sorted(total.hard))}"

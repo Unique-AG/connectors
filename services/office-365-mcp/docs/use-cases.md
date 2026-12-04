@@ -1560,6 +1560,7 @@ Ask your assistant: "Reply to the newest message from Tom: I can join on Friday.
 Then:
 
 - "Send it."
+- Say no when the assistant asks to approve.
 
 No test: assistant
 

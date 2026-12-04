@@ -63,7 +63,8 @@ def _delete_mail(tenant: Tenant, messages: list[dict[str, Any]], *recipients: st
 def _recipients(message: Mapping[str, Any]) -> list[str]:
     return sorted(
         str(recipient["emailAddress"]["address"]).lower()
-        for recipient in message.get("toRecipients", [])
+        for field in ("toRecipients", "ccRecipients", "bccRecipients")
+        for recipient in message.get(field) or []
     )
 
 
