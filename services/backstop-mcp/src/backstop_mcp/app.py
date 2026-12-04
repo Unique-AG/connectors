@@ -9,6 +9,7 @@ from mcp.server.transport_security import (
     RequestBodyLimitMiddleware,
 )
 from mcp_configs import RateLimitSettings, TracingSettings
+from mcp_elicitation import create_request_state_security
 from mcp_observability import (
     OPS_PATHS,
     RateLimitMiddleware,
@@ -37,6 +38,7 @@ from backstop_mcp.dependencies import (
     get_auth_provider,
     get_backstop_client_factory,
     get_database_config,
+    get_elicitation_settings,
     get_encryption_key,
     get_engine,
     get_logging_settings,
@@ -111,6 +113,7 @@ def create_app() -> Starlette:
         lifespan=lifespan,
         instructions=compose_instructions(INSTRUCTIONS, guidance),
         mask_error_details=True,
+        request_state_security=create_request_state_security(get_elicitation_settings()),
         # Redaction first, so the tool-call lines are redacted too. `setup_ops` appends metrics
         # inside them.
         middleware=[

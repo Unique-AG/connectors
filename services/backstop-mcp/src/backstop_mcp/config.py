@@ -409,26 +409,6 @@ class ActivityHistoryConfig(BaseSettings):
     gist_chars: int = Field(default=300, gt=0)
 
 
-class ResolutionConfig(BaseSettings):
-    """Tuning knobs for the shared ambiguity policy in `features/resolution.py`.
-
-    `elicit_timeout_seconds` bounds how long a tool waits for the user to pick between
-    candidates before degrading to the structured candidate list (policy step 4). It exists
-    because `ctx.elicit` has no deadline of its own: an unanswered prompt otherwise blocks the
-    tool until the *client* cancels the call, which discards the candidates already fetched and
-    returns nothing at all.
-
-    The server waits 2 minutes so a user who reads the candidates before picking is not cut
-    off. The Unique chat client can still cancel a tool call at 60 seconds, and then the
-    candidates are discarded. Configurable so the deadline can be matched per deployment
-    without a release.
-    """
-
-    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_prefix="RESOLUTION_")
-
-    elicit_timeout_seconds: float = Field(default=120.0, gt=0)
-
-
 class ProductInvestorsConfig(BaseSettings):
     """Tuning knobs for `get_product_investors`.
 

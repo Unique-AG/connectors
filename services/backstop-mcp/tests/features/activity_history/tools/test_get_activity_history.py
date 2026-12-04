@@ -16,6 +16,7 @@ import respx
 from pydantic import ValidationError
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.activity_history import (
     ActivityContinuationResponse,
     ActivityHistoryResolvedResponse,
@@ -149,6 +150,7 @@ class TestFirstCallByTrustedPartyId:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -223,6 +225,7 @@ class TestFirstCallByTrustedPartyId:
                 get_activity_history_query=make_get_activity_history_query(
                     client, ui_base_url="https://tenant.example.test"
                 ),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -267,6 +270,7 @@ class TestFirstCallBySearch:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -305,6 +309,7 @@ class TestFirstCallBySearch:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             PartyAmbiguousResponse,
         )
@@ -347,6 +352,7 @@ class TestFirstCallBySearch:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse | PartyAmbiguousResponse | NotFoundResponse,
         )
@@ -401,6 +407,7 @@ class TestFirstCallBySearch:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -455,6 +462,7 @@ class TestFirstCallBySearch:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -498,6 +506,7 @@ class TestResumedCall:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -550,6 +559,7 @@ class TestResumedCall:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -599,6 +609,7 @@ class TestResumedCall:
             resolve_party_query=make_resolve_party_query(client),
             activity_history=_SETTINGS,
             get_activity_history_query=make_get_activity_history_query(client),
+            elicitation=get_elicitation(),
         )
         first_payload = tool_payload(first_result)
 
@@ -625,6 +636,7 @@ class TestResumedCall:
             resolve_party_query=make_resolve_party_query(client),
             activity_history=_SETTINGS,
             get_activity_history_query=make_get_activity_history_query(client),
+            elicitation=get_elicitation(),
         )
         second_payload = tool_payload(second_result)
         second = tool_model(second_result, ActivityHistoryResolvedResponse)
@@ -759,6 +771,7 @@ class TestPartialFailurePropagates:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -801,6 +814,7 @@ class TestPartialFailurePropagates:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -835,6 +849,7 @@ class TestDocumentInclusion:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             ),
             ActivityHistoryResolvedResponse,
         )
@@ -865,6 +880,7 @@ class TestWireOmitsNone:
                 resolve_party_query=make_resolve_party_query(client),
                 activity_history=_SETTINGS,
                 get_activity_history_query=make_get_activity_history_query(client),
+                elicitation=get_elicitation(),
             )
         )
 

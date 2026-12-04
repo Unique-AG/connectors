@@ -15,12 +15,13 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import failure_level, trace_arguments
 from pydantic import BaseModel, Field
 
 from backstop_mcp.backstop_client import BackstopAuthError, BackstopRateLimitError
 from backstop_mcp.config import SearchConfig
-from backstop_mcp.dependencies import get_search_config
+from backstop_mcp.dependencies import get_elicitation, get_search_config
 from backstop_mcp.features.activity_history import (
     ENTITY_ACTIVITY_TYPES,
     MAX_RETRIEVABLE,
@@ -45,7 +46,7 @@ from backstop_mcp.features.party_resolver import (
     get_resolve_party_query_factory,
     unresolved_party_response,
 )
-from backstop_mcp.features.resolution import Resolved, elicit_if_ambiguous, input_required
+from backstop_mcp.features.resolution import Resolved, elicit_if_ambiguous
 from backstop_mcp.features.ui_links import (
     BuildEntityLinkUtil,
     activity_link_target,
@@ -334,6 +335,7 @@ async def search_activities(
     search_activities_query: SearchActivitiesQuery = Depends(get_search_activities_query_factory),
     build_entity_link_util: BuildEntityLinkUtil = Depends(get_build_entity_link_util_factory),
     search_config: SearchConfig = Depends(get_search_config),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetSearchActivitiesResponse | InputRequiredResult:
     """Search activities firm-wide or for one party: meetings, calls, notes, emails, documents.
 
@@ -404,8 +406,8 @@ async def search_activities(
         outcome = await resolve_party_query.run(
             search_type=search_type, party_id=party_id, search=search
         )
-        outcome = await elicit_if_ambiguous(ctx, outcome)
-        if input_required(outcome):
+        outcome = await elicit_if_ambiguous(ctx, elicitation, outcome)
+        if needs_answer(outcome):
             return outcome
         if not isinstance(outcome, Resolved):
             return unresolved_party_response(outcome)

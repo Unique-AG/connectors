@@ -7,7 +7,9 @@ the feature-owned providers without this one importing `features/` back.
 from functools import lru_cache
 
 from fastmcp.dependencies import Depends
-from mcp_configs import LoggingSettings
+from key_value.aio.stores.memory import MemoryStore
+from mcp_configs import ElicitationSettings, LoggingSettings
+from mcp_elicitation import Elicitation
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from backstop_mcp.backstop_client import (
@@ -24,7 +26,6 @@ from backstop_mcp.config import (
     DatabaseConfig,
     EncryptionConfig,
     ProductInvestorsConfig,
-    ResolutionConfig,
     SearchConfig,
     TenantGuidanceConfig,
 )
@@ -73,8 +74,15 @@ def get_activity_history_config() -> ActivityHistoryConfig:
 
 
 @lru_cache(maxsize=1)
-def get_resolution_config() -> ResolutionConfig:
-    return ResolutionConfig()
+def get_elicitation_settings() -> ElicitationSettings:
+    return ElicitationSettings()
+
+
+@lru_cache(maxsize=1)
+def get_elicitation() -> Elicitation:
+    # In memory: one replica, and without ELICITATION_REQUEST_STATE_KEYS only the process that
+    # asked can take a 2026-07-28 answer anyway.
+    return Elicitation(get_elicitation_settings(), store=MemoryStore())
 
 
 @lru_cache(maxsize=1)

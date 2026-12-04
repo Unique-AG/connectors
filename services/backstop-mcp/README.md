@@ -10,7 +10,8 @@ never as a shared service account. Failed logins are rate-limited per username
 (`AUTH_LOGIN_MAX_ATTEMPTS`) so the form can't be used to test credentials against Backstop.
 
 Tools resolve parties by name rather than by ID: "Northwind" is looked up against the live
-instance, and an ambiguous match asks the user to pick one.
+instance. An ambiguous match on a read asks the user to pick one; a write returns the matches so
+the assistant asks in chat.
 
 ## Documentation
 

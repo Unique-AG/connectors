@@ -1,4 +1,4 @@
-"""`delete_person`: format a confirmation prompt, then delete unless elicitation was declined."""
+"""`delete_person`: format a confirmation prompt, then delete only once it is confirmed."""
 
 import logging
 from collections.abc import AsyncGenerator
@@ -6,13 +6,12 @@ from collections.abc import AsyncGenerator
 import httpx
 import pytest
 import respx
-from fastmcp import Context
 from fastmcp.exceptions import ToolError
-from fastmcp.server.elicitation import AcceptedElicitation
+from mcp_elicitation import NotConfirmedError
 from pydantic import TypeAdapter
 
 from backstop_mcp.backstop_client import BackstopClient
-from backstop_mcp.features.elicitation_utils import DELETE, KEEP, DeletionChoice
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.org_people_writes import (
     DeletedPersonResponse,
     DeletePartyWithLocationsCommand,
@@ -23,12 +22,12 @@ from backstop_mcp.features.org_people_writes import (
 from backstop_mcp.features.org_people_writes.tools.delete_person import delete_person
 from backstop_mcp.server.tools import TOOLS
 from tests.features.party_resolver.helpers import (
-    FakeContext,
-    as_context,
-    ctx_accept,
     ctx_cancel,
+    ctx_confirm,
     ctx_decline,
+    ctx_keep,
     ctx_no_elicitation_capability,
+    ctx_skip_confirmation,
     make_resolve_party_query,
 )
 from tests.helpers import BASE_URL, client_factory, credential
@@ -92,42 +91,47 @@ def _mock_cascade() -> tuple[respx.Route, respx.Route, respx.Route, respx.Route]
     return preview, loc_1, loc_2, party
 
 
-def ctx_capture(prompts: list[str]) -> Context:
-    """Accepts the delete, recording the prompt the user was shown."""
-
-    async def elicit(*, message: str, response_type: object) -> AcceptedElicitation[object]:
-        _ = response_type
-        prompts.append(message)
-        return AcceptedElicitation(data=DeletionChoice(choice=DELETE))
-
-    return as_context(FakeContext(elicit))
-
-
 class TestDeletePerson:
     def test_is_registered(self) -> None:
         assert delete_person in TOOLS
 
     @respx.mock
-    async def test_deletes_when_the_client_cannot_elicit(self, client: BackstopClient) -> None:
-        preview, loc_1, loc_2, party = _mock_cascade()
+    async def test_refuses_when_the_client_cannot_ask(self, client: BackstopClient) -> None:
+        _preview, loc_1, loc_2, party = _mock_cascade()
 
-        result = tool_model(
+        with pytest.raises(NotConfirmedError) as raised:
             await delete_person(
                 ctx_no_elicitation_capability(),
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
+            )
+
+        assert raised.value.result.reason == "unavailable"
+        assert str(raised.value).startswith("The person was not deleted.")
+        assert loc_1.call_count == 0
+        assert loc_2.call_count == 0
+        assert party.call_count == 0
+
+    @respx.mock
+    async def test_deletes_without_asking_when_the_call_skips_confirmation(
+        self, client: BackstopClient
+    ) -> None:
+        _preview, _loc_1, _loc_2, party = _mock_cascade()
+
+        result = tool_model(
+            await delete_person(
+                ctx_skip_confirmation(),
+                person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
+                resolve_party_query=make_resolve_party_query(client),
+                delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedPersonResponse,
         )
 
         assert result.id == _ID
-        assert result.resource_type == "people"
-        assert result.permanent is True
-        assert result.deleted_location_ids == (_LOC_1, _LOC_2)
-        assert preview.call_count == 1
-        assert loc_1.call_count == 1
-        assert loc_2.call_count == 1
         assert party.call_count == 1
 
     @respx.mock
@@ -139,10 +143,11 @@ class TestDeletePerson:
 
         result = tool_model(
             await delete_person(
-                ctx_capture(prompts),
+                ctx_confirm(prompts),
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedPersonResponse,
         )
@@ -163,10 +168,11 @@ class TestDeletePerson:
 
         with pytest.raises(ToolError, match="not confirmed"):
             await delete_person(
-                ctx_accept(DeletionChoice(choice=KEEP)),
+                ctx_keep(),
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
         assert preview.call_count == 1
@@ -184,6 +190,7 @@ class TestDeletePerson:
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
         assert loc_1.call_count == 0
@@ -198,17 +205,18 @@ class TestDeletePerson:
 
         with caplog.at_level(logging.INFO):
             await delete_person(
-                ctx_no_elicitation_capability(),
+                ctx_confirm(),
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
         [record] = [r for r in caplog.records if r.getMessage() == "Deleted party"]
         assert record.levelno == logging.WARNING
 
     @respx.mock
-    async def test_a_declined_delete_logs_one_info_sentence(
+    async def test_a_declined_delete_logs_the_refusal(
         self, client: BackstopClient, caplog: pytest.LogCaptureFixture
     ) -> None:
         _mock_cascade()
@@ -219,11 +227,12 @@ class TestDeletePerson:
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
-        [record] = [r for r in caplog.records if r.getMessage() == "Person deletion not confirmed"]
+        [record] = [r for r in caplog.records if r.getMessage() == "Confirmation not given"]
         assert record.levelno == logging.INFO
-        assert record.__dict__["party_id"] == _ID
+        assert record.__dict__["reason"] == "declined"
         assert [r for r in caplog.records if r.getMessage() == "Deleted party"] == []
 
     @respx.mock
@@ -232,10 +241,11 @@ class TestDeletePerson:
 
         result = tool_model(
             await delete_person(
-                ctx_accept(DeletionChoice(choice=DELETE)),
+                ctx_confirm(),
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedPersonResponse,
         )
@@ -253,10 +263,11 @@ class TestDeletePerson:
                 person=_PERSON.validate_python({"search_type": "people", "party_id": _ID}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             )
 
-        assert "Nothing was deleted" in str(raised.value)
-        assert "Do not retry unless the user asks again" in str(raised.value)
+        assert str(raised.value).startswith("The person was not deleted.")
+        assert "Do not call this tool again" in str(raised.value)
         assert preview.call_count == 1
         assert loc_1.call_count == 0
         assert loc_2.call_count == 0
@@ -286,10 +297,11 @@ class TestDeletePerson:
 
         result = tool_model(
             await delete_person(
-                ctx_no_elicitation_capability(),
+                ctx_confirm(),
                 person=_PERSON.validate_python({"search_type": "contacts", "party_id": contact_id}),
                 resolve_party_query=make_resolve_party_query(client),
                 delete_party_with_locations_command=make_command(client),
+                elicitation=get_elicitation(),
             ),
             DeletedPersonResponse,
         )

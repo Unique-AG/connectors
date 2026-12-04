@@ -492,14 +492,16 @@ are absent, not for keys that are null. Custom-field writes send `"value": null`
 dropping the key posts a record with nothing to write, and Backstop still echoes the
 definition id back, so the fold above would have reported `applied` for a no-op.
 
-**Elicitation is a capability, then a fetch.** Gate on
-`client_supports_elicitation` before building a prompt: `elicit_entity_deletion`
-takes a callback so a tool does not GET a preview for a prompt that will never be
-shown. It returns `CONFIRMED`, `DECLINED` (declined, cancelled, timed out, or the
-prompt failed), or `NOT_AVAILABLE` when the client never advertised the capability
-— that last one still deletes. `ctx.elicit` carries `related_request_id`, so the
-form rides the originating call's stream. Every wait is bounded by
-`RESOLUTION_ELICIT_TIMEOUT_SECONDS`. Do not wait on `elicit_if_ambiguous` before a
+**Ask through `mcp_elicitation`, never `ctx.elicit`.** `packages/mcp-elicitation` owns the
+UN-27224 confirmation protocol and both protocol eras. A hard delete calls
+`confirm_hard_delete`, carries `meta=ASKS_CONFIRMATION`, and deletes only on `Confirmed`: a
+client that cannot ask gets a refusal, and a call with `skip-confirmation` deletes without
+asking. Only a tool asks: it injects `Elicitation` with `Depends(get_elicitation)` and passes it
+to any helper that asks. Name disambiguation on a read goes through `elicit_if_ambiguous`, which
+maps every `NeedsChoice` back to the candidate list. A write never asks: it returns the candidate list, so
+the model asks in chat and the client's approval of the write is the only prompt. Nothing may change before the question: on 2026-07-28 the tool runs
+again from the top with the answer. Every wait is bounded by
+`ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`. Do not wait on `elicit_if_ambiguous` before a
 delete confirm — return the candidate list.
 
 **Do not premature-optimize a small catalog.** A linear scan of ~200 time zones is fine.

@@ -34,13 +34,14 @@ between them.
 ### Behaviour
 
 - Name or email lookups that match several records ask the user to pick, or return the candidates.
+  A write tool always returns the candidates, so the assistant asks in chat.
   See [Architecture: Party resolution](./architecture.md#Party-resolution).
 - Firm-wide searches return one page at a time with a cursor, and can filter on location, title,
   company, and custom fields.
 - Current versus former employment is derived from Backstop's relationship records, including firms
   that record a departure as its own relationship type
   ([configurable](../operator/configuration.md#Departed-Contact-Detection)).
-- Deletes are permanent and ask the user to confirm when the client supports it.
+- Deletes are permanent and ask the user to confirm. A client that cannot ask cannot delete.
 
 Code: [`org_people`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/features/org_people),
 [`org_people_writes`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/features/org_people_writes),
@@ -187,8 +188,8 @@ Code: [`ui_links`](https://github.com/Unique-AG/connectors/tree/main/services/ba
 
 - **Every call runs as the user.** Two users can get different answers to the same question, and
   records they create are authored by them.
-- **Deletes are permanent** and take one record id per call. When the client supports it, the user
-  sees the record and confirms first. The tools tell the assistant to refuse bulk or
+- **Deletes are permanent** and take one record id per call. The user sees the record and confirms
+  first; a client that cannot ask the user cannot delete. The tools tell the assistant to refuse bulk or
   search-then-delete sweeps.
 - **Creates are not idempotent.** Repeating a create makes a second record.
 - Write tools are annotated as destructive, so MCP clients that honour the hint ask before running
