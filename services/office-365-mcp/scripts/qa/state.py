@@ -73,10 +73,12 @@ def reply_to_the_second_message_was_sent(tenant: Tenant) -> list[str]:
     sent, drafts = _mail_of_run(tenant)
     problems = _one(sent, "sent reply with the run id")
     problems += [f"{len(drafts)} drafts with the run id are left"] if drafts else []
+    newest = graph.newest_from(tenant.graph_of(tenant.persona), tenant.people["tom"], 2)
+    second = newest[1].get("conversationId") if len(newest) == 2 else None
     problems += [
-        "the sent message is not a reply"
+        "the sent message is no reply to the second message from Tom"
         for message in sent
-        if not str(message.get("subject", "")).upper().startswith("RE:")
+        if second is None or message.get("conversationId") != second
     ]
     _delete_mail(tenant, [*sent, *drafts], "tom")
     return problems

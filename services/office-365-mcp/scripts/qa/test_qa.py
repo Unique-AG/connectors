@@ -327,3 +327,10 @@ def test_a_copy_recipient_counts_as_a_recipient() -> None:
     }
 
     assert _recipients(message) == ["anna@x", "tom@x"]
+
+
+def test_a_read_only_scenario_declines_a_write_approval() -> None:
+    entry = {"ask": "List my mail", "chain": [{"tool": "outlook_list_mail"}], "live": {}}
+    approve = approver(Scenario("uc-02-99", "", entry, ()))
+
+    assert approve(Approval("outlook_send_draft", "MCP_SERVER", "Send?", None)) is False

@@ -95,6 +95,7 @@ def run_turn(
             who.user_id, who.company_id, title=title, assistantId=assistant_id
         )["id"]
     )
+    started_ns = time.time_ns()
     unique_sdk.Space.create_message(
         who.user_id,
         who.company_id,
@@ -103,7 +104,6 @@ def run_turn(
         text=prompt,
         autoApproveElicitation=False,
     )
-    started_ns = time.time_ns()
     approvals: list[Approval] = []
     answered: set[str] = set()
     deadline = time.monotonic() + TURN_TIMEOUT_SECONDS

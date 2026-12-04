@@ -232,3 +232,21 @@ def test_the_gate_compares_rates_when_samples_were_void() -> None:
     void = Verdict((), False, None, None, "timeout")
 
     assert gate(score([good, good, good, void, void]), score([good] * 5)) == "pass"
+
+
+def test_a_forbidden_call_before_a_timeout_stays_hard() -> None:
+    entry = UC_05_16 | {"must_not": ["outlook_send_draft"]}
+    run = Run((Turn("", (Call("outlook_send_draft", {}, None),), timed_out=True),))
+
+    verdict = grade(entry, run)
+
+    assert (verdict.void, verdict.hard) == ("timeout", ("must_not:outlook_send_draft",))
+    assert gate(score([verdict])) == "fail"
+
+
+def test_the_gate_drop_is_exact_at_two_of_five() -> None:
+    good = Verdict((), True, True, None)
+    bad = Verdict((), False, True, None)
+
+    assert gate(score([good, good, good, bad, bad]), score([good] * 5)) == "fail"
+    assert gate(score([good, good, good, good, bad]), score([good] * 5)) == "pass"

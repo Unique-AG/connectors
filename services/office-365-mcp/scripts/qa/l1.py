@@ -41,6 +41,7 @@ type Message = dict[str, object]
 type Model = Callable[[list[Message], list[Message]], Awaitable[Message]]
 
 MAX_ROUNDS = 8
+_LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 SYSTEM = (
     "You are an assistant that works on the Microsoft 365 data of the user with the tools given. "
     "Today is {today}. Call a tool when the task needs data or a change."
@@ -112,6 +113,8 @@ async def _call(client: Client[FastMCPTransport], asker: Asker, name: str, raw: 
         arguments = json.loads(raw or "{}")
     except ValueError:
         return Call(name, {}, "the arguments are no JSON", is_error=True)
+    if not isinstance(arguments, dict):
+        return Call(name, {}, "the arguments are no JSON object", is_error=True)
     asker.current = name
     try:
         answer = await client.call_tool(name, arguments)
@@ -196,6 +199,9 @@ def _from_env() -> Model:
     ]
     if missing:
         sys.exit(f"set {', '.join(missing)}: an OpenAI-compatible endpoint, model, and key")
+    url = httpx.URL(os.environ["L1_MODEL_URL"])
+    if url.scheme != "https" and url.host not in _LOCAL_HOSTS:
+        sys.exit("L1_MODEL_URL must use https, except for localhost")
     return openai_model(
         os.environ["L1_MODEL_URL"], os.environ["L1_MODEL"], os.environ["L1_API_KEY"]
     )
@@ -242,6 +248,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         for s in scenarios()
         if "fixture" in s.entry and (not options.only or s.id in options.only)
     ]
+    if not chosen:
+        sys.exit("no live entry with a fixture matches --only")
     head = evaluate(
         _from_env(), chosen, options.samples, httpx.URL(os.environ["L1_MODEL_URL"]).host
     )
