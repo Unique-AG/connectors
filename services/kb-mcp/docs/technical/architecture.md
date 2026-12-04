@@ -21,7 +21,7 @@ flowchart LR
 
 | Component | Purpose |
 |---|---|
-| MCP server (FastMCP, via `unique-mcp`) | Exposes `/mcp` (HTTP MCP) and `/probe`; owns the OAuth-proxy flow and tool routing |
+| MCP server (FastMCP, via `unique-mcp`) | Exposes `/mcp` (HTTP MCP) and `/probe`; tool routing. `kb_mcp.auth.build_auth` builds the OAuth proxy with `mcp-auth` |
 | Zitadel | OIDC identity provider; `kb-mcp` registers as a public PKCE client, no client secret |
 | Unique API | Source of truth for knowledge-base search, the content tree, and file content, called live via `unique-toolkit` on every tool invocation |
 | Postgres | Durable storage for OAuth-proxy state only; never holds knowledge-base data |
