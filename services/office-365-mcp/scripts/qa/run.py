@@ -244,13 +244,15 @@ def run_sample(
         chat_id = turn.chat_id
         if turn.timed_out:
             break
-    calls = loki.settled_calls(chat_turns[0].started_ns, chat_turns[-1].ended_ns + _WINDOW_NS)
-    turns = graded_turns(chat_turns, calls, identity.subject)
     verify = scenario.live.get("verify")
-    problems = []
-    if isinstance(verify, str):
-        tenant = Tenant(config.people, scenario.persona, run, graph.client_for, keep)
-        problems = VERIFIERS[verify](tenant)
+    problems: list[str] = []
+    try:
+        calls = loki.settled_calls(chat_turns[0].started_ns, chat_turns[-1].ended_ns + _WINDOW_NS)
+        turns = graded_turns(chat_turns, calls, identity.subject)
+    finally:
+        if isinstance(verify, str):
+            tenant = Tenant(config.people, scenario.persona, run, graph.client_for, keep)
+            problems = VERIFIERS[verify](tenant)
     question = scenario.live.get("judge")
     judged = (
         judge(str(question), scenario.asks[-1], turns[-1].text)

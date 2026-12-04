@@ -414,7 +414,8 @@ def _live_problems(entry: Mapping[str, object]) -> list[str]:
     live = _object(entry["live"])
     asks = _texts(live.get("asks", []))
     answer = _object(live.get("answer", {}))
-    turns = [int(cast("int", _object(step).get("turn", 1))) for step in _list(entry["chain"])]
+    raw_turns = [_object(step).get("turn", 1) for step in _list(entry["chain"])]
+    turns = [turn if type(turn) is int else 0 for turn in raw_turns]
     tools = {name for step in _list(entry["chain"]) for name in _step_tools(_object(step))}
     verify = live.get("verify")
     rules = [
