@@ -414,7 +414,8 @@ The deployment does not know your Backstop web address. An administrator sets it
 
 No. Backstop has no recycle bin. The delete tools show the record and ask the user to confirm first.
 When the assistant cannot ask, nothing is deleted, unless it already asked the user itself and says
-so, as Unique's MCP Hub does.
+so, as Unique's MCP Hub does. The server trusts that signal and does not check it, so asking the user
+is then the assistant's responsibility.
 
 ### Why was a record created twice?
 
