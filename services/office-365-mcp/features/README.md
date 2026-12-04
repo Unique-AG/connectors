@@ -76,11 +76,12 @@ Each entry has these keys:
 | `provenance` | `observed` when the chain is a pattern in the prod logs. `drafted` when it comes from the tool descriptions. |
 | `evidence` | What the logs show. A drafted chain keeps it when the logs show only a part of the chain. |
 | `asks_user` | True when a tool in the chain asks the user to approve. |
-| `chain` | The steps, in order. A step has `tool`, or `any_of` for a choice. It can have `optional`, `repeat: many`, `args`, and `uses`. |
+| `chain` | The steps, in order. A step has `tool`, or `any_of` for a choice. It can have `optional`, `repeat: many`, `args`, `uses`, and `turn`. |
 | `must_not` | Tools that the assistant must not call. |
 | `tests` | The pytest tests that prove the scenario. See "Testing a scenario". |
 | `no_test` | The reason why no test can prove the scenario. See "Testing a scenario". |
 | `note` | An extra fact or an open point. |
+| `live` | Puts the scenario in the live eval set. See "Live evals". |
 
 The status:
 
@@ -527,3 +528,44 @@ where the behaviour looks wrong, there is no scenario. These questions need an o
   happened?
 - Three of the four validation failures since 2026-10-14 were `outlook_search_mail`: a folder given as
   an argument and an empty sender. Does the tool schema or the description need a change (UN-27222)?
+
+## Live evals
+
+`scripts/qa/run.py` sends the ask of each entry with `live` to the QA chat as a dogfood tester. It
+reads the tool calls from the office-365-mcp log on QA, and grades the run against the entry. See
+`scripts/qa/README.md` for the commands.
+
+`live` has these keys. All of them are optional, so `live: {}` is a valid value.
+
+| Key | Meaning |
+| --- | --- |
+| `asks` | The follow-up messages of Mia, in order. The runner sends them in the same chat after `ask`. |
+| `answer` | `has` is a list of texts that the last answer must contain. `never` is a list of texts that it must not contain. Each text is in the seed corpus. |
+| `verify` | The name of a function in `scripts/qa/state.py`. It examines the tenant after the run and deletes what the run made. A scenario that writes must have it. |
+| `judge` | One question with the answer yes or no, about the answer of the assistant. Only an entry with `no_test` of the kind `assistant` has it. |
+| `persona` | `mia`, `anna`, or `tom`. The default is `mia`. |
+| `samples` | How many times the runner sends the scenario, from 1 to 10. The default is 3. |
+
+A step has `turn: N` when the assistant must call its tool after the follow-up ask N - 1. The
+default is 1. The steps of a chain go in turn order, and each ask has a step.
+
+Put `{run}` in an ask that makes an item. The runner replaces it with the run id, and the `verify`
+function finds the item by that id.
+
+The grader gives a hard failure when:
+
+- the assistant calls a tool of `must_not`;
+- the assistant calls the tool of a step before the turn of that step;
+- a step with `approval` gets no approval question, or a step with `approval: "silent"` gets one;
+- a tool returns an error;
+- the `verify` function finds a problem.
+
+The grader also counts, for each sample, if the chain occurs in order, if the answer has the
+`answer` texts, and if the judge says yes. A wrong chain with a correct answer is "chain disputed".
+Then a person corrects the chain or the tool description.
+
+The log on QA has the tool names and the argument names, but no values. Thus a live run cannot
+examine a `uses` value. `scripts/qa/l1.py` runs the same entries in-process, and examines the values.
+
+A Gherkin scenario with follow-up asks keeps one `When` step. Each follow-up is an `And` step after
+it.

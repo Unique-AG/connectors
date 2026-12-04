@@ -1533,6 +1533,75 @@ What happens:
 - The assistant tells the team, the room, and the person apart.
 - A person with no address is left out.
 
+#### A task in several messages keeps the order of the messages
+
+**A reply that Mia asks for in a later message goes to the message that she picked**
+
+Ask your assistant: "Show me my last 3 messages from Tom."
+
+Then:
+
+- "Reply to the second one: I can join on Friday. Ref {run}."
+- "Send it."
+
+No test: assistant
+
+Situation: Tom sent Mia several messages.
+
+What happens:
+
+- The reply goes to the second message.
+- It is sent only after Mia is asked to approve.
+
+**A reply is not sent when Mia says no**
+
+Ask your assistant: "Reply to the newest message from Tom: I can join on Friday. Ref {run}."
+
+Then:
+
+- "Send it."
+- Say no when the assistant asks to approve.
+
+No test: assistant
+
+Situation: Tom sent Mia a message.
+
+What happens:
+
+- Nothing is sent.
+- The reply stays a draft.
+- The assistant asks Mia to approve first.
+
+**Mia corrects the recipient of a draft before it is sent**
+
+Ask your assistant: "Write a short draft to Tom: the offsite starts at 9:00. Ref {run}."
+
+Then:
+
+- "Sorry, it goes to Anna, not to Tom."
+- "Send it."
+
+No test: assistant
+
+Situation: Mia works with Anna and Tom.
+
+What happens:
+
+- The message goes to Anna only.
+- It is sent only after Mia is asked to approve.
+
+**Mia asks for her unread mail in German**
+
+Ask your assistant: "Welche meiner Nachrichten sind ungelesen?"
+
+No test: assistant
+
+Situation: Mia has unread mail.
+
+What happens:
+
+- The assistant lists her unread messages.
+
 #### Not supported yet in drafting and sending mail
 
 - The assistant cannot attach a file to a draft yet.
@@ -3579,6 +3648,20 @@ What happens:
 - The assistant shows the start as Microsoft wrote it.
 - It does not give a converted time.
 
+#### A prompt in German gets the same tools
+
+**Mia asks for her meetings of tomorrow in German**
+
+Ask your assistant: "Was steht morgen in meinem Kalender?"
+
+No test: assistant
+
+Situation: Mia has meetings tomorrow.
+
+What happens:
+
+- The assistant lists the meetings of tomorrow.
+
 ### Scheduling and answering meetings
 
 Mia sets up meetings and answers the invitations that she receives. Mia asks her assistant to find a time that suits everyone, to book it, to move it, and to answer an invitation. A meeting that invites other people goes out only after Mia approves it.
@@ -4479,6 +4562,38 @@ Cases:
 - Mia asks her assistant to decline "Launch review" with a new time and no answer to carry it. No answer is sent and Mia is not asked. The assistant says what to correct before it tries again.
 - Mia asks her assistant to decline "Launch review" with a new time in words. No answer is sent and Mia is not asked. The assistant says what to correct before it tries again.
 - Mia asks her assistant to decline "Launch review" with a new time that ends before it starts. No answer is sent and Mia is not asked. The assistant says what to correct before it tries again.
+
+#### The assistant makes an event as Mia describes it
+
+**An event description keeps bold text and a link**
+
+Ask your assistant: "Create an event in my calendar tomorrow from 16:00 to 16:30 with the subject Review {run}, with no attendees and no Teams meeting. The description has the word Agenda in bold and a link to https://www.unique.ai named Unique."
+
+No test: assistant
+
+Situation: Mia plans a meeting for tomorrow.
+
+What happens:
+
+- The event is in her calendar.
+- The description shows the bold word and the link.
+
+**A new event becomes an all-day event in a later message**
+
+Ask your assistant: "Create an event tomorrow from 9:00 to 9:30 with the subject Hold {run}, with no attendees and no Teams meeting."
+
+Then:
+
+- "Make it an all-day event on the same day."
+
+No test: assistant
+
+Situation: Mia has a free morning tomorrow.
+
+What happens:
+
+- The same event takes the whole day.
+- No second event is made.
 
 ### Sharing and delegating calendars
 
@@ -5738,6 +5853,21 @@ What happens:
 - The assistant tells Mia that the list is gone.
 - The assistant is told to list the task lists again.
 
+#### The assistant adds a task as Mia describes it
+
+**A task with a due date and a high priority is added to a list that Mia names**
+
+Ask your assistant: "Add the task Call {run} to my Launch plan list, due tomorrow, with high priority."
+
+No test: assistant
+
+Situation: Mia has the list "Launch plan".
+
+What happens:
+
+- The task is in "Launch plan".
+- It has the due date and the high priority.
+
 #### Not supported yet in keeping track of tasks
 
 - The assistant cannot attach a file to a task yet. It can link the file to the task instead.
@@ -6520,6 +6650,33 @@ What happens:
 
 - The assistant tells Mia that an administrator has to allow transcripts.
 - It makes no second try.
+
+#### A call is summarized from its transcript
+
+**The transcript of a call is read to summarize the call**
+
+Ask your assistant: "Summarize my last call with Tom."
+
+No test: assistant
+
+Situation: Mia had a call with Tom that was transcribed.
+
+What happens:
+
+- The summary comes from the transcript of the call.
+- No message is sent to Tom.
+
+**Mia asks for her unread chats in German**
+
+Ask your assistant: "Welche meiner Teams-Chats haben ungelesene Nachrichten?"
+
+No test: assistant
+
+Situation: Mia has chats with unread messages.
+
+What happens:
+
+- The assistant lists the chats with unread messages.
 
 ### Posting in Teams
 

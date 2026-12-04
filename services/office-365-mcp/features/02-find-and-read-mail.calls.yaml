@@ -66,6 +66,7 @@ uc-02-04:
   chain:
     - tool: outlook_list_mail
       args: {flagged: true}
+  live: {}
 
 uc-02-05:
   status: working
@@ -135,6 +136,7 @@ uc-02-09:
       repeat: many
       uses: {uri: uri of the last message of the thread}
   note: the thread gives only the first 255 characters of each message
+  live: {}
 
 uc-02-10:
   status: working
@@ -180,6 +182,7 @@ uc-02-13:
     - tool: outlook_list_mail
       args: {unread_only: true, limit: 5}
   note: the count is unread_items of the folder, not the number of rows listed
+  live: {}
 
 uc-02-14:
   status: working
@@ -195,6 +198,8 @@ uc-02-14:
       args: {limit: 1}
       uses: {from_address: address of the person}
   note: outlook_search_mail does not return newest first, and outlook_list_mail takes an address and not a name
+  live:
+    answer: {has: [travel costs]}
 
 uc-02-16:
   status: working
@@ -456,6 +461,7 @@ uc-02-21:
     or a person, and a filter alone cannot start one, so use outlook_list_mail, which orders by
     receipt. The search step is the refused call. An assistant that starts with the list also meets
     the scenario.
+  live: {}
 
 uc-02-22:
   status: working
@@ -704,6 +710,8 @@ uc-02-35:
     so the assistant picks the newest row itself. The topic filter is the point of the scenario: a
     newer message from Anna on another topic must not win. tools/outlook_list_mail.py:82 lists newest
     first for one sender and cannot filter by topic, unlike uc-02-14. The two optional steps are the second route that the logs show.
+  live:
+    answer: {has: [travel costs]}
 
 uc-02-36:
   status: working
@@ -727,6 +735,7 @@ uc-02-36:
     Expected behaviour from tools/outlook_list_mail.py:93-96 and :117-121, `folder` takes only a
     well-known name such as inbox, and a folder that Mia made is addressed with `folder_ref`, the
     handle that outlook_browse_folders reported in `uri`. A folder name is not a handle.
+  live: {}
 
 uc-02-37:
   status: working
@@ -822,6 +831,7 @@ uc-02-43:
   chain:
     - tool: outlook_list_mail
   note: "shared/mail.py:180-183: a message with no flag object gives a null flag."
+  live: {}
 
 uc-02-44:
   status: working
@@ -833,6 +843,7 @@ uc-02-44:
   chain:
     - any_of: [outlook_search_mail, outlook_list_mail]
   note: "tools/outlook_list_mail.py:322-324 and tools/outlook_search_mail.py:232-235: the listing keeps the messages of the stated importance. The search adds the term importance to its words, and it writes the importance normal as medium."
+  live: {}
 
 uc-02-45:
   status: working
@@ -923,6 +934,7 @@ uc-02-51:
     - tool: outlook_read_mail
       uses: {uri: uri of the message from the listing}
   note: "tools/outlook_read_mail.py:224-234: a message with no body gives no text, and neither flag of the body is set."
+  live: {}
 
 uc-02-52:
   status: working

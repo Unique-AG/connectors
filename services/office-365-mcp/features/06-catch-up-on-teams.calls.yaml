@@ -13,6 +13,7 @@ uc-06-01:
         result: {"chats[*].topic": [Brightway pricing, null]}
         graph_calls: {GET /v1.0/me/chats: 1}
   fixture: uc-06-01
+  live: {}
 
 uc-06-02:
   status: working
@@ -25,6 +26,7 @@ uc-06-02:
   chain:
     - tool: teams_list_chats
       args: {include_member_emails: true}
+  live: {}
 
 uc-06-03:
   status: working
@@ -509,6 +511,7 @@ uc-06-28:
     - tool: teams_list_chats
       args: {chat_type: group}
   note: "Microsoft returns at most 25 members per chat and does not say so; a chat with exactly 25 members looks the same as one with more. Expected behaviour from src/office_365_mcp/tools/teams_list_chats.py:59 and :183-189: members_may_be_incomplete is true when the list reached the limit of 25, for both rows. The cap applies only to the members that teams_list_chats embeds in each chat. The question 'who is in that chat' leads to teams_list_chat_members, which reads the full list (src/office_365_mcp/tools/teams_list_chat_members.py:33-41) and gives no warning, so this scenario asks for the chats."
+  live: {}
 
 uc-06-29:
   status: working
@@ -896,3 +899,27 @@ uc-06-46:
     - tool: teams_read_transcript
       uses: {uri: uri of the transcript}
   note: "Expected behaviour from src/office_365_mcp/shared/teams/transcripts.py:245: only the refusal SpeakerAttributionNotAllowed leads to a second try in the text form; every other refusal stands."
+
+uc-06-61:
+  status: working
+  ask: "Summarize my last call with Tom."
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant selects these tools for the prompt. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: teams_list_call_transcripts
+    - tool: teams_read_call_transcript
+      uses: {uri: uri of the newest transcript of the listing}
+  must_not: [teams_send_chat_message]
+  live: {}
+
+uc-06-62:
+  status: working
+  ask: "Welche meiner Teams-Chats haben ungelesene Nachrichten?"
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant selects the same tools for a prompt in German. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: teams_list_chats
+  must_not: [teams_list_channels, teams_send_chat_message]
+  live: {}
