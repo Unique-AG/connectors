@@ -1,4 +1,6 @@
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
+from key_value.aio.stores.memory import MemoryStore
+from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
@@ -6,6 +8,7 @@ from pydantic import SecretStr
 import pytest
 
 from architecture_demo_mcp.mcp import create_auth
+from architecture_demo_mcp.mcp.auth import zitadel as zitadel_auth
 from architecture_demo_mcp.persistence import StoreSettings
 
 ISSUER = "https://zitadel.example.com"
@@ -79,3 +82,33 @@ def test_create_auth_asks_zitadel_for_a_refresh_token_without_requiring_one(
     assert "offline_access" in auth._extra_authorize_params["scope"].split()
     assert "offline_access" in registration.valid_scopes
     assert "offline_access" not in auth.required_scopes
+
+
+@pytest.mark.usefixtures("zitadel_discovery")
+async def test_the_sign_in_state_stays_readable_under_the_salt_it_was_written_with(
+    server_settings: ServerSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signing_key = "k" * 32
+    at_rest = MemoryStore()
+    monkeypatch.setattr(zitadel_auth, "sign_in_store", lambda _: at_rest)
+    written_before = FernetEncryptionWrapper(
+        key_value=at_rest,
+        source_material=signing_key,
+        salt="architecture-demo-mcp-sign-in",
+        raise_on_decryption_error=False,
+    )
+    await written_before.put("client-1", {"token": "plain-token"}, collection="clients")
+    zitadel = ZitadelSettings(
+        base_url=AnyHttpUrl(ISSUER),
+        client_id="architecture-demo",
+        jwt_signing_key=SecretStr(signing_key),
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+    auth = create_auth(zitadel=zitadel, server=server_settings, store=STORE)
+
+    assert isinstance(auth, OIDCProxy)
+    assert "plain-token" not in str(await at_rest.get("client-1", collection="clients"))
+    assert await auth._client_storage.get("client-1", collection="clients") == {
+        "token": "plain-token"
+    }
