@@ -26,10 +26,9 @@ async def confirm_hard_delete(
 ) -> Confirmed | InputRequiredResult:
     """Ask the user to confirm deleting `record`, such as "opportunity".
 
-    Returns `Confirmed` when they agree, or `Confirmed(skipped=True)` when the call carries
-    skip-confirmation. Returns `InputRequiredResult` when a 2026-07-28 client has to show the
-    form first. Raises `NotConfirmedError` otherwise. `build_prompt` reads the record, so it
-    runs only when someone may see the prompt.
+    Returns `Confirmed` (`skipped=True` with skip-confirmation, which skips `build_prompt`) or an
+    `InputRequiredResult` to return to the client. Raises `NotConfirmedError` otherwise, also after
+    `build_prompt` ran for a client that cannot ask.
     """
     prompt = (
         f"Permanently delete this {record}?" if confirmation_skipped(ctx) else await build_prompt()
