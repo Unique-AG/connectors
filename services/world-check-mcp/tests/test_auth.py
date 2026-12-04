@@ -1,5 +1,6 @@
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 import httpx2
+from mcp_auth.zitadel import IdTokenVerifier
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
@@ -10,6 +11,7 @@ from world_check_mcp.mcp import create_auth
 from world_check_mcp.persistence import StoreSettings
 
 ISSUER = "https://zitadel.example.com"
+IDENTITY_SCOPES = ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
 OIDC_CONFIGURATION = {
     "issuer": ISSUER,
     "authorization_endpoint": f"{ISSUER}/oauth/v2/authorize",
@@ -58,7 +60,7 @@ def test_create_auth_signs_in_through_the_zitadel_it_is_given(
 
     assert isinstance(auth, OIDCProxy)
     assert zitadel_discovery == [f"{ISSUER}/.well-known/openid-configuration"]
-    assert auth.required_scopes == zitadel.required_scopes
+    assert auth.required_scopes == IDENTITY_SCOPES
 
 
 @pytest.mark.usefixtures("zitadel_discovery")
@@ -80,7 +82,10 @@ def test_create_auth_asks_for_the_organisation_scope_without_registering_it(
     assert registration is not None
     assert registration.valid_scopes is not None
     assert "urn:zitadel:iam:org:id:123456789" not in registration.valid_scopes
+    assert "urn:zitadel:iam:org:id:123456789" not in auth.required_scopes
     assert "urn:zitadel:iam:org:id:123456789" in auth._extra_authorize_params["scope"].split()
+    assert isinstance(auth._token_validator, IdTokenVerifier)
+    assert auth._token_validator._org_id == "123456789"
 
 
 @pytest.mark.usefixtures("zitadel_discovery")
