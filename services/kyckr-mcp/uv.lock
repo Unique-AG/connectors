@@ -1150,7 +1150,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "fastmcp", specifier = ">=4.1.6,<4.2" },
+    { name = "fastmcp", specifier = ">=4.1,<5" },
     { name = "mcp-configs", directory = "../../packages/mcp-configs" },
     { name = "py-key-value-aio", extras = ["wrappers-encryption"], specifier = ">=0.4.6,<0.5" },
 ]
