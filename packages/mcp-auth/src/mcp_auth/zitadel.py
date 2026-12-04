@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Sequence
+from typing import Literal
 from typing import override
 
 from fastmcp.server.auth import AccessToken
@@ -12,20 +14,21 @@ from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
 
+# Always asked for and required: the org check and the tenant claim read `resourceowner`.
 _IDENTITY_SCOPES = (
     "openid",
     "profile",
     "urn:zitadel:iam:user:resourceowner",
 )
-# Asked for and registrable. Zitadel drops `mcp:*` from the token, so requiring them rejects
-# every sign-in. `offline_access` is what makes Zitadel send a refresh token.
-_ADVERTISED_SCOPES = (
+# Asked for and registrable, never required: Zitadel drops custom scopes such as `mcp:*` from the
+# token, so requiring them refuses every sign-in. `offline_access` makes Zitadel send a refresh
+# token.
+_DEFAULT_SCOPES = (
     "mcp:tools",
     "mcp:prompts",
     "mcp:resources",
     "mcp:resource-templates",
     "email",
-    *_IDENTITY_SCOPES,
     "offline_access",
 )
 # Asked for when an org id is set, never registered. Zitadel rejects a client that registers it.
@@ -72,11 +75,15 @@ def create_zitadel_oidc_proxy(
     base_url: str,
     client_storage: AsyncKeyValue,
     encryption_salt: str | None = None,
+    require_authorization_consent: bool | Literal["remember"] = True,
+    scopes: Sequence[str] | None = None,
+    extra_scopes: Sequence[str] = (),
 ) -> OIDCProxy:
     """Signs users in with Zitadel from `ZitadelSettings`.
 
-    Identity scopes are required. The advertised scopes are registrable and asked for, and are
-    not required. With an org id, that org's scope is asked for and checked on the id token.
+    The identity scopes are always asked for and required. `scopes` replaces the default scopes a
+    client may register and the proxy asks for, and `extra_scopes` adds to them. Neither is ever
+    required. With an org id, that org's scope is asked for and checked on the id token.
     `encryption_salt` encrypts `client_storage` with a key derived from the JWT signing key.
     """
     secret = _client_secret(zitadel)
@@ -88,8 +95,8 @@ def create_zitadel_oidc_proxy(
             salt=encryption_salt,
             raise_on_decryption_error=False,
         )
-    org_scope = f"{_ORG_SCOPE_PREFIX}{zitadel.org_id}" if zitadel.org_id else None
-    authorize = [*_ADVERTISED_SCOPES, *([org_scope] if org_scope else [])]
+    registrable = _registrable_scopes(_DEFAULT_SCOPES if scopes is None else scopes, extra_scopes)
+    org_scope = [f"{_ORG_SCOPE_PREFIX}{zitadel.org_id}"] if zitadel.org_id else []
     return OIDCProxy(
         config_url=zitadel.config_url,
         client_id=zitadel.client_id,
@@ -100,9 +107,19 @@ def create_zitadel_oidc_proxy(
         jwt_signing_key=zitadel.jwt_signing_key.get_secret_value(),
         verify_id_token=True,
         token_verifier=_id_token_verifier(zitadel),
-        valid_scopes=list(_ADVERTISED_SCOPES),
-        extra_authorize_params={"scope": " ".join(authorize)},
+        valid_scopes=registrable,
+        extra_authorize_params={"scope": " ".join([*registrable, *org_scope])},
+        require_authorization_consent=require_authorization_consent,
     )
+
+
+def _registrable_scopes(scopes: Sequence[str], extra_scopes: Sequence[str]) -> list[str]:
+    chosen = [*scopes, *extra_scopes]
+    for scope in chosen:
+        assert not scope.startswith(_ORG_SCOPE_PREFIX), (
+            f"{scope} is an org scope, which Zitadel refuses to register. Set ZITADEL_ORG_ID."
+        )
+    return list(dict.fromkeys([*_IDENTITY_SCOPES, *chosen]))
 
 
 def _client_secret(zitadel: ZitadelSettings) -> str | None:

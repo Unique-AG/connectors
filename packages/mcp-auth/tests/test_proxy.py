@@ -1,8 +1,19 @@
+import re
+from collections.abc import AsyncGenerator
+from collections.abc import Sequence
+from contextlib import asynccontextmanager
+from typing import Literal
+from urllib.parse import parse_qs
+from urllib.parse import urlsplit
+
 import httpx2
 import pytest
+from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from key_value.aio.stores.memory import MemoryStore
+from mcp.shared.auth import OAuthClientInformationFull
+from mcp.shared.auth import OAuthMetadata
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
 from pydantic import SecretStr
@@ -10,25 +21,33 @@ from pydantic import SecretStr
 from mcp_auth.zitadel import IdTokenVerifier
 from mcp_auth.zitadel import create_zitadel_oidc_proxy
 
-_ORG_SCOPE = "urn:zitadel:iam:org:id:org-1"
-_ORG_CLAIM = "urn:zitadel:iam:user:resourceowner:id"
-_IDENTITY = ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
-_TOKENS: dict[str, dict[str, object]] = {
-    "match": {"client_id": "client", "scopes": [], "sub": "user-a", _ORG_CLAIM: "org-1"},
-    "other": {"client_id": "client", "scopes": [], "sub": "user-b", _ORG_CLAIM: "org-2"},
+ISSUER = "https://zitadel.example.com"
+BASE_URL = "http://127.0.0.1:8000"
+REDIRECT_URI = "http://localhost:6274/callback"
+ORG_SCOPE = "urn:zitadel:iam:org:id:org-1"
+ORG_CLAIM = "urn:zitadel:iam:user:resourceowner:id"
+IDENTITY = ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
+DEFAULT = [
+    "mcp:tools",
+    "mcp:prompts",
+    "mcp:resources",
+    "mcp:resource-templates",
+    "email",
+    "offline_access",
+]
+TOKENS: dict[str, dict[str, object]] = {
+    "match": {"client_id": "client", "scopes": [], "sub": "user-a", ORG_CLAIM: "org-1"},
+    "other": {"client_id": "client", "scopes": [], "sub": "user-b", ORG_CLAIM: "org-2"},
     "none": {"client_id": "client", "scopes": [], "sub": "user-c"},
 }
+type Consent = bool | Literal["remember"]
 
 
 def _zitadel(
-    issuer: str,
-    *,
-    org_id: str | None = None,
-    signing_key: str = "k" * 32,
-    client_secret: str | None = None,
+    *, org_id: str | None = None, signing_key: str = "k" * 32, client_secret: str | None = None
 ) -> ZitadelSettings:
     return ZitadelSettings(
-        base_url=AnyHttpUrl(issuer),
+        base_url=AnyHttpUrl(ISSUER),
         client_id="mcp",
         client_secret=None if client_secret is None else SecretStr(client_secret),
         jwt_signing_key=SecretStr(signing_key),
@@ -37,15 +56,31 @@ def _zitadel(
     )
 
 
-@pytest.fixture
+def _proxy(
+    *,
+    org_id: str | None = None,
+    consent: Consent = False,
+    scopes: Sequence[str] | None = None,
+    extra_scopes: Sequence[str] = (),
+) -> OIDCProxy:
+    return create_zitadel_oidc_proxy(
+        zitadel=_zitadel(org_id=org_id),
+        base_url=BASE_URL,
+        client_storage=MemoryStore(),
+        require_authorization_consent=consent,
+        scopes=scopes,
+        extra_scopes=extra_scopes,
+    )
+
+
+@pytest.fixture(autouse=True)
 def zitadel_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     def get(url: str, **_: object) -> httpx2.Response:
-        issuer = url.removesuffix("/.well-known/openid-configuration")
         configuration = {
-            "issuer": issuer,
-            "authorization_endpoint": f"{issuer}/oauth/v2/authorize",
-            "token_endpoint": f"{issuer}/oauth/v2/token",
-            "jwks_uri": f"{issuer}/oauth/v2/keys",
+            "issuer": ISSUER,
+            "authorization_endpoint": f"{ISSUER}/oauth/v2/authorize",
+            "token_endpoint": f"{ISSUER}/oauth/v2/token",
+            "jwks_uri": f"{ISSUER}/oauth/v2/keys",
             "response_types_supported": ["code"],
             "subject_types_supported": ["public"],
             "id_token_signing_alg_values_supported": ["RS256"],
@@ -55,112 +90,266 @@ def zitadel_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(httpx2, "get", get)
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
-def test_identity_scopes_are_required_and_offline_access_is_registrable_but_not_required() -> None:
-    auth = create_zitadel_oidc_proxy(
-        zitadel=_zitadel("https://zitadel.example.com"),
-        base_url="http://127.0.0.1:8000",
-        client_storage=MemoryStore(),
+@asynccontextmanager
+async def _served(auth: OIDCProxy) -> AsyncGenerator[httpx2.AsyncClient]:
+    app = FastMCP("test", auth=auth).http_app()
+    async with (
+        app.router.lifespan_context(app),
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=BASE_URL) as client,
+    ):
+        yield client
+
+
+async def _register(client: httpx2.AsyncClient, scopes: Sequence[str]) -> httpx2.Response:
+    return await client.post(
+        "/register",
+        json={
+            "redirect_uris": [REDIRECT_URI],
+            "token_endpoint_auth_method": "none",
+            "scope": " ".join(scopes),
+        },
     )
 
-    assert isinstance(auth, OIDCProxy)
-    assert auth.required_scopes == _IDENTITY
-    registration = auth.client_registration_options
-    assert registration is not None
-    valid = registration.valid_scopes or []
-    asked = auth._extra_authorize_params["scope"].split()
-    assert "offline_access" in valid
-    assert "offline_access" in asked
-    assert "offline_access" not in (auth.required_scopes or [])
-    assert "mcp:tools" in valid
-    assert isinstance(auth._token_validator, IdTokenVerifier)
-    assert auth._token_validator._org_id is None
 
-
-@pytest.mark.usefixtures("zitadel_discovery")
-def test_an_org_id_is_asked_for_and_checked_and_a_client_cannot_register_it() -> None:
-    auth = create_zitadel_oidc_proxy(
-        zitadel=_zitadel("https://org.zitadel.example.com", org_id="org-1"),
-        base_url="http://127.0.0.1:8000",
-        client_storage=MemoryStore(),
+async def _authorize(client: httpx2.AsyncClient, client_id: str) -> httpx2.Response:
+    return await client.get(
+        "/authorize",
+        params={
+            "client_id": client_id,
+            "redirect_uri": REDIRECT_URI,
+            "response_type": "code",
+            "code_challenge": "c" * 43,
+            "code_challenge_method": "S256",
+            "state": "state",
+        },
     )
 
-    registration = auth.client_registration_options
-    assert registration is not None
-    assert _ORG_SCOPE not in (auth.required_scopes or [])
-    assert _ORG_SCOPE not in (registration.valid_scopes or [])
-    assert _ORG_SCOPE in auth._extra_authorize_params["scope"].split()
-    assert isinstance(auth._token_validator, IdTokenVerifier)
-    assert auth._token_validator._org_id == "org-1"
+
+async def _client_id(client: httpx2.AsyncClient, auth: OIDCProxy) -> str:
+    options = auth.client_registration_options
+    assert options is not None
+    registered = await _register(client, options.valid_scopes or [])
+    assert registered.status_code == 201, registered.text
+    information = OAuthClientInformationFull.model_validate_json(registered.content)
+    assert information.client_id is not None
+    return information.client_id
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
+async def _asked_scopes(auth: OIDCProxy) -> list[str]:
+    """The scopes the proxy sends Zitadel when a registered client starts a sign-in."""
+    async with _served(auth) as client:
+        response = await _authorize(client, await _client_id(client, auth))
+
+    assert response.status_code == 302, response.text
+    location = urlsplit(response.headers["location"])
+    assert f"{location.scheme}://{location.netloc}{location.path}" == (
+        f"{ISSUER}/oauth/v2/authorize"
+    )
+    return parse_qs(location.query)["scope"][0].split()
+
+
+async def _supported_scopes(auth: OIDCProxy) -> list[str]:
+    async with _served(auth) as client:
+        metadata = await client.get("/.well-known/oauth-authorization-server")
+    return OAuthMetadata.model_validate_json(metadata.content).scopes_supported or []
+
+
+def _registrable(auth: OIDCProxy) -> list[str]:
+    options = auth.client_registration_options
+    assert options is not None
+    return options.valid_scopes or []
+
+
+async def test_the_identity_scopes_are_required_and_the_default_scopes_only_asked_for() -> None:
+    auth = _proxy()
+
+    assert auth.required_scopes == IDENTITY
+    assert sorted(_registrable(auth)) == sorted([*IDENTITY, *DEFAULT])
+    assert sorted(await _supported_scopes(auth)) == sorted([*IDENTITY, *DEFAULT])
+    assert sorted(await _asked_scopes(auth)) == sorted([*IDENTITY, *DEFAULT])
+
+
+async def test_an_org_id_is_asked_for_but_neither_required_nor_registrable() -> None:
+    auth = _proxy(org_id="org-1")
+
+    assert auth.required_scopes == IDENTITY
+    assert ORG_SCOPE not in _registrable(auth)
+    assert ORG_SCOPE not in await _supported_scopes(auth)
+    assert ORG_SCOPE in await _asked_scopes(auth)
+
+
+async def test_a_client_registers_the_registrable_scopes_but_not_the_org_scope() -> None:
+    auth = _proxy(org_id="org-1")
+
+    async with _served(auth) as client:
+        allowed = await _register(client, _registrable(auth))
+        refused = await _register(client, [*_registrable(auth), ORG_SCOPE])
+
+    assert allowed.status_code == 201, allowed.text
+    assert refused.status_code == 400
+    assert refused.json()["error"] == "invalid_client_metadata"
+
+
+async def test_scopes_replace_the_default_scopes_and_keep_the_identity_scopes() -> None:
+    auth = _proxy(scopes=["email", "custom:read"])
+
+    assert auth.required_scopes == IDENTITY
+    assert _registrable(auth) == [*IDENTITY, "email", "custom:read"]
+    assert await _asked_scopes(auth) == [*IDENTITY, "email", "custom:read"]
+
+
+async def test_extra_scopes_are_added_to_the_default_scopes_without_being_required() -> None:
+    auth = _proxy(extra_scopes=["custom:read"])
+
+    assert auth.required_scopes == IDENTITY
+    assert _registrable(auth) == [*IDENTITY, *DEFAULT, "custom:read"]
+    assert "custom:read" in await _asked_scopes(auth)
+
+
+async def test_extra_scopes_are_added_to_replaced_scopes_and_duplicates_are_dropped() -> None:
+    auth = _proxy(scopes=["email", "openid", "email"], extra_scopes=["email", "custom:read"])
+
+    assert _registrable(auth) == [*IDENTITY, "email", "custom:read"]
+    assert await _asked_scopes(auth) == [*IDENTITY, "email", "custom:read"]
+
+
+@pytest.mark.parametrize(
+    ("scopes", "extra_scopes"), [([ORG_SCOPE], ()), (None, [ORG_SCOPE])], ids=["scopes", "extra"]
+)
+def test_an_org_scope_cannot_be_passed_as_a_scope(
+    scopes: list[str] | None, extra_scopes: list[str]
+) -> None:
+    with pytest.raises(AssertionError, match="ZITADEL_ORG_ID"):
+        _proxy(scopes=scopes, extra_scopes=extra_scopes)
+
+
+@pytest.mark.parametrize("consent", [True, "remember"])
+async def test_a_sign_in_starts_with_the_consent_page_when_consent_is_required(
+    consent: Consent,
+) -> None:
+    auth = _proxy(consent=consent)
+
+    async with _served(auth) as client:
+        response = await _authorize(client, await _client_id(client, auth))
+
+    assert response.status_code == 302
+    assert response.headers["location"].startswith(f"{BASE_URL}/consent?txn_id=")
+
+
+async def test_a_sign_in_goes_straight_to_zitadel_without_consent() -> None:
+    auth = _proxy(consent=False)
+
+    async with _served(auth) as client:
+        response = await _authorize(client, await _client_id(client, auth))
+
+    assert response.status_code == 302
+    assert response.headers["location"].startswith(f"{ISSUER}/oauth/v2/authorize?")
+
+
+async def _consent_page_after_one_approval(consent: Consent) -> httpx2.Response:
+    """Approves a client once, then starts its second sign-in from the user's own browser."""
+    auth = _proxy(consent=consent)
+    headers = {"Sec-Fetch-Site": "none"}
+    async with _served(auth) as client:
+        client_id = await _client_id(client, auth)
+        consent_url = (await _authorize(client, client_id)).headers["location"]
+        page = await client.get(consent_url, headers=headers)
+        match = re.search(r'name="csrf_token" value="([^"]+)"', page.text)
+        assert match is not None, page.text
+        approved = await client.post(
+            "/consent",
+            data={
+                "txn_id": parse_qs(urlsplit(consent_url).query)["txn_id"][0],
+                "csrf_token": match.group(1),
+                "submit": "true",
+                "action": "approve",
+            },
+        )
+        assert approved.status_code == 302, approved.text
+        second = (await _authorize(client, client_id)).headers["location"]
+        return await client.get(second, headers=headers)
+
+
+async def test_a_remembered_consent_is_not_asked_for_again() -> None:
+    response = await _consent_page_after_one_approval("remember")
+
+    assert response.status_code == 302
+    assert response.headers["location"].startswith(f"{ISSUER}/oauth/v2/authorize?")
+
+
+async def test_consent_is_asked_for_on_every_sign_in_by_default() -> None:
+    response = await _consent_page_after_one_approval(True)
+
+    assert response.status_code == 200
+    assert 'name="csrf_token"' in response.text
+
+
 @pytest.mark.parametrize("client_secret", [None, ""])
 def test_a_missing_or_empty_client_secret_is_a_public_client(client_secret: str | None) -> None:
     auth = create_zitadel_oidc_proxy(
-        zitadel=_zitadel("https://public.zitadel.example.com", client_secret=client_secret),
-        base_url="http://127.0.0.1:8000",
+        zitadel=_zitadel(client_secret=client_secret),
+        base_url=BASE_URL,
         client_storage=MemoryStore(),
     )
 
     assert auth._token_endpoint_auth_method == "none"
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
 def test_a_client_secret_is_sent_with_client_secret_post() -> None:
     auth = create_zitadel_oidc_proxy(
-        zitadel=_zitadel("https://secret.zitadel.example.com", client_secret="s3cret"),
-        base_url="http://127.0.0.1:8000",
+        zitadel=_zitadel(client_secret="s3cret"),
+        base_url=BASE_URL,
         client_storage=MemoryStore(),
     )
 
     assert auth._token_endpoint_auth_method == "client_secret_post"
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
+async def _stored_text(store: MemoryStore) -> str:
+    values = [
+        await store.get(key, collection=collection)
+        for collection in await store.collections()
+        for key in await store.keys(collection)
+    ]
+    return str(values)
+
+
 async def test_a_salt_encrypts_the_store_and_a_new_signing_key_cannot_read_it() -> None:
     at_rest = MemoryStore()
-    issuer = "https://store.zitadel.example.com"
-    auth = create_zitadel_oidc_proxy(
-        zitadel=_zitadel(issuer),
-        base_url="http://127.0.0.1:8000",
-        client_storage=at_rest,
-        encryption_salt="service-sign-in",
-    )
-    rotated = create_zitadel_oidc_proxy(
-        zitadel=_zitadel(issuer, signing_key="r" * 32),
-        base_url="http://127.0.0.1:8000",
-        client_storage=at_rest,
-        encryption_salt="service-sign-in",
-    )
 
-    await auth._client_storage.put("client-1", {"token": "plain-token"}, collection="clients")
+    def proxy(signing_key: str) -> OIDCProxy:
+        return create_zitadel_oidc_proxy(
+            zitadel=_zitadel(signing_key=signing_key),
+            base_url=BASE_URL,
+            client_storage=at_rest,
+            encryption_salt="service-sign-in",
+            require_authorization_consent=False,
+        )
 
-    stored = await at_rest.get("client-1", collection="clients")
-    assert stored is not None
-    assert "plain-token" not in str(stored)
-    assert await auth._client_storage.get("client-1", collection="clients") == {
-        "token": "plain-token"
-    }
-    assert await rotated._client_storage.get("client-1", collection="clients") is None
+    auth = proxy("k" * 32)
+    async with _served(auth) as client:
+        client_id = await _client_id(client, auth)
+        signed_in = await _authorize(client, client_id)
+    async with _served(proxy("r" * 32)) as client:
+        rotated = await _authorize(client, client_id)
+
+    assert REDIRECT_URI not in await _stored_text(at_rest)
+    assert signed_in.status_code == 302
+    assert rotated.status_code != 302
 
 
-@pytest.mark.usefixtures("zitadel_discovery")
 async def test_without_a_salt_the_store_keeps_the_value_it_was_given() -> None:
     at_rest = MemoryStore()
-    auth = create_zitadel_oidc_proxy(
-        zitadel=_zitadel("https://plain.zitadel.example.com"),
-        base_url="http://127.0.0.1:8000",
-        client_storage=at_rest,
-    )
+    auth = create_zitadel_oidc_proxy(zitadel=_zitadel(), base_url=BASE_URL, client_storage=at_rest)
 
-    await auth._client_storage.put("client-1", {"token": "plain-token"}, collection="clients")
+    async with _served(auth) as client:
+        await _client_id(client, auth)
 
-    assert await at_rest.get("client-1", collection="clients") == {"token": "plain-token"}
+    assert REDIRECT_URI in await _stored_text(at_rest)
 
 
 def _verifier(org_id: str | None) -> IdTokenVerifier:
-    return IdTokenVerifier(StaticTokenVerifier(tokens=_TOKENS), org_id=org_id, required_scopes=[])
+    return IdTokenVerifier(StaticTokenVerifier(tokens=TOKENS), org_id=org_id, required_scopes=[])
 
 
 async def test_an_org_check_accepts_only_that_org() -> None:

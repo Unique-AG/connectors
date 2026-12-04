@@ -4,7 +4,9 @@ User sign-in for a Python MCP. Zitadel is `mcp_auth.zitadel.create_zitadel_oidc_
 `ZitadelSettings` in `mcp-configs`. Another identity provider is a module next to `zitadel`.
 
 [`guides/auth.md`](../mcp-architecture/guides/auth.md) says which scopes are required, how
-`ZITADEL_ORG_ID` is checked, and where the proxy sits in an MCP. `kyckr-mcp` is the caller.
+`ZITADEL_ORG_ID` is checked, and where the proxy sits in an MCP. `scopes` and `extra_scopes`
+change the scopes a client may register and the proxy asks for. They never change the required
+identity scopes. `require_authorization_consent` is FastMCP's consent setting, `True` by default.
 
 ## Install
 
