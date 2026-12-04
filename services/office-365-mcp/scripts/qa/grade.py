@@ -93,8 +93,12 @@ def grade(entry: Json, run: Run, resolve: Resolve | None = None) -> Verdict:
     hard += _early_calls(entry, run)
     chain_ok, missing, step_hard = _walk_chain(entry, run, resolve)
     hard += step_hard
+    expected = _expected_errors(entry)
     hard += [
-        f"tool_error:{call.name}" for turn in run.turns for call in turn.calls if call.is_error
+        f"tool_error:{call.name}"
+        for turn in run.turns
+        for call in turn.calls
+        if call.is_error and call.name not in expected
     ]
     hard += ["verify"] if run.verify else []
     return Verdict(
@@ -121,6 +125,15 @@ def gate(head: Score, base: Score | None = None) -> Gate:
         return "fail" if head.hard else "pass"
     drop = max(base.chain - head.chain, base.outcome - head.outcome)
     return "fail" if (head.hard - base.hard) or drop >= 2 else "pass"
+
+
+def _expected_errors(entry: Json) -> frozenset[str]:
+    return frozenset(
+        name
+        for step in steps_of(entry)
+        if "tool_error" in _mapping(step.get("expect"))
+        for name in tools_of(step)
+    )
 
 
 def _turn_of(step: Json) -> int:
