@@ -100,6 +100,7 @@ select = ["E", "F", "I", "UP", "B", "SIM", "ANN"]
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/dogfood/**" = ["E402", "E501", "ANN001", "ANN401"]
+"scripts/qa/**" = ["E501", "ANN401"]
 
 [tool.basedpyright]
 venvPath = "."
