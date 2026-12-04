@@ -67,6 +67,7 @@ def _proxy(
         zitadel=_zitadel(org_id=org_id),
         base_url=BASE_URL,
         client_storage=MemoryStore(),
+        encryption_salt=None,
         require_authorization_consent=consent,
         scopes=scopes,
         extra_scopes=extra_scopes,
@@ -290,6 +291,7 @@ def test_a_missing_or_empty_client_secret_is_a_public_client(client_secret: str 
         zitadel=_zitadel(client_secret=client_secret),
         base_url=BASE_URL,
         client_storage=MemoryStore(),
+        encryption_salt=None,
     )
 
     assert auth._token_endpoint_auth_method == "none"
@@ -300,6 +302,7 @@ def test_a_client_secret_is_sent_with_client_secret_post() -> None:
         zitadel=_zitadel(client_secret="s3cret"),
         base_url=BASE_URL,
         client_storage=MemoryStore(),
+        encryption_salt=None,
     )
 
     assert auth._token_endpoint_auth_method == "client_secret_post"
@@ -340,7 +343,9 @@ async def test_a_salt_encrypts_the_store_and_a_new_signing_key_cannot_read_it() 
 
 async def test_without_a_salt_the_store_keeps_the_value_it_was_given() -> None:
     at_rest = MemoryStore()
-    auth = create_zitadel_oidc_proxy(zitadel=_zitadel(), base_url=BASE_URL, client_storage=at_rest)
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(), base_url=BASE_URL, client_storage=at_rest, encryption_salt=None
+    )
 
     async with _served(auth) as client:
         await _client_id(client, auth)

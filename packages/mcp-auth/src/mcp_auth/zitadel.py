@@ -74,7 +74,7 @@ def create_zitadel_oidc_proxy(
     zitadel: ZitadelSettings,
     base_url: str,
     client_storage: AsyncKeyValue,
-    encryption_salt: str | None = None,
+    encryption_salt: str | None,
     require_authorization_consent: bool | Literal["remember"] = True,
     scopes: Sequence[str] | None = None,
     extra_scopes: Sequence[str] = (),
@@ -84,7 +84,9 @@ def create_zitadel_oidc_proxy(
     The identity scopes are always asked for and required. `scopes` replaces the default scopes a
     client may register and the proxy asks for, and `extra_scopes` adds to them. Neither is ever
     required. With an org id, that org's scope is asked for and checked on the id token.
-    `encryption_salt` encrypts `client_storage` with a key derived from the JWT signing key.
+    `encryption_salt` encrypts `client_storage` with a key derived from the JWT signing key. It
+    has no default, so every caller says whether the store is encrypted here: None only for a
+    store that encrypts itself or a memory store.
     """
     secret = _client_secret(zitadel)
     store = client_storage

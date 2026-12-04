@@ -18,9 +18,10 @@ Adding one:
    `scopes` replaces them and `extra_scopes` adds to them, on the same terms. With
    `ZITADEL_ORG_ID`, the proxy asks for `urn:zitadel:iam:org:id:<org>` and does not let a client
    register that scope, nor take it in `scopes`. `IdTokenVerifier` refuses an id token whose
-   `urn:zitadel:iam:user:resourceowner:id` claim is missing or names another organisation. Pass
-   `encryption_salt` so the sign-in store is encrypted with a key derived from
-   `ZITADEL_JWT_SIGNING_KEY`. Changing the salt or the signing key signs every user out.
+   `urn:zitadel:iam:user:resourceowner:id` claim is missing or names another organisation.
+   `encryption_salt` is required: pass `<name>-sign-in` so the sign-in store is encrypted with a
+   key derived from `ZITADEL_JWT_SIGNING_KEY`, or `None` only for a store that encrypts itself or
+   a memory store. Changing the salt or the signing key signs every user out.
    `require_authorization_consent` is passed to FastMCP: `True`, the default, shows the consent
    page on every sign-in, and `"remember"` shows it once per client and browser. Write code only
    for what neither provides.
