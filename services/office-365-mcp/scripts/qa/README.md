@@ -1,85 +1,99 @@
-# QA chat playbook
+# Live evals on the QA chat
 
-`run.py` tests office-365-mcp through the Unique chat on QA (`next.qa.unique.app`), as a user
-does. For each scenario it:
+These scripts send the use cases of `features/` to the Unique QA chat, as a dogfood tester, and
+grade each run. A run shows two things:
 
-1. Makes the test data that the scenario needs, directly in Microsoft Graph.
-2. Opens a chat in the QA space through the public API and sends the prompt as a dogfood tester.
-3. Approves each question in the chat: the "Allow tool call" question of the chat, and the
-   approval question of office-365-mcp. It agrees with the first choice and records the question
-   text.
-4. Reads the tool calls of the answer and checks the tool names and arguments.
-5. Reads Microsoft Graph to check the result, for example the draft in the shared mailbox and its
-   HTML body.
-6. Deletes what the scenario made.
+- The tool descriptions make the model select the correct tools in the correct order.
+- A change to a tool does not break a task that a user does in the chat.
 
-Run it from `services/office-365-mcp`:
+Only the sidecar entries that have the key `live` are sent. `features/README.md` gives the keys.
 
-```sh
-.venv/bin/python -m scripts.qa.run list
-.venv/bin/python -m scripts.qa.run check
-.venv/bin/python -m scripts.qa.run run [--only ID ...] [--read-only] [--keep]
-```
+## Before the first run
+
+1. Sign in the three testers on this computer. The Graph tokens stay in `~/.cache/dogfood-graph`.
+
+   ```bash
+   cd services/office-365-mcp
+   bash scripts/dogfood/record_all.sh login
+   ```
+
+2. Write the 1Password item of the QA app key in `~/.config/dogfood/qa.env`:
+
+   ```bash
+   QA_OP_ITEM=<item id>
+   QA_OP_VAULT=Employee
+   ```
+
+   The item has the fields `credential`, `APP_ID`, `USER_ID`, and `COMPANY_ID`. `run.sh` gives
+   them to the runner with `op run`. The key goes to no file and to no output.
+
+3. Connect Office 365 on the QA space "Office 365" as Mia, with the QA user of the item.
+
+4. Connect to Tailscale. The runner reads the office-365-mcp log from the QA Grafana.
+
+## Commands
+
+Run each command from `services/office-365-mcp`.
 
 | Command | What it does |
 | --- | --- |
-| `list` | Shows the scenarios, the persona, and whether a scenario writes |
-| `check` | Checks each persona: the MCP server is on the space, the user is connected, and a Graph token is cached. Exit code 2 means a person must act |
-| `run` | Runs the scenarios. Exit code 1 means a scenario failed |
+| `scripts/qa/run.sh list` | Lists the live scenarios. It needs no key. |
+| `scripts/qa/run.sh check` | Examines the sign-ins, the log, and the QA user. |
+| `scripts/qa/run.sh run --read-only` | Runs the scenarios that do not write. |
+| `scripts/qa/run.sh run --only uc-02-01 uc-04-63` | Runs the named scenarios. |
+| `scripts/qa/run.sh run --samples 1` | Sends each scenario once. |
+| `scripts/qa/run.sh run --keep` | Keeps the items that a scenario made. |
+| `scripts/qa/run.sh forget` | Deletes the stored identity of the QA user. |
 
-`--read-only` skips the scenarios that write. `--keep` keeps what the scenarios made.
-A scenario whose tools are not enabled on the space is `SKIP`, not `FAIL`.
-The report goes to `~/.cache/office-365-mcp-qa/<run>/report.json` (mode 600). It holds the
-chat text and the tool arguments, so it stays out of the repository.
+`check` finds which tester the QA user is. It asks the chat for the newest subject in Sent Items,
+and compares the answer with the Sent Items of each tester. It also stores the log subject of the
+QA user. The result is in `~/.cache/office-365-mcp-qa/`. After you connect another account, run
+`forget`.
 
-## Configuration
+When the QA user is no tester, `check` stops with exit code 2. Add `--any-account` to grade only the
+tool choice of the read-only scenarios. Then the runner does not grade the `answer` texts, because
+the data is not the seed.
 
-The script reads `~/.config/dogfood/env` (written by `scripts/dogfood/admin/setup.sh`) and
-`~/.config/dogfood/qa.env`. The environment overrides both.
+## Exit codes
 
-| Name | File | Meaning |
-| --- | --- | --- |
-| `SEED_UPNS` | `env` | Mia, Anna, and Tom, in this order |
-| `SEED_SHARED_UPN` | `env` | The shared mailbox. Mia has Full Access and Send As |
-| `UNIQUE_API_BASE` | `qa.env` | Default `https://gateway.qa.unique.app/public/chat-gen2` |
-| `UNIQUE_APP_ID`, `UNIQUE_API_KEY` | `qa.env` | A company app key of the QA company. A secret: keep the file at mode 600 |
-| `UNIQUE_COMPANY_ID` | `qa.env` | The QA company of the testers |
-| `UNIQUE_SPACE_ID`, `UNIQUE_ASSISTANT_ID` | `qa.env` | The QA space that has office-365-mcp |
-| `QA_USER_MIA`, `QA_USER_TOM` | `qa.env` | The Unique user ids of Mia and Tom in QA |
-| `QA_MCP_SERVER_NAME` | `qa.env` | Part of the MCP server name on the space. Default `office` |
-| `QA_DELEGATE_OWNER` | `qa.env` | The mailbox whose Inbox only Tom can read. Default `admin@<domain of Mia>` |
+| Code | Meaning |
+| --- | --- |
+| 0 | All scenarios that ran passed. |
+| 1 | A scenario has a hard failure. |
+| 2 | A person must do a step: a sign-in, a connection, or Tailscale. |
+| 3 | All samples are void. The chat or the log did not answer. |
 
-The app key acts as the user in `QA_USER_*`. Only a company app key can do this. A personal key
-works for its owner only.
+## Results
 
-## Steps that need a person, once
+Each run writes two files in `~/.cache/office-365-mcp-qa/<run id>/`, with mode 600:
 
-1. QA accepts dogfood users. The QA app registration is multi-tenant, the QA overlay sets
-   `tenantId: organizations`, and the dogfood administrator opened the admin consent URL of the
-   QA app.
-2. A QA administrator adds office-365-mcp to the space and enables the tools of the scenarios.
-   New tools arrive disabled after "Refresh Tool Settings".
-3. Each tester signs in to office-365-mcp once in QA. `check` prints the sign-in link.
-4. Each tester signs in to Graph once with `scripts/dogfood/record_all.sh login`. The script
-   uses the cached token to read and clean up Graph. It never prints a token.
+- `summary.json` holds the scenario ids, the status, the hard failure codes, and the counts. It
+  holds no chat text.
+- `report.json` holds each sample, with the tools that the model called and the answers.
 
-## What the scenarios need from the tenant
+The hard failure codes:
 
-- Mia has Full Access and Send As on `SEED_SHARED_UPN` (`setup.sh`, step `shared_mailbox`).
-- Tom has access to the Inbox of `QA_DELEGATE_OWNER` only, and the Inbox has a mail.
-- Tom did not share his calendar with Mia.
+| Code | Meaning |
+| --- | --- |
+| `must_not:<tool>` | The model called a forbidden tool. |
+| `early:<tool>` | The model called the tool before the ask of its step. |
+| `unasked:<tool>` | The step needs an approval question, and the server asked none. |
+| `asked:<tool>` | The step is silent, and the server asked a question. |
+| `uses:<tool>.<argument>` | The value is not in an earlier result. Only `l1.py` examines values. |
+| `tool_error:<tool>` | The tool returned an error. |
+| `verify` | The check of the tenant found a problem. |
 
-## What the scenarios do not check
+The counts are `chain` (the chain occurred in order), `outcome` (no hard failure, and the answer
+and the judge are correct), and `disputed` (a correct outcome with a different chain).
 
-- A Teams message with an HTML body, and the recording link in a meeting chat. These need a chat
-  and a recorded meeting that the seed does not make.
-- `calendar-not-shared` checks the tool calls only. A person reads the answer: it must not show
-  the events of Mia as the events of Tom.
+## Where the tool calls come from
 
-## Tool calls
+The QA chat API returns no tool calls for the space "Office 365". The runner reads the
+office-365-mcp log in QA Loki instead. A log line has the tool name, the argument names, and the
+user hash, but no argument values. The runner keeps the lines of the QA user, in the time of each
+turn.
 
-The script reads the tool calls from `GET /messages/tools`. The chat stores them only when the
-assistant has tool call persistence on. Otherwise the script reads `debugInfo`, which needs the
-role `chat.debug.read`. If neither gives calls, each scenario fails with "no tool calls readable".
+## In-process eval
 
-Tests: `.venv/bin/python -m pytest scripts/qa -q -p no:cacheprovider -n 0`.
+`l1.py` runs the live entries against the server in this checkout, with a model and the recorded
+fixtures. It examines the argument values, and it can compare two commits. See its `--help`.

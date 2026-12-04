@@ -91,14 +91,14 @@ def unread_count(graph: httpx.Client) -> int:
     return int(response.json()["unreadItemCount"])
 
 
-def newest_sent_subject(graph: httpx.Client) -> str:
+def recent_sent_subjects(graph: httpx.Client, count: int = 10) -> list[str]:
     found = _values(
         graph.get(
             "/me/mailFolders/sentitems/messages",
-            params={"$top": "1", "$orderby": "sentDateTime desc", "$select": "subject"},
+            params={"$top": str(count), "$orderby": "sentDateTime desc", "$select": "subject"},
         )
     )
-    return str(found[0]["subject"]) if found else ""
+    return [str(message["subject"]) for message in found]
 
 
 def delete(graph: httpx.Client, path: str) -> None:
