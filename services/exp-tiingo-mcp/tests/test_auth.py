@@ -88,7 +88,9 @@ def test_org_scope_is_requested_but_not_required_or_registrable(
     org_scope = "urn:zitadel:iam:org:id:42"
     assert org_scope in proxy_kwargs["extra_authorize_params"]["scope"].split()
     assert org_scope not in auth.required_scopes
-    assert org_scope not in proxy_kwargs["valid_scopes"]
+    registration = auth.client_registration_options
+    assert registration is not None
+    assert org_scope not in (registration.valid_scopes or [])
 
 
 def test_refresh_token_is_requested_but_not_required(proxy_kwargs: dict[str, Any]) -> None:
