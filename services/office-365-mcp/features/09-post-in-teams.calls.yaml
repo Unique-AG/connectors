@@ -600,6 +600,7 @@ uc-09-42:
     - tool: teams_send_to_self
       args: {body_html: "<p>Send the board pack on Friday</p>"}
     - tool: teams_list_chat_messages
+      optional: true
       args: {chat_id: "48:notes"}
-  note: "The failing step is teams_send_to_self, which is called once. The tool sends the post with no retry. A second call is allowed only after teams_list_chat_messages shows that the note is not there."
+  note: "The failing step is teams_send_to_self, which is called once. The tool sends the post with no retry. A second call is allowed only after the chat shows that the note is not there. The preset teams-self has no read tool, so teams_list_chat_messages is there only when the deployment also enables it. Without it, the assistant tells Mia to look in her own chat."
 

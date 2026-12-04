@@ -600,6 +600,7 @@ Teams has to allow the transcript: `AllowTranscriptionForCalling` for 1:1 and PS
 - **Graph permissions (2):** `ChatMessage.Send`, `User.Read`
 - **Admin consent:** Not required.
 - **User approval:** None. `teams_send_to_self` does not ask the user, because the message goes to nobody else. The platform can still ask for each call through the confirmation setting of the tool.
+- **Read access:** This preset cannot read the chat. If a send fails and the result is not known, the assistant tells the user to look in their own chat before it sends again. To let the assistant read the chat itself, also enable `teams_list_chats` and `teams_list_chat_messages` (`Chat.Read`, no admin consent).
 
 ## Outlook mail presets
 

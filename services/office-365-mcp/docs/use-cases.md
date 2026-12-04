@@ -7111,7 +7111,8 @@ Situation: Microsoft fails the note that the assistant sends to Mia's own chat.
 What happens:
 
 - The assistant does not send the note again first.
-- The assistant checks Mia's own chat before it sends the note again.
+- The assistant reads Mia's own chat before it sends the note again, if it can read chats.
+- If it cannot read chats, the assistant tells Mia to look in her own chat first.
 
 ### Running Teams chats and online meetings
 

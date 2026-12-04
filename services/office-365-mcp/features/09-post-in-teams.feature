@@ -423,4 +423,5 @@ Feature: Posting in Teams
       Given Microsoft fails the note that the assistant sends to Mia's own chat
       When Mia asks her assistant to send her a reminder in Teams to send the board pack on Friday
       Then the assistant does not send the note again first
-      And the assistant checks Mia's own chat before it sends the note again
+      And the assistant reads Mia's own chat before it sends the note again, if it can read chats
+      But if it cannot read chats, the assistant tells Mia to look in her own chat first
