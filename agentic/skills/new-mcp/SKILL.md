@@ -182,7 +182,9 @@ username and password. Shape three things to the upstream, and nothing in `mcp/a
 takes credentials of its own. Set `MCP_AUTH_ENCRYPTION_KEY` in the overlay's secrets.
 
 **Scaffolded with `--auth zitadel`**: the sign-in works as it is once the overlay sets
-`ZITADEL_BASE_URL`, `ZITADEL_CLIENT_ID` and, from a secret, `ZITADEL_JWT_SIGNING_KEY`.
+`ZITADEL_BASE_URL`, `ZITADEL_CLIENT_ID` and, from a secret, `ZITADEL_JWT_SIGNING_KEY`. The chart
+sets `MCP_AUTH_MODE=zitadel`. Locally, `.env.example`'s `MCP_AUTH_MODE=none` runs the MCP without
+sign-in and without any `ZITADEL_*` variable, and `run_server` keeps it on loopback.
 `mcp/auth/zitadel.py` calls `create_zitadel_oidc_proxy` with the salt `<name>-sign-in`: changing
 the salt or the signing key signs every user out. Pass `require_authorization_consent="remember"`
 there to show the consent page once per client instead of on every sign-in, and `extra_scopes`
