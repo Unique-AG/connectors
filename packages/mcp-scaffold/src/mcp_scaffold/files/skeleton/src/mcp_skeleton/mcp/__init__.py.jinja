@@ -1,10 +1,10 @@
 {% if options.credentials %}
 from mcp_skeleton.mcp.auth import AuthSettings
 {% elif options.zitadel %}
-from mcp_skeleton.mcp.auth import create_auth
+from mcp_skeleton.mcp.auth import AuthMode, AuthSettings, create_auth
 {% endif %}
 from mcp_skeleton.mcp.http import http_app
 from mcp_skeleton.mcp.http import run_server
 from mcp_skeleton.mcp.server import create_server
 
-__all__ = [{{ '"AuthSettings", ' if options.credentials else "" }}{{ '"create_auth", ' if options.zitadel else "" }}"create_server", "http_app", "run_server"]
+__all__ = [{{ '"AuthSettings", ' if options.credentials else "" }}{{ '"AuthMode", "AuthSettings", "create_auth", ' if options.zitadel else "" }}"create_server", "http_app", "run_server"]

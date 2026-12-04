@@ -15,7 +15,7 @@ from mcp_configs import {{ ["LoggingSettings", options.auth and "RateLimitSettin
 {% if options.credentials %}
 from mcp_skeleton.mcp import AuthSettings, create_server, run_server
 {% elif options.zitadel %}
-from mcp_skeleton.mcp import create_auth, create_server, run_server
+from mcp_skeleton.mcp import AuthMode, AuthSettings, create_auth, create_server, run_server
 {% else %}
 from mcp_skeleton.mcp import create_server, run_server
 {% endif %}
@@ -32,7 +32,6 @@ def main() -> None:
     init_telemetry(LoggingSettings())
 {% if postgres and options.zitadel %}
     persistence_settings = PersistenceSettings()
-    persistence = partial(open_persistence, persistence_settings)
 {% elif options.opens_persistence %}
     persistence = partial(open_persistence, PersistenceSettings())
 {% endif %}
@@ -47,18 +46,21 @@ def main() -> None:
     run_server(server, server_settings)
 {% elif options.zitadel %}
     server_settings = ServerSettings()
-    auth = create_auth(
-        zitadel=from_environment(ZitadelSettings),
-        server=server_settings,
+    # Read only in zitadel mode, so a server without sign-in starts without its variables.
+    zitadel = from_environment(ZitadelSettings) if AuthSettings().mode is AuthMode.ZITADEL else None
 {% if postgres %}
-        store=sign_in_store(persistence_settings.database),
+    sign_in = sign_in_store(persistence_settings.database) if zitadel is not None else None
+    auth = create_auth(zitadel=zitadel, server=server_settings, store=sign_in)
+    # The server lifespan closes the sign-in store's pool when it stops.
+    persistence = partial(open_persistence, persistence_settings, sign_in)
 {% else %}
-        # In memory, so every user signs in again after each restart. Fine for a demo; for a
-        # deployment, add Postgres and keep the sign-ins there, as `--persistence postgres` does.
-        store=MemoryStore(),
+    # In memory, so every user signs in again after each restart. Fine for a demo; for a
+    # deployment, add Postgres and keep the sign-ins there, as `--persistence postgres` does.
+    auth = create_auth(zitadel=zitadel, server=server_settings, store=MemoryStore())
 {% endif %}
-    )
-    server = create_server({{ [settings, "auth=auth", "rate_limit=RateLimitSettings()"] | select | join(", ") }})
+    # Without sign-in there is no user to count tool calls under.
+    rate_limit = RateLimitSettings() if auth is not None else None
+    server = create_server({{ [settings, "auth=auth", "rate_limit=rate_limit"] | select | join(", ") }})
     run_server(server, server_settings)
 {% else %}
     server = create_server({{ settings }})

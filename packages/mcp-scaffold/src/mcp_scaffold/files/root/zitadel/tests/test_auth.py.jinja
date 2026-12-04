@@ -8,15 +8,25 @@
     options.opens_persistence and "persistence",
     options.opens_upstream and "upstream_transport",
 ] | select | join(", ") %}
+{% set closes_sign_in = "postgres" in options.persistence and "redis" not in options.persistence %}
+{% if closes_sign_in %}
+from typing import override
+
+{% endif %}
 import httpx2
 import pytest
 from fastmcp import FastMCP
 from key_value.aio.stores.memory import MemoryStore
+{% if closes_sign_in %}
+from key_value.aio.stores.postgresql import PostgreSQLStore
+{% endif %}
 from mcp_configs import ServerSettings, ZitadelSettings
 from pydantic import AnyHttpUrl, SecretStr
 
-from mcp_skeleton.mcp import create_auth, http_app, run_server
-{% if options.opens_persistence %}
+from mcp_skeleton.mcp import AuthMode, AuthSettings, create_auth, http_app, run_server
+{% if closes_sign_in %}
+from mcp_skeleton.persistence import DatabaseSettings, Persistence, PersistenceSettings, open_persistence
+{% elif options.opens_persistence %}
 from mcp_skeleton.persistence import Persistence
 {% endif %}
 {% if options.opens_upstream %}
@@ -66,6 +76,7 @@ def zitadel() -> ZitadelSettings:
 def test_users_sign_in_with_the_zitadel_identity_scopes(server_settings: ServerSettings) -> None:
     auth = create_auth(zitadel=zitadel(), server=server_settings, store=MemoryStore())
 
+    assert auth is not None
     assert auth.required_scopes == ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
 
 
@@ -100,3 +111,39 @@ def test_a_server_that_signs_users_in_serves_beyond_loopback({{ [parameters, "mo
     run_server(build_server({{ [arguments, "auth=auth"] | select | join(", ") }}), DEPLOYED)
 
     assert hosts == ["0.0.0.0"]
+
+
+def test_a_deployment_that_sets_no_mode_signs_users_in() -> None:
+    assert AuthSettings.model_construct().mode is AuthMode.ZITADEL
+
+
+def test_without_zitadel_no_one_signs_in_and_the_server_stays_on_loopback({{ [parameters, "server_settings: ServerSettings"] | select | join(", ") }}) -> None:
+    auth = create_auth(zitadel=None, server=server_settings, store=None)
+
+    assert auth is None
+    with pytest.raises(RuntimeError, match="has no auth provider"):
+        run_server(build_server({{ [arguments, "auth=auth"] | select | join(", ") }}), DEPLOYED)
+{% if closes_sign_in %}
+
+
+class _RecordingStore(PostgreSQLStore):
+    closed: bool = False
+
+    @override
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_the_sign_in_store_is_closed_when_the_server_stops() -> None:
+    sign_in = _RecordingStore(url="postgresql://user:secret@localhost:5432/mcp_skeleton")
+    settings = PersistenceSettings(
+        database=DatabaseSettings(
+            url=SecretStr("postgresql://user:secret@localhost:5432/mcp_skeleton")
+        )
+    )
+
+    async with open_persistence(settings, sign_in):
+        assert not sign_in.closed
+
+    assert sign_in.closed
+{% endif %}

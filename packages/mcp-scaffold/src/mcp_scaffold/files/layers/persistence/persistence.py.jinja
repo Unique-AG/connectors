@@ -1,9 +1,13 @@
 {% set postgres = "postgres" in options.persistence %}
 {% set redis = "redis" in options.persistence %}
+{% set sign_in = options.zitadel and postgres %}
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import ClassVar
 
+{% if sign_in %}
+from key_value.aio.stores.postgresql import PostgreSQLStore
+{% endif %}
 {% if redis or options.credentials %}
 from mcp_configs import from_environment
 {% endif %}
@@ -56,6 +60,23 @@ class Persistence(BaseModel):
 
 
 @asynccontextmanager
+{% if sign_in %}
+async def open_persistence(
+    settings: PersistenceSettings, sign_in: PostgreSQLStore | None = None
+) -> AsyncGenerator[Persistence]:
+    """Closes the sign-in store's pool, if it opened one, when the server stops."""
+    try:
+        async with (
+            open_database(settings.database) as database,
+{% if redis %}
+            open_store(settings.store) as store,
+{% endif %}
+        ):
+            yield Persistence({{ ["database=database", redis and "store=store"] | select | join(", ") }})
+    finally:
+        if sign_in is not None:
+            await sign_in.close()
+{% else %}
 async def open_persistence(settings: PersistenceSettings) -> AsyncGenerator[Persistence]:
     async with (
 {% if postgres %}
@@ -66,3 +87,4 @@ async def open_persistence(settings: PersistenceSettings) -> AsyncGenerator[Pers
 {% endif %}
     ):
         yield Persistence({{ [postgres and "database=database", redis and "store=store", options.credentials and "auth=SqlAuthStore(database, settings.auth)"] | select | join(", ") }})
+{% endif %}

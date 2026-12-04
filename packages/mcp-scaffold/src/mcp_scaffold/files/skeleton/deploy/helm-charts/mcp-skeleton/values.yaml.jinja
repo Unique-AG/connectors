@@ -16,6 +16,10 @@ env:
   PORT: "8000"
   LOG_LEVEL: info
   LOGS_DIAGNOSTICS_DATA_POLICY: conceal
+{% if options.zitadel %}
+  # none serves without sign-in, on loopback only: HOST must then be a loopback address, not 0.0.0.0.
+  MCP_AUTH_MODE: zitadel
+{% endif %}
 {% if postgres %}
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
