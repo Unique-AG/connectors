@@ -9,7 +9,7 @@ from mcp_openapi.retry import RetryPolicy
 from pydantic import TypeAdapter
 from pydantic import ValidationError
 
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.shared import CredentialsProvider
 from mcp_skeleton.shared import UpstreamCredentials
 from mcp_skeleton.upstream.credentials import CredentialsAuth
@@ -29,14 +29,14 @@ class Upstream:
 
     Each request is retried by `retry_policy`. For a status or header of the upstream's own, such
     as a 502 or `X-RateLimit-Reset`, pass another `mcp_openapi.retry.RetryPolicy`.
-{% if options.auth %}
+{% if options.credentials %}
 
     Each request is signed with the credentials of whoever the call acts for: those `credentials`
     returns, or those the request is given in their place.
 {% endif %}
     """
 
-{% if options.auth %}
+{% if options.credentials %}
     def __init__(
         self,
         http: httpx2.AsyncClient,
@@ -60,7 +60,7 @@ class Upstream:
         *,
         params: Mapping[str, str | int | float | bool] | None = None,
         json: object = None,
-{% if options.auth %}
+{% if options.credentials %}
         credentials: CredentialsProvider | None = None,
 {% endif %}
     ) -> T:
@@ -69,7 +69,7 @@ class Upstream:
         `path` is relative to the base URL, which keeps the auth on it. Anything else is a
         ValueError. An error status, a transport error or a body that does not fit `adapter` is
         an UpstreamError.
-{% if options.auth %}
+{% if options.credentials %}
 
         `credentials` signs this request in place of the client's own.
 {% endif %}
@@ -77,7 +77,7 @@ class Upstream:
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError(f"{path} is not a path")
         request = self._http.build_request(method, path, params=params, json=json)
-{% if options.auth %}
+{% if options.credentials %}
         content = await self._send(request, credentials or self._credentials)
 {% else %}
         content = await self._send(request)
@@ -91,7 +91,7 @@ class Upstream:
             )
             raise UpstreamError(f"Unexpected response: {problems}") from error
 
-{% if options.auth %}
+{% if options.credentials %}
     async def current_credentials(
         self, credentials: CredentialsProvider | None = None
     ) -> UpstreamCredentials | None:
@@ -118,7 +118,7 @@ class Upstream:
         except httpx2.HTTPError as error:
             raise UpstreamError(str(error) or type(error).__name__) from error
 
-{% if options.auth %}
+{% if options.credentials %}
     async def _attempt(self, request: httpx2.Request, auth: httpx2.Auth | None) -> bytes:
         response = await (self._http.send(request) if auth is None else self._http.send(request, auth=auth))
 {% else %}
@@ -133,7 +133,7 @@ class Upstream:
 async def open_upstream(
     settings: UpstreamSettings,
     transport: httpx2.AsyncBaseTransport | None = None,
-{% if options.auth %}
+{% if options.credentials %}
     credentials: CredentialsProvider | None = None,
 {% endif %}
 ) -> AsyncGenerator[Upstream]:
@@ -148,13 +148,13 @@ async def open_upstream(
         timeout=settings.timeout_seconds,
         transport=transport,
         headers={
-{% if not options.auth %}
+{% if not options.credentials %}
             "Authorization": f"Bearer {settings.api_key.get_secret_value()}",
 {% endif %}
             "Accept": "application/json",
         },
     ) as http:
-{% if options.auth %}
+{% if options.credentials %}
         yield Upstream(http, policy, credentials)
 {% else %}
         yield Upstream(http, policy)

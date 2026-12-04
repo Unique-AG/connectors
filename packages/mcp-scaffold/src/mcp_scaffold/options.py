@@ -23,9 +23,13 @@ class Persistence(StrEnum):
 
 class Auth(StrEnum):
     """`credentials`: each user signs in with their own username and secret for the upstream,
-    which the MCP verifies with it, keeps encrypted in Postgres, and sends on that user's calls."""
+    which the MCP verifies with it, keeps encrypted in Postgres, and sends on that user's calls.
+    `zitadel`: each user signs in with Zitadel through mcp-auth, and the MCP calls the upstream
+    with its own credentials. The sign-ins are kept in Postgres with `--persistence postgres`, and
+    otherwise in memory, which loses them on every restart."""
 
     CREDENTIALS = "credentials"
+    ZITADEL = "zitadel"
 
 
 class Options(BaseModel):
@@ -86,6 +90,14 @@ class Options(BaseModel):
     @property
     def title(self) -> str:
         return self.name.replace("-", " ").title().replace("Mcp", "MCP")
+
+    @property
+    def credentials(self) -> bool:
+        return self.auth is Auth.CREDENTIALS
+
+    @property
+    def zitadel(self) -> bool:
+        return self.auth is Auth.ZITADEL
 
     @property
     def opens_upstream(self) -> bool:

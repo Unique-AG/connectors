@@ -154,8 +154,9 @@ the shared-package consumers. `packages/mcp-openapi`, `packages/mcp-configs`,
 `packages/mcp-auth` work the same way. `packages/mcp-elicitation` and `packages/mcp-auth` also run
 for a change to `packages/mcp-configs`, which they depend on.
 `packages/mcp-scaffold` also runs for a change to `packages/mcp-configs`,
-`packages/mcp-observability`, `packages/mcp-architecture` or `packages/mcp-openapi`, because the
-MCPs its tests generate use all four: the last for an OpenAPI upstream. It runs as well for a change to a
+`packages/mcp-observability`, `packages/mcp-architecture`, `packages/mcp-openapi` or
+`packages/mcp-auth`, because the MCPs its tests generate use all five: `mcp-openapi` for an
+OpenAPI upstream and `mcp-auth` for Zitadel sign-in. It runs as well for a change to a
 file it registers a new MCP in by matching its text: `.gitcommitizen`,
 `release-please-config.json`, `.github/workflows/release-rerun.yaml` and `pnpm-workspace.yaml`,
 and for a change to the workflow files that list every service.

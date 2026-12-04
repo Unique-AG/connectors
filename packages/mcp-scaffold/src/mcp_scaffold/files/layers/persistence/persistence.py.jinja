@@ -4,12 +4,12 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import ClassVar
 
-{% if redis or options.auth %}
+{% if redis or options.credentials %}
 from mcp_configs import from_environment
 {% endif %}
 from pydantic import BaseModel, ConfigDict, Field
 
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.persistence.auth import AuthStoreSettings, SqlAuthStore
 {% endif %}
 {% if postgres %}
@@ -18,7 +18,7 @@ from mcp_skeleton.persistence.database import Database, DatabaseSettings, open_d
 {% if redis %}
 from mcp_skeleton.persistence.store import Store, StoreSettings, open_store
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.shared import AuthStore
 {% endif %}
 
@@ -30,7 +30,7 @@ class PersistenceSettings(BaseModel):
 {# PostgresSettings checks its own required settings at runtime. #}
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
     auth: AuthStoreSettings = Field(default_factory=lambda: from_environment(AuthStoreSettings))
 {% endif %}
 {% if redis %}
@@ -49,7 +49,7 @@ class Persistence(BaseModel):
 {% if redis %}
     store: Store
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
     # What the sign-in keeps, in `database`.
     auth: AuthStore
 {% endif %}
@@ -65,4 +65,4 @@ async def open_persistence(settings: PersistenceSettings) -> AsyncGenerator[Pers
         open_store(settings.store) as store,
 {% endif %}
     ):
-        yield Persistence({{ [postgres and "database=database", redis and "store=store", options.auth and "auth=SqlAuthStore(database, settings.auth)"] | select | join(", ") }})
+        yield Persistence({{ [postgres and "database=database", redis and "store=store", options.credentials and "auth=SqlAuthStore(database, settings.auth)"] | select | join(", ") }})

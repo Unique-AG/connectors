@@ -1022,6 +1022,9 @@ service-postgres-dev = [
 service-redis = [
     { name = "py-key-value-aio", extra = ["redis"] },
 ]
+service-zitadel-postgres = [
+    { name = "py-key-value-aio", extra = ["postgresql"] },
+]
 
 [package.metadata]
 requires-dist = [
@@ -1069,6 +1072,7 @@ service-postgres = [
 ]
 service-postgres-dev = [{ name = "aiosqlite", specifier = "==0.22.1" }]
 service-redis = [{ name = "py-key-value-aio", extras = ["redis"], specifier = "==0.4.6" }]
+service-zitadel-postgres = [{ name = "py-key-value-aio", extras = ["postgresql"], specifier = "==0.4.6" }]
 
 [[package]]
 name = "mcp-types"
@@ -1200,6 +1204,9 @@ filetree = [
 ]
 memory = [
     { name = "cachetools" },
+]
+postgresql = [
+    { name = "asyncpg" },
 ]
 redis = [
     { name = "redis" },

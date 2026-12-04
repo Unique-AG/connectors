@@ -95,7 +95,7 @@ def probe(
                 "probe",
                 upstream or "none",
                 *sorted(persistence or {"none"}),
-                *(["auth"] if auth else []),
+                *([{Auth.CREDENTIALS: "auth", Auth.ZITADEL: "zitadel"}[auth]] if auth else []),
                 "mcp",
             ]
         ),
@@ -111,6 +111,7 @@ def probe(
 # Each upstream and each store appears at least once, and the stores once together. The first
 # opens nothing, so its server has no lifespan; the next two open only an upstream or only a
 # store. Then an OpenAPI upstream with Postgres and Redis, and the sign-in over each upstream.
+# Zitadel sign-in keeps its sign-ins in Postgres, or in memory with no Postgres.
 PROBES = {
     options.name: options
     for options in [
@@ -122,6 +123,8 @@ PROBES = {
         probe(Upstream.OPENAPI, {Persistence.POSTGRES, Persistence.REDIS}),
         probe(Upstream.CUSTOM, {Persistence.POSTGRES}, Auth.CREDENTIALS),
         probe(Upstream.OPENAPI, {Persistence.POSTGRES}, Auth.CREDENTIALS),
+        probe(None, {Persistence.POSTGRES}, Auth.ZITADEL),
+        probe(Upstream.CUSTOM, set(), Auth.ZITADEL),
     ]
 }
 # The commit a run is stamped with, which the CLI reads from git.
@@ -503,7 +506,12 @@ def test_a_name_a_removed_service_left_its_scope_under_is_listed_once(tmp_path: 
 
 @pytest.mark.parametrize(
     "name",
-    ["probe-openapi-none-mcp", "probe-custom-postgres-redis-mcp", "probe-custom-postgres-auth-mcp"],
+    [
+        "probe-openapi-none-mcp",
+        "probe-custom-postgres-redis-mcp",
+        "probe-custom-postgres-auth-mcp",
+        "probe-none-postgres-zitadel-mcp",
+    ],
 )
 def test_every_file_the_scaffold_wrote_carries_the_same_stamp(
     scaffolded: Scaffolded, name: str

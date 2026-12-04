@@ -1,0 +1,102 @@
+{% set parameters = [
+    options.opens_upstream and "upstream_settings: UpstreamSettings",
+    options.opens_persistence and "persistence: Persistence",
+    options.opens_upstream and "upstream_transport: httpx2.MockTransport",
+] | select | join(", ") %}
+{% set arguments = [
+    options.opens_upstream and "upstream_settings",
+    options.opens_persistence and "persistence",
+    options.opens_upstream and "upstream_transport",
+] | select | join(", ") %}
+import httpx2
+import pytest
+from fastmcp import FastMCP
+from key_value.aio.stores.memory import MemoryStore
+from mcp_configs import ServerSettings, ZitadelSettings
+from pydantic import AnyHttpUrl, SecretStr
+
+from mcp_skeleton.mcp import create_auth, http_app, run_server
+{% if options.opens_persistence %}
+from mcp_skeleton.persistence import Persistence
+{% endif %}
+{% if options.opens_upstream %}
+from mcp_skeleton.upstream import UpstreamSettings
+{% endif %}
+from tests.offline_server import build_server
+
+ISSUER = "https://zitadel.example.com"
+DEPLOYED = ServerSettings(
+    host="0.0.0.0",
+    port=8000,
+    mcp_base_url=AnyHttpUrl("https://mcp.example.com"),
+    mcp_allowed_origins=[],
+)
+
+
+@pytest.fixture(autouse=True)
+def zitadel_discovery(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Answers the proxy's OpenID discovery without a network."""
+
+    def get(url: str, **_: object) -> httpx2.Response:
+        configuration = {
+            "issuer": ISSUER,
+            "authorization_endpoint": f"{ISSUER}/oauth/v2/authorize",
+            "token_endpoint": f"{ISSUER}/oauth/v2/token",
+            "jwks_uri": f"{ISSUER}/oauth/v2/keys",
+            "response_types_supported": ["code"],
+            "subject_types_supported": ["public"],
+            "id_token_signing_alg_values_supported": ["RS256"],
+        }
+        return httpx2.Response(200, json=configuration, request=httpx2.Request("GET", url))
+
+    monkeypatch.setattr(httpx2, "get", get)
+
+
+def zitadel() -> ZitadelSettings:
+    """Every field given, so neither the environment nor `.env` changes what the tests see."""
+    return ZitadelSettings(
+        base_url=AnyHttpUrl(ISSUER),
+        client_id="mcp-skeleton",
+        client_secret=None,
+        jwt_signing_key=SecretStr("k" * 32),
+        org_id=None,
+    )
+
+
+def test_users_sign_in_with_the_zitadel_identity_scopes(server_settings: ServerSettings) -> None:
+    auth = create_auth(zitadel=zitadel(), server=server_settings, store=MemoryStore())
+
+    assert auth.required_scopes == ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
+
+
+async def test_a_call_without_a_token_is_refused({{ [parameters, "server_settings: ServerSettings"] | select | join(", ") }}) -> None:
+    auth = create_auth(zitadel=zitadel(), server=server_settings, store=MemoryStore())
+    app = http_app(build_server({{ [arguments, "auth=auth"] | select | join(", ") }}), server_settings)
+
+    async with (
+        app.router.lifespan_context(app),
+        httpx2.AsyncClient(
+            transport=httpx2.ASGITransport(app=app), base_url=server_settings.base_url
+        ) as client,
+    ):
+        response = await client.post(
+            "/mcp",
+            json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
+            headers={"Accept": "application/json, text/event-stream"},
+        )
+
+    assert response.status_code == 401
+
+
+def test_a_server_that_signs_users_in_serves_beyond_loopback({{ [parameters, "monkeypatch: pytest.MonkeyPatch"] | select | join(", ") }}) -> None:
+    hosts: list[str] = []
+
+    def run(_: FastMCP, **options: object) -> None:
+        hosts.append(str(options["host"]))
+
+    monkeypatch.setattr(FastMCP, "run", run)
+    auth = create_auth(zitadel=zitadel(), server=DEPLOYED, store=MemoryStore())
+
+    run_server(build_server({{ [arguments, "auth=auth"] | select | join(", ") }}), DEPLOYED)
+
+    assert hosts == ["0.0.0.0"]

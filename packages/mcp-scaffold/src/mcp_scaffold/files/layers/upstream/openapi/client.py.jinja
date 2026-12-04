@@ -13,7 +13,7 @@ from mcp_openapi.retry import RetryAfterPolicy
 from mcp_openapi.upstream import OperationClient
 import yaml
 
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.shared import CredentialsProvider
 from mcp_skeleton.upstream.credentials import CredentialsAuth
 {% endif %}
@@ -30,7 +30,7 @@ SPEC = cast(
 )
 
 
-{% if options.auth %}
+{% if options.credentials %}
 def upstream_http(
     settings: UpstreamSettings,
     transport: httpx2.AsyncBaseTransport | None = None,
