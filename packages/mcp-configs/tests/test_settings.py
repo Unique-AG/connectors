@@ -243,7 +243,7 @@ def test_elicitation_rejects_a_request_state_key_under_32_characters(
         ElicitationSettings()
 
 
-def test_zitadel_derives_the_issuer_and_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_zitadel_derives_the_issuer_and_reads_the_org(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ZITADEL_BASE_URL", "https://auth.example.com/")
     monkeypatch.setenv("ZITADEL_CLIENT_ID", "client")
     monkeypatch.setenv("ZITADEL_JWT_SIGNING_KEY", SIGNING_KEY)
@@ -254,12 +254,7 @@ def test_zitadel_derives_the_issuer_and_scopes(monkeypatch: pytest.MonkeyPatch) 
     assert settings.issuer == "https://auth.example.com"
     assert settings.config_url == "https://auth.example.com/.well-known/openid-configuration"
     assert settings.client_secret is None
-    assert settings.required_scopes == [
-        "openid",
-        "profile",
-        "urn:zitadel:iam:user:resourceowner",
-        "urn:zitadel:iam:org:id:42",
-    ]
+    assert settings.org_id == "42"
 
 
 def test_zitadel_requires_https_outside_localhost() -> None:
