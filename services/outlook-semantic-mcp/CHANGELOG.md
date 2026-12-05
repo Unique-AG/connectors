@@ -1,5 +1,15 @@
 # Changelog
 
+## [6.0.1](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@6.0.0...outlook-semantic-mcp@6.0.1) (2026-12-05)
+
+
+### Dependencies
+
+* **deps:** bump azurerm from 5.14.0 to 5.15.0 ([#1927](https://github.com/Unique-AG/connectors/issues/1927)) ([aa6838e](https://github.com/Unique-AG/connectors/commit/aa6838ee2abd419d48e77e13647ecd38409e35c8))
+* **deps:** bump lru-cache from 11.5.3 to 11.5.4 ([#2049](https://github.com/Unique-AG/connectors/issues/2049)) ([e3c579f](https://github.com/Unique-AG/connectors/commit/e3c579f4c7d9744fbb4dda2ba6c3cd0165c34fc5))
+* **deps:** bump node from 26.13.1-trixie@e18c3ccdf7d7 to 26.13.1-trixie@f8e5d4bb28fa ([#1960](https://github.com/Unique-AG/connectors/issues/1960)) ([e21ada2](https://github.com/Unique-AG/connectors/commit/e21ada2cab541f754755298b08f8025674dfb90e))
+* **deps:** bump temporal-polyfill from 1.0.8 to 1.0.9 ([#2050](https://github.com/Unique-AG/connectors/issues/2050)) ([db7e3bf](https://github.com/Unique-AG/connectors/commit/db7e3bf7abe7568d6b46641ccec7b722c44d28a0))
+
 ## [6.0.0](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@5.1.0...outlook-semantic-mcp@6.0.0) (2026-11-27)
 
 
