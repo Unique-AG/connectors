@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.1.2](https://github.com/Unique-AG/connectors/compare/world-check-mcp@0.1.1...world-check-mcp@0.1.2) (2026-12-05)
+
+
+### Features
+
+* **mcp-elicitation:** add the package that asks a person, with Unique's confirmation protocol (UN-27224) ([#1887](https://github.com/Unique-AG/connectors/issues/1887)) ([e742ef7](https://github.com/Unique-AG/connectors/commit/e742ef7306b8233d17b57aff473b2d8b8fc2423a))
+* **world-check-mcp:** sign in through mcp-auth ([#1947](https://github.com/Unique-AG/connectors/issues/1947)) ([f440ccd](https://github.com/Unique-AG/connectors/commit/f440ccdff9c87b89834263b36c487dacf07da70a))
+
+
+### Dependencies
+
+* **main:** bump fastmcp packages ([#2062](https://github.com/Unique-AG/connectors/issues/2062)) ([e51a3c3](https://github.com/Unique-AG/connectors/commit/e51a3c3fa723b54a01be22d05642e0c42fd92aa8))
+
 ## [0.1.1](https://github.com/Unique-AG/connectors/compare/world-check-mcp@0.1.0...world-check-mcp@0.1.1) (2026-12-02)
 
 
