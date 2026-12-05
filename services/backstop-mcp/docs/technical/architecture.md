@@ -76,7 +76,7 @@ one shape (`queries/`, `commands/`, `responses`, `tools/`), each part present on
 | `contact_categories`, `contact_sources`, `system_users`, `time_zones` | Reference vocabularies |
 | `reports` | Saved Report Center reports |
 | `ui_links` | Building and parsing Backstop UI URLs (no HTTP) |
-| `collection_scan`, `bulk_writes`, `includes`, `elicitation_utils` | Shared mechanics: paging, bulk write outcomes, side-loads, delete confirmation |
+| `collection_scan`, `bulk_writes`, `includes`, `confirm_hard_delete` | Shared mechanics: paging, bulk write outcomes, side-loads, delete confirmation |
 
 ## HTTP Surface
 
@@ -128,7 +128,7 @@ sequenceDiagram
     BC->>BC: decrypt caller's credential, wait for a slot (max 5)
     BC->>BS: request as the user
     BS-->>BC: candidates
-    alt several matches
+    alt several matches on a read
         T-->>C: ask the user to pick (elicitation)
     end
     T->>Q: run(party id, filters)
@@ -155,16 +155,22 @@ separate id spaces.
 The outcome follows one policy, in [`features/resolution.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/resolution.py):
 
 1. One match: resolved. The tool echoes the resolved id, type, and name so a wrong match is visible.
-2. Several matches on a single-party call: the user is asked to pick, through MCP elicitation.
+2. Several matches on a single-party read: the user is asked to pick, through MCP elicitation. A
+   write never asks. It returns the candidate list of step 4, the assistant asks in chat, and the
+   client's approval of the write call is the only prompt.
 3. Several matches inside a batch: everything that resolved plus every unresolved item, in one
    payload, so the model asks once.
-4. The client cannot elicit, the user declines or cancels, or nobody answers within
-   `RESOLUTION_ELICIT_TIMEOUT_SECONDS`: the same structured candidate list as step 3.
+4. The client cannot elicit, the user declines or cancels, nobody answers in time
+   (`ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` up to protocol 2025-11-25; on 2026-07-28 a question
+   stays open for 10 minutes), or the call carries skip-confirmation: the same
+   structured candidate list as step 3.
 5. No match: `not_found`, naming the query that was used.
 
-The server supports both elicitation styles in the MCP specification: a mid-call `elicitation/create`
-request (sent on the standalone GET stream for streamable HTTP), and, for clients on protocol
-version 2026-07-28, an `InputRequiredResult` the client answers by calling the tool again.
+Asking goes through [`packages/mcp-elicitation`](https://github.com/Unique-AG/connectors/tree/main/packages/mcp-elicitation),
+which supports both elicitation styles in the MCP specification: a mid-call `elicitation/create`
+request on the open `tools/call`, and, for clients on protocol version 2026-07-28, an
+`InputRequiredResult` the client answers by calling the tool again. On 2026-07-28 an answer is
+held in memory, so it has to reach the replica that asked.
 
 Products resolve differently, through
 [`accounts/resolve_product.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/accounts/resolve_product.py):

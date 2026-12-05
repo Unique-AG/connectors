@@ -16,8 +16,10 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation
 from mcp_observability import trace_arguments
 
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.activity_history import (
     ActivityHistorySettings,
     GetActivityHistoryQuery,
@@ -62,6 +64,7 @@ async def get_activity_history(
     get_activity_history_query: GetActivityHistoryQuery = Depends(
         get_activity_history_query_factory
     ),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetActivityHistoryResponse | InputRequiredResult:
     """Party-scoped stream pages. Do not start here — always use `search_activities` first.
 
@@ -114,7 +117,7 @@ async def get_activity_history(
     do not pass raw integers.
     """
     args = await extract_fetch_activity_history_args(
-        ctx, resolve_party_query, request, page_size=activity_history.page_size
+        ctx, elicitation, resolve_party_query, request, page_size=activity_history.page_size
     )
     if not isinstance(args, FetchArgs):
         return args

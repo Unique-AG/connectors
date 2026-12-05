@@ -19,21 +19,23 @@ from backstop_mcp.features.activity_writes import (
     get_log_task_command_factory,
 )
 from backstop_mcp.features.activity_writes.tools.log_activity import log_activity
+from backstop_mcp.features.party_resolver import PartyAmbiguousResponse, PartyCandidateResponse
 from backstop_mcp.features.resolution import NotFoundResponse
 from backstop_mcp.features.system_users import SystemUserDto
 from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import (
     BASE_URL,
     client_factory,
     collection,
     credential,
     recorded_json_bodies,
+    resource,
     system_users_service,
     time_zones_service,
 )
-from tests.server.tools.helpers import object_dict, tool_model_union
+from tests.server.tools.helpers import object_dict, tool_model, tool_model_union
 
 _ACTIVITY: TypeAdapter[LogActivityInput] = TypeAdapter(LogActivityInput)
 _PARTY_ID = "27871657"
@@ -88,7 +90,6 @@ class TestLogActivity:
 
         result = tool_model_union(
             await log_activity(
-                ctx_never_elicit(),
                 activity=_ACTIVITY.validate_python(
                     {
                         "kind": "note",
@@ -123,7 +124,6 @@ class TestLogActivity:
 
         result = tool_model_union(
             await log_activity(
-                ctx_never_elicit(),
                 activity=_ACTIVITY.validate_python(
                     {
                         "kind": "note",
@@ -142,3 +142,51 @@ class TestLogActivity:
         assert isinstance(result, NotFoundResponse)
         assert result.query == "Nobody"
         assert result.scope == "people"
+
+    @respx.mock
+    async def test_returns_every_match_without_writing_when_the_name_is_ambiguous(
+        self, client: BackstopClient
+    ) -> None:
+        respx.get(f"{BASE_URL}/quick-search").mock(
+            return_value=httpx.Response(
+                200,
+                json=collection(
+                    resource("o1", "organizations", name="Northwind A"),
+                    resource("o2", "organizations", name="Northwind B"),
+                ),
+            )
+        )
+        notes = respx.post(f"{BASE_URL}/notes")
+
+        result = tool_model(
+            await log_activity(
+                activity=_ACTIVITY.validate_python(
+                    {
+                        "kind": "note",
+                        "search_type": "organizations",
+                        "search": "Northwind",
+                        "title": "Follow up",
+                    }
+                ),
+                resolve_party_query=make_resolve_party_query(client),
+                log_activity_command=make_command(client),
+                caller=_CALLER,
+            ),
+            PartyAmbiguousResponse,
+        )
+
+        assert result == PartyAmbiguousResponse(
+            query="Northwind",
+            scope="organizations",
+            candidates=[
+                PartyCandidateResponse(
+                    key=f"organizations:{party_id}",
+                    label=f"{name} (organization)",
+                    id=party_id,
+                    search_type="organizations",
+                    name=name,
+                )
+                for party_id, name in (("o1", "Northwind A"), ("o2", "Northwind B"))
+            ],
+        )
+        assert notes.call_count == 0

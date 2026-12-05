@@ -13,6 +13,7 @@ from fastmcp.decorators import get_fastmcp_meta
 from fastmcp.tools.function_tool import ToolMeta
 
 from backstop_mcp.backstop_client import BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.accounts import PartyAccountsResolvedResponse
 from backstop_mcp.features.accounts.tools.get_accounts_for_party import get_accounts_for_party
 from backstop_mcp.features.resolution import NotFoundResponse
@@ -184,6 +185,7 @@ async def _call(
         get_party_name_query=make_get_party_name_query(client),
         get_holdings_query=make_get_holdings_query(client),
         build_entity_link_util=build_entity_link_util,
+        elicitation=get_elicitation(),
     )
 
 
@@ -286,6 +288,7 @@ class TestOwnsNothingIsVerified:
                 get_party_name_query=make_get_party_name_query(client),
                 get_holdings_query=make_get_holdings_query(client),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PartyAccountsResolvedResponse,
         )
@@ -311,6 +314,7 @@ class TestOwnsNothingIsVerified:
                 get_party_name_query=make_get_party_name_query(client),
                 get_holdings_query=make_get_holdings_query(client),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             NotFoundResponse,
         )
@@ -337,6 +341,7 @@ class TestOwnsNothingIsVerified:
                 get_party_name_query=make_get_party_name_query(client),
                 get_holdings_query=make_get_holdings_query(client),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PartyAccountsResolvedResponse,
         )
@@ -361,6 +366,7 @@ class TestOwnsNothingIsVerified:
             get_party_name_query=make_get_party_name_query(client),
             get_holdings_query=make_get_holdings_query(client),
             build_entity_link_util=_NO_UI_LINKS,
+            elicitation=get_elicitation(),
         )
 
         assert not confirm.called
@@ -383,6 +389,7 @@ class TestOwnsNothingIsVerified:
                 get_party_name_query=make_get_party_name_query(client),
                 get_holdings_query=make_get_holdings_query(client),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PartyAccountsResolvedResponse,
         )
@@ -493,6 +500,7 @@ class TestResolution:
                 get_party_name_query=make_get_party_name_query(client),
                 get_holdings_query=make_get_holdings_query(client),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             NotFoundResponse,
         )

@@ -6,6 +6,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 UV_PROJECT_ENV
 WORKDIR /workspace/services/backstop-mcp
 COPY packages/mcp-configs /workspace/packages/mcp-configs
 COPY packages/mcp-credential-auth /workspace/packages/mcp-credential-auth
+COPY packages/mcp-elicitation /workspace/packages/mcp-elicitation
 COPY packages/mcp-observability /workspace/packages/mcp-observability
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=services/backstop-mcp/uv.lock,target=uv.lock \

@@ -15,10 +15,12 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
 from backstop_mcp.backstop_client import BackstopApiError
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.org_people import (
     GetPeopleForOrganizationQuery,
     OrgPeopleResolvedResponse,
@@ -39,7 +41,6 @@ from backstop_mcp.features.resolution import (
     NotFoundResponse,
     Resolved,
     elicit_if_ambiguous,
-    input_required,
 )
 from backstop_mcp.models import published_output_schema
 
@@ -95,6 +96,7 @@ async def get_people_for_party(
     get_people_for_organization_query: GetPeopleForOrganizationQuery = Depends(
         get_people_for_organization_query_factory
     ),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetPeopleForPartyResponse | InputRequiredResult:
     """List the people Backstop links to an organization, with employment status at that org.
 
@@ -121,8 +123,8 @@ async def get_people_for_party(
         party_id=party_id,
         search=search,
     )
-    result = await elicit_if_ambiguous(ctx, result)
-    if input_required(result):
+    result = await elicit_if_ambiguous(ctx, elicitation, result)
+    if needs_answer(result):
         return result
     if not isinstance(result, Resolved):
         return unresolved_party_response(result)

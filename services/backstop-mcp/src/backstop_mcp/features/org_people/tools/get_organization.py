@@ -5,9 +5,11 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.custom_fields import CustomFieldFilters
 from backstop_mcp.features.data_hygiene import AsOfResponse
 from backstop_mcp.features.includes import OrganizationInclude
@@ -26,7 +28,6 @@ from backstop_mcp.features.resolution import (
     NotFoundResponse,
     Resolved,
     elicit_if_ambiguous,
-    input_required,
 )
 from backstop_mcp.features.ui_links import (
     BuildEntityLinkUtil,
@@ -143,6 +144,7 @@ async def get_organization(
     resolve_party_query: ResolvePartyQuery = Depends(get_resolve_party_query_factory),
     get_organization_query: GetOrganizationQuery = Depends(get_organization_query_factory),
     build_entity_link_util: BuildEntityLinkUtil = Depends(get_build_entity_link_util_factory),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetOrganizationResponse | InputRequiredResult:
     """Fetch one Backstop organization by trusted Party ID or by name/email search.
 
@@ -181,8 +183,8 @@ async def get_organization(
         party_id=party_id,
         search=search,
     )
-    result = await elicit_if_ambiguous(ctx, result)
-    if input_required(result):
+    result = await elicit_if_ambiguous(ctx, elicitation, result)
+    if needs_answer(result):
         return result
     if not isinstance(result, Resolved):
         return unresolved_party_response(result)

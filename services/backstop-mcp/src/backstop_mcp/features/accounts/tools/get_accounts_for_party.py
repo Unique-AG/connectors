@@ -20,10 +20,12 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
 from backstop_mcp.backstop_client import BackstopApiError
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.accounts import (
     GetHoldingsQuery,
     HoldingListingDto,
@@ -48,7 +50,6 @@ from backstop_mcp.features.resolution import (
     NotFoundResponse,
     Resolved,
     elicit_if_ambiguous,
-    input_required,
 )
 from backstop_mcp.features.ui_links import (
     AccountLinkTarget,
@@ -101,6 +102,7 @@ async def get_accounts_for_party(
     get_party_name_query: GetPartyNameQuery = Depends(get_party_name_query_factory),
     get_holdings_query: GetHoldingsQuery = Depends(get_holdings_query_factory),
     build_entity_link_util: BuildEntityLinkUtil = Depends(get_build_entity_link_util_factory),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetAccountsForPartyResponse | InputRequiredResult:
     """What a person or organization holds: their accounts, with balances, across products.
 
@@ -139,8 +141,8 @@ async def get_accounts_for_party(
         party_id=party_id,
         search=search,
     )
-    result = await elicit_if_ambiguous(ctx, result)
-    if input_required(result):
+    result = await elicit_if_ambiguous(ctx, elicitation, result)
+    if needs_answer(result):
         return result
     if not isinstance(result, Resolved):
         return unresolved_party_response(result)
