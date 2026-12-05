@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.0.1](https://github.com/Unique-AG/connectors/compare/backstop-mcp@4.0.0...backstop-mcp@4.0.1) (2026-12-05)
+
+
+### Dependencies
+
+* **deps:** pin pyyaml 6.0.4 in backstop-mcp and with-intelligence-mcp ([#2059](https://github.com/Unique-AG/connectors/issues/2059)) ([b241016](https://github.com/Unique-AG/connectors/commit/b241016016f107cf433753043e4b4048c41e2dda))
+* **main:** bump fastmcp packages ([#2062](https://github.com/Unique-AG/connectors/issues/2062)) ([e51a3c3](https://github.com/Unique-AG/connectors/commit/e51a3c3fa723b54a01be22d05642e0c42fd92aa8))
+
 ## [4.0.0](https://github.com/Unique-AG/connectors/compare/backstop-mcp@3.1.0...backstop-mcp@4.0.0) (2026-12-02)
 
 
