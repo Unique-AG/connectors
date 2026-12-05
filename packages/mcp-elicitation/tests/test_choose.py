@@ -10,13 +10,18 @@ from tests.server import Era
 from tests.server import Mailbox
 from tests.server import answering
 from tests.server import build_server
+from tests.server import call_tool_with_form_answer
 from tests.server import form_field
 from tests.server import returned
 
 
 def _left_to_the_model(result: CallToolResult) -> dict[str, object]:
     """The `NeedsChoice` a tool returned. A tool that may also return text wraps it in `result`."""
-    needs_choice = cast("dict[str, object]", returned(result))
+    return _choice_left_to_the_model(returned(result))
+
+
+def _choice_left_to_the_model(payload: object) -> dict[str, object]:
+    needs_choice = cast("dict[str, object]", payload)
     assert needs_choice["status"] == "needs_choice"
     return needs_choice
 
@@ -41,12 +46,9 @@ async def test_choose_one_returns_the_option_picked(era: Era) -> None:
 @pytest.mark.parametrize("era", ERAS)
 async def test_an_answer_that_is_not_an_option_leaves_the_choice_to_the_model(era: Era) -> None:
     mailbox = Mailbox()
-    handler, _ = answering({"choice": "f9"})
-
-    async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
-        result = await client.call_tool("empty_folder", {})
-
-    needs_choice = _left_to_the_model(result)
+    needs_choice = _choice_left_to_the_model(
+        await call_tool_with_form_answer(mailbox, "empty_folder", {"choice": "f9"}, era)
+    )
     assert needs_choice["reason"] == "declined"
     options = cast("list[dict[str, str]]", needs_choice["options"])
     assert [option["ref"] for option in options] == ["f1", "f2", "f3"]
@@ -101,12 +103,9 @@ async def test_choose_many_returns_every_option_picked(era: Era) -> None:
 )
 async def test_choose_many_refuses_a_pick_outside_the_bounds(era: Era, picked: list[str]) -> None:
     mailbox = Mailbox()
-    handler, _ = answering({"choices": picked})
+    payload = await call_tool_with_form_answer(mailbox, "empty_folders", {"choices": picked}, era)
 
-    async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
-        result = await client.call_tool("empty_folders", {})
-
-    assert _left_to_the_model(result)["multiple"] is True
+    assert _choice_left_to_the_model(payload)["multiple"] is True
     assert mailbox.deleted == []
 
 
