@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.1.1](https://github.com/Unique-AG/connectors/compare/edgar-mcp@0.1.0...edgar-mcp@0.1.1) (2026-12-05)
+
+
+### Features
+
+* **edgar-mcp,mcp-configs:** sign in through mcp-auth ([#2093](https://github.com/Unique-AG/connectors/issues/2093)) ([7dfb181](https://github.com/Unique-AG/connectors/commit/7dfb181b2f77717499dcf601c70bec60ce7bd4f4))
+
+
+### Bug Fixes
+
+* **edgar-mcp:** keep derived financials honest across concept changes, restatements and rankings (UN-30793) ([#2025](https://github.com/Unique-AG/connectors/issues/2025)) ([822401a](https://github.com/Unique-AG/connectors/commit/822401a5d2ebd828fe3635a92350b045e06509d8))
+* **edgar-mcp:** read hidden and nested filing text right, and stop overstating the succession note (UN-30793) ([#2023](https://github.com/Unique-AG/connectors/issues/2023)) ([155bfde](https://github.com/Unique-AG/connectors/commit/155bfded3669d0deea3a9badc4b3777c4bbe37be))
+* **edgar-mcp:** stop ownership answers from claiming more than was read (UN-30793) ([#2024](https://github.com/Unique-AG/connectors/issues/2024)) ([a2c0554](https://github.com/Unique-AG/connectors/commit/a2c0554effe18af34a1873a09e3633820bf556d0))
+
+
+### Dependencies
+
+* **deps:** bump python from 3.14-slim-trixie@9aaa474097d0 to 3.14-slim-trixie@f57c4c23b985 ([#2032](https://github.com/Unique-AG/connectors/issues/2032)) ([544ed2f](https://github.com/Unique-AG/connectors/commit/544ed2f1f979b484e4af971fe6d26fbaf4b0b06d))
+* **deps:** bump selectolax from 0.4.6 to 1.0.2 ([#2051](https://github.com/Unique-AG/connectors/issues/2051)) ([d50da4b](https://github.com/Unique-AG/connectors/commit/d50da4b37263dec2686a3d5f6c1ae276f115066e))
+* **main:** bump fastmcp packages ([#2062](https://github.com/Unique-AG/connectors/issues/2062)) ([e51a3c3](https://github.com/Unique-AG/connectors/commit/e51a3c3fa723b54a01be22d05642e0c42fd92aa8))
+
 ## 0.1.0 (2026-12-01)
 
 
