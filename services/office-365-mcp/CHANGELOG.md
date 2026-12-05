@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.1](https://github.com/Unique-AG/connectors/compare/office-365-mcp@0.5.0...office-365-mcp@0.5.1) (2026-12-05)
+
+
+### Features
+
+* **office-365-mcp:** add teams_send_to_self, a Teams note to yourself with no approval (UN-31090) ([#2091](https://github.com/Unique-AG/connectors/issues/2091)) ([790811d](https://github.com/Unique-AG/connectors/commit/790811da6aca230df5b038319aace9b7204210cf))
+
+
+### Dependencies
+
+* **main:** bump fastmcp packages ([#2062](https://github.com/Unique-AG/connectors/issues/2062)) ([e51a3c3](https://github.com/Unique-AG/connectors/commit/e51a3c3fa723b54a01be22d05642e0c42fd92aa8))
+
 ## [0.5.0](https://github.com/Unique-AG/connectors/compare/office-365-mcp@0.4.0...office-365-mcp@0.5.0) (2026-12-02)
 
 
