@@ -683,7 +683,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = "==2.1.9" },
     { name = "starlette", specifier = "==1.10.0" },
     { name = "tenacity", specifier = "==9.2.1" },
-    { name = "unique-mcp", specifier = "==2026.48.0" },
+    { name = "unique-mcp", specifier = "==2026.48.1" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.54.0" },
 ]
 
@@ -3198,7 +3198,7 @@ wheels = [
 
 [[package]]
 name = "unique-mcp"
-version = "2026.48.0"
+version = "2026.48.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "fastmcp" },
@@ -3214,9 +3214,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "unique-toolkit", extra = ["monitoring", "otel"] },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fb/ef/7864b7a2bcc8a93c5ca532c0035ca2d3be4018cf9a9535a93f4be58e7281/unique_mcp-2026.48.0.tar.gz", hash = "sha256:3a962142c3ec143022326c13a0e772e5dfebf550ae6fc6680bf58e05f440be81", size = 18457, upload-time = "2026-11-20T13:48:28.034Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7c/db/334533307be12dacb619b6fcbb849d8f959432c9d4b20dfcc3b2ee17ff3c/unique_mcp-2026.48.1.tar.gz", hash = "sha256:880634973c89477183e15917724cf8d1dec4c6ffa54781380da1f16273c4a465", size = 18464, upload-time = "2026-11-26T15:11:03.797Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0d/1d/735cb719d96457289d24444a801dea7cfa6c8b778c2e369638dd7411454a/unique_mcp-2026.48.0-py3-none-any.whl", hash = "sha256:7f4d1e851bdf61e1d5cb75f0c79f46f7735485a2f0cccea9ae5ecae3e19d6f51", size = 25580, upload-time = "2026-11-20T13:48:27.33Z" },
+    { url = "https://files.pythonhosted.org/packages/58/58/51da06a75d674132af06e8fee1a77b7938fe737eeab314a661fd11b74655/unique_mcp-2026.48.1-py3-none-any.whl", hash = "sha256:3df135162129bfbb59e42be73f16aeac64e747bc19844a9167a61db401bcffea", size = 25581, upload-time = "2026-11-26T15:11:02.833Z" },
 ]
 
 [[package]]
