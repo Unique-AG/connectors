@@ -55,7 +55,9 @@ WRITE_TOOLS: Mapping[str, tuple[str, ...]] = {
     "teams_remove_chat_member": ("DELETE /v1.0/chats/*/members/*",),
     "teams_send_chat_message": ("POST /v1.0/chats/*/messages",),
     "teams_send_chat_message_with_files": ("POST /v1.0/chats/*/messages",),
+    "teams_send_to_self": ("POST /v1.0/chats/*/messages",),
 }
+OWN_ITEMS: Mapping[str, frozenset[str]] = {"teams_send_to_self": frozenset({"48:notes"})}
 CREATED_ONLY: Mapping[str, int] = dict.fromkeys(
     ("teams_rename_chat", "teams_add_chat_member", "teams_remove_chat_member")
     + ("teams_send_chat_message", "teams_send_chat_message_with_files"),

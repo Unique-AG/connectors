@@ -153,6 +153,7 @@ from office_365_mcp.tools import (
     teams_send_channel_message_with_files,
     teams_send_chat_message,
     teams_send_chat_message_with_files,
+    teams_send_to_self,
     teams_update_meeting,
 )
 
@@ -224,6 +225,7 @@ _TOOL_MODULES: tuple[ToolModule, ...] = (
     teams_send_channel_message,
     teams_send_chat_message_with_files,
     teams_send_channel_message_with_files,
+    teams_send_to_self,
     teams_react_to_message,
     teams_edit_message,
     teams_delete_message,

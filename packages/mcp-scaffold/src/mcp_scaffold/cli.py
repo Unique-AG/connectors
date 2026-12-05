@@ -2,7 +2,7 @@
 
 uv run --project packages/mcp-scaffold mcp-scaffold <name> \\
     --description "<what it does>" [--upstream openapi|custom] [--spec <path or URL>] \\
-    [--persistence postgres|redis [postgres|redis]] [--auth credentials]
+    [--persistence postgres|redis [postgres|redis]] [--auth credentials|zitadel]
 
 The `new-mcp` skill asks for the options and runs it. The MCP owns every file it generates.
 """
@@ -50,7 +50,9 @@ def main() -> None:
         "--auth",
         type=Auth,
         choices=list(Auth),
-        help="how users sign in; leave it out for an MCP that starts without sign-in",
+        help="how users sign in: with their own upstream credentials, or with Zitadel, kept in "
+        "Postgres with --persistence postgres and in memory otherwise; leave it out for an MCP "
+        "that starts without sign-in",
     )
     parser.add_argument(
         "--no-release",

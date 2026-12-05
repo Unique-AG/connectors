@@ -2234,7 +2234,7 @@
                 "orgId": {
                   "type": "string",
                   "pattern": "^[0-9]*$",
-                  "description": "ZITADEL_ORG_ID. Restricts sign-in to one organisation. Empty allows every organisation."
+                  "description": "ZITADEL_ORG_ID. Restricts sign-in to one organisation. Empty allows every organisation. The id token must carry urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused."
                 }
               },
               "additionalProperties": false
@@ -2346,7 +2346,10 @@
               "description": "UPSTREAM_CACHE_KEY_PREFIX. Change it to stop reading every answer cached so far. App default: v1."
             },
             "maxMegabytes": {
-              "type": ["integer", "null"],
+              "type": [
+                "integer",
+                "null"
+              ],
               "minimum": 1,
               "description": "UPSTREAM_CACHE_MAX_MEGABYTES. The size of the cached answers past which each cull deletes the least recently read. App default: 500."
             }

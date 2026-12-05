@@ -38,6 +38,7 @@ class Merged:
     gaps: Mapping[str, int]
     address_uses: Mapping[str, frozenset[str]] = field(default_factory=dict[str, frozenset[str]])
     inviters: frozenset[str] = frozenset()
+    own_items: Mapping[str, frozenset[str]] = field(default_factory=dict[str, frozenset[str]])
 
 
 def _union[V](name: str, parts: list[Mapping[str, V]]) -> dict[str, V]:
@@ -125,6 +126,9 @@ def merge(modules: Sequence[ModuleType]) -> Merged:
     )
     if unknown:
         raise ValueError(f"INVITERS and ADDRESSES name tools that no family claims: {unknown}")
+    own_items = _union("OWN_ITEMS", get("OWN_ITEMS", cast("Mapping[str, frozenset[str]]", {})))
+    if not_writes := sorted(own_items.keys() - write_tools.keys()):
+        raise ValueError(f"OWN_ITEMS names tools that no family claims as writes: {not_writes}")
     return Merged(
         _all(reads),
         read_posts,
@@ -145,6 +149,7 @@ def merge(modules: Sequence[ModuleType]) -> Merged:
         gaps,
         uses,
         inviters,
+        own_items,
     )
 
 

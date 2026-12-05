@@ -11,10 +11,9 @@ _REQUIRED_SCOPES = ("openid", "profile", "urn:zitadel:iam:user:resourceowner")
 
 
 class ZitadelSettings(BaseSettings):
-    """The Zitadel instance an MCP signs its users in with, as an OIDC proxy.
+    """The Zitadel instance an MCP signs its users in with.
 
-    The names match `unique_mcp.auth.zitadel.ZitadelOIDCProxySettings`, so the same environment
-    configures both.
+    `mcp-auth` reads these fields. The environment names are `ZITADEL_*`.
     """
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("ZITADEL_")
@@ -25,7 +24,8 @@ class ZitadelSettings(BaseSettings):
     client_secret: SecretStr | None = None
     # Signs the tokens the proxy issues to MCP clients.
     jwt_signing_key: SecretStr = Field(min_length=32)
-    # Restricts sign-in to one organisation when set.
+    # Restricts sign-in to one organisation. The id token must carry
+    # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
     org_id: str | None = None
 
     @model_validator(mode="after")

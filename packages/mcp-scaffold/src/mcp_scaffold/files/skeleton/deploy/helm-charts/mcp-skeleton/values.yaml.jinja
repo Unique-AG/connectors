@@ -16,6 +16,10 @@ env:
   PORT: "8000"
   LOG_LEVEL: info
   LOGS_DIAGNOSTICS_DATA_POLICY: conceal
+{% if options.zitadel %}
+  # none serves without sign-in, on loopback only: HOST must then be a loopback address, not 0.0.0.0.
+  MCP_AUTH_MODE: zitadel
+{% endif %}
 {% if postgres %}
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
@@ -23,6 +27,15 @@ env:
 
 # Set per deployment in the overlay. The app refuses to start without them.
 # - MCP_BASE_URL: the public https origin, matching routes.hostname
+{% if options.zitadel %}
+# - ZITADEL_BASE_URL and ZITADEL_CLIENT_ID, and ZITADEL_JWT_SIGNING_KEY from a secret. Optional:
+#   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID, which restricts sign-in to one
+#   organisation (see packages/mcp-architecture/guides/auth.md).
+{% if "postgres" not in options.persistence %}
+# - Sign-ins are kept in memory, so every user signs in again after each restart or on another
+#   replica. Add Postgres before running more than a demo.
+{% endif %}
+{% endif %}
 {% if "redis" in options.persistence %}
 # - REDIS_URL
 {% endif %}

@@ -116,11 +116,13 @@ _A_REPEAT_CAN_WRITE_TWICE: frozenset[str] = frozenset(
         "teams_send_channel_message_with_files",
         "teams_send_chat_message",
         "teams_send_chat_message_with_files",
+        "teams_send_to_self",
     }
 )
 
 _WRITES_THAT_NOTHING_SHOWS_IN_A_PRESET_ON_PURPOSE: frozenset[tuple[str, str]] = frozenset(
     {
+        ("teams-self", "teams_send_to_self"),
         ("teams-write", "teams_send_channel_message"),
         ("teams-write-files", "teams_send_channel_message"),
         ("teams-write-files", "teams_send_channel_message_with_files"),

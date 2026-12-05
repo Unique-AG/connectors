@@ -1,0 +1,32 @@
+# mcp-scaffold-commit: f85551d102fc, timestamp: 2026-12-02T09:36:28+00:00
+# A placeholder for the connection the overlay supplies, so `helm template` clears the base
+# chart's schema.
+postgresql:
+  connection:
+    url:
+      fromSecret:
+        name: morningstar-mcp-ci-dummy
+        key: database-url
+# The mandatory base URL, and every other mcpConfig field so each renders.
+mcpConfig:
+  server:
+    baseUrl: https://morningstar-mcp.ci.example.com
+  auth:
+    storePassword: true
+    extraRedirectHosts: [chat.ci.example.com]
+    allowedRedirectHosts: [claude.ai]
+    allowedRedirectSchemes: [cursor]
+    maxFailedSignIns: 5
+    failedSignInWindowMinutes: 10
+    accessTokenMinutes: 15
+    refreshTokenDays: 30
+  morningstar:
+    apiUrl: https://www.us-api.morningstar.com
+    mcpUrl: https://mcp.morningstar.com/mcp
+    timeoutSeconds: 20
+    retry:
+      maxAttempts: 3
+      maxWaitSeconds: 10
+  logging:
+    libraryLevels:
+      httpx: INFO

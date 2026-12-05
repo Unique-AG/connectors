@@ -13,7 +13,7 @@ from mcp_observability import (
 
 from kb_mcp.main import main
 
-_JWT_SIGNING_KEY = "jwt-signing-key-0123"
+_JWT_SIGNING_KEY = "jwt-signing-key-0123456789abcdef0123"
 _ENCRYPTION_KEY = "0f" * 32
 _UNIQUE_APP_KEY = "unique-app-key-0123"
 

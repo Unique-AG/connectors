@@ -1,6 +1,8 @@
 from typing import ClassVar
 
 from mcp_configs import shared_config
+from mcp_configs.hosts import LOCAL_HOSTS
+from pydantic import AnyHttpUrl
 from pydantic import Field
 from pydantic import HttpUrl
 from pydantic import model_validator
@@ -14,12 +16,22 @@ class AuthSettings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = shared_config()
 
     public_base_url: HttpUrl = Field(validation_alias="UNIQUE_MCP_PUBLIC_BASE_URL")
-    zitadel_base_url: str = Field(validation_alias="ZITADEL_BASE_URL")
+    zitadel_base_url: AnyHttpUrl = Field(validation_alias="ZITADEL_BASE_URL")
     zitadel_client_id: str = Field(validation_alias="ZITADEL_CLIENT_ID")
-    zitadel_jwt_signing_key: SecretStr = Field(validation_alias="ZITADEL_JWT_SIGNING_KEY")
+    zitadel_jwt_signing_key: SecretStr = Field(
+        validation_alias="ZITADEL_JWT_SIGNING_KEY", min_length=32
+    )
     database_url: PostgresDsn | None = Field(default=None)
     encryption_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
     allow_ephemeral_oauth_storage: bool = Field(default=False)
+
+    @model_validator(mode="after")
+    def _zitadel_over_https_unless_local(self) -> AuthSettings:
+        """What ZitadelSettings checks too, said here so the error names the variable."""
+        url = self.zitadel_base_url
+        if url.host not in LOCAL_HOSTS and url.scheme != "https":
+            raise ValueError("ZITADEL_BASE_URL must use https outside localhost")
+        return self
 
     @model_validator(mode="after")
     def _storage_must_be_durable(self) -> AuthSettings:

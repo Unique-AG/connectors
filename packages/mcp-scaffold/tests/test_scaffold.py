@@ -1,7 +1,11 @@
 import ast
 import json
 import re
+import shutil
+import subprocess
+import time
 import tomllib
+import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from functools import partial
@@ -12,7 +16,7 @@ from typing import cast
 
 import pytest
 import yaml
-from pydantic import AnyHttpUrl, TypeAdapter, ValidationError
+from pydantic import AnyHttpUrl, BaseModel, TypeAdapter, ValidationError
 
 from mcp_scaffold import commands, openapi
 from mcp_scaffold.commands import run
@@ -95,7 +99,7 @@ def probe(
                 "probe",
                 upstream or "none",
                 *sorted(persistence or {"none"}),
-                *(["auth"] if auth else []),
+                *([{Auth.CREDENTIALS: "auth", Auth.ZITADEL: "zitadel"}[auth]] if auth else []),
                 "mcp",
             ]
         ),
@@ -111,6 +115,7 @@ def probe(
 # Each upstream and each store appears at least once, and the stores once together. The first
 # opens nothing, so its server has no lifespan; the next two open only an upstream or only a
 # store. Then an OpenAPI upstream with Postgres and Redis, and the sign-in over each upstream.
+# Zitadel sign-in keeps its sign-ins in Postgres, or in memory with no Postgres.
 PROBES = {
     options.name: options
     for options in [
@@ -122,6 +127,10 @@ PROBES = {
         probe(Upstream.OPENAPI, {Persistence.POSTGRES, Persistence.REDIS}),
         probe(Upstream.CUSTOM, {Persistence.POSTGRES}, Auth.CREDENTIALS),
         probe(Upstream.OPENAPI, {Persistence.POSTGRES}, Auth.CREDENTIALS),
+        probe(None, {Persistence.POSTGRES}, Auth.ZITADEL),
+        probe(Upstream.CUSTOM, set(), Auth.ZITADEL),
+        probe(Upstream.CUSTOM, {Persistence.POSTGRES}, Auth.ZITADEL),
+        probe(Upstream.OPENAPI, {Persistence.REDIS}, Auth.ZITADEL),
     ]
 }
 # The commit a run is stamped with, which the CLI reads from git.
@@ -503,7 +512,12 @@ def test_a_name_a_removed_service_left_its_scope_under_is_listed_once(tmp_path: 
 
 @pytest.mark.parametrize(
     "name",
-    ["probe-openapi-none-mcp", "probe-custom-postgres-redis-mcp", "probe-custom-postgres-auth-mcp"],
+    [
+        "probe-openapi-none-mcp",
+        "probe-custom-postgres-redis-mcp",
+        "probe-custom-postgres-auth-mcp",
+        "probe-none-postgres-zitadel-mcp",
+    ],
 )
 def test_every_file_the_scaffold_wrote_carries_the_same_stamp(
     scaffolded: Scaffolded, name: str
@@ -601,3 +615,74 @@ def test_a_file_without_a_known_comment_syntax_fails_the_stamp(tmp_path: Path) -
 
     with pytest.raises(AssertionError, match="no comment syntax for notes.txt"):
         stamped(path, "stamp")
+
+
+class PostgresServer(BaseModel):
+    """A Postgres in a Docker container, which makes an empty database per test."""
+
+    docker: str
+    container: str
+    url: str
+
+    def create_database(self, name: str) -> str:
+        subprocess.run(
+            [self.docker, "exec", self.container, "createdb", "--username", "postgres", name],
+            check=True,
+            capture_output=True,
+        )
+        return f"{self.url}/{name}"
+
+
+@pytest.fixture(scope="module")
+def postgres_server() -> Iterator[PostgresServer]:
+    docker = shutil.which("docker")
+    if docker is None or subprocess.run([docker, "info"], capture_output=True).returncode:
+        pytest.skip("needs Docker to run Postgres")
+    container = f"mcp-scaffold-test-{uuid.uuid4().hex[:8]}"
+    subprocess.run(
+        [docker, "run", "--detach", "--rm", "--name", container]
+        + ["--env", "POSTGRES_PASSWORD=postgres", "--publish", "127.0.0.1::5432"]
+        + ["postgres:17-alpine"],
+        check=True,
+        capture_output=True,
+    )
+    try:
+        published = subprocess.run(
+            [docker, "port", container, "5432/tcp"], check=True, capture_output=True, text=True
+        ).stdout.split()[0]
+        deadline = time.monotonic() + 60
+        # The image's first start restarts the server once, and listens on TCP only after it.
+        while subprocess.run(
+            [docker, "exec", container, "pg_isready", "--host", "127.0.0.1"],
+            capture_output=True,
+        ).returncode:
+            assert time.monotonic() < deadline, "Postgres did not start within a minute"
+            time.sleep(0.5)
+        yield PostgresServer(
+            docker=docker,
+            container=container,
+            url=f"postgresql://postgres:postgres@{published}",
+        )
+    finally:
+        subprocess.run([docker, "rm", "--force", container], capture_output=True)
+
+
+@pytest.mark.parametrize(
+    "name", ["probe-none-postgres-zitadel-mcp", "probe-custom-postgres-zitadel-mcp"]
+)
+def test_the_migrations_make_the_tables_the_models_declare(
+    scaffolded: Scaffolded,
+    postgres_server: PostgresServer,
+    use_venv: UseVenv,
+    monkeypatch: pytest.MonkeyPatch,
+    name: str,
+) -> None:
+    """`alembic check` autogenerates against the migrated database and fails on any difference,
+    so an autogenerated migration would not drop the sign-in table."""
+    service = scaffolded(name)
+    use_venv(service.name)
+    monkeypatch.setenv("DB_URL", postgres_server.create_database(name.replace("-", "_")))
+
+    run_linked(
+        [["uv", "run", "alembic", "upgrade", "head"], ["uv", "run", "alembic", "check"]], service
+    )

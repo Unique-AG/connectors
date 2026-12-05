@@ -5,12 +5,28 @@
 An MCP starts without auth, and `run_server` keeps it on loopback until it has an auth provider.
 Adding one:
 
-1. Use what FastMCP provides first: `fastmcp.server.auth` has token verifiers (`JWTVerifier`,
+1. Use what FastMCP provides first. `fastmcp.server.auth` has token verifiers (`JWTVerifier`,
    `StaticTokenVerifier`, introspection), `OAuthProxy`, `OIDCProxy` and, under
-   `fastmcp.server.auth.providers`, providers for common identity services. A Zitadel sign-in is
-   `unique_mcp.auth.zitadel.create_zitadel_oidc_proxy`, configured by the same environment as
-   `ZitadelSettings` from `mcp-configs`; add `unique-mcp` to the MCP's dependencies for it, as
-   `architecture-demo-mcp` does. Write code only for what neither provides.
+   `fastmcp.server.auth.providers`, providers for common identity services. For Zitadel, call
+   `mcp_auth.zitadel.create_zitadel_oidc_proxy` with `ZitadelSettings` from `mcp-configs`. Add
+   `mcp-auth` to the dependencies and `COPY packages/mcp-auth` in the Dockerfile, as
+   `kyckr-mcp` does, or start the MCP with `mcp-scaffold <name> ... --auth zitadel`, which writes
+   all of it. The proxy requires `openid`, `profile` and
+   `urn:zitadel:iam:user:resourceowner`, and nothing passed to it removes them. Clients may
+   register `email`, `offline_access` and the `mcp:*` scopes. Those scopes are asked for and are
+   not required, because Zitadel does not put custom scopes such as `mcp:*` on the token.
+   `scopes` replaces them and `extra_scopes` adds to them, on the same terms. With
+   `ZITADEL_ORG_ID`, the proxy asks for `urn:zitadel:iam:org:id:<org>` and does not let a client
+   register that scope, nor take it in `scopes`. `IdTokenVerifier` refuses an id token whose
+   `urn:zitadel:iam:user:resourceowner:id` claim is missing or names another organisation.
+   Before you set `ZITADEL_ORG_ID`, find the Zitadel application setting that puts that claim
+   in the id token (possibly "User Info inside ID Token") and check one sign-in.
+   `encryption_salt` is required: pass `<name>-sign-in` so the sign-in store is encrypted with a
+   key derived from `ZITADEL_JWT_SIGNING_KEY`, or `None` only for a store that encrypts itself or
+   a memory store. Changing the salt or the signing key signs every user out.
+   `require_authorization_consent` is passed to FastMCP: `True`, the default, shows the consent
+   page on every sign-in, and `"remember"` shows it once per client and browser. Write code only
+   for what neither provides.
 2. Code of our own lives in `mcp/auth/`, exported from its `__init__.py`. `create_server` passes
    the provider to `FastMCP(auth=...)`.
 3. The upstream never sees how the user signed in. When it needs the caller's credentials,

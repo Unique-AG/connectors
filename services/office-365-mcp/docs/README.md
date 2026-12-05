@@ -14,7 +14,7 @@ through the Microsoft Graph API.
 
 - **Reaches:** Outlook mail, calendar, contacts, and tasks. Microsoft Teams. SharePoint and OneDrive.
   OneNote. The identity of the signed-in user.
-- **Size:** 147 tools in total.
+- **Size:** 148 tools in total.
 - **Selection:** A deployment turns on a fixed subset of the tools. It picks one or more
   **presets**, which are named bundles of tools, or an exact **list** of tools.
 - **Always on:** The tool `get_me` is on in every deployment.
@@ -41,7 +41,7 @@ use case. Turn on all of them to cover the whole use case. Turn on fewer to cove
 | Managing contacts | Find, read, create, and change contacts. | `outlook-read`, `outlook-contacts-write` | No |
 | Keeping track of tasks | Find, plan, change, complete, and delete tasks, their steps, links, and files, and the task lists in Microsoft To Do. | `outlook-tasks-delete`, `outlook-read` | No |
 | Catching up on Teams | Read chats, channel posts, replies, and meeting transcripts. | `teams`, `teams-files`, `outlook-calendar` | ⚠️ Yes |
-| Posting in Teams | Post, edit, and react in chats and channels, with files from SharePoint. | `teams-write-files`, `teams-edit` | ⚠️ Yes |
+| Posting in Teams | Post, edit, and react in chats and channels, with files from SharePoint. Send a note to yourself. | `teams-write-files`, `teams-edit`, `teams-self` | ⚠️ Yes |
 | Running Teams chats and online meetings | Make a chat, manage its members, and set up an online meeting. | `teams-chat-admin`, `teams-meetings-write`, `outlook-read` | ⚠️ Yes |
 | Finding and reading files in OneDrive and SharePoint | Find a file, open a folder, and read a file. | `sharepoint-write`, `sharepoint-sites`, `teams-files`, `teams-channels` | ⚠️ Yes |
 | Organizing and sharing files in OneDrive and SharePoint | Move, copy, and rename files, and share them. | `sharepoint-share`, `sharepoint-sites`, `teams-write-files`, `outlook-read` | ⚠️ Yes |
@@ -99,6 +99,7 @@ Each row links to the section of that preset. The count of tools does not includ
 | [`teams-meetings-write`](#teams-meetings-write) | Create, change, and delete Teams online meetings. | 6 | No |
 | [`teams-chat-admin`](#teams-chat-admin) | Create chats, and manage their members and names. | 6 | ⚠️ Yes |
 | [`teams-files`](#teams-files) | Find and read the files of a channel. | 7 | ⚠️ Yes |
+| [`teams-self`](#teams-self) | Send a message to your own Teams chat, with no approval. | 1 | No |
 
 **Outlook mail.** Messages, folders, drafts, and sending.
 
@@ -579,6 +580,27 @@ Teams has to allow the transcript: `AllowTranscriptionForCalling` for 1:1 and PS
 - **Graph permissions (4):** `Channel.ReadBasic.All`, `Files.Read.All`, `Team.ReadBasic.All`, `User.Read`
 - **Admin consent:** ⚠️ Required for `Files.Read.All`. A tenant administrator must grant consent before any user signs in.
 - **User approval:** None. No tool of this preset asks the user.
+
+### `teams-self`
+
+**1 tool** · Admin consent: **not required**
+
+**You can**
+
+- Send a message to your own Teams chat ("chat with yourself"). Use it for a reminder, a summary, or the result of a scheduled job.
+
+**Tools**
+
+| Tool | Kind | User approval | What it does |
+| --- | --- | --- | --- |
+| `teams_send_to_self` | 🟠 Add | — | Posts an HTML message to the chat of the signed-in user with themselves. It has no recipient input, so the message cannot go to another person. |
+
+**What it needs**
+
+- **Graph permissions (2):** `ChatMessage.Send`, `User.Read`
+- **Admin consent:** Not required.
+- **User approval:** None. `teams_send_to_self` does not ask the user, because the message goes to nobody else. The platform can still ask for each call through the confirmation setting of the tool.
+- **Read access:** This preset cannot read the chat. If a send fails and the result is not known, the assistant tells the user to look in their own chat before it sends again. To let the assistant read the chat itself, also enable `teams_list_chats` and `teams_list_chat_messages` (`Chat.Read`, no admin consent).
 
 ## Outlook mail presets
 
@@ -1635,7 +1657,7 @@ cluster.
 
 ## Reference: every tool
 
-This reference lists all 147 tools. Use it to build an `enabled` list, or to find the permissions of one tool.
+This reference lists all 148 tools. Use it to build an `enabled` list, or to find the permissions of one tool.
 
 ### Identity
 
@@ -1660,6 +1682,7 @@ This reference lists all 147 tools. Use it to build an `enabled` list, or to fin
 | `teams_send_chat_message` | 🟠 Write, adds | `ChatMessage.Send`, `Chat.Read` | No | ✋ Always |
 | `teams_send_channel_message` | 🟠 Write, adds | `ChannelMessage.Send` | No | ✋ Always |
 | `teams_send_chat_message_with_files` | 🟠 Write, adds | `ChatMessage.Send`, `Files.Read.All`, `Chat.Read` | ⚠️ Yes | ✋ Always |
+| `teams_send_to_self` | 🟠 Write, adds | `ChatMessage.Send` | No | — |
 | `teams_send_channel_message_with_files` | 🟠 Write, adds | `ChannelMessage.Send`, `Files.Read.All` | ⚠️ Yes | ✋ Always |
 | `teams_react_to_message` | 🔴 Write, changes or removes | `ChatMessage.Send`, `ChannelMessage.Send`, `Chat.Read`, `Channel.ReadBasic.All`, `Team.ReadBasic.All` | No | ✋ Always |
 | `teams_edit_message` | 🔴 Write, changes or removes, safe to repeat | `Chat.ReadWrite`, `ChannelMessage.ReadWrite`, `User.Read`, `ChannelMessage.Read.All` | ⚠️ Yes | ✋ Always |

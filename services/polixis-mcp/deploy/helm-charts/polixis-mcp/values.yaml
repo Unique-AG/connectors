@@ -30,7 +30,8 @@ mcpConfig:
       baseUrl: ""
       # ZITADEL_CLIENT_ID, the MCP's OIDC application. Not a secret.
       clientId: ""
-      # ZITADEL_ORG_ID. Restricts sign-in to one organisation.
+      # ZITADEL_ORG_ID. Restricts sign-in to one organisation. The id token must carry
+      # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
       orgId: ""
   polixis:
     # UPSTREAM_API_URL. App default: https://api-polixis.polixis.com

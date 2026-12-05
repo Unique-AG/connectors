@@ -782,3 +782,9 @@ teams_read_message-chat-reacted:
       bind: {uri: "$prev.uri"}
     - tool: teams_read_message
       bind: {uri: "$2.uri"}
+
+teams_send_to_self-note:
+  chain:
+    - tool: teams_send_to_self
+      args: {body_html: "<p>seed-v1 case-teams_send_to_self-note send the board pack on Friday</p>"}
+      expect: {result: {chat_id: "48:notes"}}

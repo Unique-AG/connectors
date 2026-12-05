@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     # Local secret for FastMCP's own downstream JWTs (never sent to Zitadel).
     # Generate with: openssl rand -hex 32
     zitadel_jwt_signing_key: SecretStr = Field(
-        validation_alias="ZITADEL_JWT_SIGNING_KEY"
+        validation_alias="ZITADEL_JWT_SIGNING_KEY", min_length=32
     )
 
     # ── Unique API ──

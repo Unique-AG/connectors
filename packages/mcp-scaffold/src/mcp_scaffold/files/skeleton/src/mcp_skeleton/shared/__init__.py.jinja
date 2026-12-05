@@ -9,7 +9,7 @@
 Each is empty until two layers need it: what one layer uses stays in that layer. Nothing here
 imports fastmcp, MCP or a layer above. Expose each name here, never the module it lives in.
 """
-{% if options.auth %}
+{% if options.credentials %}
 
 from mcp_skeleton.shared.contracts import (
     AuthStore,

@@ -96,7 +96,7 @@ def generate_operations(options: Options, target: Path) -> Path:
         if isinstance(node, ast.ClassDef)
     )
     exported = ["open_upstream", "Upstream", "upstream_http", "upstream_tools"]
-    credentials = ["verify_credentials"] if options.auth else []
+    credentials = ["verify_credentials"] if options.credentials else []
     names = sorted(
         [*exported, *constants, *requests, *credentials, "UpstreamError", "UpstreamSettings"]
     )
