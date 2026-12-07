@@ -18,7 +18,6 @@ on:
           - polixis-mcp
           - sharepoint-connector
           - teams-mcp
-          - with-intelligence-mcp
           - world-check-mcp
 
 permissions:

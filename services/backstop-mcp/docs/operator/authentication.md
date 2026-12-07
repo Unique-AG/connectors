@@ -114,18 +114,17 @@ and only loopback keeps any port.
 
 Unique chat and admin are the clients that sign in on this server today. They register
 `https://<chat-host>/chat/mcp/oauth/callback` and `https://<chat-host>/admin/mcp/oauth/callback`.
-`<chat-host>` is the Unique app the user is signed into, not this server's host:
-`with-intelligence.mcp.unique.app` is the server users reach from `next.unique.app`, so the host
-cannot be taken from `PUBLIC_BASE_URL`.
+`<chat-host>` is the Unique app the user is signed into, not this server's host, so it cannot be
+taken from `PUBLIC_BASE_URL`.
 
 That host is not in the default list. Add it without copying the list:
-`AUTH_EXTRA_REDIRECT_HOSTS` (Helm: `mcpConfig.auth.extraRedirectHosts` on both charts). Those hosts
+`AUTH_EXTRA_REDIRECT_HOSTS` (Helm: `mcpConfig.auth.extraRedirectHosts`). Those hosts
 are appended to the allowlist in effect. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
 that names only the chat host in `AUTH_ALLOWED_REDIRECT_HOSTS` drops every client below.
 
 The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `mcp-credential-auth`), and the
-backstop and with-intelligence charts ship the same list in their `values.yaml`, which a test keeps
-equal. A client that every deployment needs belongs in all three. An overlay changes the list for
+backstop chart ships the same list in its `values.yaml`, which a test keeps equal. A client that
+every deployment needs belongs in both. An overlay changes the list for
 one deployment. Helm replaces a list instead of merging it, so the overlay names every host. Setting
 `mcpConfig.auth.allowedRedirectHosts` to `null` returns to the default in the code. The server reads the list at
 startup, so a change takes a rollout.

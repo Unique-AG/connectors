@@ -82,7 +82,7 @@ Create a PR in `Unique-AG/monorepo` updating the Unique internal environments fi
 
 Application specs live under `gitops-resources/argocd/clusters/unique/{qa,uat01,prod}/application-specs/`:
 - Connectors (`confluence-connector`, `sharepoint-connector`): `application-specs/connectors/<service>/app.yaml`
-- MCP servers (`backstop`, `kb-mcp`, `office-365`, `outlook-semantic`, `teams`, `with-intelligence`): `application-specs/mcp/<service>/app.yaml`
+- MCP servers (`backstop`, `kb-mcp`, `office-365`, `outlook-semantic`, `teams`): `application-specs/mcp/<service>/app.yaml`
 
 For each environment where the service is deployed (see [references/clusters-and-comms.md](references/clusters-and-comms.md)):
 
@@ -115,7 +115,7 @@ Or from a `Unique-AG/monorepo` checkout:
 Verify that:
 - No duplicate volumes (e.g., `tenant-config`), duplicate env vars, or references to removed ConfigMaps (`extraEnvCM`) exist.
 - Resource names, `Deployment` selectors, and pod labels are unchanged.
-- If the new chart verifies CloudNativePG server certificates (e.g., `with-intelligence-mcp`, `backstop-mcp`), confirm the cluster's CNPG server secret includes the `fqdn-uri` host in `subjectAltName`:
+- If the new chart verifies CloudNativePG server certificates (e.g., `backstop-mcp`), confirm the cluster's CNPG server secret includes the `fqdn-uri` host in `subjectAltName`:
   ```bash
   kubectl -n <ns> get secret <service>-pg-cluster-server -o jsonpath='{.data.tls\.crt}' | base64 -d | openssl x509 -noout -ext subjectAltName
   ```
@@ -136,7 +136,7 @@ Roll out and verify strictly in order: **`unique/qa` -> `unique/uat01` -> `uniqu
    - Immediately after merging a `monorepo` PR, Argo CD may briefly report `ComparisonError: Failed to load target state ... Manifest generation error (cached)` for 1–2 minutes while branch state updates. Wait a moment, click **Refresh**, and then click **Sync**.
    - Check **Prune** when syncing if the chart upgrade removed or renamed ConfigMaps, PrometheusRules, or other resources.
 2. **Verify health on `qa`, then `uat01`, then `prod`**:
-   - Confirm the `Deployment` rolls out cleanly, pods are `Running`/`Healthy`, and any pre-upgrade/sync migration `Job` completes (`teams-mcp`, `outlook-semantic-mcp`, `backstop-mcp`, `with-intelligence-mcp`).
+   - Confirm the `Deployment` rolls out cleanly, pods are `Running`/`Healthy`, and any pre-upgrade/sync migration `Job` completes (`teams-mcp`, `outlook-semantic-mcp`, `backstop-mcp`).
    - Test `/ready`, OAuth login, and a representative tool call or connector sync in `qa` and `uat01`.
    - If `uat01` fails to sync or pods fail to start, fix the values in a follow-up `Unique-AG/monorepo` PR and re-sync `uat01` **with Prune** before syncing `prod`.
 3. **Inform `#sig-connectors`**: Once `qa`, `uat01`, and `prod` are healthy, post a status update in `#sig-connectors` (and comment on the `UN` Jira ticket) before starting the single-tenant rollout.
