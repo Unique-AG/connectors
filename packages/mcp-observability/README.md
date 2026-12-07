@@ -174,9 +174,11 @@ Each piece below is exported too, for an MCP that needs them in another order.
   the dashboards and alerts of every Python service read. The `path` label is the matched route
   template (`/items/{id}`), or `unmatched` when no route matches, and `method` is `OTHER` for a
   method the server does not serve, so scanner traffic cannot add series. For the same reason a
-  call's `name` is what it resolved to on the server: the tool or prompt name, a static
-  resource's URI or a templated resource's template, else `<unknown>` (`UNRESOLVED_NAME`). The
-  per-call log line uses the same name.
+  call's `name` is what it resolved to on the server: the tool or prompt name, else `<unknown>`
+  (`UNRESOLVED_NAME`). A resource read is labelled by the template it matched, such as
+  `kiosk://orders/{order_id}`, else by its URI's scheme, such as `skill://`, and a failed one
+  `<unknown>`: never by the URI, which can hold an id or a name, one series each. The per-call
+  log line uses the same name.
 - `DURATION_BUCKETS`: `prometheus_client`'s default buckets, which end at 10 s, then 30 s, 60 s,
   120 s and 5 min. The HTTP and call duration histograms use them; use them for a duration of the
   MCP's own too, so a dashboard can set it beside them.

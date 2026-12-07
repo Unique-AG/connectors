@@ -5,13 +5,16 @@ import time
 import weakref
 from collections.abc import Awaitable
 from collections.abc import Callable
+from collections.abc import Sequence
 from functools import partial
 from typing import override
+from urllib.parse import urlsplit
 
 import mcp_types as mt
 from fastmcp import FastMCP
 from fastmcp.prompts import PromptResult
 from fastmcp.resources import ResourceResult
+from fastmcp.resources import ResourceTemplate
 from fastmcp.server.middleware import CallNext
 from fastmcp.server.middleware import Middleware as McpMiddleware
 from fastmcp.server.middleware import MiddlewareContext
@@ -38,9 +41,9 @@ _call_duration = _mcp_metrics.histogram(
     "call_duration_seconds", "MCP call duration", ["kind", "name"], buckets=DURATION_BUCKETS
 )
 _mounted: weakref.WeakSet[FastMCP] = weakref.WeakSet()
-# The `name` of a call to something the server does not have. The client chooses the name it
-# sends, so labelling it as sent would let any caller mint a metric series per name. Angle
-# brackets, so no tool or prompt can be called it.
+# The `name` of a call to something the server does not have, and of a resource read that failed.
+# The client chooses the name it sends, so labelling it as sent would let any caller mint a metric
+# series per name. Angle brackets, so no tool or prompt can be called it.
 UNRESOLVED_NAME = "<unknown>"
 
 
@@ -99,8 +102,8 @@ class McpCallMetricsMiddleware(McpMiddleware):
         context: MiddlewareContext[mt.ReadResourceRequestParams],
         call_next: CallNext[mt.ReadResourceRequestParams, ResourceResult],
     ) -> ResourceResult:
-        name = await _resolved(context, partial(_resource_name, str(context.message.uri)))
-        return await _measured("resource", name, context, call_next)
+        served = partial(_served_resource_name, context, str(context.message.uri))
+        return await _measured("resource", UNRESOLVED_NAME, context, call_next, served_name=served)
 
     @override
     async def on_get_prompt(
@@ -135,23 +138,33 @@ async def _prompt_name(name: str, server: FastMCP) -> str | None:
     return name if await server.get_prompt(name) is not None else None
 
 
-async def _resource_name(uri: str, server: FastMCP) -> str | None:
-    """A static resource by its URI, a templated one by its template: the concrete URI of a
-    template is as many series as there are arguments, and can quote what the caller asked for."""
-    if any(str(resource.uri) == uri for resource in await server.list_resources()):
-        return uri
-    return next(
-        (
-            template.uri_template
-            for template in await server.list_resource_templates()
-            if template.matches(uri) is not None
-        ),
-        None,
-    )
+async def _served_resource_name[T](context: MiddlewareContext[T], uri: str) -> str:
+    """A resource read that succeeded, by the template it matched, such as
+    `kiosk://orders/{order_id}`, else by its URI's scheme, such as `skill://`. Never by the URI
+    itself, which can hold an id or a name, one series each. The caller chooses the URI, so only
+    a read that succeeded is labelled from it: the server serves that template or scheme."""
+    server = context.fastmcp_context.fastmcp if context.fastmcp_context is not None else None
+    try:
+        templates: Sequence[ResourceTemplate] = (
+            await server.list_resource_templates() if server is not None else ()
+        )
+        template = next((t.uri_template for t in templates if t.matches(uri) is not None), None)
+    except Exception as error:  # noqa: BLE001 - the scheme still labels the read
+        _log.warning("MCP call metric template lookup failed", exc_info=error)
+        template = None
+    if template is not None:
+        return template
+    scheme = urlsplit(uri).scheme.lower()
+    return f"{scheme}://" if scheme else UNRESOLVED_NAME
 
 
 async def _measured[T, R](
-    kind: str, name: str, context: MiddlewareContext[T], call_next: CallNext[T, R]
+    kind: str,
+    name: str,
+    context: MiddlewareContext[T],
+    call_next: CallNext[T, R],
+    *,
+    served_name: Callable[[], Awaitable[str]] | None = None,
 ) -> R:
     start = time.perf_counter()
     failure: Exception | None = None
@@ -162,6 +175,8 @@ async def _measured[T, R](
         raise
     finally:
         elapsed = time.perf_counter() - start
+        if failure is None and served_name is not None:
+            name = await served_name()
         status = "ok" if failure is None else type(failure).__name__
         _call_duration.labels(kind=kind, name=name).observe(elapsed)
         _calls.labels(kind=kind, name=name, status=status).inc()

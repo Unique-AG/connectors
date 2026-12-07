@@ -95,7 +95,9 @@ async def test_a_call_to_a_name_the_server_does_not_have_is_counted_under_one_na
     assert "missing-prompt" not in text
 
 
-async def test_a_resource_read_is_counted_under_its_uri_or_its_template(server: FastMCP) -> None:
+async def test_a_resource_read_is_counted_under_its_template_or_scheme_and_a_failed_one_unknown(
+    server: FastMCP,
+) -> None:
     @server.resource("kiosk://menu")
     def menu() -> str:
         return "tea"
@@ -109,11 +111,15 @@ async def test_a_resource_read_is_counted_under_its_uri_or_its_template(server: 
     async with Client(server) as client:
         await client.read_resource("kiosk://menu")
         await client.read_resource("kiosk://orders/customer-4711")
+        with pytest.raises(MCPError):
+            await client.read_resource("aaa1://customer-4712")
 
     text = metrics_text().decode()
-    assert 'mcp_calls_total{kind="resource",name="kiosk://menu",status="ok"}' in text
+    assert 'mcp_calls_total{kind="resource",name="kiosk://",status="ok"} 1.0' in text
     assert 'mcp_calls_total{kind="resource",name="kiosk://orders/{order_id}",status="ok"}' in text
-    assert "customer-4711" not in text
+    assert 'mcp_calls_total{kind="resource",name="<unknown>"' in text
+    for sent in ("menu", "customer-4711", "customer-4712", "aaa1"):
+        assert sent not in text
 
 
 async def test_a_failed_call_is_logged_once_with_its_exception_out_of_the_message(
