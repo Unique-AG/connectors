@@ -21,8 +21,7 @@ from opentelemetry import trace
 
 from mcp_observability.failed_fields import FAILED_FIELDS_SHOWN
 from mcp_observability.failed_fields import failed_fields
-from mcp_observability.field_redaction import censor_text
-from mcp_observability.field_redaction import redact_fields
+from mcp_observability.field_redaction import FieldRedactor
 from mcp_observability.ops import OPS_PATHS
 from mcp_observability.redaction import SecretRedaction
 from mcp_observability.redaction import SecretRedactor
@@ -122,6 +121,7 @@ class PinoJsonFormatter(logging.Formatter):
     def __init__(self, redactor: SecretRedactor | None = None) -> None:
         super().__init__()
         self._redactor: SecretRedactor = redactor or SecretRedactor()
+        self._fields: FieldRedactor = FieldRedactor(self._redactor.redact_text)
 
     @override
     def format(self, record: logging.LogRecord) -> str:
@@ -134,7 +134,7 @@ class PinoJsonFormatter(logging.Formatter):
                 "formatting",
                 error,
                 source=source,
-                original_msg=lambda: self._redactor.salvage(_record_msg(record)),
+                original_msg=lambda: self._redactor.redact_text(_record_msg(record)),
             )
         return self._redactor.redact_line(line, source=source)
 
@@ -144,7 +144,7 @@ class PinoJsonFormatter(logging.Formatter):
             "level": level,
             "log_level": log_level,
             "time": int(record.created * 1000),
-            "msg": censor_text(record.getMessage()),
+            "msg": self._fields.text(record.getMessage()),
             "context": record.name,
             **_trace_fields(),
         }
@@ -161,7 +161,7 @@ class PinoJsonFormatter(logging.Formatter):
             **own,
             **{
                 f"extra_{key}" if key in own else key: value
-                for key, value in redact_fields(extra).items()
+                for key, value in self._fields.fields(extra).items()
             },
         }
 

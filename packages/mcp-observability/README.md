@@ -50,7 +50,9 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     can also replace text that is not a secret; `patterns=()` turns them off. A pattern's `secret`
     group narrows what is replaced. A known secret inside a pattern's match does not stop the
     match: both are found in the original text, then replaced together.
-  - Before that, a value is redacted by the name it is logged under, whatever the value: an
+  - While the line is built, a value is redacted by the name it is logged under, whatever the
+    value. Each string first has its known secrets and secret shapes replaced, as above, so a
+    name never replaces part of a known secret and leaves the rest unrecognisable. Then: an
     `extra` key, at any depth, an ASGI header pair such as `(b"cookie", b"…")`, and the value of
     a `key='value'`, `"key": "value"`, `key=value` or `Key: value` in any string, message and
     error included. An unquoted value runs to the next space or separator, and after a scheme

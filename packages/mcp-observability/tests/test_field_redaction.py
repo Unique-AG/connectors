@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 from collections.abc import Iterator
 from typing import cast
 
@@ -259,3 +260,64 @@ class TestSecretShapesByDefault:
         _log.info("Forwarded %s", _JWT)
 
         assert _logged(capsys)["msg"] == f"Forwarded {_JWT}"
+
+
+class TestKnownSecretsBeforeNames:
+    """A registered secret is matched whole before a name can replace part of it."""
+
+    @pytest.mark.parametrize(
+        ("secret", "message", "left_over"),
+        [
+            (
+                "-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANhoneytokenBgkqhkiG9w0BAQEFAASC\n"
+                "-----END PRIVATE KEY-----",
+                "Loaded private_key=-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANhoneytokenBgkqhkiG9w0"
+                "BAQEFAASC\n-----END PRIVATE KEY-----",
+                "MIIBVQIBADAN",
+            ),
+            (
+                "theme=dark; sid=opaque-session-4821",
+                "Sent Cookie: theme=dark; sid=opaque-session-4821",
+                "opaque-session-4821",
+            ),
+            (
+                "sessionid=opaque-session-value; csrftoken=opaque-csrf-value",
+                "Sent sessionid=opaque-session-value; csrftoken=opaque-csrf-value",
+                "opaque-session-value",
+            ),
+        ],
+    )
+    @pytest.mark.parametrize("patterns", [(), None], ids=["names only", "with shapes"])
+    def test_no_part_of_a_registered_secret_is_left_after_a_name_redacts_its_start(
+        self,
+        capsys: pytest.CaptureFixture[str],
+        secret: str,
+        message: str,
+        left_over: str,
+        patterns: tuple[re.Pattern[str], ...] | None,
+    ) -> None:
+        redaction = (
+            SecretRedaction(secrets=(secret,))
+            if patterns is None
+            else SecretRedaction(secrets=(secret,), patterns=patterns)
+        )
+        _configure(redaction)
+
+        _log.info(message)
+        _log.info("Loaded", extra={"settings": {"raw": message}})
+
+        output = capsys.readouterr().err
+        assert left_over not in output
+        assert "[Redacted]" in output
+
+    def test_a_pem_key_after_a_sensitive_name_is_matched_whole_by_its_shape(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(SecretRedaction())
+
+        _log.info(
+            "Loaded private_key=-----BEGIN PRIVATE KEY-----\nMIIBVQIBADANhoneytoken\n"
+            "-----END PRIVATE KEY-----"
+        )
+
+        assert "MIIBVQIBADAN" not in capsys.readouterr().err

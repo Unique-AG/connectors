@@ -185,9 +185,10 @@ class SecretRedactor:
                 original_msg=partial(self._salvaged_msg, line),
             )
 
-    def salvage(self, text: str) -> str:
-        """`text` for a line that could not be redacted: the secrets are replaced, which cannot
-        fail, and every pattern that does not fail."""
+    def redact_text(self, text: str) -> str:
+        """`text` with the known secrets and the pattern matches replaced, found in the original
+        text. For one string, such as a value before the line is built or the message of a line
+        that could not be redacted. Never raises: a pattern that fails is skipped."""
         spans = list(_secret_spans(text, self._current_secrets()))
         texts = _with_secrets_masked(text, spans)
         for pattern in self._patterns:
@@ -223,7 +224,7 @@ class SecretRedactor:
     def _salvaged_msg(self, line: str) -> str | None:
         found = _MSG.search(line)
         text = _decoded(found.group(1)) if found else None
-        return None if text is None else self.salvage(text)
+        return None if text is None else self.redact_text(text)
 
 
 @contextmanager

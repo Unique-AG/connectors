@@ -157,7 +157,9 @@ def _configure_exploding(
 def test_a_redaction_failure_writes_a_line_naming_the_error_without_its_message(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _configure_exploding(f"matching exploded on {_SECRET}", times=1)
+    # The first failure is in the per-string pass before the line is built, which skips the
+    # pattern; the second is in the pass over the finished line, which replaces it.
+    _configure_exploding(f"matching exploded on {_SECRET}", times=2)
 
     _log.info("leaking %s", _SECRET)
     _log.info("second %s", _SECRET)

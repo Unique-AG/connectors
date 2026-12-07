@@ -1,12 +1,13 @@
 """Values redacted by the name they are logged under, before the line is built.
 
 The first of two layers. This one sees the structure: an `extra` key, an ASGI header pair, a
-`key=value` in text or a query parameter. The second, `SecretRedactor`, sees the finished line and
-redacts known secrets and secret-shaped text wherever they are. A secret with an innocent name, an
-unknown value and no recognisable shape gets through both.
+`key=value` in text or a query parameter. The second, `SecretRedactor`, redacts known secrets and
+secret-shaped text wherever they are: in each string before this layer, and again in the finished
+line. A secret with an innocent name, an unknown value and no recognisable shape gets through both.
 """
 
 import re
+from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
@@ -56,30 +57,76 @@ _ENCODED_QUERY_VALUE_END = re.compile(r"[&#\s\"]|%26|$")
 # `key=value` or `Key: value`, whose value runs to the next space or separator. Not `key = value`,
 # which is code, such as a source line in a stack trace. In `Authorization: Bearer <token>` the
 # value is the token: redacting the scheme alone would leave the token, and no pattern would then
-# recognise it.
+# recognise it. A `[Redacted]` the known values left is one value, not `[Redacted` and a `]`.
 _KEYED_VALUE = re.compile(
     r"""(?:\\?(?P<quote>['"])(?P<quoted_key>[^'"\\\n]{1,64})\\?(?P=quote)"""
     r"""|(?<![A-Za-z0-9_.-])(?P<key>[A-Za-z_][A-Za-z0-9_.-]*))(?P<separator>\s*[:=]\s*)"""
     r"""(?:'(?P<single>(?:[^'\\]|\\.)*)'|"(?P<double>(?:[^"\\]|\\.)*)"""
     r""""|\\"(?P<escaped>(?:[^"\\]|\\[^"\\]|\\\\(?:[^"\\]|\\.))*)\\\""""
-    r"""|(?:(?i:bearer|basic|digest|negotiate)\s+)?(?P<bare>[^\s&,;'"\\)\]}>]+))"""
+    r"""|(?:(?i:bearer|basic|digest|negotiate)\s+)?(?P<bare>\[Redacted\]|[^\s&,;'"\\)\]}>]+))"""
 )
 _NESTED_TEXT_DEPTH = 3
 _MAX_DEPTH = 10
 
 
-def redact_fields(fields: Mapping[str, object]) -> dict[str, object]:
-    """`fields` as new data, with the value of every sensitive name replaced and every string
-    censored. The caller still holds what it passed in `extra`, and may still send it."""
-    return {
-        name: REDACTED if _is_sensitive(name) else _redacted(value, 1, frozenset())
-        for name, value in fields.items()
-    }
+class FieldRedactor:
+    """Redacts the fields of a line before it is built, as new data: the caller still holds what it
+    passed in `extra`, and may still send it.
 
+    Every string goes through `known_values` first, which replaces the known secrets and secret
+    shapes in the original text. A known secret is therefore matched whole before a name here can
+    replace part of it and leave the rest unrecognisable, such as a PEM key after its
+    `private_key=`.
+    """
 
-def censor_text(text: str) -> str:
-    """`text` with the value of every sensitive `key=value` and query parameter replaced."""
-    return _censor_query_values(_censor_keyed_values(text, 0))
+    def __init__(self, known_values: Callable[[str], str]) -> None:
+        self._known_values: Callable[[str], str] = known_values
+
+    def fields(self, fields: Mapping[str, object]) -> dict[str, object]:
+        """`fields` with the value of every sensitive name replaced and every string redacted."""
+        return {
+            name: REDACTED if _is_sensitive(name) else self._value(value, 1, frozenset())
+            for name, value in fields.items()
+        }
+
+    def text(self, text: str) -> str:
+        """`text` with the known values, then every sensitive `key=value` and query value,
+        replaced."""
+        return _censor_query_values(_censor_keyed_values(self._known_values(text), 0))
+
+    def _value(self, value: object, depth: int, seen: frozenset[int]) -> object:
+        if value is None or isinstance(value, bool | int | float):
+            return value
+        if isinstance(value, str):
+            return self.text(value)
+        if isinstance(value, bytes):
+            return self.text(value.decode("utf-8", errors="replace"))
+        if isinstance(value, Mapping | list | tuple | set | frozenset):
+            identity = id(cast(object, value))
+            if depth >= _MAX_DEPTH or identity in seen:
+                return _TRUNCATED
+            inside = seen | {identity}
+            if isinstance(value, Mapping):
+                entries = cast(Mapping[object, object], value)
+                return {
+                    _key(key): REDACTED
+                    if _is_sensitive(key)
+                    else self._value(item, depth + 1, inside)
+                    for key, item in entries.items()
+                }
+            members = cast(Iterable[object], value)
+            return [self._member(member, depth + 1, inside) for member in members]
+        text = _rendered(value)
+        return _UNPRINTABLE if text is None else self.text(text)
+
+    def _member(self, member: object, depth: int, seen: frozenset[int]) -> object:
+        """An ASGI scope's `headers` is a list of `(name, value)` byte pairs, not a mapping.
+        Without pairing them, the name is seen and the value is written."""
+        if isinstance(member, list | tuple):
+            pair = cast(Sequence[object], member)
+            if len(pair) == 2 and _is_sensitive(pair[0]):
+                return [self._value(pair[0], depth + 1, seen), REDACTED]
+        return self._value(cast(object, member), depth, seen)
 
 
 def _is_sensitive(name: object) -> bool:
@@ -90,40 +137,6 @@ def _is_sensitive(name: object) -> bool:
         return True
     normalised = _NOT_ALPHANUMERIC.sub("", text.lower())
     return any(marker in normalised for marker in _SENSITIVE_MARKERS)
-
-
-def _redacted(value: object, depth: int, seen: frozenset[int]) -> object:
-    if value is None or isinstance(value, bool | int | float):
-        return value
-    if isinstance(value, str):
-        return censor_text(value)
-    if isinstance(value, bytes):
-        return censor_text(value.decode("utf-8", errors="replace"))
-    if isinstance(value, Mapping | list | tuple | set | frozenset):
-        identity = id(cast(object, value))
-        if depth >= _MAX_DEPTH or identity in seen:
-            return _TRUNCATED
-        inside = seen | {identity}
-        if isinstance(value, Mapping):
-            entries = cast(Mapping[object, object], value)
-            return {
-                _key(key): REDACTED if _is_sensitive(key) else _redacted(item, depth + 1, inside)
-                for key, item in entries.items()
-            }
-        members = cast(Iterable[object], value)
-        return [_member(member, depth + 1, inside) for member in members]
-    text = _rendered(value)
-    return _UNPRINTABLE if text is None else censor_text(text)
-
-
-def _member(member: object, depth: int, seen: frozenset[int]) -> object:
-    """An ASGI scope's `headers` is a list of `(name, value)` byte pairs, not a mapping. Without
-    pairing them, the name is seen and the value is written."""
-    if isinstance(member, list | tuple):
-        pair = cast(Sequence[object], member)
-        if len(pair) == 2 and _is_sensitive(pair[0]):
-            return [_redacted(pair[0], depth + 1, seen), REDACTED]
-    return _redacted(cast(object, member), depth, seen)
 
 
 def _key(key: object) -> str:

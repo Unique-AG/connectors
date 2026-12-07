@@ -333,10 +333,10 @@ class TestKnownSecretsAndPatternsTogether:
 
         assert json.loads(line) == {"msg": "Basic [Redacted] sent"}
 
-    def test_salvage_also_keeps_the_credential_redacted(self) -> None:
+    def test_text_redaction_also_keeps_the_credential_redacted(self) -> None:
         redactor = SecretRedactor(("password",), DEFAULT_SECRET_PATTERNS)
 
-        assert redactor.salvage("password=external-credential") == "[Redacted]=[Redacted]"
+        assert redactor.redact_text("password=external-credential") == "[Redacted]=[Redacted]"
 
 
 class TestWithoutPatterns:
