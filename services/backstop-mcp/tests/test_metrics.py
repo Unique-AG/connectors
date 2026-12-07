@@ -39,6 +39,14 @@ def _bucket_bounds(name: str) -> tuple[float, ...]:
     )
 
 
+def _bucket_count(le: str, labels: dict[str, str]) -> float:
+    """The cumulative count of `backstop_request_duration_seconds` at bound `le` for `labels`."""
+    value = REGISTRY.get_sample_value(
+        "backstop_request_duration_seconds_bucket", {**labels, "le": le}
+    )
+    return value or 0.0
+
+
 class TestCatalogBuckets:
     def test_both_catalog_histograms_have_the_same_buckets(self) -> None:
         CATALOG_GET_DURATION.labels(catalog="activity-tag", served="cache").observe(0.4)
@@ -62,11 +70,25 @@ class TestCatalogBuckets:
         assert min(bounds) <= 0.001
         assert max(bounds) >= 30.0
 
-    def test_a_backstop_request_is_timed_in_seconds_not_milliseconds(self) -> None:
-        """A one-second request lands below the 5 s bound, not in the first bucket of all."""
-        BACKSTOP_REQUEST_DURATION.labels(method="GET", route="/timed").observe(1.0)
+    def test_every_backstop_duration_has_the_catalog_buckets(self) -> None:
+        CATALOG_GET_DURATION.labels(catalog="activity-tag", served="cache").observe(0.4)
+        BACKSTOP_REQUEST_DURATION.labels(method="GET", route="/timed").observe(0.4)
+        BACKSTOP_CONCURRENCY_WAIT.labels(route="/timed").observe(0.4)
 
-        assert min(_bucket_bounds("backstop_request_duration_seconds")) < 1.0
+        catalog = _bucket_bounds("catalog_get_duration_seconds")
+
+        assert _bucket_bounds("backstop_request_duration_seconds") == catalog
+        assert _bucket_bounds("backstop_concurrency_wait_seconds") == catalog
+
+    def test_a_one_second_request_lands_in_the_one_second_bucket(self) -> None:
+        """Not in the first bucket of all, as with OTel's millisecond-shaped defaults."""
+        labels = {"method": "GET", "route": "/placed"}
+        before = {le: _bucket_count(le, labels) for le in ("0.5", "1.0")}
+
+        BACKSTOP_REQUEST_DURATION.labels(**labels).observe(1.0)
+
+        assert _bucket_count("0.5", labels) == before["0.5"]
+        assert _bucket_count("1.0", labels) == before["1.0"] + 1
 
 
 class TestServedNamesAndLabels:
