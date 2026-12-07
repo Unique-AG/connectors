@@ -2,7 +2,7 @@
 
 What every Python MCP server reports, the same way: Pino-JSON logs, OpenTelemetry tracing,
 Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded MCP calls it from
-`telemetry/setup.py`.
+`main` and `mcp/`.
 
 ## The default setup
 
