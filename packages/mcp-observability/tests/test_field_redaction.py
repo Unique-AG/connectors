@@ -143,6 +143,31 @@ class TestInText:
         assert _logged(capsys)["msg"] == expected
 
     @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            (f"Sent cookie={_HONEYTOKEN} upstream", "Sent cookie=[Redacted] upstream"),
+            (f"Sent credential={_HONEYTOKEN}, then", "Sent credential=[Redacted], then"),
+            (f"Sent private_key={_HONEYTOKEN}", "Sent private_key=[Redacted]"),
+            (f"Sent Cookie: {_HONEYTOKEN}", "Sent Cookie: [Redacted]"),
+            (f"Sent a: cookie={_HONEYTOKEN}", "Sent a: cookie=[Redacted]"),
+            (
+                f"Sent Authorization: Bearer {_HONEYTOKEN}",
+                "Sent Authorization: Bearer [Redacted]",
+            ),
+            (f"Sent authorization: basic {_HONEYTOKEN}", "Sent authorization: basic [Redacted]"),
+            ("access_token = await get_token()", "access_token = await get_token()"),
+        ],
+    )
+    def test_an_unquoted_value_of_a_sensitive_key_is_redacted_but_not_code(
+        self, capsys: pytest.CaptureFixture[str], message: str, expected: str
+    ) -> None:
+        _configure()
+
+        _log.info(message)
+
+        assert _logged(capsys)["msg"] == expected
+
+    @pytest.mark.parametrize(
         ("url", "expected"),
         [
             (
@@ -161,7 +186,11 @@ class TestInText:
                 f"/next%3Fcode%3D{_HONEYTOKEN}%26state%3Ds-1",
                 "/next%3Fcode%3D[Redacted]%26state%3Ds-1",
             ),
+            (f"/rates?subscription-key={_HONEYTOKEN}", "/rates?subscription-key=[Redacted]"),
+            (f"/rates?api_key={_HONEYTOKEN}&page=2", "/rates?api_key=[Redacted]&page=2"),
+            (f"/rates?key={_HONEYTOKEN}", "/rates?key=[Redacted]"),
             ("/stores?postcode=8001", "/stores?postcode=8001"),
+            ("/search?keyword=report&sort_key=date", "/search?keyword=report&sort_key=date"),
         ],
     )
     def test_the_value_of_a_sensitive_query_parameter_is_redacted(

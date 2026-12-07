@@ -52,12 +52,16 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     match: both are found in the original text, then replaced together.
   - Before that, a value is redacted by the name it is logged under, whatever the value: an
     `extra` key, at any depth, an ASGI header pair such as `(b"cookie", b"…")`, and the value of
-    a `key=value`, `key: 'value'` or `"key": "value"` in any string, message and error included.
+    a `key='value'`, `"key": "value"`, `key=value` or `Key: value` in any string, message and
+    error included. An unquoted value runs to the next space or separator, and after a scheme
+    such as `Bearer` it is the credential. `key = value`, with spaces, is code and is kept.
     A name is sensitive when, lowercased and without separators, it contains `apikey`,
     `assertion`, `authorization`, `cookie`, `credential`, `loginhint`, `passwd`, `password`,
     `privatekey`, `secret` or `token`. `auth` alone is not one, since it matches `author`. A
-    query parameter's value is redacted when its name holds `token`, `key`, `secret`,
-    `password`, `auth` or `assertion`, or is `code` or `login_hint`, percent-encoded too. The
+    query parameter's value is redacted when its name holds `token`, `secret`, `password`,
+    `credential`, `auth` or `assertion`, is `code`, `login_hint` or `key`, or ends in a
+    credential's key such as `api_key` or `subscription-key` (not `keyword` or `sort_key`),
+    percent-encoded too. The
     second layer catches what has an innocent name, and this one what has no known value or
     shape.
   - An `extra` named like a field of the line (`level`, `log_level`, `time`, `msg`, `context`,

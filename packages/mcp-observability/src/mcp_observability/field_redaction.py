@@ -38,10 +38,12 @@ _SENSITIVE_MARKERS = (
 )
 _NOT_ALPHANUMERIC = re.compile(r"[^a-z0-9]")
 
-# Matched against the percent-decoded parameter name. `code` must be the whole name, so `postcode`
-# is kept: it is the OAuth authorization code.
+# Matched against the percent-decoded parameter name. `code`, the OAuth authorization code, must be
+# the whole name, so `postcode` is kept. `key` must be the whole name or a credential's key, such
+# as `api_key` or `subscription-key`, so `keyword` and `sort_key` are kept.
 _SENSITIVE_QUERY_NAME = re.compile(
-    r"(?is).*(?:token|key|secret|password|auth|assertion).*|code|login[_-]?hint"
+    r"(?is).*(?:token|secret|password|passwd|credential|auth|assertion).*|code|login[_-]?hint"
+    r"|key|.*(?:api|access|private|subscription|client|signing)[_-]?key"
 )
 _QUERY_NAME = re.compile(
     r"(?P<delimiter>[?&#;]|%3[Ff]|%26)"
@@ -50,12 +52,17 @@ _QUERY_NAME = re.compile(
 _QUERY_VALUE_END = re.compile(r"[&#\s\"]|$")
 _ENCODED_QUERY_VALUE_END = re.compile(r"[&#\s\"]|%26|$")
 
-# `key: 'value'`, `"key": "value"` and `\"key\": \"value\"`, the last as JSON inside a string.
+# `key: 'value'`, `"key": "value"`, `\"key\": \"value\"` (JSON inside a string), and an unquoted
+# `key=value` or `Key: value`, whose value runs to the next space or separator. Not `key = value`,
+# which is code, such as a source line in a stack trace. In `Authorization: Bearer <token>` the
+# value is the token: redacting the scheme alone would leave the token, and no pattern would then
+# recognise it.
 _KEYED_VALUE = re.compile(
     r"""(?:\\?(?P<quote>['"])(?P<quoted_key>[^'"\\\n]{1,64})\\?(?P=quote)"""
-    r"""|(?<![A-Za-z0-9_.-])(?P<key>[A-Za-z_][A-Za-z0-9_.-]*))\s*[:=]\s*"""
+    r"""|(?<![A-Za-z0-9_.-])(?P<key>[A-Za-z_][A-Za-z0-9_.-]*))(?P<separator>\s*[:=]\s*)"""
     r"""(?:'(?P<single>(?:[^'\\]|\\.)*)'|"(?P<double>(?:[^"\\]|\\.)*)"""
-    r""""|\\"(?P<escaped>(?:[^"\\]|\\[^"\\]|\\\\(?:[^"\\]|\\.))*)\\")"""
+    r""""|\\"(?P<escaped>(?:[^"\\]|\\[^"\\]|\\\\(?:[^"\\]|\\.))*)\\\""""
+    r"""|(?:(?i:bearer|basic|digest|negotiate)\s+)?(?P<bare>[^\s&,;'"\\)\]}>]+))"""
 )
 _NESTED_TEXT_DEPTH = 3
 _MAX_DEPTH = 10
@@ -135,8 +142,11 @@ def _rendered(value: object) -> str | None:
 
 def _censor_keyed_values(text: str, depth: int) -> str:
     def censored(found: re.Match[str]) -> str:
-        group = next(name for name in ("single", "double", "escaped") if found[name] is not None)
-        if not found[group]:
+        group = next(
+            name for name in ("single", "double", "escaped", "bare") if found[name] is not None
+        )
+        assignment = "=" in found["separator"] and found["separator"] != "="
+        if not found[group] or (group == "bare" and assignment):
             return found[0]
         head = found[0][: found.start(group) - found.start()]
         closing = found[0][found.end(group) - found.start() :]

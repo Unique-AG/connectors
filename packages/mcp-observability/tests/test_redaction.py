@@ -345,18 +345,18 @@ class TestWithoutPatterns:
     ) -> None:
         _configure((_API_KEY,))
 
-        _log.info("password=hunter2 Bearer abc.def-ghi9 %s", _API_KEY)
+        _log.info("sk-abcdefghijklmnopqrstuv Bearer abc.def-ghi9 %s", _API_KEY)
 
         (line,) = logged(capsys)
-        assert line["msg"] == "password=hunter2 Bearer abc.def-ghi9 [Redacted]"
+        assert line["msg"] == "sk-abcdefghijklmnopqrstuv Bearer abc.def-ghi9 [Redacted]"
 
     def test_only_the_consumer_patterns_apply(self, capsys: pytest.CaptureFixture[str]) -> None:
         _configure(patterns=(re.compile(r"tenant-key:(?P<secret>\w+)"),))
 
-        _log.info("password=hunter2 tenant-key:abc123")
+        _log.info("sk-abcdefghijklmnopqrstuv tenant-key:abc123")
 
         (line,) = logged(capsys)
-        assert line["msg"] == "password=hunter2 tenant-key:[Redacted]"
+        assert line["msg"] == "sk-abcdefghijklmnopqrstuv tenant-key:[Redacted]"
 
 
 class TestJsonStructure:
