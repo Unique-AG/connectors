@@ -36,7 +36,15 @@ _PAYLOAD_LOGGERS = (
     "sse_starlette",
     "sse_starlette.sse",
 )
-_TOUCHED = ("tests", "mcp_observability", *_PAYLOAD_LOGGERS, "fastmcp", "lib", "lib.part")
+_TOUCHED = (
+    "tests",
+    "mcp_observability",
+    "mcp_observability.settings",
+    *_PAYLOAD_LOGGERS,
+    "fastmcp",
+    "lib",
+    "lib.part",
+)
 
 
 class Till(pydantic.BaseModel):
@@ -231,6 +239,15 @@ class TestPayloadLoggers:
         )
         assert warning["library_logger"] == "sse_starlette"
         assert chunk["msg"] == "chunk: a tool result"
+
+    def test_the_unsafe_setting_shows_at_log_level_error(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(LogLevel.ERROR, unsafe_library_log_levels={"httpx": LogLevel.INFO})
+
+        (line,) = logged(capsys)
+        assert line["context"] == "mcp_observability.settings"
+        assert line["library_logger"] == "httpx"
 
     def test_configuring_again_puts_an_unsafe_child_back_under_the_floor(self) -> None:
         _configure(unsafe_library_log_levels={"sse_starlette.sse": LogLevel.DEBUG})

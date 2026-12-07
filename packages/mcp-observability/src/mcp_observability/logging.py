@@ -43,7 +43,8 @@ _PAYLOAD_LOGGER_FLOORS: dict[str, LogLevel] = {
     # INFO, or the level a caller passes as `http_logging_level`: each request URL and header.
     "azure.core.pipeline.policies.http_logging_policy": LogLevel.WARNING,
 }
-_log = logging.getLogger("mcp_observability")
+# Held at WARNING, not `LOG_LEVEL`, so a setting that lets payloads through shows at any level.
+_settings_log = logging.getLogger("mcp_observability.settings")
 
 _ACCESS_PATH = re.compile(
     r'(?:^|[\s"])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s+([^?\s"]+)', re.IGNORECASE
@@ -102,6 +103,7 @@ def configure_logging(
     _reclaim("fastmcp")
     for name in (*own_loggers, "mcp_observability"):
         logging.getLogger(name).setLevel(settings.log_level)
+    _settings_log.setLevel(logging.WARNING)
     _set_library_levels(settings)
     _LibraryValuesBelowInfo.install(
         keep=(*own_loggers, "mcp_observability", *settings.unsafe_library_log_levels)
@@ -226,13 +228,13 @@ def _set_library_levels(settings: LoggingSettings) -> None:
             logging.getLogger(name).setLevel(level)
         else:
             logging.getLogger(name).setLevel(floor)
-            _log.warning(
+            _settings_log.warning(
                 "Kept a payload logger at its floor: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower",
                 extra={"library_logger": name, "requested_level": level, "floor": floor},
             )
     for name, level in settings.unsafe_library_log_levels.items():
         logging.getLogger(name).setLevel(level)
-        _log.warning(
+        _settings_log.warning(
             "Set a library logger from UNSAFE_LIBRARY_LOG_LEVELS: its lines may hold payloads",
             extra={"library_logger": name, "level": level},
         )

@@ -27,7 +27,7 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     It is the only way to set a payload logger below WARNING, and the loggers it names keep their
     values below INFO, so their lines hold tool results, headers and URLs. No chart has a value of
     its own for it: set it in the chart's generic `env` map, in the deployment's values, and remove
-    it once done. Each entry is logged at WARNING when the service starts.
+    it once done. Each entry is logged at WARNING when the service starts, whatever `LOG_LEVEL` is.
   - A line logged with an exception names it in `error_type`. Below ERROR its stack is dropped; at
     ERROR, `err` keeps the frames and exception types but no message, which can quote a payload. A
     pydantic `ValidationError`, or one it was raised from, adds `failed_fields`: `path (error
