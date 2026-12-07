@@ -1,10 +1,9 @@
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { Context, Tool } from '@unique-ag/mcp-server-module';
+import { ConfirmSchema, Context, confirmWrite, Tool } from '@unique-ag/mcp-server-module';
 import { Injectable, Logger } from '@nestjs/common';
 import { Span } from 'nestjs-otel';
 import * as z from 'zod';
 import { CheckMailboxAccessQuery } from '~/features/user-utils/check-mailbox-access.query';
-import { ConfirmSchema, confirmWrite } from '~/utils/confirm-write';
 import { extractUserProfileId } from '~/utils/extract-user-profile-id';
 import { subjectOrFallback } from '~/utils/no-subject';
 import { oneLine } from '~/utils/one-line';
@@ -125,7 +124,7 @@ export class RemoveAttachmentsFromDraftEmailTool {
     if (confirmation.status === 'unavailable') {
       return { success: false, message: confirmation.message };
     }
-    if (confirmation.status !== 'accepted') {
+    if (confirmation.status === 'declined') {
       return { success: false, message: 'Attachment removal was cancelled. Nothing was removed.' };
     }
 

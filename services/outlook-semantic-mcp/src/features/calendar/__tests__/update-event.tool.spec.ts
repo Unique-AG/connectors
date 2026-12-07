@@ -1,7 +1,8 @@
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { type Context } from '@unique-ag/mcp-server-module';
+import { ConfirmSchema } from '@unique-ag/mcp-server-module';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, type Mock, vi } from 'vitest';
+import { createToolContext } from '~/__mocks__';
 import { convertUserProfileIdToTypeId } from '~/utils/convert-user-profile-id-to-type-id';
 import { GetCalendarQuery } from '../get-calendar.query';
 import { GetCalendarEventQuery } from '../get-calendar-event.query';
@@ -50,6 +51,10 @@ const OWN_PRIMARY = {
   },
 };
 
+const REQUEST = {
+  user: { userProfileId: USER_PROFILE_ID.toString() },
+} as unknown as McpAuthenticatedRequest;
+
 function createTool(opts: { get?: Mock; getCalendar?: Mock; run?: Mock; elicit?: Mock } = {}) {
   const get = opts.get ?? vi.fn().mockResolvedValue(OCCURRENCE);
   const getCalendar = opts.getCalendar ?? vi.fn().mockResolvedValue(OWN_PRIMARY);
@@ -81,11 +86,9 @@ describe(UpdateEventTool.name, () => {
     };
     const { tool, get, run, elicit } = createTool({ run: vi.fn().mockResolvedValue(output) });
 
-    const result = await tool.updateEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.updateEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(get).toHaveBeenCalledWith(USER_PROFILE_ID, { eventRef: EVENT_REF });
     expect(elicit).toHaveBeenCalledWith(
@@ -109,11 +112,9 @@ describe(UpdateEventTool.name, () => {
       elicit: vi.fn().mockResolvedValue({ action: 'cancel' }),
     });
 
-    const result = await tool.updateEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.updateEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -126,11 +127,9 @@ describe(UpdateEventTool.name, () => {
         .mockRejectedValue(new McpError(ErrorCode.RequestTimeout, 'Request timed out')),
     });
 
-    const result = await tool.updateEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.updateEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -142,11 +141,9 @@ describe(UpdateEventTool.name, () => {
       elicit: vi.fn().mockRejectedValue(new Error('Client does not support form elicitation.')),
     });
 
-    const result = await tool.updateEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.updateEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -158,11 +155,9 @@ describe(UpdateEventTool.name, () => {
       get: vi.fn().mockResolvedValue({ success: false, message: 'That event was not found.' }),
     });
 
-    const result = await tool.updateEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.updateEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(elicit).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
@@ -177,16 +172,65 @@ describe(UpdateEventTool.name, () => {
       }),
     });
 
-    const result = await tool.updateEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.updateEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(elicit).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
     expect(result.message).toMatch(/read-only/i);
+  });
+
+  it('returns the series question without updating when MCP Hub skips the prompt', async () => {
+    const { tool, run, elicit } = createTool();
+
+    const result = await tool.updateEvent(
+      INPUT,
+      createToolContext(elicit, { skipConfirmation: true }),
+      REQUEST,
+    );
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/applyTo set to thisOccurrence or entireSeries/);
+  });
+
+  it('updates the occurrence the model named when MCP Hub skips the prompt', async () => {
+    const { tool, run, elicit } = createTool();
+
+    await tool.updateEvent(
+      { ...INPUT, applyTo: 'thisOccurrence' },
+      createToolContext(elicit, { skipConfirmation: true }),
+      REQUEST,
+    );
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith(
+      USER_PROFILE_ID,
+      expect.objectContaining({ targetEventId: INPUT.eventRef.eventId }),
+    );
+  });
+
+  it('confirms the occurrence the model named without asking for the series again', async () => {
+    const elicit = vi.fn().mockResolvedValue({ action: 'accept', content: {} });
+    const { tool, run } = createTool({ elicit });
+
+    await tool.updateEvent(
+      { ...INPUT, applyTo: 'thisOccurrence' },
+      createToolContext(elicit),
+      REQUEST,
+    );
+
+    expect(elicit).toHaveBeenCalledWith(
+      ConfirmSchema,
+      expect.stringContaining('The update applies to this date only.'),
+    );
+    expect(run).toHaveBeenCalledWith(
+      USER_PROFILE_ID,
+      expect.objectContaining({ targetEventId: INPUT.eventRef.eventId }),
+    );
   });
 });
 

@@ -1,6 +1,7 @@
 import type { McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
 import type { Context } from '@unique-ag/mcp-server-module';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { createToolContext } from '~/__mocks__';
 import type { DraftState } from '../../get-draft-state.query';
 import { RemoveAttachmentsFromDraftEmailTool } from '../remove-attachments-from-draft-email.tool';
 
@@ -32,7 +33,7 @@ describe('RemoveAttachmentsFromDraftEmailTool', () => {
       run: vi.fn().mockResolvedValue({ removed: ['Offer.pdf'], failed: [] }),
     };
     elicit = vi.fn().mockResolvedValue({ action: 'accept', content: {} });
-    context = { elicit } as unknown as Context;
+    context = createToolContext(elicit);
     tool = new RemoveAttachmentsFromDraftEmailTool(
       getDraftStateQuery as never,
       removeCommand as never,
@@ -59,6 +60,23 @@ describe('RemoveAttachmentsFromDraftEmailTool', () => {
       message: 'Attachments removed from the draft.',
       removed: ['Offer.pdf'],
     });
+  });
+
+  it('removes without asking when MCP Hub skips the prompt', async () => {
+    const result = await tool.removeAttachments(
+      { draftId: 'draft-1', fileNames: ['Offer.pdf'] },
+      createToolContext(elicit, { skipConfirmation: true }),
+      request,
+    );
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(removeCommand.run).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        attachments: [{ id: 'att-1', name: 'Offer.pdf', isInline: false }],
+      }),
+    );
+    expect(result.success).toBe(true);
   });
 
   it('keeps a multi-line subject or file name on one line of the confirmation prompt', async () => {

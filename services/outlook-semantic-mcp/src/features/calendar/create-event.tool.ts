@@ -1,11 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { type Context, Tool } from '@unique-ag/mcp-server-module';
+import { ConfirmSchema, type Context, confirmWrite, Tool } from '@unique-ag/mcp-server-module';
 import { Injectable, Logger } from '@nestjs/common';
 import { Span } from 'nestjs-otel';
 import { Temporal } from 'temporal-polyfill';
 import * as z from 'zod';
-import { ConfirmSchema, confirmWrite } from '~/utils/confirm-write';
 import { extractUserProfileId } from '~/utils/extract-user-profile-id';
 import { oneLine } from '~/utils/one-line';
 import { offsetDateTime } from '~/utils/relative-range';
@@ -178,7 +177,7 @@ export class CreateEventTool {
     if (confirmation.status === 'unavailable') {
       return { success: false, message: confirmation.message, transactionId };
     }
-    if (confirmation.status !== 'accepted') {
+    if (confirmation.status === 'declined') {
       this.logger.debug({
         userProfileId: userProfileId.toString(),
         transactionId,

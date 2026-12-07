@@ -543,7 +543,7 @@ Remove attachments from an existing draft, by file name.
 | `fileNames` | string[] | Yes | File names to remove, as listed in `metadata.attachments` from `open_email`. Matching ignores case. Inline attachments (`isInline: true`) are skipped. |
 | `includeInline` | boolean | No | Set true only when the user explicitly asked to remove an inline image. Otherwise those attachments stay, because the body still references them. |
 
-**Confirmation:** the user is asked to confirm the removal in an MCP elicitation prompt that names the draft and the files, because a removed attachment cannot be restored. If the user declines, or the client cannot show the prompt, nothing is removed. There is no parameter that skips the prompt. After the user accepts, the tool reads the draft again and removes nothing if it is no longer a draft, because the prompt can stay open long enough for the user to send it from Outlook.
+**Confirmation:** the user is asked to confirm the removal in an MCP elicitation prompt that names the draft and the files, because a removed attachment cannot be restored. If the user declines, or the client cannot show the prompt, nothing is removed. No tool parameter skips the prompt; only a client that already had the user approve the call can, as described in [Confirmation](#Confirmation). After the user accepts, the tool reads the draft again and removes nothing if it is no longer a draft, because the prompt can stay open long enough for the user to send it from Outlook.
 
 If a requested name is not on the draft, nothing is removed and the response lists the draft's actual attachment names. A name that matches only an inline image is left in place unless `includeInline` is true, and the response says so. `success` is true only when every requested attachment was removed.
 
@@ -880,11 +880,19 @@ Run a diagnostic on the caller's own mailbox. Its description tells the AI assis
 
 ---
 
+## Confirmation
+
+`create_event`, `update_event`, `cancel_event`, and `remove_attachments_from_draft_email` ask the user to confirm in an MCP elicitation prompt, and declare it with `_meta["unique.app/mcp-server/asks-confirmation"] = true` on their tool definition. A client that already had the user approve the call, as MCP Hub does, sends `_meta["unique.app/mcp-server/skip-confirmation"] = true` on `tools/call`, and the tool acts without a second prompt. Any other value, or no key, means the tool asks. The key travels in the call's `_meta`, which the model cannot set.
+
+When the prompt is skipped, the tool acts only on what the call names exactly. For one date of a recurring meeting, `update_event` and `cancel_event` then need `applyTo`. Without it they change nothing and return the question, this occurrence or the entire series, for the agent to ask in chat. A client that cannot show a prompt and does not send the key gets nothing changed.
+
+---
+
 ## Calendar
 
 **Available in:** Both modes, only for the calendar tools listed in `MCP_TOOLS`. Live Graph query-through — no calendar ingest, webhooks, or calendar tables. Shared-mailbox **profiles** never call these tools.
 
-`respond_to_invite` notifies the organizer immediately — there is no confirmation prompt. `create_event`, `update_event`, and `cancel_event` notify other people after in-chat confirmation. There is no draft state. Confirmation is Accept / Decline on the prompt — there is no extra checkbox. For a recurring `update_event` or `cancel_event`, the prompt also asks this occurrence or the entire series. `cancel_event` notifies attendees; it is not a silent delete.
+`respond_to_invite` notifies the organizer immediately — there is no confirmation prompt. `create_event`, `update_event`, and `cancel_event` notify other people after in-chat confirmation. There is no draft state. Confirmation is Accept / Decline on the prompt — there is no extra checkbox. For a recurring `update_event` or `cancel_event`, the prompt also asks this occurrence or the entire series, unless the call passed `applyTo`. `cancel_event` notifies attendees; it is not a silent delete. See [Confirmation](#Confirmation).
 
 If a calendar tool returns `consentRequired: true`, Graph denied calendar permission on the signed-in user's own mailbox (usually missing `Calendars.ReadWrite.Shared`). Ask the user to reconnect Outlook so they run Microsoft OAuth again. Do not call `reconnect_inbox` — that only renews the mail webhook. Do not send them to `/auth/authorize` — that is the MCP OAuth start URL for clients, not a user reconnect. See [Configuration — Calendar tools](../operator/configuration.md#Calendar-tools) and [Permissions](./permissions.md).
 
@@ -1100,7 +1108,7 @@ Create an event. There is no draft — if attendees are included, invitations ar
 
 ### `update_event`
 
-Change an existing event. Pass `eventRef` from `search_calendar_events` unchanged. Attendees are notified immediately after confirmation. For a recurring meeting the user chooses this occurrence or the whole series.
+Change an existing event. Pass `eventRef` from `search_calendar_events` unchanged. Attendees are notified immediately after confirmation. For one date of a recurring meeting, `applyTo` names this occurrence or the whole series; without it, the user chooses in the prompt.
 
 **Input parameters:**
 
@@ -1113,8 +1121,9 @@ Change an existing event. Pass `eventRef` from `search_calendar_events` unchange
 | `location` | string | No | Replacement location. |
 | `body` | string | No | Replacement agenda as HTML, sent to Outlook unchanged. Fragment only. Do not include the Teams join section. Omit to leave the body unchanged. |
 | `isOnlineMeeting` | `true` | No | Add a Teams meeting. Omit to leave unchanged. |
+| `applyTo` | `"thisOccurrence"` \| `"entireSeries"` | No | For one date of a recurring meeting, only when the user said which. Omit to let the user choose in the prompt. Ignored for a single event or a series master. |
 
-At least one field besides `eventRef` must be set.
+At least one field besides `eventRef` and `applyTo` must be set.
 
 A Teams meeting body is an HTML document Graph already owns. Inside `<body>` the user agenda comes first, then Microsoft's insert: a gray underscore rule, a `div.me-email-text` block (Join Microsoft Teams Meeting link, dial-in, conference ID, Local numbers / Reset PIN / Learn more / Meeting options), and a closing underscore rule. Updating `body` writes the agent's HTML into the user-agenda region only; the Microsoft block is not rewritten, and the agent's HTML is not converted or escaped.
 
@@ -1122,7 +1131,7 @@ A Teams meeting body is an HTML document Graph already owns. Inside `<body>` the
 
 ### `cancel_event`
 
-Cancel an event and notify attendees. This is not a silent delete. Only the organizer can cancel. Pass `eventRef` unchanged. For a recurring meeting the user chooses this occurrence or the whole series.
+Cancel an event and notify attendees. This is not a silent delete. Only the organizer can cancel. Pass `eventRef` unchanged. For one date of a recurring meeting, `applyTo` names this occurrence or the whole series; without it, the user chooses in the prompt.
 
 **Input parameters:**
 
@@ -1130,6 +1139,7 @@ Cancel an event and notify attendees. This is not a silent delete. Only the orga
 |-----------|------|----------|-------------|
 | `eventRef` | object | Yes | From `search_calendar_events`. |
 | `comment` | string | No | Optional note included on the cancellation. |
+| `applyTo` | `"thisOccurrence"` \| `"entireSeries"` | No | For one date of a recurring meeting, only when the user said which. Omit to let the user choose in the prompt. Ignored for a single event or a series master. |
 
 ---
 
