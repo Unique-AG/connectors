@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, NoDecode
 
 # Callback hosts of the hosted MCP clients we support. The Unique chat host is not here: it
 # differs per tenant. Sources are in services/backstop-mcp/docs/operator/authentication.md.
-# The backstop and with-intelligence charts ship a copy that a test in each service keeps equal.
+# The backstop chart ships a copy that a test in the service keeps equal.
 DEFAULT_ALLOWED_REDIRECT_HOSTS: tuple[str, ...] = (
     "claude.ai",
     "claude.com",
