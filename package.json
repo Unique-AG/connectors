@@ -27,7 +27,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "rimraf": "6.1.4",
-    "skills": "1.9.1",
+    "skills": "1.10.0",
     "syncpack": "15.3.5",
     "turbo": "2.11.13",
     "typescript": "catalog:",
