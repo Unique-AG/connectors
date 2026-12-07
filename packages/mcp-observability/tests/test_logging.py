@@ -237,7 +237,9 @@ class TestPayloadLoggers:
         assert warning["msg"] == (
             "Set a library logger from UNSAFE_LIBRARY_LOG_LEVELS: its lines may hold payloads"
         )
+        assert warning["level"] == 40
         assert warning["library_logger"] == "sse_starlette"
+        assert warning["library_level"] == "DEBUG"
         assert chunk["msg"] == "chunk: a tool result"
 
     def test_the_unsafe_setting_shows_at_log_level_error(

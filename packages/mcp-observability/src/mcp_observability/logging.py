@@ -236,7 +236,7 @@ def _set_library_levels(settings: LoggingSettings) -> None:
         logging.getLogger(name).setLevel(level)
         _settings_log.warning(
             "Set a library logger from UNSAFE_LIBRARY_LOG_LEVELS: its lines may hold payloads",
-            extra={"library_logger": name, "level": level},
+            extra={"library_logger": name, "library_level": level},
         )
 
 
