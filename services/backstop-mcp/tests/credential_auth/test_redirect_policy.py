@@ -3,7 +3,7 @@ from typing import ClassVar
 import pytest
 from pydantic_settings import SettingsConfigDict
 
-from mcp_credential_auth.redirect_policy import (
+from backstop_mcp.credential_auth.redirect_policy import (
     DEFAULT_ALLOWED_REDIRECT_HOSTS,
     RedirectAllowlistSettings,
     RedirectTarget,

@@ -12,7 +12,6 @@ on:
       - "packages/mcp-architecture/**"
       - "packages/mcp-auth/**"
       - "packages/mcp-configs/**"
-      - "packages/mcp-credential-auth/**"
       - "packages/mcp-elicitation/**"
       - "packages/mcp-observability/**"
       - "packages/mcp-openapi/**"
@@ -51,7 +50,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       packages: ${{ steps.build-matrix.outputs.packages }}
-      shared-auth-changed: ${{ steps.filter.outputs.shared_auth }}
       mcp-architecture-changed: ${{ steps.filter.outputs.mcp_architecture }}
       mcp-auth-changed: ${{ steps.filter.outputs.mcp_auth }}
       mcp-openapi-changed: ${{ steps.filter.outputs.mcp_openapi }}
@@ -73,8 +71,6 @@ jobs:
           filters: |
             services:
               - 'services/**'
-            shared_auth:
-              - 'packages/mcp-credential-auth/**'
             mcp_architecture:
               - 'packages/mcp-architecture/**'
             # mcp-auth depends on mcp-configs, so a change to either runs its tests.
@@ -128,7 +124,6 @@ jobs:
           MCP_CONFIGS_CHANGED: ${{ steps.filter.outputs.mcp_configs }}
           MCP_ELICITATION_CHANGED: ${{ steps.filter.outputs.mcp_elicitation }}
           MCP_OBSERVABILITY_CHANGED: ${{ steps.filter.outputs.mcp_observability }}
-          SHARED_AUTH_CHANGED: ${{ steps.filter.outputs.shared_auth }}
           WORKFLOW_CHANGED: ${{ steps.filter.outputs.workflow }}
         run: |
           list_python_services() {
@@ -167,10 +162,6 @@ jobs:
             packages='[]'
             if [ "$SERVICES_CHANGED" = "true" ]; then
               packages=$(list_changed_python_services)
-            fi
-            if [ "$SHARED_AUTH_CHANGED" = "true" ]; then
-              consumers=$(grep -l '"mcp-credential-auth' services/*/pyproject.toml | cut -d/ -f2 | jq -R -s -c 'split("\n") | map(select(length > 0))')
-              packages=$(jq -c --argjson consumers "$consumers" '. + $consumers | unique' <<< "$packages")
             fi
             if [ "$MCP_OPENAPI_CHANGED" = "true" ]; then
               consumers=$(grep -l '"mcp-openapi' services/*/pyproject.toml | cut -d/ -f2 | jq -R -s -c 'split("\n") | map(select(length > 0))')
@@ -261,47 +252,6 @@ jobs:
           # A lint finding becomes an annotation on the line it is about.
           RUFF_OUTPUT_FORMAT: github
         run: bash ../../scripts/check-python-service.sh .
-
-  test-shared-auth:
-    name: Test mcp-credential-auth
-    needs: detect-changes
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      needs.detect-changes.outputs.shared-auth-changed == 'true' ||
-      needs.detect-changes.outputs.workflow-changed == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: packages/mcp-credential-auth
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: "0.11.33"
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install
-
-      - name: Sync dependencies
-        run: uv sync --locked
-
-      - name: Check formatting
-        run: uv run ruff format --check .
-
-      - name: Lint
-        run: uv run ruff check .
-
-      - name: Typecheck
-        run: uv run basedpyright
-
-      - name: Run tests
-        run: uv run pytest
 
   test-mcp-openapi:
     name: Test mcp-openapi

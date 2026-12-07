@@ -32,6 +32,6 @@ record saved at login, every call reads or writes Backstop live, as the connecte
 | [`server/tools/registry.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/server/tools/registry.py) | The registered tools |
 | [`server/instructions.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/server/instructions.py) | The instructions every MCP client receives |
 | [`config.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/config.py) | Every setting |
-| [`packages/mcp-credential-auth`](https://github.com/Unique-AG/connectors/tree/main/packages/mcp-credential-auth) | Shared OAuth server, token storage, login throttling |
+| [`credential_auth/`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/credential_auth) | OAuth server, token storage, login throttling |
 | [`deploy/helm-charts/backstop-mcp`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/deploy/helm-charts/backstop-mcp) | Helm chart |
 | [`AGENT_README.md`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/AGENT_README.md) | How features are structured, and the rules for adding one |

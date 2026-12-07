@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self, TypedDict, cast
 from urllib.parse import urlparse
 
-from mcp_credential_auth import RedirectAllowlistSettings
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -25,6 +24,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine.url import URL, make_url
+
+from backstop_mcp.credential_auth import RedirectAllowlistSettings
 
 PKG_VERSION = pkg_version("backstop-mcp")
 

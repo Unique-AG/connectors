@@ -1,5 +1,4 @@
-from mcp_credential_auth import RedirectTarget
-
+from backstop_mcp.credential_auth import RedirectTarget
 from backstop_mcp.features.auth.login_form import render_login_form
 
 _CLAUDE = RedirectTarget(host="claude.ai", on_this_device=False)

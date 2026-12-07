@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mcp_credential_auth import (
+from backstop_mcp.credential_auth import (
     MAX_USERNAME_LENGTH,
     LoginAttempt,
     LoginThrottleConfig,

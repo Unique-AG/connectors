@@ -14,10 +14,10 @@ from pydantic import AnyUrl
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mcp_credential_auth import CredentialOAuthProvider, read_session, transaction
-from mcp_credential_auth.models import AuthorizationCode as AuthorizationCodeRow
-from mcp_credential_auth.models import OAuthClient as OAuthClientRow
-from mcp_credential_auth.models import PendingAuthorization
+from backstop_mcp.credential_auth import CredentialOAuthProvider, read_session, transaction
+from backstop_mcp.credential_auth.models import AuthorizationCode as AuthorizationCodeRow
+from backstop_mcp.credential_auth.models import OAuthClient as OAuthClientRow
+from backstop_mcp.credential_auth.models import PendingAuthorization
 
 _REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback"
 
@@ -446,7 +446,7 @@ async def test_expired_authorization_code_is_not_loaded(
     await provider.register_client(client)
     authorization_code = await _authorization_code(provider, client)
     monkeypatch.setattr(
-        "mcp_credential_auth.provider.time.time",
+        "backstop_mcp.credential_auth.provider.time.time",
         lambda: authorization_code.expires_at + 1,
     )
 

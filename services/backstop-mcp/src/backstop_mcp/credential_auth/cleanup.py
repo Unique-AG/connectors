@@ -8,8 +8,8 @@ from sqlalchemy import delete, or_, select
 from sqlalchemy.engine import CursorResult, Result
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mcp_credential_auth.database import transaction
-from mcp_credential_auth.models import (
+from backstop_mcp.credential_auth.database import transaction
+from backstop_mcp.credential_auth.models import (
     AuthorizationCode,
     LoginAttempt,
     OAuthClient,

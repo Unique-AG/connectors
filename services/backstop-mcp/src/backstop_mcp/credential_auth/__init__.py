@@ -1,8 +1,8 @@
-from mcp_credential_auth.cleanup import cleanup_lifespan, purge_expired_auth_rows
-from mcp_credential_auth.database import read_session, transaction
-from mcp_credential_auth.fernet import load_fernet_key
-from mcp_credential_auth.login_csrf import LoginCsrf
-from mcp_credential_auth.models import (
+from backstop_mcp.credential_auth.cleanup import cleanup_lifespan, purge_expired_auth_rows
+from backstop_mcp.credential_auth.database import read_session, transaction
+from backstop_mcp.credential_auth.fernet import load_fernet_key
+from backstop_mcp.credential_auth.login_csrf import LoginCsrf
+from backstop_mcp.credential_auth.models import (
     AuthBase,
     AuthorizationCode,
     LoginAttempt,
@@ -10,13 +10,15 @@ from mcp_credential_auth.models import (
     OAuthToken,
     PendingAuthorization,
 )
-from mcp_credential_auth.provider import CredentialOAuthProvider, SubjectFactory
-from mcp_credential_auth.redirect_policy import (
+from backstop_mcp.credential_auth.provider import CredentialOAuthProvider, SubjectFactory
+from backstop_mcp.credential_auth.redirect_policy import (
+    DEFAULT_ALLOWED_REDIRECT_HOSTS,
+    DEFAULT_ALLOWED_REDIRECT_SCHEMES,
     RedirectAllowlistSettings,
     RedirectTarget,
     describe_redirect_target,
 )
-from mcp_credential_auth.throttle import (
+from backstop_mcp.credential_auth.throttle import (
     MAX_USERNAME_LENGTH,
     LoginThrottleConfig,
     count_recent_login_failures,
@@ -27,6 +29,8 @@ from mcp_credential_auth.throttle import (
 )
 
 __all__ = [
+    "DEFAULT_ALLOWED_REDIRECT_HOSTS",
+    "DEFAULT_ALLOWED_REDIRECT_SCHEMES",
     "MAX_USERNAME_LENGTH",
     "AuthBase",
     "AuthorizationCode",

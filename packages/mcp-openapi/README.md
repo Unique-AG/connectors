@@ -16,7 +16,7 @@ dev = ["mcp-openapi[codegen]==0.1.0"]  # only the script that regenerates models
 mcp-openapi = { path = "../../packages/mcp-openapi" }
 ```
 
-A service Dockerfile has to `COPY packages/mcp-openapi` before `uv sync`, like `backstop-mcp` does for `mcp-credential-auth`.
+A service Dockerfile has to `COPY packages/mcp-openapi` before `uv sync`, like `backstop-mcp` does for `mcp-configs`.
 
 ## Modules
 

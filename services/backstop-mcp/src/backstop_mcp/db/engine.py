@@ -1,4 +1,3 @@
-from mcp_credential_auth import read_session, transaction
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -7,6 +6,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from backstop_mcp.config import DatabaseConfig
+from backstop_mcp.credential_auth import read_session, transaction
 
 
 def create_engine(config: DatabaseConfig) -> AsyncEngine:

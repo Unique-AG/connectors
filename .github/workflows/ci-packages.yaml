@@ -7,7 +7,6 @@ on:
   pull_request:
     paths:
       - "packages/**"
-      - "!packages/mcp-credential-auth/**"
       - "!packages/mcp-openapi/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"

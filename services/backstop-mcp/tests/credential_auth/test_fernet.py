@@ -2,7 +2,7 @@ import pytest
 from cryptography.fernet import Fernet
 from pydantic import SecretStr
 
-from mcp_credential_auth import load_fernet_key
+from backstop_mcp.credential_auth import load_fernet_key
 
 
 def test_loads_a_valid_key() -> None:
