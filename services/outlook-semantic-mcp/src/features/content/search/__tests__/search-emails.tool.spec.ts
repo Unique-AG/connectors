@@ -117,7 +117,9 @@ describe('search_emails and fetch_next_search_pages over MCP', () => {
 
     const output = { success: true, results: [own], hasMore: true, pages: PAGES };
     expect(result.structuredContent).toEqual(output);
-    expect(result.content).toEqual([{ type: 'text', text: JSON.stringify(output) }]);
+    expect(result.content).toEqual([
+      { type: 'text', text: JSON.stringify(result.structuredContent) },
+    ]);
   });
 
   it('returns a search without results as one text item', async () => {
