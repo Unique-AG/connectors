@@ -1,18 +1,15 @@
-"""`delete_opportunity`: format a confirmation prompt, then delete unless elicitation
-was declined.
-"""
+"""`delete_opportunity`: format a confirmation prompt, then delete only once it is confirmed."""
 
 from collections.abc import AsyncGenerator
 
 import httpx
 import pytest
 import respx
-from fastmcp import Context
 from fastmcp.exceptions import ToolError
-from fastmcp.server.elicitation import AcceptedElicitation
+from mcp_elicitation import NotConfirmedError
 
 from backstop_mcp.backstop_client import BackstopClient
-from backstop_mcp.features.elicitation_utils import DELETE, KEEP, DeletionChoice
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.opportunity_writes import (
     DeletedOpportunityResponse,
     DeleteOpportunityInput,
@@ -21,12 +18,12 @@ from backstop_mcp.features.opportunity_writes import (
 from backstop_mcp.features.opportunity_writes.tools.delete_opportunity import delete_opportunity
 from backstop_mcp.server.tools import TOOLS
 from tests.features.party_resolver.helpers import (
-    FakeContext,
-    as_context,
-    ctx_accept,
     ctx_cancel,
+    ctx_confirm,
     ctx_decline,
+    ctx_keep,
     ctx_no_elicitation_capability,
+    ctx_skip_confirmation,
 )
 from tests.helpers import BASE_URL, client_factory, credential
 from tests.server.tools.helpers import tool_model
@@ -40,17 +37,6 @@ async def client() -> AsyncGenerator[BackstopClient]:
     factory = client_factory()
     yield factory.for_credential(credential())
     await factory.aclose()
-
-
-def ctx_capture(prompts: list[str]) -> Context:
-    """Accepts the delete, recording the prompt the user was shown."""
-
-    async def elicit(*, message: str, response_type: object) -> AcceptedElicitation[object]:
-        _ = response_type
-        prompts.append(message)
-        return AcceptedElicitation(data=DeletionChoice(choice=DELETE))
-
-    return as_context(FakeContext(elicit))
 
 
 def _opportunity_document(*, name: str = _NAME) -> dict[str, object]:
@@ -68,7 +54,31 @@ class TestDeleteOpportunity:
         assert delete_opportunity in TOOLS
 
     @respx.mock
-    async def test_deletes_when_the_client_cannot_elicit(self, client: BackstopClient) -> None:
+    async def test_refuses_when_the_client_cannot_ask(self, client: BackstopClient) -> None:
+        respx.get(f"{BASE_URL}/opportunities/{_ID}").mock(
+            return_value=httpx.Response(200, json=_opportunity_document())
+        )
+        route = respx.delete(f"{BASE_URL}/opportunities/{_ID}").mock(
+            return_value=httpx.Response(204)
+        )
+
+        with pytest.raises(NotConfirmedError) as raised:
+            await delete_opportunity(
+                ctx_no_elicitation_capability(),
+                opportunity=DeleteOpportunityInput(opportunity_id=_ID),
+                client=client,
+                delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
+            )
+
+        assert raised.value.result.reason == "unavailable"
+        assert str(raised.value).startswith("The opportunity was not deleted.")
+        assert route.call_count == 0
+
+    @respx.mock
+    async def test_deletes_without_asking_when_the_call_skips_confirmation(
+        self, client: BackstopClient
+    ) -> None:
         preview = respx.get(f"{BASE_URL}/opportunities/{_ID}").mock(
             return_value=httpx.Response(200, json=_opportunity_document())
         )
@@ -78,19 +88,18 @@ class TestDeleteOpportunity:
 
         result = tool_model(
             await delete_opportunity(
-                ctx_no_elicitation_capability(),
+                ctx_skip_confirmation(),
                 opportunity=DeleteOpportunityInput(opportunity_id=_ID),
                 client=client,
                 delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
             ),
             DeletedOpportunityResponse,
         )
 
         assert result.id == _ID
-        assert result.resource_type == "opportunities"
-        assert result.permanent is True
-        assert preview.call_count == 0
         assert route.call_count == 1
+        assert preview.call_count == 0
 
     @respx.mock
     async def test_reads_the_opportunity_and_shows_it_before_deleting(
@@ -106,10 +115,11 @@ class TestDeleteOpportunity:
 
         result = tool_model(
             await delete_opportunity(
-                ctx_capture(prompts),
+                ctx_confirm(prompts),
                 opportunity=DeleteOpportunityInput(opportunity_id=_ID),
                 client=client,
                 delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
             ),
             DeletedOpportunityResponse,
         )
@@ -132,10 +142,11 @@ class TestDeleteOpportunity:
 
         with pytest.raises(ToolError, match="not confirmed"):
             await delete_opportunity(
-                ctx_accept(DeletionChoice(choice=KEEP)),
+                ctx_keep(),
                 opportunity=DeleteOpportunityInput(opportunity_id=_ID),
                 client=client,
                 delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert preview.call_count == 1
@@ -156,6 +167,7 @@ class TestDeleteOpportunity:
                 opportunity=DeleteOpportunityInput(opportunity_id=_ID),
                 client=client,
                 delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
         assert route.call_count == 0
@@ -171,10 +183,11 @@ class TestDeleteOpportunity:
 
         result = tool_model(
             await delete_opportunity(
-                ctx_accept(DeletionChoice(choice=DELETE)),
+                ctx_confirm(),
                 opportunity=DeleteOpportunityInput(opportunity_id=_ID),
                 client=client,
                 delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
             ),
             DeletedOpportunityResponse,
         )
@@ -199,7 +212,8 @@ class TestDeleteOpportunity:
                 opportunity=DeleteOpportunityInput(opportunity_id=_ID),
                 client=client,
                 delete_opportunity_command=get_delete_opportunity_command_factory(client),
+                elicitation=get_elicitation(),
             )
 
-        assert "Nothing was deleted" in str(raised.value)
+        assert str(raised.value).startswith("The opportunity was not deleted.")
         assert route.call_count == 0

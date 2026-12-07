@@ -94,7 +94,13 @@
    unreachable tool. `_`-prefixed modules (`_page_input.py`) and `tools/__init__.py` are not
    tools.
 
-Rules 1–6 are asserted by walking the AST rather than importing anything, so a violation is
+8. **Only tools and `dependencies.py` call a provider.** Under `features/`, a module outside
+   `<feature>/tools/` and not named `dependencies.py` must not import `backstop_mcp.dependencies`.
+   A tool takes its collaborators as `Depends(...)` and hands them down as parameters, so what a
+   helper needs is in its signature. `resolution.py` used to call `get_elicitation()` itself,
+   which let a utility ask the user without the tool that called it knowing.
+
+Rules 1–6 and 8 are asserted by walking the AST rather than importing anything, so a violation is
 reported as a failing test with a file and line instead of an ImportError at collection time.
 Rule 7 uses AST for the `@tool` shape and imports `TOOLS` for the registry check.
 `src/backstop_mcp/` and `tests/` must not mention `agent-explore` — that folder is a
@@ -123,6 +129,7 @@ _FEATURES_AUTH_PACKAGE = "backstop_mcp.features.auth"
 _CREDENTIAL_AUTH_PACKAGE = "backstop_mcp.credential_auth"
 _FEATURES_PREFIX = "backstop_mcp.features"
 _CONFIG_MODULE = "backstop_mcp.config"
+_PROVIDERS_MODULE = "backstop_mcp.dependencies"
 
 # Packages that publish a surface: outside code imports the package, never a module inside it.
 # Tests walk the same rule (auth internals and tool-module imports excepted; see rule 4).
@@ -143,7 +150,6 @@ _PUBLIC_SURFACE_PACKAGES: tuple[str, ...] = (
     "backstop_mcp.features.contact_sources",
     "backstop_mcp.features.custom_fields",
     "backstop_mcp.features.data_hygiene",
-    "backstop_mcp.features.elicitation_utils",
     "backstop_mcp.features.includes",
     "backstop_mcp.features.opportunities",
     "backstop_mcp.features.opportunity_writes",
@@ -203,6 +209,10 @@ def _violations(source: pathlib.Path, prefix: str) -> list[str]:
         for module, line in _imported_modules(tree)
         if module == prefix or module.startswith(f"{prefix}.")
     ]
+
+
+def _may_call_providers(source: pathlib.Path) -> bool:
+    return source.name == "dependencies.py" or _is_under_feature_tools(source)
 
 
 def _declares_dunder_all(node: ast.AST) -> bool:
@@ -642,6 +652,15 @@ class TestTheDetectionItself:
             "backstop_mcp.server.instructions"
         ]
 
+    def test_only_tools_and_dependencies_may_call_providers(self) -> None:
+        assert _imports_under(
+            "from backstop_mcp.dependencies import get_elicitation", _PROVIDERS_MODULE
+        ) == ["backstop_mcp.dependencies"]
+        assert not _may_call_providers(_FEATURES / "resolution.py")
+        assert not _may_call_providers(_FEATURES / "accounts" / "resolve_product.py")
+        assert _may_call_providers(_FEATURES / "org_people" / "tools" / "get_person.py")
+        assert _may_call_providers(_FEATURES / "tasks" / "dependencies.py")
+
     def test_does_not_fire_on_permitted_imports(self) -> None:
         assert not _imports_under(
             "from backstop_mcp.backstop_client.client import BackstopClient\n"
@@ -999,6 +1018,21 @@ class TestBackstopClientDoesNotImportConfig:
             + "from backstop_client/settings.py, which dependencies.transport_settings "
             + "translates BackstopConfig into. Add the field to BackstopTransportSettings "
             + "(or RetrySettings) and map it in dependencies.transport_settings instead:\n  "
+            + "\n  ".join(violations)
+        )
+
+
+class TestOnlyToolsAndDependenciesCallProviders:
+    @pytest.mark.parametrize(
+        "source",
+        [source for source in sorted(_FEATURES.rglob("*.py")) if not _may_call_providers(source)],
+        ids=_source_id,
+    )
+    def test_no_feature_helper_imports_providers(self, source: pathlib.Path) -> None:
+        violations = _violations(source, _PROVIDERS_MODULE)
+        assert not violations, (
+            "Only a tool or a dependencies.py may import backstop_mcp.dependencies. Take the "
+            + "collaborator as a Depends(...) parameter on the tool and pass it down:\n  "
             + "\n  ".join(violations)
         )
 

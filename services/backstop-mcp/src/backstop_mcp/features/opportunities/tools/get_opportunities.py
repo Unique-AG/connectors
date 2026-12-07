@@ -18,9 +18,11 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.custom_fields import CustomFieldFilters
 from backstop_mcp.features.entity_types import SearchType
 from backstop_mcp.features.opportunities import (
@@ -43,7 +45,6 @@ from backstop_mcp.features.resolution import (
     NotFoundResponse,
     Resolved,
     elicit_if_ambiguous,
-    input_required,
 )
 from backstop_mcp.models import CoercedId, coerce_ids, published_output_schema
 
@@ -107,6 +108,7 @@ async def get_opportunities(
     ] = (),
     resolve_party_query: ResolvePartyQuery = Depends(get_resolve_party_query_factory),
     get_opportunities_query: GetOpportunitiesQuery = Depends(get_opportunities_query_factory),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetOpportunitiesResponse | InputRequiredResult:
     """Fetch a party's opportunities: stage, stage timing, and how each deal got there.
 
@@ -138,8 +140,8 @@ async def get_opportunities(
         party_id=party_id,
         search=search,
     )
-    result = await elicit_if_ambiguous(ctx, result)
-    if input_required(result):
+    result = await elicit_if_ambiguous(ctx, elicitation, result)
+    if needs_answer(result):
         return result
     if not isinstance(result, Resolved):
         return unresolved_party_response(result)

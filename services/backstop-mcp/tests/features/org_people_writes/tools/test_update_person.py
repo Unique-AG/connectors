@@ -18,7 +18,7 @@ from backstop_mcp.features.org_people_writes import (
 from backstop_mcp.features.org_people_writes.tools.update_person import update_person
 from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import (
     BASE_URL,
     client_factory,
@@ -66,7 +66,6 @@ class TestUpdatePerson:
 
         result = tool_model(
             await update_person(
-                ctx_never_elicit(),
                 person=_PERSON.validate_python(
                     {"party_id": _ID, "search_type": "people", "job_title": "Managing Director"}
                 ),
@@ -115,7 +114,6 @@ class TestUpdatePerson:
 
         result = tool_model(
             await update_person(
-                ctx_never_elicit(),
                 person=_PERSON.validate_python(
                     {
                         "search_type": "contacts",

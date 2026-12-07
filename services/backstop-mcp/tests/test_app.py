@@ -20,6 +20,8 @@ from cryptography.fernet import Fernet
 from fastmcp import Client, FastMCP
 from mcp.server.auth.provider import AccessToken
 from mcp.server.transport_security import DEFAULT_MAX_REQUEST_BODY_SIZE
+from mcp.types import Tool
+from mcp_elicitation import ASKS_CONFIRMATION_KEY
 from starlette.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
 
@@ -91,13 +93,16 @@ def _set_app_env(monkeypatch: pytest.MonkeyPatch, postgres: PostgresContainer) -
     monkeypatch.delenv("BACKSTOP_MCP_TENANT_GUIDANCE", raising=False)
 
 
-async def _published_tool_names(app: object) -> list[str]:
+async def _published_tools(app: object) -> list[Tool]:
     state = getattr(app, "state", None)
     server = getattr(state, "fastmcp_server", None)
     assert isinstance(server, FastMCP)
     async with Client(cast("FastMCP[object]", server)) as client:
-        listed = await client.list_tools()
-    return [tool.name for tool in listed]
+        return await client.list_tools()
+
+
+async def _published_tool_names(app: object) -> list[str]:
+    return [tool.name for tool in await _published_tools(app)]
 
 
 @pytest.fixture
@@ -496,3 +501,22 @@ class TestTenantGuidance:
         app = create_app()
 
         assert await _published_tool_names(app) == [fn.__name__ for fn in TOOLS]
+
+    async def test_only_the_hard_deletes_say_they_ask_for_confirmation(
+        self, postgres_container: PostgresContainer, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _set_app_env(monkeypatch, postgres_container)
+
+        app = create_app()
+
+        asking = [
+            tool.name
+            for tool in await _published_tools(app)
+            if (tool.meta or {}).get(ASKS_CONFIRMATION_KEY) is True
+        ]
+        assert sorted(asking) == [
+            "delete_activity",
+            "delete_opportunity",
+            "delete_organization",
+            "delete_person",
+        ]

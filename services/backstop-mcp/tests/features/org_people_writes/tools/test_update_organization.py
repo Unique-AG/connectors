@@ -18,7 +18,7 @@ from backstop_mcp.features.org_people_writes import (
 from backstop_mcp.features.org_people_writes.tools.update_organization import update_organization
 from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import (
     BASE_URL,
     client_factory,
@@ -66,7 +66,6 @@ class TestUpdateOrganization:
 
         result = tool_model(
             await update_organization(
-                ctx_never_elicit(),
                 organization=_ORG.validate_python(
                     {
                         "party_id": _ID,

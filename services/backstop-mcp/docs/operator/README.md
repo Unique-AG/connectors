@@ -325,8 +325,13 @@ One replica is the default. Before adding replicas, know that some state lives i
 
 - **MCP sessions are per pod.** A session lives in the pod that handled the client's `initialize`.
   A request routed to another pod gets `404 Session not found` and the client has to start a new
-  session, and a pending question asking the user to pick between matches is lost. Route with
-  session affinity (on the `Mcp-Session-Id` header, or on client IP) before adding replicas.
+  session, and a pending question (a pick between matches, or a delete confirmation) is lost.
+  Route with session affinity (on the `Mcp-Session-Id` header, or on client IP) before adding
+  replicas.
+- **Answers from protocol 2026-07-28 clients are per pod.** Such a client answers a question by
+  calling the tool again, and only the pod that asked accepts the answer: the single-use markers
+  are in memory, and without `ELICITATION_REQUEST_STATE_KEYS` each pod signs with its own keys.
+  Another pod refuses the answer, and the tool asks again.
 - **Backstop's 5-concurrent-requests limit per user is enforced per pod.** Two pods can together send
   one user up to 10 concurrent requests. Backstop answers the excess with `429`; the server retries
   a `429` that Backstop marks as a concurrency limit, with backoff, up to `BACKSTOP_MAX_RETRY_ATTEMPTS`.

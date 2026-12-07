@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from backstop_mcp.features.elicitation_utils import REFUSE_BULK_DELETE
+from backstop_mcp.features.confirm_hard_delete import CONFIRMS_BEFORE_DELETING, REFUSE_BULK_DELETE
 from backstop_mcp.models import NonEmptyStr
 
 __all__ = [
@@ -18,8 +18,9 @@ DELETE_ACTIVITY_INPUT_DESCRIPTION = (
     + "Email ids come from `attach_file` or a history email `activity_id`. Task ids come "
     + "from the create echo or `get_tasks_for_party`. Never invent an id. Deletion is "
     + "permanent: Backstop "
-    + "has no recycle bin. The tool reads the record and asks the user to confirm when "
-    + "the client can elicit; otherwise it deletes immediately. "
+    + "has no recycle bin. "
+    + CONFIRMS_BEFORE_DELETING
+    + " "
     + REFUSE_BULK_DELETE
 )
 
