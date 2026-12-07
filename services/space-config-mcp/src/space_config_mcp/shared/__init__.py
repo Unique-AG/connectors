@@ -29,6 +29,9 @@ from space_config_mcp.shared.contracts import PiAgentThinkingLevel
 from space_config_mcp.shared.contracts import ProcessingStep
 from space_config_mcp.shared.contracts import RfpColumn
 from space_config_mcp.shared.contracts import RfpModuleConfig
+from space_config_mcp.shared.contracts import SidePanel
+from space_config_mcp.shared.contracts import SidePanelFile
+from space_config_mcp.shared.contracts import SidePanelFileVersion
 from space_config_mcp.shared.contracts import SpaceAccessResponse
 from space_config_mcp.shared.contracts import SpaceConfigError
 from space_config_mcp.shared.contracts import SwitchableLanguageModel
@@ -67,6 +70,9 @@ __all__ = [
     "ProcessingStep",
     "RfpColumn",
     "RfpModuleConfig",
+    "SidePanel",
+    "SidePanelFile",
+    "SidePanelFileVersion",
     "SpaceConfigError",
     "SwitchableLanguageModel",
     "TranslationConfig",

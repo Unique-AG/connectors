@@ -35,6 +35,9 @@ mcpConfig:
 #   - ZITADEL_JWT_SIGNING_KEY          openssl rand -hex 32 (local to FastMCP, never sent to Zitadel)
 # For QA with ephemeral OAuth storage, set ALLOW_EPHEMERAL_OAUTH_STORAGE=true in envVars.
 # For prod, set DATABASE_URL and ENCRYPTION_KEY (openssl rand -hex 32) for durable storage.
+# ELICITATION_REQUEST_STATE_KEYS does not block startup: unset, each process seals the question
+#   set_side_panel asks under a key of its own, so an answer that reaches another replica fails.
+#   Set it from a secret to a JSON list of 32+ character secrets shared by every replica.
 envVars: []
 
 image:

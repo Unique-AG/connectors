@@ -6,9 +6,11 @@ from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.providers import FileSystemProvider
+from mcp_configs import ElicitationSettings
 
 from space_config_mcp.mcp.auth import build_auth
 from space_config_mcp.mcp.auth.settings import AuthSettings
+from space_config_mcp.mcp.confirmation import request_state_security
 from space_config_mcp.persistence import open_persistence
 from space_config_mcp.persistence import PersistenceSettings
 from space_config_mcp.upstream import open_upstream
@@ -21,6 +23,8 @@ def create_server(
     upstream: UpstreamSettings,
     persistence: PersistenceSettings,
     auth_settings: AuthSettings | None = None,
+    *,
+    elicitation: ElicitationSettings,
 ) -> FastMCP:
     oidc_proxy: OIDCProxy | None = build_auth(auth_settings) if auth_settings is not None else None
 
@@ -30,7 +34,11 @@ def create_server(
             open_upstream(upstream) as upstream_resource,
             open_persistence(persistence) as persistence_resource,
         ):
-            yield {"upstream": upstream_resource, "persistence": persistence_resource}
+            yield {
+                "upstream": upstream_resource,
+                "persistence": persistence_resource,
+                "elicitation": elicitation,
+            }
 
     mcp = FastMCP(
         name="Space Config MCP",
@@ -39,6 +47,7 @@ def create_server(
         auth=oidc_proxy,
         mask_error_details=True,
         lifespan=lifespan,
+        request_state_security=request_state_security(elicitation),
     )
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"

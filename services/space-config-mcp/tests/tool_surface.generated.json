@@ -340,6 +340,147 @@
       "idempotentHint": true,
       "readOnlyHint": true
     },
+    "description": "Show which knowledge-base file the current space's side panel displays.\n\nThe side panel is the HTML page the chat opens beside the conversation. Call this before\nset_side_panel to see what is shown now, and afterwards to check the result. The result\nnames the file, its size, its older versions and anything that stops the panel from showing it.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "get_side_panel",
+    "outputSchema": {
+      "description": "The space's side panel setting and the file it shows.",
+      "properties": {
+        "content_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Content ID of the file the panel shows for every user. Null when unset."
+        },
+        "enabled": {
+          "description": "Whether the chat opens the side panel. False when the setting is absent.",
+          "type": "boolean"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "description": "The knowledge-base file the side panel points at.",
+              "properties": {
+                "archived_versions": {
+                  "description": "Older versions of the file, newest first, at most 50. The live version is not listed. Empty when the file has no version history.",
+                  "items": {
+                    "description": "One archived version of the file the side panel shows.",
+                    "properties": {
+                      "archived_at": {
+                        "description": "ISO 8601 time this version was replaced by a newer one.",
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "description": "Size of this version in bytes.",
+                        "type": "integer"
+                      },
+                      "version_id": {
+                        "description": "Knowledge-base content version ID. Pass it to `unique-cli restore-version` to roll the file back to this version.",
+                        "type": "string"
+                      },
+                      "version_number": {
+                        "description": "Version number. A higher number is newer.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "version_id",
+                      "version_number",
+                      "archived_at",
+                      "size_bytes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "content_id": {
+                  "description": "Knowledge-base content ID (`cont_...`) of the file.",
+                  "type": "string"
+                },
+                "mime_type": {
+                  "description": "MIME type of the live version.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The file's title, or its key when it has no title.",
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "description": "Size of the live version in bytes.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "content_id",
+                "name",
+                "mime_type",
+                "size_bytes",
+                "archived_versions"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file content_id points at. Null when content_id is unset or the file cannot be read, in which case warnings says why."
+        },
+        "file_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A knowledge-base path the panel tries before content_id, with `$HOME` and `$UNIQUE_HOME` expanded per user. Null when unset."
+        },
+        "fullscreen": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether the panel opens full screen. Null when the setting does not say."
+        },
+        "warnings": {
+          "description": "Things that stop the panel from showing what content_id names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "content_id",
+        "file_path",
+        "fullscreen",
+        "file",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "title": "Get Side Panel"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
     "description": "Return the full JSON config stored in a specific snapshot version.\n\nReflects the space config at the time snapshot_space was called for that version.",
     "inputSchema": {
       "additionalProperties": false,
@@ -677,6 +818,173 @@
       "type": "object"
     },
     "title": "Revert Space"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true
+    },
+    "description": "Make the current space's side panel show an uploaded knowledge-base HTML file.\n\nEvery user of the space sees the new file, in every chat. Upload the HTML file with\n`unique-cli upload` first and pass the content ID it prints. Re-uploading the same file name\nto the same folder adds a version under the same content ID, which the panel follows, so\nupdating the page needs no call to this tool. Only switching to a different file does.\nA client that supports it asks the user to approve the switch first. If the user declines,\nnothing is changed: do not call again unless they ask. The chat opens the panel with the\nnew file after a reload. Captures a pre-update snapshot before applying the change.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "clear_file_path": {
+          "default": false,
+          "description": "Remove the panel's `filePath` setting. The chat tries `filePath` before `contentId`, so this is needed when get_side_panel shows a file_path.",
+          "type": "boolean"
+        },
+        "content_id": {
+          "description": "Knowledge-base content ID of the HTML file to show, such as cont_abc123. `unique-cli upload` prints it after the file name. Upload the file first.",
+          "pattern": "^cont_[A-Za-z0-9]+$",
+          "type": "string"
+        },
+        "fullscreen": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Open the panel full screen. Omit to keep the current choice."
+        }
+      },
+      "required": [
+        "content_id"
+      ],
+      "type": "object"
+    },
+    "name": "set_side_panel",
+    "outputSchema": {
+      "description": "The space's side panel setting and the file it shows.",
+      "properties": {
+        "content_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Content ID of the file the panel shows for every user. Null when unset."
+        },
+        "enabled": {
+          "description": "Whether the chat opens the side panel. False when the setting is absent.",
+          "type": "boolean"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "description": "The knowledge-base file the side panel points at.",
+              "properties": {
+                "archived_versions": {
+                  "description": "Older versions of the file, newest first, at most 50. The live version is not listed. Empty when the file has no version history.",
+                  "items": {
+                    "description": "One archived version of the file the side panel shows.",
+                    "properties": {
+                      "archived_at": {
+                        "description": "ISO 8601 time this version was replaced by a newer one.",
+                        "type": "string"
+                      },
+                      "size_bytes": {
+                        "description": "Size of this version in bytes.",
+                        "type": "integer"
+                      },
+                      "version_id": {
+                        "description": "Knowledge-base content version ID. Pass it to `unique-cli restore-version` to roll the file back to this version.",
+                        "type": "string"
+                      },
+                      "version_number": {
+                        "description": "Version number. A higher number is newer.",
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "version_id",
+                      "version_number",
+                      "archived_at",
+                      "size_bytes"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "content_id": {
+                  "description": "Knowledge-base content ID (`cont_...`) of the file.",
+                  "type": "string"
+                },
+                "mime_type": {
+                  "description": "MIME type of the live version.",
+                  "type": "string"
+                },
+                "name": {
+                  "description": "The file's title, or its key when it has no title.",
+                  "type": "string"
+                },
+                "size_bytes": {
+                  "description": "Size of the live version in bytes.",
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "content_id",
+                "name",
+                "mime_type",
+                "size_bytes",
+                "archived_versions"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The file content_id points at. Null when content_id is unset or the file cannot be read, in which case warnings says why."
+        },
+        "file_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "A knowledge-base path the panel tries before content_id, with `$HOME` and `$UNIQUE_HOME` expanded per user. Null when unset."
+        },
+        "fullscreen": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Whether the panel opens full screen. Null when the setting does not say."
+        },
+        "warnings": {
+          "description": "Things that stop the panel from showing what content_id names.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "enabled",
+        "content_id",
+        "file_path",
+        "fullscreen",
+        "file",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "title": "Set Side Panel"
   },
   {
     "annotations": {

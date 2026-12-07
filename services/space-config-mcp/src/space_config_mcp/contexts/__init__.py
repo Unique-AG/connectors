@@ -10,6 +10,10 @@ from space_config_mcp.contexts.modules import update_conduct_config
 from space_config_mcp.contexts.modules import update_magic_table_config
 from space_config_mcp.contexts.modules import update_module_config
 from space_config_mcp.contexts.modules import update_translator_config
+from space_config_mcp.contexts.side_panel import get_side_panel
+from space_config_mcp.contexts.side_panel import plan_side_panel_switch
+from space_config_mcp.contexts.side_panel import set_side_panel
+from space_config_mcp.contexts.side_panel import SidePanelSwitch
 from space_config_mcp.contexts.snapshots import delete_snapshots
 from space_config_mcp.contexts.snapshots import export_space_config
 from space_config_mcp.contexts.snapshots import get_snapshot
@@ -25,6 +29,7 @@ from space_config_mcp.contexts.spaces import list_spaces
 from space_config_mcp.contexts.spaces import update_space
 
 __all__ = [
+    "SidePanelSwitch",
     "add_space_access",
     "delete_snapshots",
     "delete_space_access",
@@ -33,6 +38,7 @@ __all__ = [
     "get_magic_table_config",
     "get_mcp_server_status",
     "get_module",
+    "get_side_panel",
     "get_translator_config",
     "list_language_models",
     "list_mcp_servers",
@@ -41,9 +47,11 @@ __all__ = [
     "get_space_access",
     "import_space_config",
     "list_modules",
+    "plan_side_panel_switch",
     "list_snapshots",
     "list_spaces",
     "revert_space",
+    "set_side_panel",
     "snapshot_space",
     "update_conduct_config",
     "update_magic_table_config",

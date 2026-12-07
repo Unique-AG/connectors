@@ -137,6 +137,29 @@ class Upstream:
             configuration=configuration,
         )
 
+    async def get_content_info(
+        self,
+        user_id: str,
+        company_id: str,
+        content_id: str,
+    ) -> unique_sdk.Content.ContentInfo | None:
+        result = await unique_sdk.Content.get_info_async(user_id, company_id, contentId=content_id)
+        infos = result.get("contentInfo") or []
+        return infos[0] if infos else None
+
+    async def list_content_versions(
+        self,
+        user_id: str,
+        company_id: str,
+        content_id: str,
+        *,
+        take: int,
+    ) -> list[unique_sdk.Content.ContentVersion]:
+        result = await unique_sdk.Content.versions_async(
+            user_id, company_id, contentId=content_id, take=take
+        )
+        return result.get("data") or []
+
 
 @asynccontextmanager
 async def open_upstream(

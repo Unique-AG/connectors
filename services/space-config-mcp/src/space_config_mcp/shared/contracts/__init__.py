@@ -26,6 +26,9 @@ from space_config_mcp.shared.contracts.responses import McpServerStatusResponse
 from space_config_mcp.shared.contracts.responses import McpServerToolInfo
 from space_config_mcp.shared.contracts.responses import McpServerToolStatus
 from space_config_mcp.shared.contracts.responses import SpaceAccessResponse
+from space_config_mcp.shared.contracts.side_panel import SidePanel
+from space_config_mcp.shared.contracts.side_panel import SidePanelFile
+from space_config_mcp.shared.contracts.side_panel import SidePanelFileVersion
 from space_config_mcp.shared.contracts.space import AssistantPrompt
 from space_config_mcp.shared.contracts.space import McpServerParam
 from space_config_mcp.shared.contracts.space import McpServerTool
@@ -71,6 +74,9 @@ __all__ = [
     "ProcessingStep",
     "RfpColumn",
     "RfpModuleConfig",
+    "SidePanel",
+    "SidePanelFile",
+    "SidePanelFileVersion",
     "SpaceConfigError",
     "SwitchableLanguageModel",
     "TranslationConfig",

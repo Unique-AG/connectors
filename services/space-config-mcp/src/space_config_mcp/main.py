@@ -1,5 +1,6 @@
 import logging
 
+from mcp_configs import ElicitationSettings
 from mcp_configs import from_environment
 from mcp_configs import LoggingSettings
 from mcp_configs import ServerSettings
@@ -30,6 +31,7 @@ def main() -> None:
         from_environment(UpstreamSettings),
         from_environment(PersistenceSettings),
         _auth_settings(),
+        elicitation=ElicitationSettings(),
     )
     run_server(server, ServerSettings())
 

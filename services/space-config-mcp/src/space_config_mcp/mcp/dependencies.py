@@ -7,6 +7,7 @@ from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
+from mcp_configs import ElicitationSettings
 
 from space_config_mcp.persistence import Persistence
 from space_config_mcp.upstream import Upstream
@@ -42,6 +43,10 @@ def get_upstream(ctx: Context = CurrentContext()) -> Upstream:
 
 def get_persistence(ctx: Context = CurrentContext()) -> Persistence:
     return cast(Persistence, ctx.lifespan_context["persistence"])
+
+
+def get_elicitation(ctx: Context = CurrentContext()) -> ElicitationSettings:
+    return cast(ElicitationSettings, ctx.lifespan_context["elicitation"])
 
 
 def _auth_configured() -> bool:
