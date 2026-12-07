@@ -1,5 +1,9 @@
 # Space Config MCP — Product Specification
 
+> Start with the [README](README.md). What is blocked and when the user is asked:
+> [`docs/guardrails.md`](docs/guardrails.md). Who could misuse it:
+> [`docs/threat-model.md`](docs/threat-model.md).
+
 ## Purpose
 
 Space Config MCP is an AI agent tool server (Model Context Protocol) that lets an AI agent
@@ -40,10 +44,17 @@ interface of its own. The parameter is validated: the target module must exist i
 | **Module write** | Change Conduct harness configuration | Admin access on the space |
 | **Access management** | Grant or revoke user/group access | Admin access on the space |
 | **Snapshot / history** | Capture, list, retrieve, revert, delete snapshots | Admin access on the space |
+| **Side panel** | Read which HTML file the chat's side panel shows; point it at another | Standard access to read, admin access on the space to change |
+
+The API applies these requirements to the user a call is made as, and it is more specific than the
+table. Module tools need the company-admin role, space and access changes need a space-manager role with
+Manage access on the space, and listing MCP servers needs an admin or manager role.
+[`docs/threat-model.md`](docs/threat-model.md#5-where-the-security-boundary-is) lists them and what is
+not yet verified.
 
 > **Safety guardrail — auto-snapshot before every write.**
 > Every mutating tool (`update_space`, `update_conduct_config`, `update_module_config`,
-> `add_space_access`, `delete_space_access`) automatically captures the current space
+> `add_space_access`, `delete_space_access`, `set_side_panel`) automatically captures the current space
 > configuration as a snapshot before applying any change. The snapshot is stored in the
 > knowledge base and can be used to revert if the change produces unintended effects.
 > The write proceeds even when the snapshot storage fails (best-effort).
@@ -87,6 +98,36 @@ interface of its own. The parameter is validated: the target module must exist i
 | `get_space_access` | Read | Current access entries (users and groups) on the space |
 | `add_space_access` | Write | Grant access to users or groups |
 | `delete_space_access` | Write | Revoke access entries by ID |
+
+### Side panel
+
+| Tool | Read / Write | Description |
+|---|---|---|
+| `get_side_panel` | Read | The `sidePanel` setting, the knowledge-base file it points at (size, older versions) and anything that stops the panel from showing it |
+| `set_side_panel` | Write | Point the panel at an uploaded knowledge-base HTML file by its content ID |
+
+The panel is the HTML page the chat opens beside the conversation. The setting is
+`settings.sidePanel`, `{enabled, contentId?, filePath?, fullscreen?}`, and is shared by every user of
+the space. The chat shows the **latest version** of the file `contentId` names, so a re-upload of the
+same file name to the same folder updates the panel without a tool call, and
+`unique-cli restore-version` rolls it back. `set_side_panel` is only for switching to a different file.
+
+`set_side_panel` checks that the file exists, is `text/html` and is at most 7 MiB, and refuses while a
+`filePath` is set (the chat tries it before `contentId`) unless `clear_file_path` is true. The platform
+replaces the whole `settings` object on a write, so the tool sends the existing settings back with only
+the `sidePanel` block changed and keeps that block's other keys.
+
+**Approval before the switch.** A switch changes what every user of the space sees, so a client on the
+`2026-07-28` protocol or later is asked to approve it before anything is written. The question names
+the new file and the one it replaces, and the answer is tied to that exact request: an answer given
+for a different file, space or user is refused. The tool checks the file first, so the user is never
+asked to approve a switch that would fail. Nothing is asked when the panel already shows the file.
+A client on an older protocol is not asked, because that needs a stateful server; the Unique
+platform's own confirmation, which it shows for every tool without `readOnlyHint`, applies there.
+A declined question leaves the panel unchanged and reaches the agent as "not approved", not as an
+error to retry. `ELICITATION_FOR_DATA_MODIFICATION=disabled` turns the question off, and
+`ELICITATION_REQUEST_STATE_KEYS` must be shared by every replica, or an answer that reaches another
+replica fails.
 
 ### Snapshots
 
@@ -226,6 +267,37 @@ Feature: Export and import space configuration
      And the agent receives confirmation and the safety snapshot ID
 ```
 
+### 7 — Show an application in the side panel
+
+```gherkin
+Feature: Side panel
+
+  Scenario: Conduct builds an application and shows it beside the chat
+    Given the agent has built an application and compiled it to a single HTML file
+    When the agent uploads the HTML file and its source with unique-cli upload
+     And the agent calls set_side_panel with the content ID unique-cli printed for the HTML file
+    Then the platform records a pre-update snapshot
+     And settings.sidePanel names that file, enabled, and every other setting is unchanged
+     And the agent receives the file's name, size and older versions
+
+  Scenario: The user is asked before a shared panel is switched
+    Given the client is on the 2026-07-28 protocol or later
+    When the agent calls set_side_panel with a valid content ID
+    Then the call returns a question naming the new file and the file it replaces
+     And nothing is written until the user approves
+     And approving writes the switch, while declining leaves the panel unchanged
+
+  Scenario: Agent updates the page that is already shown
+    Given the side panel shows an uploaded file
+    When the agent uploads the changed HTML file under the same name to the same folder
+    Then the knowledge base keeps the previous bytes as an older version of the same content ID
+     And the panel shows the new version without a call to set_side_panel
+
+  Scenario: Agent cannot point the panel at something the chat cannot open
+    When the agent calls set_side_panel with a PDF, a file over 7 MiB or an unknown content ID
+    Then the call fails with the reason and neither a snapshot nor a write is made
+```
+
 ---
 
 ## What this MCP does NOT do
@@ -238,6 +310,8 @@ Feature: Export and import space configuration
 | Manage company-level settings | No company-scoped write tools |
 | Delete individual snapshot versions | The KB API does not support per-version deletion; only full history deletion is exposed |
 | Bypass the auto-snapshot | Every mutating tool always attempts a snapshot first |
+| Upload or version side panel files | The agent uploads the HTML (and its source) with `unique-cli upload`, which versions every upload. This MCP only sets which file the panel shows |
+| Keep several panel assets per user | The setting is one `contentId` for the whole space |
 
 ---
 
@@ -249,8 +323,8 @@ Feature: Export and import space configuration
 | **Transport** | Streamable HTTP (`https://`) |
 | **Auth** | Zitadel OIDC — authorization code + PKCE S256, public client, dynamic client registration |
 | **Tested client** | Unique AI platform (node-chat SDK `@modelcontextprotocol/sdk` 1.3x, up to `2025-11-25`) |
-| **Tool count** | 24 |
-| **Definition size** | ~32 KB |
+| **Tool count** | 26 |
+| **Definition size** | ~38 KB |
 
 ### Security model
 
@@ -278,6 +352,12 @@ one company, so cross-company access is not possible regardless of `_meta` value
 
 ## Open questions / potential extensions
 
+- **Ask handshake clients before switching the side panel**: only `2026-07-28` clients are asked
+  today, so this server can stay stateless. A handshake client (the Unique platform's, up to
+  `2025-11-25`) can only be asked mid-call on a stateful transport, which would change every tool's
+  transport and need session affinity across replicas. Until the platform's client speaks
+  `2026-07-28`, its own confirmation for tools without `readOnlyHint` is the check there, and it
+  shows the content ID rather than the file names.
 - **Granular snapshot deletion**: delete a single version rather than all history (depends on KB API support).
 - **Diff view**: show what changed between two snapshots.
 - **Scheduled snapshots**: capture config on a schedule without an agent trigger.
