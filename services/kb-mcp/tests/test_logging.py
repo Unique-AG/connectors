@@ -9,6 +9,7 @@ import pytest
 from mcp_observability import (
     RedactRequestSecretsMiddleware,
     RedactToolCallSecretsMiddleware,
+    RequestIdMiddleware,
 )
 
 from kb_mcp.main import main
@@ -38,12 +39,10 @@ def ephemeral_storage(monkeypatch: pytest.MonkeyPatch) -> None:
 def _run_main() -> MagicMock:
     with (
         patch("kb_mcp.main.ENV_FILE", None),
-        patch("kb_mcp.main.configure_tracing"),
         patch("kb_mcp.main.start_memory_trimmer"),
         patch("kb_mcp.main.install_pooled_http_client"),
         patch("kb_mcp.main.build_auth", return_value=MagicMock()),
         patch("kb_mcp.main.FastMCP") as mock_fastmcp,
-        patch("kb_mcp.main.setup_ops", return_value=MagicMock()),
     ):
         main()
     return mock_fastmcp
@@ -111,6 +110,9 @@ def test_redacts_the_callers_token_around_every_request_and_tool_call() -> None:
 
     (first_tool_middleware, *_) = mock_fastmcp.call_args.kwargs["middleware"]
     run = mock_fastmcp.return_value.run
-    (first_http_middleware, *_) = run.call_args.kwargs["middleware"]
+    (first_http_middleware, second_http_middleware, *_) = run.call_args.kwargs[
+        "middleware"
+    ]
     assert isinstance(first_tool_middleware, RedactToolCallSecretsMiddleware)
-    assert first_http_middleware.cls is RedactRequestSecretsMiddleware
+    assert first_http_middleware.cls is RequestIdMiddleware
+    assert second_http_middleware.cls is RedactRequestSecretsMiddleware
