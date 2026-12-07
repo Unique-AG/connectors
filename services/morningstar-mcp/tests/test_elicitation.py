@@ -116,4 +116,4 @@ async def test_a_stateless_server_fails_the_call_that_asks_the_user() -> None:
     asked, text = await confirm_order(stateful=False)
 
     assert asked == []
-    assert "no back-channel" in text
+    assert "Elicitation not supported" in text

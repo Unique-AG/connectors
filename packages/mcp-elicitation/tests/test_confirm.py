@@ -13,6 +13,7 @@ from tests.server import Era
 from tests.server import Mailbox
 from tests.server import answering
 from tests.server import build_server
+from tests.server import call_with_form_answer
 from tests.server import returned
 
 
@@ -70,7 +71,7 @@ async def test_anything_but_an_explicit_agree_refuses(era: Era, answer: ElicitRe
 
     async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
         with pytest.raises(ToolError, match="The rule was not deleted. The person was asked"):
-            await client.call_tool("delete_rule", {})
+            await call_with_form_answer(client, "delete_rule", answer, era=era)
 
     assert mailbox.deleted == []
 
