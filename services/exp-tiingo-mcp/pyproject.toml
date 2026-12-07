@@ -12,13 +12,13 @@ dependencies = [
     "httpx2==2.18.0",
     "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",
+    "mcp-observability==0.1.0",
     "mcp-openapi==0.1.0",
     "py-key-value-aio[memory]==0.4.6",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "pyyaml==6.0.4",
     "starlette==1.10.0",
-    "unique-mcp==2026.50.0",
 ]
 
 [project.scripts]
@@ -81,6 +81,7 @@ reportUnannotatedClassAttribute = "none"
 [tool.uv.sources]
 mcp-auth = { path = "../../packages/mcp-auth" }
 mcp-configs = { path = "../../packages/mcp-configs" }
+mcp-observability = { path = "../../packages/mcp-observability" }
 mcp-openapi = { path = "../../packages/mcp-openapi" }
 
 [tool.mcp-openapi]

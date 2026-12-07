@@ -15,14 +15,6 @@ class _PythonEnv(StrEnum):
     PRODUCTION = "production"
 
 
-class _LogLevel(StrEnum):
-    DEBUG = "DEBUG"
-    INFO = "INFO"
-    WARNING = "WARNING"
-    ERROR = "ERROR"
-    CRITICAL = "CRITICAL"
-
-
 class AuthMode(StrEnum):
     ZITADEL = "zitadel"
     NONE = "none"
@@ -53,7 +45,6 @@ class Settings(BaseSettings):
     host: str = Field(default="127.0.0.1", description="Bind address")
     port: int = Field(default=9549, ge=1, le=65535)
     python_env: _PythonEnv = _PythonEnv.DEVELOPMENT
-    log_level: _LogLevel = _LogLevel.INFO
     mcp_base_url: AnyHttpUrl = Field(
         default_factory=_default_base_url,
         description="Public service origin, without /mcp (default: http://HOST:PORT)",
@@ -91,6 +82,11 @@ class Settings(BaseSettings):
         host = self.mcp_base_url.host
         assert host is not None
         return ["localhost", "127.0.0.1"] if host in _LOCAL_HOSTS else [host]
+
+    def secret_values(self) -> tuple[str, ...]:
+        """Every secret the deployment configures, which the logs redact. Add each new one."""
+        keys = (self.tiingo_api_key, self.mcp_jwt_signing_key)
+        return tuple(key.get_secret_value() for key in keys if key is not None)
 
     @model_validator(mode="after")
     def validate_security(self) -> Self:

@@ -129,7 +129,7 @@ def test_allowed_origins_default_to_the_inspector_only_in_development(
     assert [str(origin) for origin in settings.mcp_allowed_origins] == expected
 
 
-def test_log_level_is_validated() -> None:
-    assert build(mcp_auth_mode="none", log_level="DEBUG").log_level == "DEBUG"
-    with pytest.raises(ValueError):
-        build(mcp_auth_mode="none", log_level="LOUD")
+def test_the_secret_values_are_the_configured_secrets() -> None:
+    settings = build(mcp_auth_mode="none")
+
+    assert settings.secret_values() == (settings.tiingo_api_key.get_secret_value(),)

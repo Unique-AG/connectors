@@ -7,6 +7,7 @@ import httpx2
 import yaml
 from fastmcp import FastMCP
 from fastmcp.server.providers import FileSystemProvider
+from mcp_observability import mount_ops_routes, observability_mcp_middleware
 from mcp_openapi.headers import only_headers
 from mcp_openapi.openapi import set_tool_hints
 from mcp_openapi.upstream import OperationClient
@@ -68,8 +69,13 @@ def create_server(settings: Settings) -> FastMCP:
         mcp_names=MCP_NAMES,
         mcp_component_fn=set_tool_hints,
         lifespan=lifespan,
+        # Outermost: the caller's access token redacted from every line, one line per tool
+        # call, which replaces FastMCP's per-call lines that can quote the input, and the
+        # call metrics.
+        middleware=observability_mcp_middleware(),
     )
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
+    mount_ops_routes(mcp)
     return mcp

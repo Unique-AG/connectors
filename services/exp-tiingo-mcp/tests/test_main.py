@@ -11,10 +11,7 @@ MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
 
 @pytest.fixture
 def client(local_settings: Settings) -> TestClient:
-    from unique_mcp.monitoring import setup_ops
-
     mcp = create_server(local_settings)
-    setup_ops(mcp)
     app = mcp.http_app(
         path="/mcp",
         transport="streamable-http",
