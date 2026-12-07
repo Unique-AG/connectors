@@ -46,8 +46,12 @@ _PINO_LEVEL = {
     logging.ERROR: (50, "error"),
     logging.CRITICAL: (60, "fatal"),
 }
-# What every record carries, so the rest is what the call passed in `extra`.
-_RECORD_FIELDS = frozenset(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {"message"}
+# What every record carries, so the rest is what the call passed in `extra`. uvicorn passes
+# `color_message`, an ANSI copy of the message for its own formatter, which would print it twice.
+_NOT_EXTRA = frozenset(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) | {
+    "message",
+    "color_message",
+}
 
 
 def configure_logging(
@@ -127,7 +131,7 @@ class PinoJsonFormatter(logging.Formatter):
             **{
                 key: value
                 for key, value in cast(dict[str, object], record.__dict__).items()
-                if key not in _RECORD_FIELDS and not key.startswith("_")
+                if key not in _NOT_EXTRA and not key.startswith("_")
             },
         }
         if record.exc_info and record.exc_info[0] is not None and "err" not in payload:

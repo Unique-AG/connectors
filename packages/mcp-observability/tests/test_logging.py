@@ -113,6 +113,22 @@ def test_a_record_is_one_pino_json_line_with_its_extra_fields(
     assert isinstance(line["time"], int)
 
 
+def test_a_uvicorn_line_leaves_out_its_color_message(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configure()
+
+    logging.getLogger("uvicorn.error").info(
+        "Started server process [%d]",
+        7,
+        extra={"color_message": "Started server process [\x1b[36m%d\x1b[0m]"},
+    )
+
+    (line,) = logged(capsys)
+    assert line["msg"] == "Started server process [7]"
+    assert "color_message" not in line
+
+
 def test_configuring_twice_adds_one_handler_and_one_error_filter() -> None:
     _configure()
     _configure(LogLevel.DEBUG)
