@@ -19,6 +19,7 @@ from mcp_configs import LoggingSettings
 from mcp_configs import LogLevel
 from opentelemetry import trace
 
+from mcp_observability.correlation import CORRELATION_FIELDS
 from mcp_observability.correlation import correlation_fields
 from mcp_observability.failed_fields import FAILED_FIELDS_SHOWN
 from mcp_observability.failed_fields import failed_fields
@@ -127,7 +128,7 @@ class PinoJsonFormatter(logging.Formatter):
     @override
     def format(self, record: logging.LogRecord) -> str:
         """Never raises: `logging` would print the record's message and arguments to stderr."""
-        source = partial(_failure_source, record)
+        source = partial(self._failure_source, record)
         try:
             line = json.dumps(self._payload(record), default=str, ensure_ascii=False)
         except Exception as error:  # noqa: BLE001 - any failure must still produce a safe line
@@ -138,6 +139,11 @@ class PinoJsonFormatter(logging.Formatter):
                 original_msg=lambda: self._fields.text(_record_msg(record)),
             )
         return self._redactor.redact_line(line, source=source)
+
+    def _failure_source(self, record: logging.LogRecord) -> dict[str, object]:
+        """The fields of the line that replaces one that failed, redacted like any line, since
+        `http_request_id` is the client's `x-request-id`."""
+        return self._fields.fields(_failure_source(record))
 
     def _payload(self, record: logging.LogRecord) -> dict[str, object]:
         level, log_level = _PINO_LEVEL.get(record.levelno, _PINO_LEVEL[logging.INFO])
@@ -162,7 +168,7 @@ class PinoJsonFormatter(logging.Formatter):
         return {
             **own,
             **{
-                f"extra_{key}" if key in own else key: value
+                f"extra_{key}" if key in own or key in CORRELATION_FIELDS else key: value
                 for key, value in self._fields.fields(extra).items()
             },
         }

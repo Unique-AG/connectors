@@ -6,7 +6,9 @@ import threading
 import time
 from collections.abc import Iterator
 from typing import NamedTuple
+from typing import Never
 from typing import cast
+from typing import override
 
 import httpx
 import pytest
@@ -24,6 +26,7 @@ from starlette.routing import Route
 from starlette.testclient import TestClient
 
 from mcp_observability import RequestIdMiddleware
+from mcp_observability import SecretRedaction
 from mcp_observability import configure_logging
 from mcp_observability import metrics_text
 from mcp_observability import mount_ops_routes
@@ -85,6 +88,51 @@ class TestOutsideAnyRequest:
 
         (line,) = _lines(capsys)
         assert line["correlation_id"] == format(span.get_span_context().trace_id, "032x")
+
+
+class TestReservedNames:
+    def test_an_extra_named_like_a_correlation_field_is_renamed_outside_any_request(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        configure_logging(LoggingSettings(), own_loggers=("tests",))
+
+        _log.info("Ran a job", extra={"request_id": "job-7", "session_id": "s-1"})
+
+        (line,) = _lines(capsys)
+        assert line["extra_request_id"] == "job-7"
+        assert line["extra_session_id"] == "s-1"
+        assert "request_id" not in line
+        assert "session_id" not in line
+
+    def test_a_line_that_cannot_be_built_redacts_the_clients_request_id(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        secret = "kyckr-api-key-0123456789"
+        configure_logging(
+            LoggingSettings(), own_loggers=("tests",), redaction=SecretRedaction(secrets=(secret,))
+        )
+
+        class Unlistable(dict[str, str]):
+            @override
+            def items(self) -> Never:
+                raise RuntimeError("cannot list")
+
+        async def handle(_: Request) -> PlainTextResponse:
+            _log.info("Handled a request", extra={"fields": Unlistable(a="1")})
+            return PlainTextResponse("ok")
+
+        app = Starlette(routes=[Route("/", handle)], middleware=[Middleware(RequestIdMiddleware)])
+        with TestClient(app) as client:
+            _ = client.get("/", headers={"x-request-id": f"gw-{secret}"})
+
+        output = capsys.readouterr().err
+        assert secret not in output
+        (replaced,) = [
+            line
+            for line in (cast(dict[str, object], json.loads(text)) for text in output.splitlines())
+            if line["msg"] == "Log line replaced: formatting failed"
+        ]
+        assert replaced["http_request_id"] == "gw-[Redacted]"
 
 
 class TestHttpRequest:

@@ -44,6 +44,10 @@ class RequestIdMiddleware:
         await self._app(scope, receive, send)
 
 
+# The fields `correlation_fields` can write, reserved on every line, with a value or without.
+CORRELATION_FIELDS = frozenset({"correlation_id", "request_id", "session_id", "http_request_id"})
+
+
 def correlation_fields() -> dict[str, str]:
     """`correlation_id` on every line, and the MCP request, MCP session and HTTP request ids when
     the line is logged inside one. Never raises: it runs for every line."""

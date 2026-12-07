@@ -17,7 +17,12 @@ configure_observability(
 )
 mcp = FastMCP("Weather", middleware=[*observability_mcp_middleware(), RateLimitMiddleware(...)])
 mount_ops_routes(mcp)
-mcp.run(transport="streamable-http", middleware=[*observability_http_middleware(), ...])
+mcp.run(
+    transport="streamable-http",
+    middleware=[*observability_http_middleware(), ...],
+    # `None`, not `{}`: uvicorn's default config writes its lines as plain text.
+    uvicorn_config={"log_config": None},
+)
 ```
 
 - `configure_observability(service_name=..., own_loggers=(...), logging=..., tracing=...,
