@@ -41,7 +41,7 @@ def run_server(mcp: FastMCP, settings: ServerSettings, *, stateful: bool = False
         port=settings.port,
         # `None`, not `{}`: uvicorn's default config puts its lines on plain-text handlers.
         uvicorn_config={"access_log": False, "log_config": None},
-        **_http_options(mcp, settings, stateful=stateful),
+        **_http_options(settings, stateful=stateful),
     )
 
 
@@ -49,9 +49,7 @@ def http_app(
     mcp: FastMCP, settings: ServerSettings, *, stateful: bool = False
 ) -> StarletteWithLifespan:
     """The app `run_server` serves, for tests."""
-    return mcp.http_app(
-        transport="streamable-http", **_http_options(mcp, settings, stateful=stateful)
-    )
+    return mcp.http_app(transport="streamable-http", **_http_options(settings, stateful=stateful))
 
 
 class _HttpOptions(TypedDict):
@@ -61,7 +59,7 @@ class _HttpOptions(TypedDict):
     middleware: list[Middleware]
 
 
-def _http_options(mcp: FastMCP, settings: ServerSettings, *, stateful: bool) -> _HttpOptions:
+def _http_options(settings: ServerSettings, *, stateful: bool) -> _HttpOptions:
     return {
         "path": "/mcp",
         # Without a session, the server cannot ask the client anything during a call, so an
@@ -69,5 +67,5 @@ def _http_options(mcp: FastMCP, settings: ServerSettings, *, stateful: bool) -> 
         "stateless_http": not stateful,
         # The guard in http_middleware replaces it, so the ops routes can skip it.
         "host_origin_protection": False,
-        "middleware": http_middleware(mcp, settings),
+        "middleware": http_middleware(settings),
     }

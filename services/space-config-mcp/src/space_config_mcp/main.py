@@ -3,13 +3,13 @@ import logging
 from mcp_configs import from_environment
 from mcp_configs import LoggingSettings
 from mcp_configs import ServerSettings
+from mcp_observability import configure_observability
 from pydantic import ValidationError
 
 from space_config_mcp.mcp import AuthSettings
 from space_config_mcp.mcp import create_server
 from space_config_mcp.mcp import run_server
 from space_config_mcp.persistence import PersistenceSettings
-from space_config_mcp.telemetry import init_telemetry
 from space_config_mcp.upstream import UpstreamSettings
 
 _LOG = logging.getLogger(__name__)
@@ -25,7 +25,12 @@ _AUTH_VARIABLES = frozenset(
 
 
 def main() -> None:
-    init_telemetry(LoggingSettings())
+    # Before anything logs. Tracing reads its settings (OTEL_*) from the environment.
+    configure_observability(
+        service_name="space-config-mcp",
+        own_loggers=("space_config_mcp",),
+        logging=LoggingSettings(),
+    )
     server = create_server(
         from_environment(UpstreamSettings),
         from_environment(PersistenceSettings),

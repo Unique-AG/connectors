@@ -23,8 +23,9 @@ import httpx2
 from mcp.shared.exceptions import MCPError
 from mcp_configs import RateLimitSettings
 from mcp_observability import access_token_subject
+from mcp_observability import mount_ops_routes
+from mcp_observability import observability_mcp_middleware
 from mcp_observability import RateLimitMiddleware
-from mcp_observability import ToolCallObservabilityMiddleware
 from mcp_observability import validate_trace_declarations
 import mcp_types as mt
 
@@ -120,9 +121,10 @@ def create_server(
         # An unexpected error, such as a database error with its SQL, reaches the client as the
         # tool's name alone. A ToolError still reaches it as raised.
         mask_error_details=True,
-        # Outermost: its log lines replace FastMCP's per-call lines, which can quote the input.
+        # Outermost: the caller's access token redacted from every line, one line per tool call,
+        # which replaces FastMCP's per-call lines that can quote the input, and the call metrics.
         middleware=[
-            ToolCallObservabilityMiddleware(),
+            *observability_mcp_middleware(),
             *(
                 [RateLimitMiddleware(rate_limit, get_request_key=access_token_subject)]
                 if rate_limit is not None
@@ -140,6 +142,7 @@ def create_server(
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
+    mount_ops_routes(mcp)
     validate_trace_declarations()
     return mcp
 

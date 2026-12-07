@@ -5,6 +5,7 @@ from mcp_configs import LoggingSettings
 from mcp_configs import RateLimitSettings
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
+from mcp_observability import configure_observability
 from pydantic import Field
 
 from edgar_mcp.contexts import CompanyFactsSettings
@@ -16,7 +17,6 @@ from edgar_mcp.mcp import run_server
 from edgar_mcp.mcp import ToolsSettings
 from edgar_mcp.persistence import create_persistence
 from edgar_mcp.persistence import PersistenceSettings
-from edgar_mcp.telemetry import init_telemetry
 from edgar_mcp.upstream import UpstreamSettings
 
 
@@ -27,7 +27,10 @@ class _RateLimitSettings(RateLimitSettings):
 
 
 def main() -> None:
-    init_telemetry(LoggingSettings())
+    # Before anything logs. Tracing reads its settings (OTEL_*) from the environment.
+    configure_observability(
+        service_name="edgar-mcp", own_loggers=("edgar_mcp",), logging=LoggingSettings()
+    )
     server_settings = ServerSettings()
     persistence_settings = PersistenceSettings()
     # Read only in zitadel mode, so a server without sign-in starts without its variables.

@@ -13,8 +13,9 @@ import httpx2
 from mcp_configs import ElicitationSettings
 from mcp_configs import RateLimitSettings
 from mcp_observability import access_token_subject
+from mcp_observability import mount_ops_routes
+from mcp_observability import observability_mcp_middleware
 from mcp_observability import RateLimitMiddleware
-from mcp_observability import ToolCallObservabilityMiddleware
 from mcp_observability import validate_trace_declarations
 
 from world_check_mcp.mcp.approval import ApprovalGate
@@ -87,12 +88,14 @@ def create_server(
         lifespan=lifespan,
         request_state_security=request_state_security(elicitation),
         auth=auth,
-        # Outermost: its log lines replace FastMCP's per-call lines, which can quote the input.
-        middleware=[ToolCallObservabilityMiddleware(), *rate_limiting, ToolDeadlineMiddleware()],
+        # Outermost: the caller's access token redacted from every line, one line per tool call,
+        # which replaces FastMCP's per-call lines that can quote the input, and the call metrics.
+        middleware=[*observability_mcp_middleware(), *rate_limiting, ToolDeadlineMiddleware()],
     )
     mcp.add_provider(upstream_tools(http))
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
+    mount_ops_routes(mcp)
     validate_trace_declarations()
     return mcp

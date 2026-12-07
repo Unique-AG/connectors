@@ -88,9 +88,9 @@ sequenceDiagram
     participant MM as Morningstar MCP
 
     C->>S: POST /mcp tools/call (or resources/read, prompts/get), Bearer <our token>
-    Note over S: host/origin guard, CORS
+    Note over S: request id, caller-token redaction, HTTP metrics, then host/origin guard, CORS
     S->>DB: look up hash(our token) → subject (401 if unknown/expired)
-    Note over S: ToolCallObservabilityMiddleware → RateLimit (per subject)
+    Note over S: caller-token redaction, tool-call lines, call metrics → RateLimit (per subject)
     S->>DB: CallerTokenMiddleware: load + decrypt sign-in for subject
     alt Morningstar token ends within 60 s and password stored
         S->>MT: POST /token/oauth (one fetch per user at a time)

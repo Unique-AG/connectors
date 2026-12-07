@@ -496,7 +496,7 @@ async def test_a_failed_tool_call_logs_neither_the_key_nor_the_ids(
 ) -> None:
     kyckr.answers({"data": {"detail": "boom"}}, status=500)
     caplog.set_level(logging.DEBUG)
-    # As init_telemetry sets it: httpx2 logs every URL at INFO.
+    # As mcp_observability holds it: httpx2 logs every URL at INFO.
     caplog.set_level(logging.WARNING, "httpx2")
 
     result = await call_tool("get_lite_profile", {"kyckr_id": "RO|J40/8/12345678"})

@@ -8,6 +8,7 @@ from mcp_configs import LoggingSettings
 from mcp_configs import RateLimitSettings
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
+from mcp_observability import configure_observability
 
 from world_check_mcp.mcp import AuthMode
 from world_check_mcp.mcp import AuthSettings
@@ -16,12 +17,14 @@ from world_check_mcp.mcp import create_server
 from world_check_mcp.mcp import run_server
 from world_check_mcp.persistence import open_persistence
 from world_check_mcp.persistence import PersistenceSettings
-from world_check_mcp.telemetry import init_telemetry
 from world_check_mcp.upstream import UpstreamSettings
 
 
 def main() -> None:
-    init_telemetry(LoggingSettings())
+    # Before anything logs. Tracing reads its settings (OTEL_*) from the environment.
+    configure_observability(
+        service_name="world-check-mcp", own_loggers=("world_check_mcp",), logging=LoggingSettings()
+    )
     server_settings = ServerSettings()
     persistence_settings = PersistenceSettings()
     # Read only in zitadel mode, so a server without sign-in starts without its variables.
