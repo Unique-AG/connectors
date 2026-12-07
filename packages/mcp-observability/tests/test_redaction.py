@@ -283,6 +283,62 @@ class TestDefaultPatterns:
         assert line["msg"] == "tenant-key:[Redacted] and password=[Redacted]"
 
 
+class TestKnownSecretsAndPatternsTogether:
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            (
+                'upstream said {"password":"external-credential"}',
+                'upstream said {"[Redacted]":"[Redacted]"}',
+            ),
+            ("login with password=external-credential", "login with [Redacted]=[Redacted]"),
+        ],
+    )
+    def test_a_known_secret_equal_to_a_credential_name_keeps_the_credential_redacted(
+        self, message: str, expected: str
+    ) -> None:
+        redactor = SecretRedactor(("password",), DEFAULT_SECRET_PATTERNS)
+
+        line = redactor.redact_line(json.dumps({"msg": message}))
+
+        assert json.loads(line) == {"msg": expected}
+
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            ("Kn0wnSecretValuepassword=hunter2", "[Redacted]password=[Redacted]"),
+            ("xKn0wnSecretValuesk-ABCDEFGHIJKLMNOPQRSTUV", "x[Redacted]"),
+        ],
+    )
+    def test_a_credential_right_after_a_known_secret_stays_redacted(
+        self, message: str, expected: str
+    ) -> None:
+        redactor = SecretRedactor(("Kn0wnSecretValue",), DEFAULT_SECRET_PATTERNS)
+
+        line = redactor.redact_line(json.dumps({"msg": message}))
+
+        assert json.loads(line) == {"msg": expected}
+
+    def test_a_short_secret_next_to_a_long_secret_stays_redacted(self) -> None:
+        redactor = SecretRedactor(("LongKnownValue", "s3cr3t"))
+
+        line = redactor.redact_line(json.dumps({"msg": "LongKnownValues3cr3t"}))
+
+        assert json.loads(line) == {"msg": "[Redacted]"}
+
+    def test_overlapping_matches_become_one_replacement(self) -> None:
+        redactor = SecretRedactor(("dXNlcjpwYXNz",), DEFAULT_SECRET_PATTERNS)
+
+        line = redactor.redact_line(json.dumps({"msg": "Basic dXNlcjpwYXNz sent"}))
+
+        assert json.loads(line) == {"msg": "Basic [Redacted] sent"}
+
+    def test_salvage_also_keeps_the_credential_redacted(self) -> None:
+        redactor = SecretRedactor(("password",), DEFAULT_SECRET_PATTERNS)
+
+        assert redactor.salvage("password=external-credential") == "[Redacted]=[Redacted]"
+
+
 class TestWithoutPatterns:
     def test_secret_shaped_text_stays_and_the_known_secrets_are_redacted(
         self, capsys: pytest.CaptureFixture[str]

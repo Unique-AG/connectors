@@ -9,6 +9,7 @@ import traceback
 from collections.abc import Callable
 from collections.abc import Generator
 from collections.abc import Iterable
+from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import partial
@@ -35,7 +36,8 @@ from mcp_observability.stacktrace import scrub_stacktrace
 # A secret shorter than this is replaced only where it stands alone, not inside a longer word or
 # number: it would otherwise hit ordinary words, such as `test` in `testserver`.
 SHORT_SECRET_LENGTH = 8
-_REDACTED = "[Redacted]"
+REDACTED = "[Redacted]"
+_SECRET_MASK = "\x00"
 _ENCODED_BYTE = re.compile(r"%[0-9A-F]{2}")
 _ESCAPE = re.compile(r"%[0-9a-fA-F]{2}")
 _ENDS_WITH_ENCODED_BYTE = re.compile(r"%[0-9A-F]{2}$")
@@ -77,8 +79,8 @@ _SLACK_TOKEN_PATTERN = re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")
 _AWS_ACCESS_KEY_ID_PATTERN = re.compile(r"\bAKIA[0-9A-Z]{16}\b")
 
 # Secret-shaped text: authorization credentials, JWTs, `key=value` credentials, URL userinfo, PEM
-# private keys, and `sk-`, GitHub, Slack and AWS keys. Off unless passed as `patterns`, since they
-# can also replace text that is not a secret.
+# private keys, and `sk-`, GitHub, Slack and AWS keys. On unless `SecretRedaction(patterns=())`,
+# though they can also replace text that is not a secret.
 DEFAULT_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     _AUTHORIZATION_SCHEME_PATTERN,
     _JWT_PATTERN,
@@ -111,9 +113,9 @@ class SecretRedaction(BaseModel):
     secrets: tuple[str, ...] = ()
     """Known secret values, such as API keys from the settings. Empty and blank values are
     skipped. A value shorter than `SHORT_SECRET_LENGTH` is replaced only where it stands alone."""
-    patterns: tuple[re.Pattern[str], ...] = ()
-    """Secret-shaped text to replace, such as `DEFAULT_SECRET_PATTERNS`. A `secret` named group
-    narrows what is replaced."""
+    patterns: tuple[re.Pattern[str], ...] = DEFAULT_SECRET_PATTERNS
+    """Secret-shaped text to replace. A `secret` named group narrows what is replaced. Pass `()` to
+    replace only the known secrets."""
 
 
 _JSON_STRING = re.compile(r'("(?:[^"\\]|\\[\s\S])*(?:"|\\?\Z))(\s*:)?')
@@ -186,13 +188,14 @@ class SecretRedactor:
     def salvage(self, text: str) -> str:
         """`text` for a line that could not be redacted: the secrets are replaced, which cannot
         fail, and every pattern that does not fail."""
-        redacted = _replace_secrets(text, self._current_secrets())
+        spans = list(_secret_spans(text, self._current_secrets()))
+        texts = _with_secrets_masked(text, spans)
         for pattern in self._patterns:
             try:
-                redacted = pattern.sub(_redact_match, redacted)
+                spans = [*spans, *_pattern_spans(texts, pattern)]
             except Exception:  # noqa: BLE001 - one failing pattern must not skip the rest
                 continue
-        return redacted
+        return _replace_spans(text, spans)
 
     def _current_secrets(self) -> tuple[str, ...]:
         scope = _log_scope.get()
@@ -202,20 +205,20 @@ class SecretRedactor:
         literal, key_colon = token.group(1), token.group(2)
         text = _decoded(literal)
         if text is None:
-            return token.group(0) if key_colon is not None else json.dumps(_REDACTED)
+            return token.group(0) if key_colon is not None else json.dumps(REDACTED)
         if key_colon is not None:
             key = _replace_secrets(text, secrets)
             if key == text:
                 return token.group(0)
             return json.dumps(key, ensure_ascii=False) + key_colon
-        redacted = self._replace_patterns(_replace_secrets(text, secrets))
+        secret_spans = list(_secret_spans(text, secrets))
+        texts = _with_secrets_masked(text, secret_spans)
+        spans = [
+            *secret_spans,
+            *(span for pattern in self._patterns for span in _pattern_spans(texts, pattern)),
+        ]
+        redacted = _replace_spans(text, spans)
         return literal if redacted == text else json.dumps(redacted, ensure_ascii=False)
-
-    def _replace_patterns(self, text: str) -> str:
-        redacted = text
-        for pattern in self._patterns:
-            redacted = pattern.sub(_redact_match, redacted)
-        return redacted
 
     def _salvaged_msg(self, line: str) -> str | None:
         found = _MSG.search(line)
@@ -345,13 +348,24 @@ def _decoded(literal: str) -> str | None:
     return value
 
 
-def _redact_match(match: re.Match[str]) -> str:
-    if "secret" not in match.re.groupindex or match.group("secret") is None:
-        return _REDACTED
-    start, end = match.span("secret")
-    offset = match.start()
-    whole = match.group(0)
-    return whole[: start - offset] + _REDACTED + whole[end - offset :]
+def _with_secrets_masked(text: str, spans: list[tuple[int, int]]) -> tuple[str, ...]:
+    return (text, _masked(text, spans)) if spans else (text,)
+
+
+def _masked(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    masked = list(text)
+    for start, end in spans:
+        masked[start:end] = _SECRET_MASK * (end - start)
+    return "".join(masked)
+
+
+def _pattern_spans(texts: tuple[str, ...], pattern: re.Pattern[str]) -> list[tuple[int, int]]:
+    narrowed = "secret" in pattern.groupindex
+    return [
+        match.span("secret") if narrowed and match.group("secret") is not None else match.span()
+        for text in texts
+        for match in pattern.finditer(text)
+    ]
 
 
 def _secret_variants(secrets: Iterable[str]) -> tuple[str, ...]:
@@ -431,30 +445,43 @@ def _error_fields(error: Exception) -> dict[str, str]:
 
 
 def _replace_secrets(text: str, secrets: tuple[str, ...]) -> str:
-    redacted = text
+    return _replace_spans(text, _secret_spans(text, secrets))
+
+
+def _secret_spans(text: str, secrets: tuple[str, ...]) -> Iterator[tuple[int, int]]:
+    masked = text
     for secret in secrets:
-        redacted = _replace_secret(redacted, secret)
-    return redacted
+        spans = list(_spans_of_secret(masked, secret))
+        yield from spans
+        masked = _masked(masked, spans)
 
 
-def _replace_secret(text: str, secret: str) -> str:
+def _spans_of_secret(text: str, secret: str) -> Iterator[tuple[int, int]]:
     encoded = _ENCODED_BYTE.search(secret) is not None
-    if len(secret) >= SHORT_SECRET_LENGTH and not encoded:
-        return text.replace(secret, _REDACTED)
     # A URL encodes a byte as upper-case hex, but a DSN written by hand may say `%2f`. Both spell
     # the same length, so a match in the folded text is a match in the original.
     haystack = _ESCAPE.sub(lambda escape: escape.group().upper(), text) if encoded else text
-    parts: list[str] = []
-    copied = 0
+    covered_to = 0
     index = haystack.find(secret)
     while index != -1:
         end = index + len(secret)
-        if index >= copied and (
+        if index >= covered_to and (
             len(secret) >= SHORT_SECRET_LENGTH or _stands_alone(text, secret, index, end)
         ):
-            parts.extend((text[copied:index], _REDACTED))
-            copied = end
+            yield index, end
+            covered_to = end
         index = haystack.find(secret, index + 1)
+
+
+def _replace_spans(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    parts: list[str] = []
+    copied = 0
+    for start, end in sorted(spans):
+        if parts and start <= copied:
+            copied = max(copied, end)
+            continue
+        parts.extend((text[copied:start], REDACTED))
+        copied = end
     parts.append(text[copied:])
     return "".join(parts)
 

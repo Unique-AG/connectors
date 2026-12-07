@@ -1,0 +1,232 @@
+import json
+import logging
+from collections.abc import Iterator
+from typing import cast
+
+import pytest
+from mcp_configs import ErrorDetailsPolicy
+from mcp_configs import LoggingSettings
+
+from mcp_observability import SecretRedaction
+from mcp_observability import configure_logging
+
+_HONEYTOKEN = "honeytoken-zq81"
+_JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.c2lnbmF0dXJlLXZhbHVl"
+_log = logging.getLogger("tests.fields")
+# Secret shapes off, so a test of the names cannot pass on the shapes alone.
+_NAMES_ONLY = SecretRedaction(patterns=())
+
+
+@pytest.fixture(autouse=True)
+def root_handlers() -> Iterator[None]:
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    root.handlers = []
+    yield
+    root.handlers, root.level = handlers, level
+
+
+def _configure(
+    redaction: SecretRedaction = _NAMES_ONLY,
+    error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT,
+) -> None:
+    configure_logging(
+        LoggingSettings(error_details_policy=error_details_policy),
+        own_loggers=("tests",),
+        redaction=redaction,
+    )
+
+
+def _logged(capsys: pytest.CaptureFixture[str]) -> dict[str, object]:
+    output = capsys.readouterr().err
+    assert _HONEYTOKEN not in output
+    (line,) = output.splitlines()
+    return cast(dict[str, object], json.loads(line))
+
+
+class TestByFieldName:
+    def test_a_cookie_and_an_authorization_header_pair_are_redacted_and_an_author_is_kept(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure()
+
+        _log.info(
+            "Received a request",
+            extra={
+                "cookie": _HONEYTOKEN,
+                "headers": [(b"authorization", _HONEYTOKEN.encode())],
+                "author": "Carol Lee",
+            },
+        )
+
+        line = _logged(capsys)
+        assert line["cookie"] == "[Redacted]"
+        assert line["headers"] == [["authorization", "[Redacted]"]]
+        assert line["author"] == "Carol Lee"
+
+    @pytest.mark.parametrize(
+        "name",
+        [
+            "X-Api-Key",
+            "client_secret",
+            "graphAccessToken",
+            "loginHint",
+            "private_key",
+            "Set-Cookie",
+            "client_assertion",
+            "db_password",
+            "Proxy-Authorization",
+            "credentials",
+        ],
+    )
+    def test_a_sensitive_name_is_redacted_whatever_its_case_and_separators(
+        self, capsys: pytest.CaptureFixture[str], name: str
+    ) -> None:
+        _configure()
+
+        _log.info("Called upstream", extra={name: _HONEYTOKEN})
+
+        assert _logged(capsys)[name] == "[Redacted]"
+
+    def test_a_sensitive_name_inside_a_nested_field_is_redacted(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure()
+
+        _log.info("Called upstream", extra={"request": {"headers": {"Cookie": _HONEYTOKEN}}})
+
+        assert _logged(capsys)["request"] == {"headers": {"Cookie": "[Redacted]"}}
+
+    def test_the_callers_extra_keeps_its_values(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _configure()
+        headers = {"cookie": _HONEYTOKEN}
+
+        _log.info("Called upstream", extra={"headers": headers})
+
+        assert _logged(capsys)["headers"] == {"cookie": "[Redacted]"}
+        assert headers == {"cookie": _HONEYTOKEN}
+
+    def test_a_field_that_contains_itself_is_cut_off(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure()
+        looped: dict[str, object] = {"till": 3}
+        looped["self"] = looped
+
+        _log.info("Logged a loop", extra={"looped": looped})
+
+        assert _logged(capsys)["looped"] == {"till": 3, "self": "[Truncated]"}
+
+
+class TestInText:
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            (
+                f'Upstream said {{"refresh_token": "{_HONEYTOKEN}"}}',
+                'Upstream said {"refresh_token": "[Redacted]"}',
+            ),
+            (f"Settings password='{_HONEYTOKEN}'", "Settings password='[Redacted]'"),
+            (
+                f'Upstream said {{\\"x-api-key\\": \\"{_HONEYTOKEN}\\"}}',
+                'Upstream said {\\"x-api-key\\": \\"[Redacted]\\"}',
+            ),
+        ],
+    )
+    def test_the_value_of_a_sensitive_key_in_the_message_is_redacted(
+        self, capsys: pytest.CaptureFixture[str], message: str, expected: str
+    ) -> None:
+        _configure()
+
+        _log.info(message)
+
+        assert _logged(capsys)["msg"] == expected
+
+    @pytest.mark.parametrize(
+        ("url", "expected"),
+        [
+            (
+                f"/callback?code={_HONEYTOKEN}&state=s-1",
+                "/callback?code=[Redacted]&state=s-1",
+            ),
+            (
+                f"/authorize?login_hint={_HONEYTOKEN}&prompt=none",
+                "/authorize?login_hint=[Redacted]&prompt=none",
+            ),
+            (
+                f"/token?client_assertion={_HONEYTOKEN}",
+                "/token?client_assertion=[Redacted]",
+            ),
+            (
+                f"/next%3Fcode%3D{_HONEYTOKEN}%26state%3Ds-1",
+                "/next%3Fcode%3D[Redacted]%26state%3Ds-1",
+            ),
+            ("/stores?postcode=8001", "/stores?postcode=8001"),
+        ],
+    )
+    def test_the_value_of_a_sensitive_query_parameter_is_redacted(
+        self, capsys: pytest.CaptureFixture[str], url: str, expected: str
+    ) -> None:
+        _configure()
+
+        _log.info("Served %s", url, extra={"path": url})
+
+        line = _logged(capsys)
+        assert line["msg"] == f"Served {expected}"
+        assert line["path"] == expected
+
+    def test_a_sensitive_key_in_the_disclosed_error_is_redacted(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(error_details_policy=ErrorDetailsPolicy.DISCLOSE)
+
+        try:
+            raise ValueError(f'rejected {{"client_secret": "{_HONEYTOKEN}"}}')
+        except ValueError:
+            _log.exception("Upstream refused the sign-in")
+
+        error = _logged(capsys)["err"]
+        assert isinstance(error, dict)
+        assert error["message"] == 'rejected {"client_secret": "[Redacted]"}'
+
+
+class TestOwnFields:
+    def test_an_extra_named_like_an_own_field_keeps_its_value_under_another_name(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure()
+
+        _log.info("Served", extra={"level": "debug", "context": "checkout"})
+
+        line = _logged(capsys)
+        assert line["level"] == 30
+        assert line["context"] == "tests.fields"
+        assert line["extra_level"] == "debug"
+        assert line["extra_context"] == "checkout"
+
+
+class TestSecretShapesByDefault:
+    def test_a_jwt_is_redacted_without_any_redaction_given(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        configure_logging(LoggingSettings(), own_loggers=("tests",))
+
+        _log.info("Forwarded %s", _JWT)
+
+        assert _logged(capsys)["msg"] == "Forwarded [Redacted]"
+
+    def test_a_jwt_is_redacted_next_to_the_known_secrets(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(SecretRedaction(secrets=("kyckr-api-key-0123456789",)))
+
+        _log.info("Forwarded %s", _JWT)
+
+        assert _logged(capsys)["msg"] == "Forwarded [Redacted]"
+
+    def test_no_patterns_keeps_secret_shaped_text(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _configure(SecretRedaction(patterns=()))
+
+        _log.info("Forwarded %s", _JWT)
+
+        assert _logged(capsys)["msg"] == f"Forwarded {_JWT}"
