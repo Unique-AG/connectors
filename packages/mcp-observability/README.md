@@ -4,6 +4,36 @@ What every Python MCP server reports, the same way: Pino-JSON logs, OpenTelemetr
 Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded MCP calls it from
 `telemetry/setup.py`.
 
+## The default setup
+
+Every MCP sets it up the same way: one call before anything logs, two middleware lists, and the
+routes.
+
+```python
+configure_observability(
+    service_name="weather-mcp",
+    own_loggers=("weather_mcp",),
+    redaction=SecretRedaction(secrets=(settings.api_key.get_secret_value(),)),
+)
+mcp = FastMCP("Weather", middleware=[*observability_mcp_middleware(), RateLimitMiddleware(...)])
+mount_ops_routes(mcp)
+mcp.run(transport="streamable-http", middleware=[*observability_http_middleware(), ...])
+```
+
+- `configure_observability(service_name=..., own_loggers=(...), logging=..., tracing=...,
+  redaction=..., service_version=...)`: `configure_tracing`, then `configure_logging`. Settings
+  not given are read from the environment, and the version from the installed `service_name`
+  package.
+- `observability_mcp_middleware()`: `RedactToolCallSecretsMiddleware`,
+  `ToolCallObservabilityMiddleware` and the call metrics, in that order. List them first, so the
+  lines of every middleware after them are redacted and logged against the call.
+- `observability_http_middleware()`: `RequestIdMiddleware`, `RedactRequestSecretsMiddleware` and
+  the HTTP metrics, in that order. List them first. FastMCP's own host guard and auth middleware
+  still run outside them.
+- `mount_ops_routes(mcp)`: `/probe`, `/health` and `/metrics`.
+
+Each piece below is exported too, for an MCP that needs them in another order.
+
 ## What it gives
 
 - `configure_logging(settings, own_loggers=(...))`: every log record on stderr as one Pino-JSON
@@ -71,9 +101,9 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     `subscription-key` (not `keyword` or `sort_key`). The second layer catches what has an
     innocent name, and this one what has no known value or shape.
   - An `extra` named like a field of the line (`level`, `log_level`, `time`, `msg`, `context`,
-    `trace_id`, `span_id`, `trace_flags`) is written as `extra_<name>`. A value whose own `str`
-    raises is written as `[Unprintable]`, and one nested deeper than ten levels, or inside
-    itself, as `[Truncated]`.
+    `trace_id`, `span_id`, `trace_flags`, and the ids below) is written as `extra_<name>`. A
+    value whose own `str` raises is written as `[Unprintable]`, and one nested deeper than ten
+    levels, or inside itself, as `[Truncated]`.
   - `RedactRequestSecretsMiddleware` (ASGI, the request's bearer token unless `secrets_of` is
     given) and `RedactToolCallSecretsMiddleware` (FastMCP, the caller's access token unless given,
     listed before `ToolCallObservabilityMiddleware`) redact a request's secrets while it is
@@ -84,6 +114,14 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     so, keeping its level, logger, code location, trace ids and the message with its secrets
     replaced. Secrets that cannot be read name the error in `log_secrets_failed` on every line of
     their scope.
+  - Every line has `correlation_id`, so a line without a span still groups with its request: the
+    trace id when a span is active, else `mcp-<MCP request id>`, else the HTTP request id, else
+    `boot-<id>`, one per process. Inside an MCP request a line also has `request_id`, inside an
+    MCP session `session_id` (from the `mcp-session-id` header, so never one FastMCP made up), and
+    inside an HTTP request `http_request_id`.
+- `RequestIdMiddleware`: the ASGI middleware that sets `http_request_id`, the gateway's
+  `x-request-id` cut to 128 characters, else `req-<uuid>`. It is not reset when the request ends,
+  so uvicorn's access line, written after the app returns, carries it too.
 - `configure_identifiable_values(settings, secret=...)` and `identifiable_value(value)`: a login,
   email or search term logged as `hmac-sha256:<hex>` keyed with `secret`, as plain `sha256:<hex>`
   at DEBUG, or as itself with `LOGS_DIAGNOSTICS_DATA_POLICY=disclose`. Derive `secret` from a key
@@ -109,9 +147,10 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
   `setup_ops`'s per-call lines for a tool, which repeat it and can quote the input. Creating it
   also makes FastMCP's `enduser.id` span attribute the token's `subject`, the value of the log
   line's `subject`, where FastMCP sets the OAuth client id.
-- `setup_ops(mcp)`: serves `/probe`, `/health` and `/metrics` from the server, counts, times and
-  logs every tool, resource and prompt call (`mcp_calls_total`, `mcp_call_duration_seconds`), and
-  returns the HTTP metrics middleware (`python_http_requests_total`,
+- `setup_ops(mcp)`: for an MCP not on the default setup yet. Serves `/probe`, `/health` and
+  `/metrics` from the server, counts, times and logs every tool, resource and prompt call
+  (`mcp_calls_total`, `mcp_call_duration_seconds`) with `McpCallMetricsMiddleware`, which it adds
+  innermost, and returns the HTTP metrics middleware (`python_http_requests_total`,
   `python_http_requests_in_progress`, `python_http_request_duration_seconds`) for the app. The
   metric names are the ones the dashboards and alerts of every Python service read. The `path`
   label is the matched route template (`/items/{id}`), or `unmatched` when no route matches, so

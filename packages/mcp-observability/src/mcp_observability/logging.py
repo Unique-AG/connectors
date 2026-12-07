@@ -19,6 +19,7 @@ from mcp_configs import LoggingSettings
 from mcp_configs import LogLevel
 from opentelemetry import trace
 
+from mcp_observability.correlation import correlation_fields
 from mcp_observability.failed_fields import FAILED_FIELDS_SHOWN
 from mcp_observability.failed_fields import failed_fields
 from mcp_observability.field_redaction import FieldRedactor
@@ -147,6 +148,7 @@ class PinoJsonFormatter(logging.Formatter):
             "msg": self._fields.text(record.getMessage()),
             "context": record.name,
             **_trace_fields(),
+            **correlation_fields(),
         }
         extra = {
             key: value
@@ -326,6 +328,7 @@ def _failure_source(record: logging.LogRecord) -> dict[str, object]:
         "original_level": level,
         "logged_from": f"{record.funcName} ({record.pathname}:{record.lineno})",
         **_trace_fields(),
+        **correlation_fields(),
     }
 
 

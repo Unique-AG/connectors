@@ -36,11 +36,23 @@ _call_duration = _mcp_metrics.histogram(
 
 def setup_ops(mcp: FastMCP) -> Middleware:
     """Serve `/probe`, `/health` and `/metrics` from `mcp`, count, time and log every tool,
-    resource and prompt call, and return the HTTP metrics middleware for the app."""
+    resource and prompt call, and return the HTTP metrics middleware for the app.
+
+    For an MCP not yet on `mount_ops_routes` and the `observability_*_middleware` lists, which do
+    the same in an order the MCP can see."""
+    mount_ops_routes(mcp)
+    mcp.add_middleware(McpCallMetricsMiddleware())
+    return http_metrics_middleware()
+
+
+def mount_ops_routes(mcp: FastMCP) -> None:
+    """Serve `/probe`, `/health` and `/metrics` from `mcp`."""
     mcp.custom_route("/probe", methods=["GET"])(_probe)
     mcp.custom_route("/health", methods=["GET"])(_health)
     mcp.custom_route("/metrics", methods=["GET"])(_metrics)
-    mcp.add_middleware(_McpCallMetrics())
+
+
+def http_metrics_middleware() -> Middleware:
     return Middleware(HttpMetricsMiddleware, excluded_paths=OPS_PATHS | {"/", "/favicon.ico"})
 
 
@@ -56,7 +68,7 @@ async def _metrics(_request: Request) -> Response:
     return PlainTextResponse(metrics_text(), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
-class _McpCallMetrics(McpMiddleware):
+class McpCallMetricsMiddleware(McpMiddleware):
     @override
     async def on_call_tool(
         self,

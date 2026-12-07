@@ -1,3 +1,7 @@
+from mcp_observability.correlation import RequestIdMiddleware
+from mcp_observability.defaults import configure_observability
+from mcp_observability.defaults import observability_http_middleware
+from mcp_observability.defaults import observability_mcp_middleware
 from mcp_observability.failed_fields import FAILED_FIELDS_SHOWN
 from mcp_observability.failed_fields import failed_fields
 from mcp_observability.failures import DeclaresFailureLevel
@@ -11,6 +15,9 @@ from mcp_observability.metrics import REGISTRY
 from mcp_observability.metrics import MetricNamespace
 from mcp_observability.metrics import metrics_text
 from mcp_observability.ops import OPS_PATHS
+from mcp_observability.ops import McpCallMetricsMiddleware
+from mcp_observability.ops import http_metrics_middleware
+from mcp_observability.ops import mount_ops_routes
 from mcp_observability.ops import setup_ops
 from mcp_observability.rate_limit import RateLimitMiddleware
 from mcp_observability.rate_limit import access_token_subject
@@ -34,11 +41,13 @@ __all__ = [
     "OPS_PATHS",
     "REGISTRY",
     "DeclaresFailureLevel",
+    "McpCallMetricsMiddleware",
     "MetricNamespace",
     "PinoJsonFormatter",
     "RateLimitMiddleware",
     "RedactRequestSecretsMiddleware",
     "RedactToolCallSecretsMiddleware",
+    "RequestIdMiddleware",
     "SecretRedaction",
     "ToolCallObservabilityMiddleware",
     "access_token_subject",
@@ -47,12 +56,17 @@ __all__ = [
     "caller_access_token",
     "configure_identifiable_values",
     "configure_logging",
+    "configure_observability",
     "configure_tracing",
     "failed_fields",
     "failure_level",
+    "http_metrics_middleware",
     "identifiable_value",
     "log_secrets",
     "metrics_text",
+    "mount_ops_routes",
+    "observability_http_middleware",
+    "observability_mcp_middleware",
     "reset_identifiable_values",
     "setup_ops",
     "trace_arguments",

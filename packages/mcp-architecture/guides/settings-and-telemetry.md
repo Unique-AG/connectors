@@ -28,15 +28,20 @@ own.
 
 `telemetry/setup.py` sets it up under the MCP's name, with `packages/mcp-observability`:
 
-- `init_telemetry(settings, secrets=...)` runs first in `main`, before anything logs: JSON logs in
-  the format Loki expects, with trace ids, and OpenTelemetry tracing, off unless
-  `mcp_configs.TracingSettings` finds it turned on in the environment. Every log line has `secrets`,
-  the ones the deployment configures, replaced with `[Redacted]`. `main` builds the list in
-  `_secrets`, from the upstream key, the Zitadel keys and the passwords in the database and store
-  URLs, so a new secret the MCP is configured with is added there.
-- `instrument(mcp)` mounts the `/probe`, `/health` and `/metrics` routes and returns the
-  metrics middleware that `http_middleware` lists. Every tool, resource and prompt call gets a
-  counter, a duration and a log line.
+- `init_telemetry(settings, secrets=...)` runs first in `main`, before anything logs, and calls
+  `configure_observability`: JSON logs in the format Loki expects, with trace and correlation
+  ids, and OpenTelemetry tracing, off unless `mcp_configs.TracingSettings` finds it turned on in
+  the environment. Every log line has `secrets`, the ones the deployment configures, replaced
+  with `[Redacted]`, and so is every value logged under a name such as `token` or `cookie`, and
+  every secret-shaped string such as a JWT. `main` builds the list in `_secrets`, from the
+  upstream key, the Zitadel keys and the passwords in the database and store URLs, so a new
+  secret the MCP is configured with is added there.
+- `mcp/` adds the rest from `mcp_observability`: `observability_mcp_middleware()` first in
+  `FastMCP(middleware=[...])`, `observability_http_middleware()` first in `http_middleware`, and
+  `mount_ops_routes(mcp)` for `/probe`, `/health` and `/metrics`. Every tool, resource and prompt
+  call gets a counter, a duration and a log line. Don't list their pieces one by one, and don't
+  set up logging, tracing or metrics any other way, such as with `unique_mcp` or
+  `unique_toolkit.monitoring`.
 
 A metric of the MCP's own, such as upstream calls by route, is defined here with
 `mcp_observability.MetricNamespace` and exported from `telemetry/__init__.py`.
@@ -50,9 +55,8 @@ person or quotes a payload goes there in clear. `mcp_observability` has every pi
 - A tool declares the arguments worth seeing with `@trace_arguments` under its `@tool`, as
   `get_price_performance` does with `@trace_arguments("ticker", "start_date", "end_date")`. They go
   on FastMCP's `tools/call <tool>` span as `tool.argument.<name>`, and on the `Tool call started`
-  and `completed`, `failed` or `cancelled` lines of `ToolCallObservabilityMiddleware`, which
-  `create_server` installs just inside `RedactToolCallSecretsMiddleware`, the outermost, so the
-  caller's access token is redacted from those lines too. A tool logs no start or end of its own.
+  and `completed`, `failed` or `cancelled` lines that `observability_mcp_middleware()` writes,
+  with the caller's access token redacted from them. A tool logs no start or end of its own.
 - A context with a step worth its own span gets `@traced`: a child span named after the function,
   with `arguments` as `input.<name>` and what `result` computes as `result.<name>`. The demo's
   `get_price_performance` context traces its period and the number of trading days it found.

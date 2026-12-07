@@ -6,6 +6,7 @@ from typing import cast
 from fastmcp import FastMCP
 from mcp_observability import RedactRequestSecretsMiddleware
 from mcp_observability import RedactToolCallSecretsMiddleware
+from mcp_observability import RequestIdMiddleware
 import pytest
 from starlette.middleware import Middleware
 
@@ -80,5 +81,8 @@ def test_redacts_the_callers_token_around_every_request_and_tool_call(
 
     ((mcp, options),) = served
     http_middleware = cast(list[Middleware], options["middleware"])
-    assert http_middleware[0].cls is RedactRequestSecretsMiddleware
+    assert [entry.cls for entry in http_middleware[:2]] == [
+        RequestIdMiddleware,
+        RedactRequestSecretsMiddleware,
+    ]
     assert isinstance(mcp.middleware[0], RedactToolCallSecretsMiddleware)
