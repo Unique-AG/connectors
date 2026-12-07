@@ -129,19 +129,9 @@ one deployment. Helm replaces a list instead of merging it, so the overlay names
 `mcpConfig.auth.allowedRedirectHosts` to `null` returns to the default in the code. The server reads the list at
 startup, so a change takes a rollout.
 
-Chat host per deployment:
-
-| Deployment | Chat host |
-|---|---|
-| backstop-mcp, burger prod | `capstone.unique.app` |
-| both, unique prod | `next.unique.app` |
-| both, unique qa | `next.qa.unique.app` |
-| both, unique uat01 | `uat1.unique.app` |
-
-A tenant that is not in that window, including one that registered and has not signed in since,
-needs its own host added the same way. Set this before upgrading. A client whose only redirect
-URI is dropped cannot start a new login. Tokens already issued stay valid until they expire or
-are revoked.
+Every deployment adds its own chat host to `AUTH_EXTRA_REDIRECT_HOSTS`. Without it, Unique chat and
+admin cannot start a new login on this server. Tokens already issued stay valid until they expire
+or are revoked.
 
 ### Default hosts
 
