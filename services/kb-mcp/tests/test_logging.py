@@ -116,3 +116,11 @@ def test_redacts_the_callers_token_around_every_request_and_tool_call() -> None:
     assert isinstance(first_tool_middleware, RedactToolCallSecretsMiddleware)
     assert first_http_middleware.cls is RequestIdMiddleware
     assert second_http_middleware.cls is RedactRequestSecretsMiddleware
+
+
+def test_uvicorn_logs_through_the_json_stream() -> None:
+    """uvicorn's default config would put its lines on plain-text handlers, unredacted."""
+    mock_fastmcp = _run_main()
+
+    run = mock_fastmcp.return_value.run
+    assert run.call_args.kwargs["uvicorn_config"] == {"log_config": None}

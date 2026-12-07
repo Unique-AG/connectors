@@ -162,6 +162,9 @@ def main() -> None:
         host=settings.local_base_url.host,
         port=settings.local_base_url.port,
         middleware=middleware,
+        # `None`, not `{}`: uvicorn's default config puts its lines on plain-text handlers, out
+        # of the JSON stream and its redaction.
+        uvicorn_config={"log_config": None},
     )
 
 
