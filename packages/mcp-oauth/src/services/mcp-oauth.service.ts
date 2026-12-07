@@ -1,18 +1,13 @@
 import assert from 'node:assert';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  Logger,
-  UnauthorizedException,
-} from '@nestjs/common';
+import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import {
   type IntrospectionResponse,
   type IntrospectRequestDto,
 } from '../dtos/introspect-request.dto';
 import { type RevokeRequestDto } from '../dtos/revoke-request.dto';
 import { TokenRequestDto } from '../dtos/token-request.dto';
+import { OAuthTokenError } from '../errors/oauth-token.error';
 import type { IOAuthStore } from '../interfaces/io-auth-store.interface';
 import type { OAuthSession } from '../interfaces/oauth-provider.interface';
 import {
@@ -217,7 +212,7 @@ export class McpOAuthService {
 
     // 1. Validate the authorization code
     if (!code) {
-      throw new BadRequestException('Missing code parameter');
+      throw new OAuthTokenError('invalid_request', 'Missing code parameter');
     }
 
     // Immediately consume the code (single-use enforcement)
@@ -231,14 +226,14 @@ export class McpOAuthService {
       this.logger.error({
         msg: 'Invalid or expired authorization code',
       });
-      throw new BadRequestException('Invalid or expired authorization code');
+      throw new OAuthTokenError('invalid_grant', 'Invalid or expired authorization code');
     }
 
     if (authCode.expires_at < Date.now()) {
       this.logger.error({
         msg: 'Authorization code expired',
       });
-      throw new BadRequestException('Invalid or expired authorization code');
+      throw new OAuthTokenError('invalid_grant', 'Invalid or expired authorization code');
     }
 
     if (authCode.client_id !== client_id) {
@@ -246,7 +241,7 @@ export class McpOAuthService {
         msg: 'Authorization code does not belong to the client',
         client_id,
       });
-      throw new BadRequestException('Client ID mismatch');
+      throw new OAuthTokenError('invalid_grant', 'Client ID mismatch');
     }
 
     if (!authCode.resource) {
@@ -254,7 +249,10 @@ export class McpOAuthService {
         msg: 'Authorization code is not associated with a resource',
         client_id,
       });
-      throw new BadRequestException('Authorization code is not associated with a resource');
+      throw new OAuthTokenError(
+        'invalid_grant',
+        'Authorization code is not associated with a resource',
+      );
     }
 
     // Validate resource parameter according to RFC 8707
@@ -265,7 +263,7 @@ export class McpOAuthService {
         requested: resource,
         expected: authCode.resource,
       });
-      throw new BadRequestException('Resource parameter mismatch');
+      throw new OAuthTokenError('invalid_target', 'Resource parameter mismatch');
     }
 
     // 2. Validate the client credentials
@@ -278,12 +276,12 @@ export class McpOAuthService {
         msg: 'Invalid client credentials',
         client_id,
       });
-      throw new UnauthorizedException('Invalid client credentials');
+      throw new OAuthTokenError('invalid_client', 'Invalid client credentials');
     }
 
     // 3. Validate the PKCE (mandatory!)
     if (!authCode.code_challenge || !code_verifier) {
-      throw new BadRequestException('PKCE is required for all clients.');
+      throw new OAuthTokenError('invalid_grant', 'PKCE is required for all clients.');
     }
 
     const isValid = this.validatePKCE(
@@ -297,7 +295,7 @@ export class McpOAuthService {
         msg: 'PKCE validation failed',
         code_challenge_method: authCode.code_challenge_method,
       });
-      throw new BadRequestException('Invalid request');
+      throw new OAuthTokenError('invalid_grant', 'PKCE verification failed');
     }
 
     // 4. Generate tokens
@@ -321,7 +319,7 @@ export class McpOAuthService {
     const { refresh_token, client_id, client_secret, scope } = tokenDto;
 
     if (!refresh_token) {
-      throw new BadRequestException('Missing refresh_token parameter');
+      throw new OAuthTokenError('invalid_request', 'Missing refresh_token parameter');
     }
 
     // Validate client credentials
@@ -330,7 +328,7 @@ export class McpOAuthService {
       client_secret,
     );
     if (!isValidClient) {
-      throw new BadRequestException('Invalid client credentials');
+      throw new OAuthTokenError('invalid_client', 'Invalid client credentials');
     }
 
     const tokenPair = await this.tokenService.refreshAccessToken(refresh_token, client_id, scope);
@@ -339,15 +337,12 @@ export class McpOAuthService {
       const refreshTokenMetadata = await this.tokenService.validateRefreshToken(refresh_token);
       if (refreshTokenMetadata && refreshTokenMetadata.clientId === client_id && scope) {
         // Token is valid but scope validation failed
-        throw new BadRequestException({
-          error: 'invalid_scope',
-          error_description: 'The requested scope exceeds the scope granted by the resource owner',
-        });
+        throw new OAuthTokenError(
+          'invalid_scope',
+          'The requested scope exceeds the scope granted by the resource owner',
+        );
       }
-      throw new BadRequestException({
-        error: 'invalid_grant',
-        error_description: 'Invalid or expired refresh token',
-      });
+      throw new OAuthTokenError('invalid_grant', 'Invalid or expired refresh token');
     }
 
     return tokenPair;

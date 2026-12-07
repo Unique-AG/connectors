@@ -208,9 +208,9 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
 
       expect(response.status).toBe(400);
-
-      expect(response.body).toMatchObject({
-        message: 'Invalid or expired authorization code',
+      expect(response.body).toEqual({
+        error: 'invalid_grant',
+        error_description: 'Invalid or expired authorization code',
       });
     });
 
@@ -238,8 +238,9 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
 
       expect(response.status).toBe(400);
-      expect(response.body).toMatchObject({
-        message: 'Invalid or expired authorization code',
+      expect(response.body).toEqual({
+        error: 'invalid_grant',
+        error_description: 'Invalid or expired authorization code',
       });
     });
 
@@ -269,8 +270,9 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
 
       expect(response.status).toBe(400);
-      expect(response.body).toMatchObject({
-        message: 'Invalid request',
+      expect(response.body).toEqual({
+        error: 'invalid_grant',
+        error_description: 'PKCE verification failed',
       });
     });
 
@@ -287,6 +289,47 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
     });
 
+    it('rejects a refresh from a client the server does not know with invalid_client', async () => {
+      const response = await request(app.getHttpServer()).post(OAUTH_ENDPOINTS.token).send({
+        grant_type: 'refresh_token',
+        refresh_token: 'any-refresh-token',
+        client_id: 'unknown-client-id',
+      });
+
+      expect(response.status).toBe(401);
+      expect(response.body).toEqual({
+        error: 'invalid_client',
+        error_description: 'Invalid client credentials',
+      });
+    });
+
+    it('rejects a refresh without a refresh_token with invalid_request', async () => {
+      const response = await request(app.getHttpServer()).post(OAUTH_ENDPOINTS.token).send({
+        grant_type: 'refresh_token',
+        client_id: registeredClient.client_id,
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({
+        error: 'invalid_request',
+        error_description: expect.any(String),
+      });
+    });
+
+    it.each([
+      ['an absent', undefined],
+      ['an empty', ''],
+      ['a non-string', 42],
+    ])('rejects %s grant_type with invalid_request', async (_label, grantType) => {
+      const response = await request(app.getHttpServer()).post(OAUTH_ENDPOINTS.token).send({
+        grant_type: grantType,
+        client_id: registeredClient.client_id,
+      });
+
+      expect(response.status).toBe(400);
+      expect(response.body).toMatchObject({ error: 'invalid_request' });
+    });
+
     it('rejects unsupported grant type', async () => {
       const response = await request(app.getHttpServer()).post(OAUTH_ENDPOINTS.token).send({
         grant_type: 'password',
@@ -297,7 +340,7 @@ describe('OAuth Error Scenarios (E2E)', () => {
 
       expect(response.status).toBe(400);
       expect(response.body).toMatchObject({
-        message: expect.stringContaining('Validation failed'),
+        error: 'unsupported_grant_type',
       });
     });
   });
@@ -330,8 +373,9 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
 
       expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({
-        message: 'Invalid client credentials',
+      expect(response.body).toEqual({
+        error: 'invalid_client',
+        error_description: 'Invalid client credentials',
       });
     });
 
@@ -346,8 +390,9 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
 
       expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({
-        message: 'Invalid client credentials',
+      expect(response.body).toEqual({
+        error: 'invalid_client',
+        error_description: 'Invalid client credentials',
       });
     });
 
@@ -375,8 +420,9 @@ describe('OAuth Error Scenarios (E2E)', () => {
       });
 
       expect(response.status).toBe(401);
-      expect(response.body).toMatchObject({
-        message: 'Invalid client credentials',
+      expect(response.body).toEqual({
+        error: 'invalid_client',
+        error_description: 'Invalid client credentials',
       });
     });
   });
