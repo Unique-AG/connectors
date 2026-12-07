@@ -117,9 +117,8 @@ class CachedValue[T]:
             served = "error"
             raise
         finally:
-            CATALOG_GET_DURATION.record(
-                time.monotonic() - started,
-                {"catalog": self._name, "served": served},
+            CATALOG_GET_DURATION.labels(catalog=self._name, served=served).observe(
+                time.monotonic() - started
             )
 
     async def _get_served(
@@ -209,9 +208,8 @@ class CachedValue[T]:
             outcome = "ok"
             return value
         finally:
-            CATALOG_FETCH_DURATION.record(
-                time.monotonic() - started,
-                {"catalog": self._name, "outcome": outcome},
+            CATALOG_FETCH_DURATION.labels(catalog=self._name, outcome=outcome).observe(
+                time.monotonic() - started
             )
 
     def _record_load(self, source: CacheSource) -> None:

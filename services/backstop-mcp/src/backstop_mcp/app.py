@@ -8,17 +8,15 @@ from mcp.server.transport_security import (
     DEFAULT_MAX_REQUEST_BODY_SIZE,
     RequestBodyLimitMiddleware,
 )
-from mcp_configs import RateLimitSettings, TracingSettings
+from mcp_configs import RateLimitSettings
 from mcp_elicitation import create_request_state_security
 from mcp_observability import (
     OPS_PATHS,
     RateLimitMiddleware,
-    RedactRequestSecretsMiddleware,
-    RedactToolCallSecretsMiddleware,
-    ToolCallObservabilityMiddleware,
     access_token_subject,
-    configure_tracing,
-    setup_ops,
+    mount_ops_routes,
+    observability_http_middleware,
+    observability_mcp_middleware,
     validate_trace_declarations,
 )
 from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
@@ -47,8 +45,7 @@ from backstop_mcp.dependencies import (
 )
 from backstop_mcp.features.auth import cleanup_lifespan
 from backstop_mcp.features.system_users import find_system_user_by_user_name
-from backstop_mcp.logging import configure_logging
-from backstop_mcp.metrics import configure_metrics
+from backstop_mcp.logging import configure_telemetry
 from backstop_mcp.server.instructions import INSTRUCTIONS
 from backstop_mcp.server.session_revoked import SessionRevokedToUnauthorizedMiddleware
 from backstop_mcp.server.tenant_guidance import (
@@ -67,25 +64,18 @@ _READY_CHECK_TIMEOUT_SECONDS = 2.0
 
 
 def create_app() -> Starlette:
-    """Build the ASGI app: logging, metrics, the MCP server, its tools, and this
+    """Build the ASGI app: logging and tracing, the MCP server, its tools, and this
     deployment's tenant guidance, login, and readiness.
     """
     config = get_app_config()
     auth_config = get_auth_config()
 
-    logging_settings = get_logging_settings()
-    configure_logging(
-        logging_settings,
+    # Before FastMCP is built.
+    configure_telemetry(
+        get_logging_settings(),
+        version=config.version,
         encryption_key=get_encryption_key(),
         database_url=get_database_config().connection_url,
-    )
-    configure_metrics(config)
-    # Before FastMCP is built. Tracing is off unless an OTEL_* variable turns it on.
-    configure_tracing(
-        TracingSettings(),
-        service_name="backstop-mcp",
-        service_version=config.version,
-        error_details_policy=logging_settings.error_details_policy,
     )
 
     engine = get_engine()
@@ -114,11 +104,10 @@ def create_app() -> Starlette:
         instructions=compose_instructions(INSTRUCTIONS, guidance),
         mask_error_details=True,
         request_state_security=create_request_state_security(get_elicitation_settings()),
-        # Redaction first, so the tool-call lines are redacted too. `setup_ops` appends metrics
-        # inside them.
+        # Outermost: the caller's access token redacted from every line, one line per tool call,
+        # which replaces FastMCP's per-call lines that can quote the input, and the call metrics.
         middleware=[
-            RedactToolCallSecretsMiddleware(),
-            ToolCallObservabilityMiddleware(),
+            *observability_mcp_middleware(),
             RateLimitMiddleware(RateLimitSettings(), get_request_key=access_token_subject),
         ],
     )
@@ -139,12 +128,11 @@ def create_app() -> Starlette:
         },
     )
 
-    # Mounts /probe, /health, /metrics and returns HTTP request-metrics middleware.
-    ops_middleware = setup_ops(mcp)
+    mount_ops_routes(mcp)
 
     @mcp.custom_route("/ready", methods=["GET"])
     async def ready(_request: Request) -> JSONResponse:
-        """Postgres readiness — stock `setup_ops` `/probe` is process-up only."""
+        """Postgres readiness — the shared `/probe` is process-up only."""
         return await _ready_response(engine, readiness)
 
     @mcp.custom_route(auth_provider.login_path, methods=["GET"])
@@ -157,8 +145,9 @@ def create_app() -> Starlette:
 
     return mcp.http_app(
         middleware=[
-            # First of ours. FastMCP's auth runs ahead of this list and only hashes the token.
-            Middleware(RedactRequestSecretsMiddleware),
+            # First of ours: the request id, the bearer token redacted from every line and the
+            # HTTP metrics. FastMCP's auth runs ahead of this list and only hashes the token.
+            *observability_http_middleware(),
             # Same cap as StreamableHTTPSessionManager; FastMCP has no knob, so matching
             # avoids two limits that can drift. Also bounds the unauthenticated login POST.
             Middleware(RequestBodyLimitMiddleware, max_body_size=DEFAULT_MAX_REQUEST_BODY_SIZE),
@@ -166,13 +155,11 @@ def create_app() -> Starlette:
                 OpenTelemetryMiddleware,
                 excluded_urls=",".join(f"{path}$" for path in sorted(OPS_PATHS)),
                 exclude_spans=["receive", "send"],
-                # The global meter is what `/metrics` scrapes. This middleware's histogram would
-                # duplicate mcp_observability's HTTP one, in different units.
+                # Spans only: mcp_observability's HTTP metrics already time every request.
                 meter_provider=NoOpMeterProvider(),
             ),
-            ops_middleware,
             # Innermost: Starlette wraps last-listed first, so the rewritten 401 is what
-            # request-metrics / OTel see. First-listed would rewrite on the raw send after they
+            # the HTTP metrics and OTel see. First-listed would rewrite on the raw send after they
             # already recorded the JSON-RPC 200.
             Middleware(SessionRevokedToUnauthorizedMiddleware),
         ]

@@ -665,7 +665,7 @@ class TestTheDetectionItself:
         assert not _imports_under(
             "from backstop_mcp.backstop_client.client import BackstopClient\n"
             + "from backstop_mcp.features.custom_fields import CustomFieldsService\n"
-            + "from backstop_mcp.logging import configure_logging\n",
+            + "from backstop_mcp.logging import configure_telemetry\n",
             _SERVER_PREFIX,
         )
 

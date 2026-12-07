@@ -69,7 +69,7 @@ async def _fetch_custom_field_definitions(
 
 
 def _record_schema_load(source: CacheSource) -> None:
-    CUSTOM_FIELD_SCHEMA_LOADS.add(1, {"source": source})
+    CUSTOM_FIELD_SCHEMA_LOADS.labels(source=source).inc()
 
 
 class CustomFieldsService:

@@ -98,13 +98,13 @@ FastMCP places its own request-context and bearer-token middlewares outermost: e
 a bearer token is hashed and looked up there, before any of the app's own middleware runs. The app
 then adds five, outermost first:
 
-1. **Log redaction.** `RedactRequestSecretsMiddleware` redacts the request's bearer token from every
-   line logged while the request is handled.
+1. **`mcp_observability.observability_http_middleware()`**: an id for every request
+   (`http_request_id`, the gateway's `x-request-id` when it sends one), the request's bearer token
+   redacted from every line logged while the request is handled, and the HTTP request metrics.
 2. **Request body limit**, 4 MiB, the same cap as the MCP SDK's streamable HTTP transport. It also
    bounds the unauthenticated login POST.
-3. **OpenTelemetry ASGI** instrumentation.
-4. **HTTP request metrics** from `mcp_observability.setup_ops`.
-5. **Session-revoked rewrite.** When a tool call confirms the user's Backstop credential is dead,
+3. **OpenTelemetry ASGI** instrumentation, for spans only.
+4. **Session-revoked rewrite.** When a tool call confirms the user's Backstop credential is dead,
    this turns the in-flight `200` into `401` so the client reconnects at once. See
    [Authentication: When Backstop rejects the credential](../operator/authentication.md#When-Backstop-rejects-the-credential).
 
@@ -252,8 +252,9 @@ See [Authentication: Data stored](../operator/authentication.md#Data-Stored).
 
 ### Logs
 
-Structured JSON on stderr, through `mcp_observability.configure_logging` (the chart labels pods so
-Loki parses it). FastMCP, uvicorn and Python warnings join the same stream.
+Structured JSON on stderr, through `mcp_observability.configure_observability` (the chart labels
+pods so Loki parses it). FastMCP, uvicorn and Python warnings join the same stream. Every line has a
+`correlation_id`, and inside a request its `http_request_id` and MCP `request_id`.
 
 A message is a fixed sentence and values stay in `extra`, never interpolated, so every occurrence of
 a line has the same `msg` and groups in Loki: `Fetched tasks for party`, `Backstop request failed`,
@@ -315,13 +316,15 @@ while the tool runs, the tool-call lines included. `ToolCallObservabilityMiddlew
 `duration_ms` and the values the tool's `@trace_arguments` declared. A failure is logged at its level: WARNING when the caller or
 Backstop caused it, ERROR when a developer has to act; an exception class declares its own level
 with `DeclaresFailureLevel`. An invalid argument is named in `failed_fields` without its value.
-FastMCP's own per-call failure lines and `setup_ops`'s per-call line for a tool are dropped,
-because they repeat these and can quote the caller's input.
+FastMCP's own per-call failure lines are dropped, because they repeat these and can quote the
+caller's input.
 
 ### Metrics
 
-Served on `/metrics` in Prometheus format. `setup_ops` contributes the HTTP request metrics and the
-`mcp_*` tool metrics; the rest are defined in `metrics.py`.
+Served on `/metrics` in Prometheus format. `mcp_observability`'s default middleware contributes
+the HTTP request metrics and the `mcp_*` tool metrics; the rest are defined in `metrics.py`, with
+`mcp_observability.MetricNamespace`. Every duration histogram of backstop-mcp's own has the same
+buckets, from 1 ms to 60 s.
 
 | Metric | Type | What it tells you |
 |---|---|---|

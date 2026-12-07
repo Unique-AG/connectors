@@ -959,8 +959,16 @@ class _StubCounter:
     def __init__(self) -> None:
         self.recorded: list[dict[str, object]] = []
 
-    def add(self, _amount: int, attributes: dict[str, object] | None = None) -> None:
-        self.recorded.append(dict(attributes or {}))
+    def labels(self, **labels: object) -> _StubCounter._Child:
+        return _StubCounter._Child(self.recorded, labels)
+
+    class _Child:
+        def __init__(self, recorded: list[dict[str, object]], labels: dict[str, object]) -> None:
+            self._recorded: list[dict[str, object]] = recorded
+            self._labels: dict[str, object] = labels
+
+        def inc(self) -> None:
+            self._recorded.append(self._labels)
 
 
 class TestFilterIgnoredMetric:
