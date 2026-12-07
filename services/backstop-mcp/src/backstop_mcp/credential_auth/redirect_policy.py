@@ -6,8 +6,8 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode
 
 # Callback hosts of the hosted MCP clients we support. The Unique chat host is not here: it
-# differs per tenant. Sources are in services/backstop-mcp/docs/operator/authentication.md.
-# The backstop chart ships a copy that a test in the service keeps equal.
+# differs per tenant. Sources are in docs/operator/authentication.md.
+# The chart ships a copy in its values.yaml that tests/test_config.py keeps equal.
 DEFAULT_ALLOWED_REDIRECT_HOSTS: tuple[str, ...] = (
     "claude.ai",
     "claude.com",

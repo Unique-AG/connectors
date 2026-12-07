@@ -9,18 +9,18 @@ import pytest
 from cryptography.fernet import Fernet
 from mcp.server.auth.provider import AuthorizationParams, RegistrationError, TokenError
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
-from mcp_credential_auth import (
-    MAX_USERNAME_LENGTH,
-    LoginCsrf,
-    LoginThrottleConfig,
-    count_recent_login_failures,
-)
 from pydantic import AnyUrl
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.requests import Request
 
 from backstop_mcp.backstop_client import BackstopClientFactory, BackstopUnreachableError
+from backstop_mcp.credential_auth import (
+    MAX_USERNAME_LENGTH,
+    LoginCsrf,
+    LoginThrottleConfig,
+    count_recent_login_failures,
+)
 from backstop_mcp.db import AuthorizationCode as AuthorizationCodeRow
 from backstop_mcp.db import BackstopCredential, PendingAuthorization
 from backstop_mcp.db import LoginAttempt as LoginAttemptRow

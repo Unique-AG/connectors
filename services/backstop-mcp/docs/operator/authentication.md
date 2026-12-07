@@ -20,9 +20,9 @@ the encryption key (see [Encryption key](#Encryption-Key)) and a `mcpConfig.app.
 clients and browsers can reach (see [Configuration: Required](./configuration.md#Required)).
 
 Code: [`features/auth/provider.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/auth/provider.py)
-(login form) and the shared
-[`mcp-credential-auth`](https://github.com/Unique-AG/connectors/blob/main/packages/mcp-credential-auth/src/mcp_credential_auth/provider.py)
-package (OAuth endpoints, token storage, throttling, cleanup).
+(login form) and
+[`credential_auth/`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/credential_auth)
+(OAuth endpoints, token storage, throttling, cleanup).
 
 ## What a User Needs
 
@@ -122,7 +122,7 @@ That host is not in the default list. Add it without copying the list:
 are appended to the allowlist in effect. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
 that names only the chat host in `AUTH_ALLOWED_REDIRECT_HOSTS` drops every client below.
 
-The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `mcp-credential-auth`), and the
+The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `credential_auth/redirect_policy.py`), and the
 backstop chart ships the same list in its `values.yaml`, which a test keeps equal. A client that
 every deployment needs belongs in both. An overlay changes the list for
 one deployment. Helm replaces a list instead of merging it, so the overlay names every host. Setting

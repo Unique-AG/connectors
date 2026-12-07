@@ -146,12 +146,12 @@ run shows all there is to fix. Each failure names the command that fixes it, suc
 is an error annotation on the run, and a lint or type error is an annotation on its line. Each step
 is a plain `uv run` command, so you can also run one alone from the service's folder.
 
-Changes under `packages/mcp-credential-auth` run the same uv formatting, linting, type-checking,
+Changes under `packages/mcp-openapi` run the same uv formatting, linting, type-checking,
 and test sequence in that package. They also add its consuming services to the service matrix.
 Directly changed Python services are included in the same matrix rather than being replaced by
-the shared-package consumers. `packages/mcp-openapi`, `packages/mcp-configs`,
-`packages/mcp-elicitation`, `packages/mcp-observability`, `packages/mcp-architecture` and
-`packages/mcp-auth` work the same way. `packages/mcp-elicitation` and `packages/mcp-auth` also run
+the shared-package consumers. `packages/mcp-configs`, `packages/mcp-elicitation`,
+`packages/mcp-observability`, `packages/mcp-architecture` and `packages/mcp-auth` work the same
+way. `packages/mcp-elicitation` and `packages/mcp-auth` also run
 for a change to `packages/mcp-configs`, which they depend on.
 `packages/mcp-scaffold` also runs for a change to `packages/mcp-configs`,
 `packages/mcp-observability`, `packages/mcp-architecture`, `packages/mcp-openapi` or

@@ -22,18 +22,18 @@ from pydantic import AnyUrl, BaseModel, ConfigDict
 from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mcp_credential_auth.database import read_session, transaction
-from mcp_credential_auth.models import (
+from backstop_mcp.credential_auth.database import read_session, transaction
+from backstop_mcp.credential_auth.models import (
     AuthorizationCode as AuthorizationCodeRow,
 )
-from mcp_credential_auth.models import (
+from backstop_mcp.credential_auth.models import (
     OAuthClient as OAuthClientRow,
 )
-from mcp_credential_auth.models import (
+from backstop_mcp.credential_auth.models import (
     OAuthToken as OAuthTokenRow,
 )
-from mcp_credential_auth.models import PendingAuthorization
-from mcp_credential_auth.redirect_policy import (
+from backstop_mcp.credential_auth.models import PendingAuthorization
+from backstop_mcp.credential_auth.redirect_policy import (
     DEFAULT_ALLOWED_REDIRECT_HOSTS,
     DEFAULT_ALLOWED_REDIRECT_SCHEMES,
     RedirectUriPolicy,

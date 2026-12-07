@@ -5,14 +5,13 @@ into `engine.py` / `models.py`, so a table moving between modules is not a chang
 feature that reads it. Enforced by `tests/test_layering.py`.
 """
 
-from mcp_credential_auth import (
+from backstop_mcp.credential_auth import (
     AuthorizationCode,
     LoginAttempt,
     OAuthClient,
     OAuthToken,
     PendingAuthorization,
 )
-
 from backstop_mcp.db.engine import (
     create_engine,
     create_session_factory,

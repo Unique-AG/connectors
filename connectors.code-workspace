@@ -4,7 +4,6 @@
     { "path": "packages/mcp-architecture" },
     { "path": "packages/mcp-auth" },
     { "path": "packages/mcp-configs" },
-    { "path": "packages/mcp-credential-auth" },
     { "path": "packages/mcp-elicitation" },
     { "path": "packages/mcp-observability" },
     { "path": "packages/mcp-openapi" },

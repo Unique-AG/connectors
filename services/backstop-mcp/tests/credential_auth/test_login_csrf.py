@@ -1,7 +1,7 @@
 from starlette.requests import Request
 from starlette.responses import Response
 
-from mcp_credential_auth import LoginCsrf
+from backstop_mcp.credential_auth import LoginCsrf
 
 
 def _request(cookie_name: str, token: str) -> Request:

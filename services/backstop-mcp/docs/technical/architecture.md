@@ -234,9 +234,8 @@ PostgreSQL holds only authentication state:
 - `backstop_credentials`: one row per Backstop username, with the Fernet-encrypted credential and the
   system-user record captured at login.
 - `mcp_auth_*`: OAuth clients, pending authorizations, authorization codes, hashed tokens, login
-  attempts. These tables come from the shared
-  [`mcp-credential-auth`](https://github.com/Unique-AG/connectors/tree/main/packages/mcp-credential-auth)
-  package.
+  attempts. These tables are defined in
+  [`credential_auth/models.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/credential_auth/models.py).
 
 Every request with a bearer token reads the token table, which is why `/ready` depends on the
 database. Schema changes are Alembic migrations in

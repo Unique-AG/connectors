@@ -6,10 +6,6 @@ from typing import cast
 
 import pytest
 import yaml
-from mcp_credential_auth.redirect_policy import (
-    DEFAULT_ALLOWED_REDIRECT_HOSTS,
-    DEFAULT_ALLOWED_REDIRECT_SCHEMES,
-)
 from pydantic import ValidationError
 
 from backstop_mcp.config import (
@@ -21,6 +17,10 @@ from backstop_mcp.config import (
     DatabaseConfig,
     EncryptionConfig,
     normalize_asyncpg_url,
+)
+from backstop_mcp.credential_auth import (
+    DEFAULT_ALLOWED_REDIRECT_HOSTS,
+    DEFAULT_ALLOWED_REDIRECT_SCHEMES,
 )
 
 

@@ -7,8 +7,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from mcp_credential_auth.database import read_session, transaction
-from mcp_credential_auth.models import LoginAttempt
+from backstop_mcp.credential_auth.database import read_session, transaction
+from backstop_mcp.credential_auth.models import LoginAttempt
 
 logger = logging.getLogger(__name__)
 

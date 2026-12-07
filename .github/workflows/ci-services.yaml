@@ -12,7 +12,6 @@ on:
       - "!packages/mcp-architecture/**"
       - "!packages/mcp-auth/**"
       - "!packages/mcp-configs/**"
-      - "!packages/mcp-credential-auth/**"
       - "!packages/mcp-elicitation/**"
       - "!packages/mcp-observability/**"
       - "!packages/mcp-openapi/**"
@@ -65,7 +64,6 @@ jobs:
               - '!packages/mcp-architecture/**'
               - '!packages/mcp-auth/**'
               - '!packages/mcp-configs/**'
-              - '!packages/mcp-credential-auth/**'
               - '!packages/mcp-elicitation/**'
               - '!packages/mcp-observability/**'
               - '!packages/mcp-openapi/**'
