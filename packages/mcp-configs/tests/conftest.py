@@ -13,6 +13,7 @@ _READ_PREFIXES = (
     "MCP_",
     "LOG",
     "LIBRARY_LOG_LEVELS",
+    "UNSAFE_LIBRARY_LOG_LEVELS",
     "ERROR_DETAILS_POLICY",
     "HOST",
     "PORT",

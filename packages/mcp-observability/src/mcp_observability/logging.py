@@ -6,6 +6,8 @@ import logging
 import re
 import sys
 import traceback
+from collections.abc import Callable
+from collections.abc import Iterable
 from collections.abc import Sequence
 from functools import partial
 from types import TracebackType
@@ -25,14 +27,20 @@ from mcp_observability.redaction import SecretRedactor
 from mcp_observability.redaction import failed_line
 from mcp_observability.stacktrace import scrub_stacktrace
 
-# httpx and httpx2 log every request URL, query string included, at INFO. sse-starlette logs each
-# outbound event body, which is the tool result, at DEBUG.
-_DEFAULT_LIBRARY_LOG_LEVELS: dict[str, LogLevel] = {
-    "httpx": LogLevel.WARNING,
-    "httpx2": LogLevel.WARNING,
-    "httpcore": LogLevel.WARNING,
-    "sse_starlette": LogLevel.INFO,
-}
+# Below WARNING these write payloads: sse-starlette each event body, which is the tool result,
+# hpack each HTTP/2 header, httpx, httpx2 and httpcore each request URL with its query string, and
+# Azure's logging policy each request's URL and headers. Their child loggers, such as
+# `sse_starlette.sse`, are the ones that write, so the floor covers them too.
+_PAYLOAD_LOGGERS = (
+    "azure.core.pipeline.policies.http_logging_policy",
+    "hpack",
+    "httpcore",
+    "httpx",
+    "httpx2",
+    "sse_starlette",
+)
+_PAYLOAD_FLOOR = LogLevel.WARNING
+_log = logging.getLogger("mcp_observability")
 
 _ACCESS_PATH = re.compile(
     r'(?:^|[\s"])(?:GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)\s+([^?\s"]+)', re.IGNORECASE
@@ -67,8 +75,10 @@ def configure_logging(
     The secrets and patterns of `redaction` are replaced with `[Redacted]` in every line.
 
     `own_loggers` (the MCP's package, such as `("backstop_mcp",)`) and this package log at
-    `LOG_LEVEL`; a library at its `LIBRARY_LOG_LEVELS` entry, else its default, else INFO. The app
-    must run uvicorn with `log_config=None`, or uvicorn puts its own lines on plain-text handlers.
+    `LOG_LEVEL`; a library at its `LIBRARY_LOG_LEVELS` entry, else INFO. A logger that writes
+    payloads stays at WARNING or higher unless `UNSAFE_LIBRARY_LOG_LEVELS` names it, and a library
+    line below INFO keeps its template but not its values. The app must run uvicorn with
+    `log_config=None`, or uvicorn puts its own lines on plain-text handlers.
     """
     root = logging.getLogger()
     root.setLevel(logging.INFO)
@@ -89,8 +99,10 @@ def configure_logging(
     _reclaim("fastmcp")
     for name in (*own_loggers, "mcp_observability"):
         logging.getLogger(name).setLevel(settings.log_level)
-    for name, level in {**_DEFAULT_LIBRARY_LOG_LEVELS, **settings.library_log_levels}.items():
-        logging.getLogger(name).setLevel(level)
+    _set_library_levels(settings)
+    _LibraryValuesBelowInfo.install(
+        keep=(*own_loggers, "mcp_observability", *settings.unsafe_library_log_levels)
+    )
 
     # Python warnings otherwise reach stderr as plain text the log pipeline cannot parse.
     logging.captureWarnings(True)
@@ -197,6 +209,66 @@ def _reclaim(name: str) -> None:
         reclaimed.removeHandler(handler)
     reclaimed.propagate = True
     reclaimed.setLevel(logging.NOTSET)
+
+
+def _set_library_levels(settings: LoggingSettings) -> None:
+    # A child an earlier call set, such as `sse_starlette.sse`, would otherwise keep its level.
+    for name in [
+        name for name in logging.root.manager.loggerDict if _under(name, _PAYLOAD_LOGGERS)
+    ]:
+        logging.getLogger(name).setLevel(logging.NOTSET)
+    for name in _PAYLOAD_LOGGERS:
+        logging.getLogger(name).setLevel(_PAYLOAD_FLOOR)
+    for name, level in settings.library_log_levels.items():
+        held = _under(name, _PAYLOAD_LOGGERS) and _level(level) < _level(_PAYLOAD_FLOOR)
+        logging.getLogger(name).setLevel(_PAYLOAD_FLOOR if held else level)
+        if held:
+            _log.warning(
+                "Kept a payload logger at WARNING: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower",
+                extra={"library_logger": name, "requested_level": level},
+            )
+    for name, level in settings.unsafe_library_log_levels.items():
+        logging.getLogger(name).setLevel(level)
+        _log.warning(
+            "Set a library logger from UNSAFE_LIBRARY_LOG_LEVELS: its lines may hold payloads",
+            extra={"library_logger": name, "level": level},
+        )
+
+
+class _LibraryValuesBelowInfo:
+    """A record factory that drops the arguments of a library's record below INFO, so the line
+    keeps its template, such as `chunk: %s`, but not the payload that filled it. It runs before any
+    handler, so no handler, filter or formatter ever sees the values."""
+
+    def __init__(self, build: Callable[..., logging.LogRecord], keep: tuple[str, ...]) -> None:
+        self._build: Callable[..., logging.LogRecord] = build
+        self._keep: tuple[str, ...] = keep
+
+    @classmethod
+    def install(cls, keep: tuple[str, ...]) -> None:
+        """Wraps the factory found, unless it is one of ours, which an earlier call installed."""
+        current = logging.getLogRecordFactory()
+        build = current._build if isinstance(current, cls) else current
+        logging.setLogRecordFactory(cls(build, keep))
+
+    def __call__(self, *args: object, **kwargs: object) -> logging.LogRecord:
+        record = self._build(*args, **kwargs)
+        # `logging.makeLogRecord` builds a record with no level or name, then fills them in.
+        level = cast(int | None, record.levelno)
+        if level is not None and level < logging.INFO and not _under(record.name, self._keep):
+            message = cast(object, record.msg)
+            record.args = None
+            if not isinstance(message, str):
+                record.msg = type(message).__name__
+        return record
+
+
+def _under(name: str, roots: Iterable[str]) -> bool:
+    return any(name == root or name.startswith(f"{root}.") for root in roots)
+
+
+def _level(level: LogLevel) -> int:
+    return logging.getLevelNamesMapping()[level]
 
 
 def add_filter_once(logger_name: str, filter_type: type[logging.Filter]) -> None:

@@ -1,15 +1,22 @@
 import json
 import logging
 import warnings
+from collections.abc import AsyncIterator
 from collections.abc import Iterator
 from typing import cast
 from typing import override
 
+import hpack
 import pydantic
 import pytest
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LoggingSettings
 from mcp_configs import LogLevel
+from sse_starlette import EventSourceResponse
+from starlette.applications import Starlette
+from starlette.requests import Request
+from starlette.routing import Route
+from starlette.testclient import TestClient
 
 from mcp_observability import PinoJsonFormatter
 from mcp_observability import configure_logging
@@ -18,16 +25,18 @@ _CANARY = "zq-canary-value"
 # Under `tests`, the package passed as our own, so a model below counts as one of ours.
 _OWN = ("tests",)
 _log = logging.getLogger("tests.kiosk")
-_TOUCHED = (
-    "tests",
-    "mcp_observability",
+_PAYLOAD_LOGGERS = (
+    "azure.core.pipeline.policies.http_logging_policy",
+    "hpack",
+    "hpack.hpack",
+    "httpcore",
+    "httpcore.http11",
     "httpx",
     "httpx2",
-    "httpcore",
     "sse_starlette",
-    "fastmcp",
-    "lib",
+    "sse_starlette.sse",
 )
+_TOUCHED = ("tests", "mcp_observability", *_PAYLOAD_LOGGERS, "fastmcp", "lib", "lib.part")
 
 
 class Till(pydantic.BaseModel):
@@ -50,8 +59,10 @@ def root_handlers() -> Iterator[None]:
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
     levels = {name: logging.getLogger(name).level for name in _TOUCHED}
+    record_factory = logging.getLogRecordFactory()
     root.handlers = []
     yield
+    logging.setLogRecordFactory(record_factory)
     root.handlers, root.level = handlers, level
     for name, kept in levels.items():
         logging.getLogger(name).setLevel(kept)
@@ -64,11 +75,13 @@ def _configure(
     level: LogLevel = LogLevel.INFO,
     *,
     library_log_levels: dict[str, LogLevel] | None = None,
+    unsafe_library_log_levels: dict[str, LogLevel] | None = None,
     error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT,
 ) -> None:
     settings = LoggingSettings(
         log_level=level,
         library_log_levels=library_log_levels or {},
+        unsafe_library_log_levels=unsafe_library_log_levels or {},
         error_details_policy=error_details_policy,
     )
     configure_logging(settings, own_loggers=_OWN)
@@ -163,27 +176,151 @@ class TestLevels:
 
         assert [line["msg"] for line in logged(capsys)] == ["shown"]
 
-    def test_libraries_that_log_urls_or_payloads_start_quieter(
+    def test_library_log_levels_set_a_library(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _configure(library_log_levels={"lib": LogLevel.ERROR})
+
+        logging.getLogger("lib").warning("hidden")
+        logging.getLogger("lib").error("shown")
+
+        assert [line["msg"] for line in logged(capsys)] == ["shown"]
+
+
+class TestPayloadLoggers:
+    @pytest.mark.parametrize("name", _PAYLOAD_LOGGERS)
+    def test_a_payload_logger_stays_at_warning_at_log_level_debug(self, name: str) -> None:
+        _configure(LogLevel.DEBUG)
+
+        assert logging.getLogger(name).getEffectiveLevel() == logging.WARNING
+
+    @pytest.mark.parametrize("name", ["httpx", "sse_starlette.sse", "hpack.hpack"])
+    def test_library_log_levels_cannot_lower_a_payload_logger_or_its_child(
+        self, capsys: pytest.CaptureFixture[str], name: str
+    ) -> None:
+        _configure(library_log_levels={name: LogLevel.DEBUG})
+
+        logging.getLogger(name).info("GET https://upstream.test/?q=secret")
+
+        (line,) = logged(capsys)
+        assert line["msg"] == (
+            "Kept a payload logger at WARNING: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower"
+        )
+        assert line["library_logger"] == name
+        assert line["requested_level"] == "DEBUG"
+
+    def test_library_log_levels_can_raise_a_payload_logger(
         self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(library_log_levels={"httpx": LogLevel.ERROR})
+
+        logging.getLogger("httpx").warning("hidden")
+        logging.getLogger("httpx").error("shown")
+
+        assert [line["msg"] for line in logged(capsys)] == ["shown"]
+
+    def test_unsafe_library_log_levels_lower_a_payload_logger_and_say_so(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(unsafe_library_log_levels={"sse_starlette": LogLevel.DEBUG})
+
+        logging.getLogger("sse_starlette.sse").debug("chunk: %s", "a tool result")
+
+        warning, chunk = logged(capsys)
+        assert warning["msg"] == (
+            "Set a library logger from UNSAFE_LIBRARY_LOG_LEVELS: its lines may hold payloads"
+        )
+        assert warning["library_logger"] == "sse_starlette"
+        assert chunk["msg"] == "chunk: a tool result"
+
+    def test_configuring_again_puts_an_unsafe_child_back_under_the_floor(self) -> None:
+        _configure(unsafe_library_log_levels={"sse_starlette.sse": LogLevel.DEBUG})
+        _configure(LogLevel.DEBUG)
+
+        assert logging.getLogger("sse_starlette.sse").getEffectiveLevel() == logging.WARNING
+
+    def test_no_sse_event_or_http2_header_reaches_the_log_at_debug(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        tool_result = "honeytoken-tool-result"
+        mailbox = "honeytoken-mailbox@contoso.example"
+        _configure(
+            LogLevel.DEBUG,
+            library_log_levels={"sse_starlette.sse": LogLevel.DEBUG, "hpack.hpack": LogLevel.DEBUG},
+        )
+
+        async def events() -> AsyncIterator[dict[str, str]]:
+            yield {"data": tool_result}
+
+        async def stream(_: Request) -> EventSourceResponse:
+            return EventSourceResponse(events())
+
+        with TestClient(Starlette(routes=[Route("/sse", stream)])) as client:
+            streamed = client.get("/sse").text
+        block = hpack.Encoder().encode([(":path", f"/v1.0/users/{mailbox}/messages")])
+        decoded = hpack.Decoder().decode(block)
+
+        assert tool_result in streamed
+        assert decoded
+        written = capsys.readouterr().err
+        assert tool_result not in written
+        assert mailbox not in written
+
+
+class TestLibraryValuesBelowInfo:
+    def test_a_library_debug_line_keeps_its_template_but_not_its_values(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(library_log_levels={"lib": LogLevel.DEBUG})
+
+        logging.getLogger("lib.part").debug("call_tool %s with %s", "sell", _CANARY)
+
+        (line,) = logged(capsys)
+        assert line["msg"] == "call_tool %s with %s"
+        assert _CANARY not in json.dumps(line)
+
+    def test_a_library_debug_object_keeps_only_its_type(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(library_log_levels={"lib": LogLevel.DEBUG})
+
+        logging.getLogger("lib").debug({"till": _CANARY})
+
+        (line,) = logged(capsys)
+        assert line["msg"] == "dict"
+
+    def test_a_library_info_line_keeps_its_values(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _configure()
+
+        logging.getLogger("lib").info("sold %s", "tea")
+
+        assert [line["msg"] for line in logged(capsys)] == ["sold tea"]
+
+    @pytest.mark.parametrize("name", ["tests.kiosk", "mcp_observability.tool_calls"])
+    def test_an_own_debug_line_keeps_its_values(
+        self, capsys: pytest.CaptureFixture[str], name: str
     ) -> None:
         _configure(LogLevel.DEBUG)
 
-        logging.getLogger("httpx").info("GET https://upstream.test/?q=secret")
-        logging.getLogger("httpx2").info("GET https://upstream.test/?q=secret")
-        logging.getLogger("httpcore").info("connect")
-        logging.getLogger("sse_starlette").debug("event body")
+        logging.getLogger(name).debug("sold %s", "tea")
 
-        assert logged(capsys) == []
+        assert [line["msg"] for line in logged(capsys)] == ["sold tea"]
 
-    def test_library_log_levels_win_over_the_defaults(
+    def test_an_unsafe_library_keeps_its_values_until_configured_again(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        _configure(library_log_levels={"httpx2": LogLevel.INFO, "lib": LogLevel.ERROR})
+        library = logging.getLogger("lib")
+        _configure(unsafe_library_log_levels={"lib": LogLevel.DEBUG})
+        library.debug("sold %s", "tea")
+        _configure(library_log_levels={"lib": LogLevel.DEBUG})
+        library.debug("sold %s", "coffee")
 
-        logging.getLogger("httpx2").info("request")
-        logging.getLogger("lib").warning("hidden")
+        assert [line["msg"] for line in logged(capsys)][1:] == ["sold tea", "sold %s"]
 
-        assert [line["msg"] for line in logged(capsys)] == ["request"]
+    def test_a_record_rebuilt_from_a_dict_still_formats(self) -> None:
+        _configure()
+
+        record = logging.makeLogRecord({"msg": "rebuilt %s", "args": ("value",)})
+
+        assert record.getMessage() == "rebuilt value"
 
 
 class TestOneStream:

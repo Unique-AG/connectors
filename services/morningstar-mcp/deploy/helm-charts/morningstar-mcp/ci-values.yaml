@@ -29,4 +29,4 @@ mcpConfig:
       maxWaitSeconds: 10
   logging:
     libraryLevels:
-      httpx: INFO
+      fastmcp: WARNING
