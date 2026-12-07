@@ -1,7 +1,6 @@
 from typing import override
 
 from fastmcp.server.http import HostOriginGuardMiddleware
-from mcp_configs import LoggingSettings
 from mcp_observability import (
     SecretRedaction,
     configure_observability,
@@ -12,7 +11,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.types import Receive, Scope, Send
 
 from tiingo_mcp.server import create_server
-from tiingo_mcp.settings import Settings
+from tiingo_mcp.settings import LoggingSettings, Settings
 
 OPS_PATHS = frozenset({"/probe", "/health", "/metrics"})
 

@@ -2,6 +2,7 @@ import os
 from enum import StrEnum
 from typing import Annotated, Any, ClassVar, Self
 
+import mcp_configs
 from pydantic import AnyHttpUrl, Field, SecretStr, UrlConstraints, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +31,16 @@ def _default_allowed_origins(data: dict[str, Any]) -> list[AnyHttpUrl]:
     """The MCP Inspector in development, no browser origin otherwise."""
     inspector = [AnyHttpUrl("http://localhost:6274")]
     return inspector if data["python_env"] == _PythonEnv.DEVELOPMENT else []
+
+
+class LoggingSettings(mcp_configs.LoggingSettings):
+    """The shared logging settings, read from the file `Settings` reads, so `LOG_LEVEL` and the
+    rest come from the same place."""
+
+    model_config: ClassVar[SettingsConfigDict] = {
+        **mcp_configs.LoggingSettings.model_config,
+        "env_file": os.getenv("ENV_FILE", ".env"),
+    }
 
 
 class Settings(BaseSettings):
