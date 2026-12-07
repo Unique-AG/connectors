@@ -238,6 +238,11 @@ class TestInText:
             (f"/rates?subscription-key={_HONEYTOKEN}", "/rates?subscription-key=[Redacted]"),
             (f"/rates?key={_HONEYTOKEN}", "/rates?key=[Redacted]"),
             ("/stores?postcode=8001", "/stores?postcode=[Redacted]"),
+            (f"/next?to=%2Fsign-in%3Fstate%3D{_HONEYTOKEN}", "/next?to=[Redacted]"),
+            (
+                f"next=%2Fsign-in%3Fstate%3D{_HONEYTOKEN}%26page%3D2",
+                "next=%2Fsign-in%3Fstate%3D[Redacted]%26page%3D[Redacted]",
+            ),
         ],
     )
     def test_every_value_of_a_url_query_or_fragment_is_redacted_and_its_names_are_kept(
@@ -258,6 +263,8 @@ class TestInText:
             (f"Sent a=1;oauth_verifier={_HONEYTOKEN}", "Sent a=1;oauth_verifier=[Redacted]"),
             (f"Sent a=1;auth_code={_HONEYTOKEN}", "Sent a=1;auth_code=[Redacted]"),
             (f"Sent a=1;api_key={_HONEYTOKEN}", "Sent a=1;api_key=[Redacted]"),
+            (f"Sent a=1;state={_HONEYTOKEN}", "Sent a=1;state=[Redacted]"),
+            ("Sent a=1;estate=north", "Sent a=1;estate=north"),
             ("Sent a=1;postcode=8001", "Sent a=1;postcode=8001"),
             ("Sent a=1;author=Carol", "Sent a=1;author=Carol"),
             ("Sent a=1;authority=login", "Sent a=1;authority=login"),
@@ -269,8 +276,12 @@ class TestInText:
             (f"Sent a=1;subscription-key={_HONEYTOKEN}", "Sent a=1;subscription-key=[Redacted]"),
             (f"Sent a=1;key={_HONEYTOKEN}", "Sent a=1;key=[Redacted]"),
             (f"Sent a=1;token={_HONEYTOKEN};b=2", "Sent a=1;token=[Redacted];b=2"),
-            (f"code={_HONEYTOKEN}&state=s-1", "code=[Redacted]&state=s-1"),
-            (f"Sent code={_HONEYTOKEN}&state=s-1", "Sent code=[Redacted]&state=s-1"),
+            (
+                f"Sent a=1;token%26suffix={_HONEYTOKEN};b=2",
+                "Sent a=1;token%26suffix=[Redacted];b=2",
+            ),
+            (f"code={_HONEYTOKEN}&state=s-1", "code=[Redacted]&state=[Redacted]"),
+            (f"Sent code={_HONEYTOKEN}&state=s-1", "Sent code=[Redacted]&state=[Redacted]"),
             ("Sent postcode=8001&city=Zurich", "Sent postcode=8001&city=Zurich"),
             ("Upstream exited with code=1", "Upstream exited with code=1"),
             (f'Sent body="code={_HONEYTOKEN}&state=s-1"', 'Sent body="code=[Redacted]&state=s-1"'),

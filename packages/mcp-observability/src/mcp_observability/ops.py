@@ -51,19 +51,6 @@ UNRESOLVED_NAME = "<unknown>"
 _TEMPLATES_KEPT_SECONDS = 300.0
 
 
-def setup_ops(mcp: FastMCP) -> Middleware:
-    """Serve `/probe`, `/health` and `/metrics` from `mcp`, count, time and log every tool,
-    resource and prompt call, and return the HTTP metrics middleware for the app.
-
-    For an MCP not yet on `mount_ops_routes` and the `observability_*_middleware` lists, which do
-    the same in an order the MCP can see. A second call adds neither again, so no call is counted
-    twice."""
-    mount_ops_routes(mcp)
-    if not any(isinstance(middleware, McpCallMetricsMiddleware) for middleware in mcp.middleware):
-        mcp.add_middleware(McpCallMetricsMiddleware())
-    return http_metrics_middleware()
-
-
 def mount_ops_routes(mcp: FastMCP) -> None:
     """Serve `/probe`, `/health` and `/metrics` from `mcp`, once however often it is called."""
     if mcp in _mounted:

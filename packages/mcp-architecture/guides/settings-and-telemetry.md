@@ -43,7 +43,8 @@ function of the MCP's own that only passes the arguments on:
   `mount_ops_routes(mcp)` for `/probe`, `/health` and `/metrics`. Every tool, resource and prompt
   call gets a counter, a duration and a log line. Don't list their pieces one by one, and don't
   set up logging, tracing or metrics any other way, such as with `unique_mcp` or
-  `unique_toolkit.monitoring`.
+  `unique_toolkit.monitoring`: the Observability step of `scripts/check-python-service.sh` fails on
+  it.
 
 A metric of the MCP's own, such as upstream calls by route, is defined in `telemetry/` with
 `mcp_observability.MetricNamespace` and exported from `telemetry/__init__.py`.

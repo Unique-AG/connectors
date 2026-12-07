@@ -20,7 +20,6 @@ from mcp_observability.ops import UNRESOLVED_NAME
 from mcp_observability.ops import McpCallMetricsMiddleware
 from mcp_observability.ops import http_metrics_middleware
 from mcp_observability.ops import mount_ops_routes
-from mcp_observability.ops import setup_ops
 from mcp_observability.rate_limit import RateLimitMiddleware
 from mcp_observability.rate_limit import access_token_subject
 from mcp_observability.redaction import DEFAULT_SECRET_PATTERNS
@@ -74,7 +73,6 @@ __all__ = [
     "observability_http_middleware",
     "observability_mcp_middleware",
     "reset_identifiable_values",
-    "setup_ops",
     "trace_arguments",
     "traced",
     "validate_trace_declarations",

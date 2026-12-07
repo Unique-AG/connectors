@@ -3,11 +3,17 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
-from mcp_configs import RateLimitSettings
+from mcp_configs import LoggingSettings, RateLimitSettings
 from mcp_observability import (
+    McpCallMetricsMiddleware,
     RateLimitMiddleware,
+    RedactToolCallSecretsMiddleware,
+    SecretRedaction,
     ToolCallObservabilityMiddleware,
     access_token_subject,
+    configure_observability,
+    mount_ops_routes,
+    observability_http_middleware,
 )
 from opentelemetry.instrumentation.asgi import OpenTelemetryMiddleware
 from opentelemetry.metrics import NoOpMeterProvider
@@ -15,11 +21,9 @@ from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
-from unique_mcp.monitoring import setup_ops
-from unique_toolkit.monitoring import configure_tracing
 
 from office_365_mcp.auth import build_auth, build_oauth_storage
-from office_365_mcp.cardinality import BoundedNameMiddleware, BoundedRequestMiddleware
+from office_365_mcp.cardinality import BoundedRequestMiddleware
 from office_365_mcp.config import AppConfig, DatabaseConfig, EntraConfig, SurfaceConfig
 from office_365_mcp.graph_client import (
     GRAPH_STATUSES,
@@ -28,12 +32,6 @@ from office_365_mcp.graph_client import (
     start_operation_series,
 )
 from office_365_mcp.graph_operations import GraphOperationMiddleware, start_tool_outcomes
-from office_365_mcp.logging import (
-    HttpRequestIdMiddleware,
-    MessageLogMiddleware,
-    configure_logging,
-)
-from office_365_mcp.metrics import LATENCY_BUCKETS, configure_metrics
 from office_365_mcp.server import (
     SpendAnsweredState,
     admin_consent_url,
@@ -57,6 +55,7 @@ def create_app(
     entra_config: EntraConfig | None = None,
     surface_config: SurfaceConfig | None = None,
     rate_limit: RateLimitSettings | None = None,
+    logging_settings: LoggingSettings | None = None,
 ) -> Starlette:
     """Compose the app. Every long-lived object is built once and injected."""
     config = config or AppConfig()
@@ -64,13 +63,18 @@ def create_app(
     entra_config = entra_config or EntraConfig()  # pyright: ignore[reportCallIssue]
     surface_config = surface_config or SurfaceConfig()
 
-    configure_logging(config)
-    configure_metrics(config)
     # Here rather than in `main.py`: everything below depends on a tracer provider, and tests call
-    # `create_app()` too. The version is passed rather than left to `TracingSettings`, which
-    # otherwise reads the bare `VERSION` env var. `configure_tracing` disables itself when no
-    # `OTEL_*` variable is set, so tests stay untraced.
-    configure_tracing(service_name="office-365-mcp", service_version=config.version)
+    # `create_app()` too. Tracing stays off unless an `OTEL_*` variable turns it on, so tests stay
+    # untraced.
+    configure_observability(
+        service_name="office-365-mcp",
+        service_version=config.version,
+        own_loggers=("office_365_mcp",),
+        logging=logging_settings or LoggingSettings(),
+        redaction=SecretRedaction(
+            secrets=(entra_config.client_secret.get_secret_value(), *database_config.passwords())
+        ),
+    )
 
     # Resolved once: the scopes sign-in asks for and the modules that get registered come from the
     # same resolution, and a permission not requested at sign-in cannot be redeemed by a later call.
@@ -114,28 +118,26 @@ def create_app(
         auth=auth,
         mask_error_details=True,
         request_state_security=request_state_security(),
-        # Earlier in this list is further out: `add_middleware` appends and the chain is built over
-        # `reversed(middleware)`. The first two are ordered for that, not for tidiness.
+        # Earlier in this list is further out. The pieces of `observability_mcp_middleware()`,
+        # placed by hand: the call metrics go inside the advice with the Graph counters, so they
+        # count a failure as it happened, not as the advice words it (`test_error_mapping.py`).
         #
-        # The name one first, because `setup_ops`' metrics middleware labels a Prometheus counter
-        # with the name the *client* sent, before anything has resolved it. See `cardinality.py`.
-        # Then the advice one, so a client reads the polished refusal. The tool-call line logs that
-        # refusal, and the Graph error stays in its cause chain.
+        # Outermost: the caller's access token redacted from every line, and one line per tool
+        # call. Then the advice one, so a client reads the polished refusal. The tool-call line
+        # logs that refusal, and the Graph error stays in its cause chain.
         middleware=[
-            # Outermost FastMCP middleware: logs one line per tool call (start, complete/fail).
+            RedactToolCallSecretsMiddleware(),
             ToolCallObservabilityMiddleware(),
-            BoundedNameMiddleware(),
             GraphAdviceMiddleware(graph_advice(selection)),
             SpendAnsweredState(),
             TraceContextRestoreMiddleware(),
-            # Inside the restore middleware, or its line carries the session task's stale trace.
-            MessageLogMiddleware(),
             *(
                 [RateLimitMiddleware(rate_limit, get_request_key=access_token_subject)]
                 if rate_limit is not None
                 else []
             ),
             GraphOperationMiddleware(),
+            McpCallMetricsMiddleware(),
         ],
         lifespan=lifespan,
     )
@@ -143,9 +145,7 @@ def create_app(
     start_operation_series(selection.tools, statuses=GRAPH_STATUSES)
     start_tool_outcomes(selection.tools)
 
-    # Trap: the histogram is registered once per process and the first middleware to declare it wins
-    # its buckets, so this has to travel on the `setup_ops` call and cannot be corrected later.
-    ops_middleware = setup_ops(mcp, duration_buckets=LATENCY_BUCKETS)
+    mount_ops_routes(mcp)
 
     @mcp.custom_route("/ready", methods=["GET"])
     async def ready(_request: Request) -> JSONResponse:
@@ -175,19 +175,15 @@ def create_app(
     # parented to the request's parent instead of the request. See `tracing.py`.
     return mcp.http_app(
         middleware=[
-            # Outermost, so a request that never reaches the app is still identifiable in the
-            # logs. See `logging.py`.
-            Middleware(HttpRequestIdMiddleware),
-            # Second, so the log line above keeps the path the client really asked for while nothing
-            # below can turn one into a metric label or a span attribute. See `cardinality.py`.
+            # First: the request id, the bearer token redacted from every line, and the HTTP
+            # metrics, so a request that never reaches the app is still identifiable in the logs.
+            *observability_http_middleware(),
+            # Then, so nothing below can turn a client-chosen path into a span name or attribute,
+            # while the lines above keep the path the client really asked for. See `cardinality.py`.
             Middleware(BoundedRequestMiddleware),
-            # A no-op meter provider on purpose: left to the global one that `metrics.py` aims at
-            # the toolkit registry, `/metrics` serves two histograms for one latency,
-            # `http_server_duration_milliseconds` beside unique_toolkit's
-            # `python_http_request_duration_seconds`. Spans are unaffected.
+            # Spans only: the HTTP metrics above already time every request.
             Middleware(OpenTelemetryMiddleware, meter_provider=NoOpMeterProvider()),
             Middleware(TraceContextCaptureMiddleware),
-            ops_middleware,
         ],
         session_idle_timeout=config.session_idle_timeout_seconds,
     )

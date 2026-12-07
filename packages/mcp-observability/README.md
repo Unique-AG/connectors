@@ -103,7 +103,7 @@ Each piece below is exported too, for an MCP that needs them in another order.
     space in a value ends it there. A parameter elsewhere, such as after a `;` or in a form body,
     is redacted when its name holds `token`, `secret`, `password`, `credential`, `assertion`,
     `oauth` or `authorization`, holds `auth` between separators (`auth`, `x_auth`, `auth-code`),
-    is `code`, `login_hint` or `key`, or ends in a credential's key such as `api_key` or
+    is `code`, `state`, `login_hint` or `key`, or ends in a credential's key such as `api_key` or
     `subscription-key` (not `keyword` or `sort_key`). The second layer catches what has an
     innocent name, and this one what has no known value or shape.
   - An `extra` named like a field of the line (`level`, `log_level`, `time`, `msg`, `context`,
@@ -162,19 +162,17 @@ Each piece below is exported too, for an MCP that needs them in another order.
   `Tool call started` and one of `Tool call completed`, `failed` or `cancelled` per call, with the
   values `@trace_arguments` declared, a failure at its level (an exception class can declare one
   with `DeclaresFailureLevel`) and an invalid argument as `failed_fields`. It drops FastMCP's and
-  `setup_ops`'s per-call lines for a tool, which repeat it and can quote the input. Creating it
+  `McpCallMetricsMiddleware`'s per-call lines for a tool, which repeat it and can quote the input. Creating it
   also makes FastMCP's `enduser.id` span attribute the token's `subject`, the value of the log
   line's `subject`, where FastMCP sets the OAuth client id.
-- `setup_ops(mcp)`: for an MCP not on the default setup yet. Serves `/probe`, `/health` and
-  `/metrics` from the server, counts, times and logs every tool, resource and prompt call
-  (`mcp_calls_total`, `mcp_call_duration_seconds`) with `McpCallMetricsMiddleware`, which it adds
-  innermost, and returns the HTTP metrics middleware (`python_http_requests_total`,
-  `python_http_requests_in_progress`, `python_http_request_duration_seconds`) for the app. A
-  second call adds neither the routes nor the call metrics again. The metric names are the ones
-  the dashboards and alerts of every Python service read. The `path` label is the matched route
-  template (`/items/{id}`), or `unmatched` when no route matches, and `method` is `OTHER` for a
-  method the server does not serve, so scanner traffic cannot add series. For the same reason a
-  call's `name` is what it resolved to on the server: the tool or prompt name, else `<unknown>`
+- `McpCallMetricsMiddleware` counts, times and logs every tool, resource and prompt call
+  (`mcp_calls_total`, `mcp_call_duration_seconds`), and `http_metrics_middleware()` every HTTP
+  request (`python_http_requests_total`, `python_http_requests_in_progress`,
+  `python_http_request_duration_seconds`). The metric names are the ones the dashboards and
+  alerts of every Python service read. The `path` label is the matched route template
+  (`/items/{id}`), or `unmatched` when no route matches, and `method` is `OTHER` for a method the
+  server does not serve, so scanner traffic cannot add series. For the same reason a call's
+  `name` is what it resolved to on the server: the tool or prompt name, else `<unknown>`
   (`UNRESOLVED_NAME`). A resource read is labelled by the template it matched, such as
   `kiosk://orders/{order_id}`, else by its URI's scheme, such as `skill://`, and a failed one
   `<unknown>`: never by the URI, which can hold an id or a name, one series each. The templates

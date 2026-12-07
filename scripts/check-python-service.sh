@@ -74,6 +74,13 @@ check "Biome" "Run \`pnpm exec biome check --write .\`." \
 check "Types" "Fix what \`uv run basedpyright\` lists. Never turn a report down." \
   uv run basedpyright
 
+# One way to observe a service: logging, tracing and metrics come from mcp_observability. The
+# memory trimmer in unique_toolkit.monitoring.memory and the OpenTelemetry API stay allowed.
+other_observability='^[[:space:]]*(from|import)[[:space:]]+(unique_mcp\.(logging|monitoring)|unique_toolkit\.monitoring([[:space:]]|\.(tracing|registry|middleware))|opentelemetry\.exporter\.prometheus|opentelemetry\.sdk\.metrics)'
+check "Observability" \
+  "Set up logging, tracing and metrics with mcp_observability (configure_observability, the default middleware lists, MetricNamespace) instead of the import named above." \
+  bash -c "! grep -rnE --include='*.py' '$other_observability' src"
+
 if $mcp; then
   check "Imports" \
     "Move the import named above to the layer or top level ARCHITECTURE.md gives it. Never loosen a contract." \

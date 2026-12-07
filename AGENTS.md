@@ -119,6 +119,20 @@ This applies to internal preconditions, postconditions, and unreachable-state gu
   Claude does not understand the `.agentic/skills` standard
   yet. Once it does, move these skills there and stop installing them into `.claude/skills/`.
 
+## Observability (Python services)
+
+- Every Python service sets up logging, tracing and metrics with `packages/mcp-observability`:
+  `configure_observability` in `main`, `observability_mcp_middleware()` first in
+  `FastMCP(middleware=[...])`, `observability_http_middleware()` first in the HTTP app's
+  middleware, and `mount_ops_routes(mcp)`. Its README is the contract.
+- Use the default lists. Build a list from the exported pieces only when an order of your own is
+  load-bearing, and say why where you build it, as `office-365-mcp`'s `app.py` does.
+- An MCP's own metric is a `MetricNamespace` metric; a duration uses `DURATION_BUCKETS`. Never
+  label a metric with a value the caller or an upstream chooses, such as a URL, an id or a name.
+- Never set up observability another way. The Observability step of
+  `scripts/check-python-service.sh` fails on `unique_mcp.logging`, `unique_mcp.monitoring`,
+  `unique_toolkit.monitoring`'s tracing and registry, and OpenTelemetry's metrics SDK.
+
 ## Formatting
 
 - `ruff` owns `.py`. `biome` owns everything else it can parse, in every service and package,

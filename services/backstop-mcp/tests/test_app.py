@@ -246,7 +246,7 @@ class TestRoutes:
         assert response.json() == {"status": "healthy"}
 
     def test_probe_is_process_up(self, app_client: TestClient) -> None:
-        """`setup_ops` `/probe` is liveness-style; Postgres readiness lives on `/ready`."""
+        """The shared `/probe` is liveness-style; Postgres readiness lives on `/ready`."""
         response = _get(app_client, "/probe")
 
         assert response.status_code == 200

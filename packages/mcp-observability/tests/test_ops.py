@@ -16,14 +16,21 @@ from fastmcp.tools import Tool
 from fastmcp.tools import ToolResult
 from fastmcp.utilities.versions import VersionSpec
 from mcp.shared.exceptions import MCPError
+from starlette.middleware import Middleware
 from starlette.testclient import TestClient
 
-from mcp_observability import REGISTRY
 from mcp_observability import McpCallMetricsMiddleware
 from mcp_observability import MetricNamespace
+from mcp_observability import http_metrics_middleware
 from mcp_observability import metrics_text
 from mcp_observability import mount_ops_routes
-from mcp_observability import setup_ops
+
+
+def instrument(server: FastMCP) -> Middleware:
+    """The routes, the call metrics innermost, and the HTTP metrics middleware for the app."""
+    mount_ops_routes(server)
+    server.add_middleware(McpCallMetricsMiddleware())
+    return http_metrics_middleware()
 
 
 @pytest.fixture
@@ -50,7 +57,7 @@ def server() -> FastMCP:
 
 @pytest.fixture
 def client(server: FastMCP) -> TestClient:
-    middleware = setup_ops(server)
+    middleware = instrument(server)
     return TestClient(server.http_app(transport="streamable-http", middleware=[middleware]))
 
 
@@ -74,7 +81,7 @@ def test_metrics_count_http_requests_but_not_the_ops_routes(client: TestClient) 
 
 
 async def test_every_tool_call_is_counted_with_its_outcome(server: FastMCP) -> None:
-    setup_ops(server)
+    instrument(server)
 
     async with Client(server) as client:
         await client.call_tool("greet", {"name": "Ada"})
@@ -90,7 +97,7 @@ async def test_every_tool_call_is_counted_with_its_outcome(server: FastMCP) -> N
 async def test_a_call_to_a_name_the_server_does_not_have_is_counted_under_one_name(
     server: FastMCP,
 ) -> None:
-    setup_ops(server)
+    instrument(server)
 
     async with Client(server) as client:
         for name in ("aaa1", "aaa2"):
@@ -109,7 +116,7 @@ async def test_a_call_to_a_name_the_server_does_not_have_is_counted_under_one_na
 async def test_a_name_the_server_does_not_have_is_looked_up_only_by_fastmcp(
     server: FastMCP, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    setup_ops(server)
+    instrument(server)
     looked_up: list[str] = []
     get_tool = server.get_tool
 
@@ -133,7 +140,7 @@ async def test_a_resource_read_lists_the_templates_once_for_many_reads(
     def order(order_id: str) -> str:
         return order_id
 
-    setup_ops(server)
+    instrument(server)
     listings: list[None] = []
     list_resource_templates = server.list_resource_templates
 
@@ -195,7 +202,7 @@ class _Relay(McpMiddleware):
 async def test_a_call_that_succeeded_keeps_its_name_when_the_server_cannot_look_it_up(
     server: FastMCP,
 ) -> None:
-    setup_ops(server)
+    instrument(server)
     server.add_middleware(_Relay())
 
     async with Client(server) as client:
@@ -233,7 +240,7 @@ async def test_a_resource_read_is_counted_under_its_template_or_scheme_and_a_fai
     def order(order_id: str) -> str:
         return order_id
 
-    setup_ops(server)
+    instrument(server)
 
     async with Client(server) as client:
         await client.read_resource("kiosk://menu")
@@ -252,7 +259,7 @@ async def test_a_resource_read_is_counted_under_its_template_or_scheme_and_a_fai
 async def test_a_failed_call_is_logged_once_with_its_exception_out_of_the_message(
     server: FastMCP, caplog: pytest.LogCaptureFixture
 ) -> None:
-    setup_ops(server)
+    instrument(server)
 
     with caplog.at_level(logging.INFO):
         async with Client(server) as client:
@@ -270,26 +277,12 @@ async def test_a_failed_call_is_logged_once_with_its_exception_out_of_the_messag
     ]
 
 
-async def test_setting_up_twice_mounts_and_counts_once(server: FastMCP) -> None:
-    setup_ops(server)
-    middleware = setup_ops(server)
+def test_mounting_the_ops_routes_twice_serves_each_once(server: FastMCP) -> None:
     mount_ops_routes(server)
-    before = _tool_calls("greet")
+    mount_ops_routes(server)
 
-    async with Client(server) as client:
-        await client.call_tool("greet", {"name": "Ada"})
-
-    assert _tool_calls("greet") - before == 1
-    assert sum(isinstance(added, McpCallMetricsMiddleware) for added in server.middleware) == 1
-    app = server.http_app(transport="streamable-http", middleware=[middleware])
+    app = server.http_app(transport="streamable-http")
     assert [getattr(route, "path", None) for route in app.routes].count("/probe") == 1
-
-
-def _tool_calls(name: str) -> float:
-    value = REGISTRY.get_sample_value(
-        "mcp_calls_total", {"kind": "tool", "name": name, "status": "ok"}
-    )
-    return value or 0.0
 
 
 def test_a_metric_of_the_mcps_own_is_served_under_its_prefix() -> None:
