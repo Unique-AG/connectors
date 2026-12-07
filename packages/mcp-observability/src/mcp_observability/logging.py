@@ -134,7 +134,7 @@ class PinoJsonFormatter(logging.Formatter):
                 "formatting",
                 error,
                 source=source,
-                original_msg=lambda: self._redactor.redact_text(_record_msg(record)),
+                original_msg=lambda: self._fields.text(_record_msg(record)),
             )
         return self._redactor.redact_line(line, source=source)
 

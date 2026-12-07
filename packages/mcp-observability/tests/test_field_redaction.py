@@ -2,7 +2,9 @@ import json
 import logging
 import re
 from collections.abc import Iterator
+from typing import Never
 from typing import cast
+from typing import override
 
 import pytest
 from mcp_configs import ErrorDetailsPolicy
@@ -321,3 +323,23 @@ class TestKnownSecretsBeforeNames:
         )
 
         assert "MIIBVQIBADAN" not in capsys.readouterr().err
+
+
+class _UnlistableFields(dict[str, str]):
+    """An `extra` value whose `items()` raises, so the line cannot be built at all."""
+
+    @override
+    def items(self) -> Never:
+        raise RuntimeError("cannot list")
+
+
+def test_a_line_that_cannot_be_built_keeps_its_message_redacted_by_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    _configure()
+
+    _log.info(f"Sent credential={_HONEYTOKEN}", extra={"fields": _UnlistableFields(a="1")})
+
+    line = _logged(capsys)
+    assert line["msg"] == "Log line replaced: formatting failed"
+    assert line["original_msg"] == "Sent credential=[Redacted]"
