@@ -27,19 +27,22 @@ from mcp_observability.redaction import SecretRedactor
 from mcp_observability.redaction import failed_line
 from mcp_observability.stacktrace import scrub_stacktrace
 
-# Below WARNING these write payloads: sse-starlette each event body, which is the tool result,
-# hpack each HTTP/2 header, httpx, httpx2 and httpcore each request URL with its query string, and
-# Azure's logging policy each request's URL and headers. Their child loggers, such as
-# `sse_starlette.sse`, are the ones that write, so the floor covers them too.
-_PAYLOAD_LOGGERS = (
-    "azure.core.pipeline.policies.http_logging_policy",
-    "hpack",
-    "httpcore",
-    "httpx",
-    "httpx2",
-    "sse_starlette",
-)
-_PAYLOAD_FLOOR = LogLevel.WARNING
+# The level each logger that writes payloads, and every child logger under it, stays at or above.
+# A child, such as `sse_starlette.sse`, is usually the one that writes. Each floor sits above the
+# level the payload is written at, with headroom for an INFO payload line a new version may add.
+_PAYLOAD_LOGGER_FLOORS: dict[str, LogLevel] = {
+    # DEBUG: each event body, which is the tool result, and each ping.
+    "sse_starlette": LogLevel.WARNING,
+    # DEBUG: each HTTP/2 header it encodes or decodes, the request path included.
+    "hpack": LogLevel.WARNING,
+    # DEBUG: each connection and request trace event.
+    "httpcore": LogLevel.WARNING,
+    # INFO: each request line, with its URL and query string.
+    "httpx": LogLevel.WARNING,
+    "httpx2": LogLevel.WARNING,
+    # INFO, or the level a caller passes as `http_logging_level`: each request URL and header.
+    "azure.core.pipeline.policies.http_logging_policy": LogLevel.WARNING,
+}
 _log = logging.getLogger("mcp_observability")
 
 _ACCESS_PATH = re.compile(
@@ -213,19 +216,19 @@ def _reclaim(name: str) -> None:
 
 def _set_library_levels(settings: LoggingSettings) -> None:
     # A child an earlier call set, such as `sse_starlette.sse`, would otherwise keep its level.
-    for name in [
-        name for name in logging.root.manager.loggerDict if _under(name, _PAYLOAD_LOGGERS)
-    ]:
+    for name in [name for name in logging.root.manager.loggerDict if _floor(name) is not None]:
         logging.getLogger(name).setLevel(logging.NOTSET)
-    for name in _PAYLOAD_LOGGERS:
-        logging.getLogger(name).setLevel(_PAYLOAD_FLOOR)
+    for name, floor in _PAYLOAD_LOGGER_FLOORS.items():
+        logging.getLogger(name).setLevel(floor)
     for name, level in settings.library_log_levels.items():
-        held = _under(name, _PAYLOAD_LOGGERS) and _level(level) < _level(_PAYLOAD_FLOOR)
-        logging.getLogger(name).setLevel(_PAYLOAD_FLOOR if held else level)
-        if held:
+        floor = _floor(name)
+        if floor is None or _level(level) >= _level(floor):
+            logging.getLogger(name).setLevel(level)
+        else:
+            logging.getLogger(name).setLevel(floor)
             _log.warning(
-                "Kept a payload logger at WARNING: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower",
-                extra={"library_logger": name, "requested_level": level},
+                "Kept a payload logger at its floor: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower",
+                extra={"library_logger": name, "requested_level": level, "floor": floor},
             )
     for name, level in settings.unsafe_library_log_levels.items():
         logging.getLogger(name).setLevel(level)
@@ -265,6 +268,13 @@ class _LibraryValuesBelowInfo:
 
 def _under(name: str, roots: Iterable[str]) -> bool:
     return any(name == root or name.startswith(f"{root}.") for root in roots)
+
+
+def _floor(name: str) -> LogLevel | None:
+    """The floor of the payload logger `name` is or is under, if any."""
+    return next(
+        (floor for root, floor in _PAYLOAD_LOGGER_FLOORS.items() if _under(name, (root,))), None
+    )
 
 
 def _level(level: LogLevel) -> int:

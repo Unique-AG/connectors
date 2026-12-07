@@ -202,10 +202,11 @@ class TestPayloadLoggers:
 
         (line,) = logged(capsys)
         assert line["msg"] == (
-            "Kept a payload logger at WARNING: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower"
+            "Kept a payload logger at its floor: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower"
         )
         assert line["library_logger"] == name
         assert line["requested_level"] == "DEBUG"
+        assert line["floor"] == "WARNING"
 
     def test_library_log_levels_can_raise_a_payload_logger(
         self, capsys: pytest.CaptureFixture[str]
