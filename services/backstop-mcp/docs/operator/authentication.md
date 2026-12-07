@@ -21,7 +21,7 @@ clients and browsers can reach (see [Configuration: Required](./configuration.md
 
 Code: [`features/auth/provider.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/auth/provider.py)
 (login form) and
-[`credential_auth/provider.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/credential_auth/provider.py)
+[`credential_auth/`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/credential_auth)
 (OAuth endpoints, token storage, throttling, cleanup).
 
 ## What a User Needs
