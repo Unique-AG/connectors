@@ -10,6 +10,7 @@ from tests.server import Era
 from tests.server import Mailbox
 from tests.server import answering
 from tests.server import build_server
+from tests.server import call_with_form_answer
 from tests.server import form_field
 from tests.server import returned
 
@@ -44,7 +45,7 @@ async def test_an_answer_that_is_not_an_option_leaves_the_choice_to_the_model(er
     handler, _ = answering({"choice": "f9"})
 
     async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
-        result = await client.call_tool("empty_folder", {})
+        result = await call_with_form_answer(client, "empty_folder", {"choice": "f9"}, era=era)
 
     needs_choice = _left_to_the_model(result)
     assert needs_choice["reason"] == "declined"
@@ -104,7 +105,7 @@ async def test_choose_many_refuses_a_pick_outside_the_bounds(era: Era, picked: l
     handler, _ = answering({"choices": picked})
 
     async with Client(build_server(mailbox), mode=era, elicitation_handler=handler) as client:
-        result = await client.call_tool("empty_folders", {})
+        result = await call_with_form_answer(client, "empty_folders", {"choices": picked}, era=era)
 
     assert _left_to_the_model(result)["multiple"] is True
     assert mailbox.deleted == []

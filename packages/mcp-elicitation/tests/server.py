@@ -5,14 +5,19 @@ from collections.abc import Callable
 from typing import Literal
 from typing import cast
 
+from fastmcp import Client
 from fastmcp import Context
 from fastmcp import FastMCP
 from fastmcp.client.client import CallToolResult
+from fastmcp.client.transports import FastMCPTransport
+from fastmcp.exceptions import ToolError
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.memory import MemoryStore
+from mcp.types import CallToolResult as McpCallToolResult
 from mcp.types import ElicitRequestFormParams
 from mcp.types import ElicitResult
 from mcp.types import InputRequiredResult
+from mcp.types import TextContent
 from mcp_configs import ElicitationSettings
 from pydantic import BaseModel
 from pydantic import Field
@@ -140,6 +145,56 @@ def answering(*contents: Content | ElicitResult) -> tuple[Handler, list[ElicitRe
         return ElicitResult(action="accept", content=answer)
 
     return handler, shown
+
+
+async def call_with_form_answer(
+    client: Client[FastMCPTransport],
+    name: str,
+    answer: Content | ElicitResult,
+    *,
+    era: Era,
+) -> CallToolResult:
+    """Call a tool that asks a form, including answers the FastMCP Client would refuse to send.
+
+    From 4.2.6 the Client checks accepted form content against the schema. An out-of-schema
+    answer on the auto era therefore never reaches the server unless it goes as input_responses.
+    """
+    if era != "auto":
+        return await client.call_tool(name, {})
+    asked = await client.session.call_tool(name, {}, allow_input_required=True)
+    assert isinstance(asked, InputRequiredResult)
+    assert asked.input_requests is not None
+    [key] = asked.input_requests
+    response = (
+        answer
+        if isinstance(answer, ElicitResult)
+        else ElicitResult(action="accept", content=answer)
+    )
+    raw = await client.session.call_tool(
+        name,
+        {},
+        input_responses={key: response},
+        request_state=asked.request_state,
+    )
+    assert isinstance(raw, McpCallToolResult)
+    if raw.is_error:
+        message = (
+            raw.content[0].text
+            if raw.content and isinstance(raw.content[0], TextContent)
+            else f"Tool '{name}' returned an error"
+        )
+        raise ToolError(message)
+    raw_structured = cast("object", raw.structured_content)
+    structured: dict[str, object] | None = None
+    if isinstance(raw_structured, dict):
+        typed = cast("dict[object, object]", raw_structured)
+        structured = {str(key): value for key, value in typed.items()}
+    return CallToolResult(
+        content=list(raw.content),
+        structured_content=structured,
+        meta=None,
+        is_error=False,
+    )
 
 
 def returned(result: CallToolResult) -> object:
