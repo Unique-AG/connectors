@@ -73,12 +73,12 @@ main.py ─▶ mcp ─▶ contexts ─▶ upstream ────┐
 | Layer | Owns | May import |
 |---|---|---|
 | `main.py` | Starts telemetry, builds the server, runs it | everything |
-| `mcp/` | The FastMCP server, its HTTP serving and middleware, auth, tools and their inputs and responses | `contexts`, `upstream`, `persistence`, `shared`, `telemetry` |
+| `mcp/` | The FastMCP server, its HTTP serving and middleware (the observability lists first), the `/probe`, `/health` and `/metrics` routes, auth, tools and their inputs and responses | `contexts`, `upstream`, `persistence`, `shared`, `telemetry` |
 | `contexts/` | The domain: one folder per feature, and the modules several features share | `upstream`, `persistence`, `shared`, `telemetry` |
 | `upstream/` | The system the MCP fronts: its client, settings and, for OpenAPI, the spec and generated code | `shared`, `telemetry` |
 | `persistence/` | Storage the MCP owns: Postgres, Redis, a key-value store | `shared`, `telemetry` |
 | `shared/` | What more than one layer uses: `contracts/`, the types two layers agree on without importing each other, and `utils/`, helpers such as a formatter. [`guides/shared.md`](guides/shared.md) says what belongs there | `telemetry` |
-| `telemetry/` | Tracing, logging, metrics and the ops routes | nothing in the package |
+| `telemetry/` | Tracing and logging, set up before anything logs, and the MCP's own metrics | nothing in the package |
 
 `upstream` and `persistence` do not import each other. The package holds these and nothing else:
 a new top-level folder or module, such as `<package>/logic/`, breaks the `layers` contract. An
