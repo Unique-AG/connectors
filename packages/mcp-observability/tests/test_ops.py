@@ -4,6 +4,7 @@ import pytest
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from mcp.shared.exceptions import MCPError
 from starlette.testclient import TestClient
 
 from mcp_observability import REGISTRY
@@ -73,6 +74,46 @@ async def test_every_tool_call_is_counted_with_its_outcome(server: FastMCP) -> N
     assert 'mcp_calls_total{kind="tool",name="greet",status="ok"}' in text
     assert 'mcp_calls_total{kind="tool",name="fail",status="ToolError"}' in text
     assert 'mcp_call_duration_seconds_count{kind="tool",name="greet"}' in text
+
+
+async def test_a_call_to_a_name_the_server_does_not_have_is_counted_under_one_name(
+    server: FastMCP,
+) -> None:
+    setup_ops(server)
+
+    async with Client(server) as client:
+        for name in ("aaa1", "aaa2"):
+            with pytest.raises(ToolError):
+                await client.call_tool(name, {})
+        with pytest.raises(MCPError):
+            await client.get_prompt("missing-prompt")
+
+    text = metrics_text().decode()
+    assert 'mcp_calls_total{kind="tool",name="<unknown>",status="NotFoundError"} 2.0' in text
+    assert 'mcp_calls_total{kind="prompt",name="<unknown>"' in text
+    assert "aaa1" not in text
+    assert "missing-prompt" not in text
+
+
+async def test_a_resource_read_is_counted_under_its_uri_or_its_template(server: FastMCP) -> None:
+    @server.resource("kiosk://menu")
+    def menu() -> str:
+        return "tea"
+
+    @server.resource("kiosk://orders/{order_id}")
+    def order(order_id: str) -> str:
+        return order_id
+
+    setup_ops(server)
+
+    async with Client(server) as client:
+        await client.read_resource("kiosk://menu")
+        await client.read_resource("kiosk://orders/customer-4711")
+
+    text = metrics_text().decode()
+    assert 'mcp_calls_total{kind="resource",name="kiosk://menu",status="ok"}' in text
+    assert 'mcp_calls_total{kind="resource",name="kiosk://orders/{order_id}",status="ok"}' in text
+    assert "customer-4711" not in text
 
 
 async def test_a_failed_call_is_logged_once_with_its_exception_out_of_the_message(

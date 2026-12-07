@@ -3,6 +3,9 @@
 import logging
 import time
 import weakref
+from collections.abc import Awaitable
+from collections.abc import Callable
+from functools import partial
 from typing import override
 
 import mcp_types as mt
@@ -19,6 +22,7 @@ from starlette.responses import JSONResponse
 from starlette.responses import PlainTextResponse
 from starlette.responses import Response
 
+from mcp_observability.metrics import DURATION_BUCKETS
 from mcp_observability.metrics import HttpMetricsMiddleware
 from mcp_observability.metrics import MetricNamespace
 from mcp_observability.metrics import metrics_text
@@ -31,9 +35,13 @@ _log = logging.getLogger("mcp_observability")
 _mcp_metrics = MetricNamespace("mcp")
 _calls = _mcp_metrics.counter("calls_total", "MCP calls", ["kind", "name", "status"])
 _call_duration = _mcp_metrics.histogram(
-    "call_duration_seconds", "MCP call duration", ["kind", "name"]
+    "call_duration_seconds", "MCP call duration", ["kind", "name"], buckets=DURATION_BUCKETS
 )
 _mounted: weakref.WeakSet[FastMCP] = weakref.WeakSet()
+# The `name` of a call to something the server does not have. The client chooses the name it
+# sends, so labelling it as sent would let any caller mint a metric series per name. Angle
+# brackets, so no tool or prompt can be called it.
+UNRESOLVED_NAME = "<unknown>"
 
 
 def setup_ops(mcp: FastMCP) -> Middleware:
@@ -82,7 +90,8 @@ class McpCallMetricsMiddleware(McpMiddleware):
         context: MiddlewareContext[mt.CallToolRequestParams],
         call_next: CallNext[mt.CallToolRequestParams, ToolResult],
     ) -> ToolResult:
-        return await _measured("tool", context.message.name, context, call_next)
+        name = await _resolved(context, partial(_tool_name, context.message.name))
+        return await _measured("tool", name, context, call_next)
 
     @override
     async def on_read_resource(
@@ -90,7 +99,8 @@ class McpCallMetricsMiddleware(McpMiddleware):
         context: MiddlewareContext[mt.ReadResourceRequestParams],
         call_next: CallNext[mt.ReadResourceRequestParams, ResourceResult],
     ) -> ResourceResult:
-        return await _measured("resource", str(context.message.uri), context, call_next)
+        name = await _resolved(context, partial(_resource_name, str(context.message.uri)))
+        return await _measured("resource", name, context, call_next)
 
     @override
     async def on_get_prompt(
@@ -98,7 +108,46 @@ class McpCallMetricsMiddleware(McpMiddleware):
         context: MiddlewareContext[mt.GetPromptRequestParams],
         call_next: CallNext[mt.GetPromptRequestParams, PromptResult],
     ) -> PromptResult:
-        return await _measured("prompt", context.message.name, context, call_next)
+        name = await _resolved(context, partial(_prompt_name, context.message.name))
+        return await _measured("prompt", name, context, call_next)
+
+
+async def _resolved[T](
+    context: MiddlewareContext[T], lookup: Callable[[FastMCP], Awaitable[str | None]]
+) -> str:
+    """The name the call resolves to on the server, or `UNRESOLVED_NAME`. Never raises: a label
+    must not fail the call it labels."""
+    server = context.fastmcp_context.fastmcp if context.fastmcp_context is not None else None
+    if server is None:
+        return UNRESOLVED_NAME
+    try:
+        return await lookup(server) or UNRESOLVED_NAME
+    except Exception as error:  # noqa: BLE001 - the call goes on whatever the lookup raised
+        _log.warning("MCP call metric name lookup failed", exc_info=error)
+        return UNRESOLVED_NAME
+
+
+async def _tool_name(name: str, server: FastMCP) -> str | None:
+    return name if await server.get_tool(name) is not None else None
+
+
+async def _prompt_name(name: str, server: FastMCP) -> str | None:
+    return name if await server.get_prompt(name) is not None else None
+
+
+async def _resource_name(uri: str, server: FastMCP) -> str | None:
+    """A static resource by its URI, a templated one by its template: the concrete URI of a
+    template is as many series as there are arguments, and can quote what the caller asked for."""
+    if any(str(resource.uri) == uri for resource in await server.list_resources()):
+        return uri
+    return next(
+        (
+            template.uri_template
+            for template in await server.list_resource_templates()
+            if template.matches(uri) is not None
+        ),
+        None,
+    )
 
 
 async def _measured[T, R](

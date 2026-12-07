@@ -11,10 +11,12 @@ from mcp_observability.identifiable_value import identifiable_value
 from mcp_observability.identifiable_value import reset_identifiable_values
 from mcp_observability.logging import PinoJsonFormatter
 from mcp_observability.logging import configure_logging
+from mcp_observability.metrics import DURATION_BUCKETS
 from mcp_observability.metrics import REGISTRY
 from mcp_observability.metrics import MetricNamespace
 from mcp_observability.metrics import metrics_text
 from mcp_observability.ops import OPS_PATHS
+from mcp_observability.ops import UNRESOLVED_NAME
 from mcp_observability.ops import McpCallMetricsMiddleware
 from mcp_observability.ops import http_metrics_middleware
 from mcp_observability.ops import mount_ops_routes
@@ -38,9 +40,11 @@ from mcp_observability.tracing import configure_tracing
 
 __all__ = [
     "DEFAULT_SECRET_PATTERNS",
+    "DURATION_BUCKETS",
     "FAILED_FIELDS_SHOWN",
     "OPS_PATHS",
     "REGISTRY",
+    "UNRESOLVED_NAME",
     "DeclaresFailureLevel",
     "McpCallMetricsMiddleware",
     "MetricNamespace",
