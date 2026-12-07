@@ -1,9 +1,15 @@
 import logging
+from typing import override
 
+import mcp.types as mt
 import pytest
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.server.middleware import CallNext
+from fastmcp.server.middleware import Middleware as McpMiddleware
+from fastmcp.server.middleware import MiddlewareContext
+from fastmcp.tools import ToolResult
 from mcp.shared.exceptions import MCPError
 from starlette.testclient import TestClient
 
@@ -93,6 +99,33 @@ async def test_a_call_to_a_name_the_server_does_not_have_is_counted_under_one_na
     assert 'mcp_calls_total{kind="prompt",name="<unknown>"' in text
     assert "aaa1" not in text
     assert "missing-prompt" not in text
+
+
+class _Relay(McpMiddleware):
+    """Serves `relayed` without the server listing it, like a proxy whose tools only resolve
+    for the caller a later middleware signs in."""
+
+    @override
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[mt.CallToolRequestParams],
+        call_next: CallNext[mt.CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        if context.message.name == "relayed":
+            return ToolResult(content="relayed")
+        return await call_next(context)
+
+
+async def test_a_call_that_succeeded_keeps_its_name_when_the_server_cannot_look_it_up(
+    server: FastMCP,
+) -> None:
+    setup_ops(server)
+    server.add_middleware(_Relay())
+
+    async with Client(server) as client:
+        await client.call_tool("relayed", {})
+
+    assert 'mcp_calls_total{kind="tool",name="relayed",status="ok"}' in metrics_text().decode()
 
 
 async def test_a_resource_read_is_counted_under_its_template_or_scheme_and_a_failed_one_unknown(

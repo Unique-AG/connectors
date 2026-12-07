@@ -93,8 +93,11 @@ class McpCallMetricsMiddleware(McpMiddleware):
         context: MiddlewareContext[mt.CallToolRequestParams],
         call_next: CallNext[mt.CallToolRequestParams, ToolResult],
     ) -> ToolResult:
-        name = await _resolved(context, partial(_tool_name, context.message.name))
-        return await _measured("tool", name, context, call_next)
+        name = context.message.name
+        failed = partial(_resolved, context, partial(_tool_name, name))
+        return await _measured(
+            "tool", context, call_next, served=partial(_named, name), failed=failed
+        )
 
     @override
     async def on_read_resource(
@@ -103,7 +106,8 @@ class McpCallMetricsMiddleware(McpMiddleware):
         call_next: CallNext[mt.ReadResourceRequestParams, ResourceResult],
     ) -> ResourceResult:
         served = partial(_served_resource_name, context, str(context.message.uri))
-        return await _measured("resource", UNRESOLVED_NAME, context, call_next, served_name=served)
+        failed = partial(_named, UNRESOLVED_NAME)
+        return await _measured("resource", context, call_next, served=served, failed=failed)
 
     @override
     async def on_get_prompt(
@@ -111,15 +115,24 @@ class McpCallMetricsMiddleware(McpMiddleware):
         context: MiddlewareContext[mt.GetPromptRequestParams],
         call_next: CallNext[mt.GetPromptRequestParams, PromptResult],
     ) -> PromptResult:
-        name = await _resolved(context, partial(_prompt_name, context.message.name))
-        return await _measured("prompt", name, context, call_next)
+        name = context.message.name
+        failed = partial(_resolved, context, partial(_prompt_name, name))
+        return await _measured(
+            "prompt", context, call_next, served=partial(_named, name), failed=failed
+        )
+
+
+async def _named(name: str) -> str:
+    return name
 
 
 async def _resolved[T](
     context: MiddlewareContext[T], lookup: Callable[[FastMCP], Awaitable[str | None]]
 ) -> str:
-    """The name the call resolves to on the server, or `UNRESOLVED_NAME`. Never raises: a label
-    must not fail the call it labels."""
+    """The name a failed call resolves to on the server, or `UNRESOLVED_NAME`. Looked up only
+    when the call failed: one that succeeded was served, so its name is one the server has, while
+    a failed one can name anything the caller sent. Never raises: a label must not fail the call
+    it labels."""
     server = context.fastmcp_context.fastmcp if context.fastmcp_context is not None else None
     if server is None:
         return UNRESOLVED_NAME
@@ -160,12 +173,13 @@ async def _served_resource_name[T](context: MiddlewareContext[T], uri: str) -> s
 
 async def _measured[T, R](
     kind: str,
-    name: str,
     context: MiddlewareContext[T],
     call_next: CallNext[T, R],
     *,
-    served_name: Callable[[], Awaitable[str]] | None = None,
+    served: Callable[[], Awaitable[str]],
+    failed: Callable[[], Awaitable[str]],
 ) -> R:
+    """Times and counts the call under the name `served` or `failed` gives, after it finished."""
     start = time.perf_counter()
     failure: Exception | None = None
     try:
@@ -175,8 +189,7 @@ async def _measured[T, R](
         raise
     finally:
         elapsed = time.perf_counter() - start
-        if failure is None and served_name is not None:
-            name = await served_name()
+        name = await (served() if failure is None else failed())
         status = "ok" if failure is None else type(failure).__name__
         _call_duration.labels(kind=kind, name=name).observe(elapsed)
         _calls.labels(kind=kind, name=name, status=status).inc()
