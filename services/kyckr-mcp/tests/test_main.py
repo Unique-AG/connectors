@@ -10,6 +10,7 @@ from mcp_observability import RateLimitMiddleware
 from mcp_observability import RedactRequestSecretsMiddleware
 from mcp_observability import RedactToolCallSecretsMiddleware
 from mcp_observability import RequestIdMiddleware
+from mcp_observability import TraceContextMiddleware
 import pytest
 from starlette.middleware import Middleware
 
@@ -159,7 +160,8 @@ def test_redacts_the_callers_token_around_every_request_and_tool_call(served: Ru
 
     ((mcp, options),) = served
     http_middleware = cast(list[Middleware], options["middleware"])
-    assert [entry.cls for entry in http_middleware[:2]] == [
+    assert [entry.cls for entry in http_middleware[:3]] == [
+        TraceContextMiddleware,
         RequestIdMiddleware,
         RedactRequestSecretsMiddleware,
     ]
