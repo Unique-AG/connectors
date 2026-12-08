@@ -219,7 +219,7 @@ sequenceDiagram
                 MSGraph->>TeamsMCP: Full message (body, attachments, ...)
                 Note over TeamsMCP: On any failure (403 / 404 / 429 / parse):<br/>return the row without content (no error)
             else no addressable id
-                Note over TeamsMCP: Skip the call; return the row without content
+                Note over TeamsMCP: Skip the call and return the row without content
             end
         end
     and Name each distinct container, at most once
