@@ -44,6 +44,7 @@ _TOUCHED = (
     "fastmcp",
     "lib",
     "lib.part",
+    "azure",
 )
 
 
@@ -250,6 +251,23 @@ class TestPayloadLoggers:
         (line,) = logged(capsys)
         assert line["context"] == "mcp_observability.settings"
         assert line["library_logger"] == "httpx"
+
+    def test_unsafe_library_log_levels_open_the_payload_loggers_under_a_parent(self) -> None:
+        _configure(unsafe_library_log_levels={"azure": LogLevel.DEBUG})
+
+        payload_logger = logging.getLogger("azure.core.pipeline.policies.http_logging_policy")
+        assert payload_logger.getEffectiveLevel() == logging.DEBUG
+
+    def test_a_payload_logger_named_itself_keeps_its_own_level_under_an_unsafe_parent(
+        self,
+    ) -> None:
+        _configure(
+            library_log_levels={"azure.core.pipeline.policies.http_logging_policy": LogLevel.ERROR},
+            unsafe_library_log_levels={"azure": LogLevel.DEBUG},
+        )
+
+        payload_logger = logging.getLogger("azure.core.pipeline.policies.http_logging_policy")
+        assert payload_logger.getEffectiveLevel() == logging.ERROR
 
     def test_configuring_again_puts_an_unsafe_child_back_under_the_floor(self) -> None:
         _configure(unsafe_library_log_levels={"sse_starlette.sse": LogLevel.DEBUG})

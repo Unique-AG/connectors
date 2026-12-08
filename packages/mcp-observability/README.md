@@ -20,12 +20,15 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     string) and `azure.core.pipeline.policies.http_logging_policy` (request URLs and headers).
     `LIBRARY_LOG_LEVELS` can raise them, not lower them: an entry below WARNING is held there, and
     a warning line names it.
-  - A library line below INFO keeps its template but not its values: `chunk: %s` is written as
-    is, and a message that is an object is written as its type name. `own_loggers` and this
-    package keep theirs.
+  - A library line below INFO logged %-style keeps its template but not its values: `chunk: %s`
+    is written as is, and a message that is an object is written as its type name. `own_loggers`
+    and this package keep theirs. This covers only %-style arguments: an f-string message and
+    `extra` fields still reach the line, so the floors are what keep payloads out.
   - `UNSAFE_LIBRARY_LOG_LEVELS`, the same JSON shape, is for emergencies where nothing else helps.
     It is the only way to set a payload logger below WARNING, and the loggers it names keep their
-    values below INFO, so their lines hold tool results, headers and URLs. No chart has a value of
+    values below INFO, so their lines hold tool results, headers and URLs. Naming a parent opens
+    the payload loggers under it too: `{"azure": "DEBUG"}` reaches
+    `azure.core.pipeline.policies.http_logging_policy`, unless either setting names that logger. No chart has a value of
     its own for it: set it in the chart's generic `env` map, in the deployment's values, and remove
     it once done. Each entry is logged at WARNING when the service starts, whatever `LOG_LEVEL` is.
   - A line logged with an exception names it in `error_type`. Below ERROR its stack is dropped; at

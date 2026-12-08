@@ -217,6 +217,8 @@ def _reclaim(name: str) -> None:
 
 
 def _set_library_levels(settings: LoggingSettings) -> None:
+    """Sets the library levels of `settings`. A second call resets only the payload loggers and
+    their children: any other logger an earlier call named and this one does not keeps its level."""
     # A child an earlier call set, such as `sse_starlette.sse`, would otherwise keep its level.
     for name in [name for name in logging.root.manager.loggerDict if _floor(name) is not None]:
         logging.getLogger(name).setLevel(logging.NOTSET)
@@ -232,8 +234,14 @@ def _set_library_levels(settings: LoggingSettings) -> None:
                 "Kept a payload logger at its floor: only UNSAFE_LIBRARY_LOG_LEVELS sets it lower",
                 extra={"library_logger": name, "requested_level": level, "floor": floor},
             )
+    named = settings.library_log_levels.keys() | settings.unsafe_library_log_levels.keys()
     for name, level in settings.unsafe_library_log_levels.items():
         logging.getLogger(name).setLevel(level)
+        # A payload logger under `name` keeps its own floor otherwise, so `{"azure": "DEBUG"}`
+        # would not reach `azure.core.pipeline.policies.http_logging_policy`.
+        for root in _PAYLOAD_LOGGER_FLOORS:
+            if root != name and root not in named and _under(root, (name,)):
+                logging.getLogger(root).setLevel(logging.NOTSET)
         _settings_log.warning(
             "Set a library logger from UNSAFE_LIBRARY_LOG_LEVELS: its lines may hold payloads",
             extra={"library_logger": name, "library_level": level},
@@ -241,9 +249,11 @@ def _set_library_levels(settings: LoggingSettings) -> None:
 
 
 class _LibraryValuesBelowInfo:
-    """A record factory that drops the arguments of a library's record below INFO, so the line
-    keeps its template, such as `chunk: %s`, but not the payload that filled it. It runs before any
-    handler, so no handler, filter or formatter ever sees the values."""
+    """A record factory that drops the arguments of a library's record below INFO, so a %-style
+    call such as `chunk: %s` keeps its template but not the payload that filled it. It runs before
+    any handler, so no handler, filter or formatter ever sees those values. It covers only %-style
+    arguments: an f-string has the payload in its message already, and `extra` is copied onto the
+    record after the factory runs, so both still reach the line. The floors keep payloads out."""
 
     def __init__(self, build: Callable[..., logging.LogRecord], keep: tuple[str, ...]) -> None:
         self._build: Callable[..., logging.LogRecord] = build
