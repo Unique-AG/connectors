@@ -1,14 +1,14 @@
 # mcp-scaffold-commit: f07e25a209f4, timestamp: 2026-11-09T11:34:03+00:00
 [project]
 name = "polixis-mcp"
-version = "0.0.1"
+version = "0.0.2"
 description = "Looks up organizations and people in Polixis corporate data: search, corporate profiles with their related parties, relationship graphs, top-down ownership and ultimate beneficial owners, and sanctions and PEP flags."
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
     "alembic==1.20.1",
     "asyncpg==0.32.0",
-    "fastmcp==4.2.6",
+    "fastmcp==4.2.7",
     "httpx2==2.18.0",
     "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",

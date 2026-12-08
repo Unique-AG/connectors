@@ -1,5 +1,27 @@
 # Changelog
 
+## [3.2.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.1.0...confluence-connector@3.2.0) (2026-12-08)
+
+
+### Features
+
+* **confluence-connector:** rebuild Grafana dashboard around sync health ([#1622](https://github.com/Unique-AG/connectors/issues/1622)) ([ece21d8](https://github.com/Unique-AG/connectors/commit/ece21d858d0039143de9e0c697d5272b98647515))
+
+
+### Bug Fixes
+
+* **confluence-connector,ci:** count failed syncs and items, and alert on them ([#1621](https://github.com/Unique-AG/connectors/issues/1621)) ([b19c72f](https://github.com/Unique-AG/connectors/commit/b19c72fb15928981a23e36a67cf306c8d97e7920))
+* **confluence-connector:** point Unique API error alert at emitted metrics ([#1620](https://github.com/Unique-AG/connectors/issues/1620)) ([56ebf68](https://github.com/Unique-AG/connectors/commit/56ebf68a3dd91833c7c124b708dd1350a1a9429e))
+
+
+### Dependencies
+
+* **deps:** bump azurerm from 5.13.0 to 5.14.0 ([#1719](https://github.com/Unique-AG/connectors/issues/1719)) ([66e2f41](https://github.com/Unique-AG/connectors/commit/66e2f41280a3f3b1c491119fc3436689cc53abca))
+* **deps:** bump azurerm from 5.14.0 to 5.15.0 ([#1927](https://github.com/Unique-AG/connectors/issues/1927)) ([aa6838e](https://github.com/Unique-AG/connectors/commit/aa6838ee2abd419d48e77e13647ecd38409e35c8))
+* **deps:** bump azurerm from 5.15.0 to 5.16.0 ([#2123](https://github.com/Unique-AG/connectors/issues/2123)) ([d58c576](https://github.com/Unique-AG/connectors/commit/d58c576c497703061cd1015361bd76a498f179f3))
+* **deps:** bump node from 26.13.1-trixie@e18c3ccdf7d7 to 26.13.1-trixie@f8e5d4bb28fa ([#1960](https://github.com/Unique-AG/connectors/issues/1960)) ([e21ada2](https://github.com/Unique-AG/connectors/commit/e21ada2cab541f754755298b08f8025674dfb90e))
+* **deps:** bump node from 26.13.1-trixie@f8e5d4bb28fa to 26.14.0-trixie@7cac8c49096b ([#2149](https://github.com/Unique-AG/connectors/issues/2149)) ([70ead78](https://github.com/Unique-AG/connectors/commit/70ead78b7971e1071baf7d8f247bca8f85dc9a80))
+
 ## [3.1.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.0.4...confluence-connector@3.1.0) (2026-11-12)
 
 
