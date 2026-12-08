@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.0.3](https://github.com/Unique-AG/connectors/compare/polixis-mcp@0.0.2...polixis-mcp@0.0.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **main:** hold payload loggers at WARNING in mcp_observability, child loggers included (UN-30889) ([#2138](https://github.com/Unique-AG/connectors/issues/2138)) ([682812f](https://github.com/Unique-AG/connectors/commit/682812f999bd999c9f9efa9cdd10462d70cea7bd))
+* **services,mcp-scaffold:** turn off the FastMCP update check in every MCP chart ([#2168](https://github.com/Unique-AG/connectors/issues/2168)) ([aa802bf](https://github.com/Unique-AG/connectors/commit/aa802bf65d39a9b5e8348198d8babf855b6bf7df))
+
 ## [0.0.2](https://github.com/Unique-AG/connectors/compare/polixis-mcp@0.0.1...polixis-mcp@0.0.2) (2026-12-08)
 
 
