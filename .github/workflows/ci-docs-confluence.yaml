@@ -36,7 +36,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          files=$(gh pr view "$PR_NUMBER" --json files -q '.files[].path')
+          files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" -q '.[].filename')
           all=$(ls -d services/*/docs docs/recordings-and-transcripts)
           if grep -qE '^(scripts/check-confluence-page-ids\.py|\.github/workflows/(_template|ci)-docs-confluence\.yaml)$' <<< "$files"; then
             paths="$all"
