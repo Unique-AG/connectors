@@ -25,7 +25,7 @@ dependencies = [
     "unique-mcp==2026.48.1",
     "unique-sdk==2026.48.1",
     "unique-toolkit[monitoring,otel]==2026.48.1",
-    "uvicorn[standard]==0.54.0",
+    "uvicorn[standard]==0.55.0",
 ]
 
 [project.scripts]
