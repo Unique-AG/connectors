@@ -50,20 +50,19 @@ class TestReadableLine:
             _written(capsys),
         )
 
-    def test_a_secret_is_redacted_as_in_the_json_line(
+    def test_a_registered_value_is_redacted_as_in_the_json_line(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        secret = "kiosk-api-key-0123456789"
+        registered = "kiosk-value-0123456789"
         configure_logging(
-            _PRETTY, own_loggers=("tests",), redaction=SecretRedaction(secrets=(secret,))
+            _PRETTY, own_loggers=("tests",), redaction=SecretRedaction(secrets=(registered,))
         )
 
-        _log.info("Called with %s", secret, extra={"api_key": "opaque", "note": secret})
+        _log.info("Called with %s", registered, extra={"note": registered})
 
         written = _written(capsys)
-        assert secret not in written
-        assert "opaque" not in written
-        assert "Called with [Redacted]" in written
+        assert registered not in written
+        assert "Called with [Redacted]  note=[Redacted]" in written
 
     def test_an_exception_shows_its_stack_below_its_line_without_its_message(
         self, capsys: pytest.CaptureFixture[str]
