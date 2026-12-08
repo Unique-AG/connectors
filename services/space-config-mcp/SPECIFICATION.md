@@ -52,6 +52,17 @@ Manage access on the space, and listing MCP servers needs an admin or manager ro
 [`docs/threat-model.md`](docs/threat-model.md#5-where-the-security-boundary-is) lists them and what is
 not yet verified.
 
+**Approval.** A client on the `2026-07-28` protocol or later is asked to approve, before anything is
+written, the changes that widen what the agent may do, change who has access, or cannot be undone:
+`add_space_access`, `delete_space_access`, `update_module_config`, `revert_space`,
+`import_space_config`, `delete_snapshots`, `set_side_panel` when the panel would change,
+`update_space` when it sets `explanation` or `mcp_servers`, and `update_conduct_config` when it sets
+`custom_instructions`, `system_prompt_override`, `agent_md_instructions`, `enable_code_execution`,
+`enable_browser_control` or `claude_permission_mode`. The question says what changes and for whom. The
+answer is bound to the tool, the user, the space and every argument. An older client is not asked, and
+the Unique platform's own confirmation applies. [`docs/guardrails.md`](docs/guardrails.md) has the
+table and the flow.
+
 > **Safety guardrail — auto-snapshot before every write.**
 > Every mutating tool (`update_space`, `update_conduct_config`, `update_module_config`,
 > `add_space_access`, `delete_space_access`, `set_side_panel`) automatically captures the current space
@@ -196,9 +207,17 @@ Feature: Manage Conduct harness configuration
   Scenario: Agent adds custom instructions to the system prompt
     Given the space has an existing system prompt setup
     When the agent calls update_conduct_config with custom_instructions="Always reply in German."
-    Then the platform records a pre-update snapshot
+    Then a client on protocol 2026-07-28 or later is asked to approve the change first
+     And once approved, or on a client that cannot be asked, the platform records a pre-update snapshot
      And setup.customInstructions is set to the new value
      And existing setup keys (e.g. enableCodeExecution) are preserved
+
+  Scenario: The user declines a change that widens what the agent may do
+    Given the client is on protocol 2026-07-28 or later
+    When the agent calls update_conduct_config with enable_code_execution=true
+     And the user declines the question
+    Then nothing is written and no snapshot is taken
+     And the agent is told the change was not approved, and not to retry
 ```
 
 ### 4 — Manage access
@@ -324,24 +343,31 @@ Feature: Side panel
 | **Auth** | Zitadel OIDC — authorization code + PKCE S256, public client, dynamic client registration |
 | **Tested client** | Unique AI platform (node-chat SDK `@modelcontextprotocol/sdk` 1.3x, up to `2025-11-25`) |
 | **Tool count** | 26 |
-| **Definition size** | ~38 KB |
+| **Definition size** | ~40 KB |
 
 ### Security model
 
-Space identity is derived from `unique.app/chat/assistant-id` injected by the Unique platform in
-`_meta`. Before any tool proceeds, the server calls `get_space` to verify the space exists under
-the authenticated company (using the company-scoped API key). This guards against a forged
-`_meta` value redirecting a tool at a different space within the same company.
+The caller is the user and company the sign-in token names: its `sub` and resource-owner claims, or
+the identity provider's userinfo when the claims lack them. The request metadata is never used for
+them, because the caller sets it. If it names someone else, the call runs as the token's user and a
+warning is logged. A request with a token never falls back to the `UNIQUE_AUTH_*` development
+identity, and a request with no token is refused when sign-in is configured.
 
-The company boundary is enforced by the API key: `SPACE_CONFIG_MCP_UNIQUE_API_KEY` is scoped to
-one company, so cross-company access is not possible regardless of `_meta` values.
+The space is taken from `unique.app/chat/assistant-id`, which the Unique platform injects into the
+request metadata. Before any tool proceeds, the server calls `get_space` as the token's user to verify
+the space exists and is readable for that user, so a made-up ID reaches nothing.
+
+Every API call is made with the app key as that user, and the API applies that user's own rights. An
+app key can act for any user, so `SPACE_CONFIG_MCP_UNIQUE_API_KEY` is the most valuable secret this
+server holds. [`docs/threat-model.md`](docs/threat-model.md) covers what that implies.
 
 > **High-privilege operations.**
 > `update_conduct_config` accepts `system_prompt_override` and `agent_md_instructions` — fields
 > that fully replace the agent's system prompt or inject AGENT.md content. These are the
-> highest-privilege operations this MCP exposes. The existing gate (JWT + verified space
-> ownership) is the correct authorization boundary today. If Unique adds per-action permission
-> tiers in future, these fields are the first candidates for a MANAGE-level requirement.
+> highest-privilege operations this MCP exposes. The gate is the API's check of the token's user,
+> plus the user's approval, which a client on protocol `2026-07-28` or later is asked for before any
+> of these fields is written. If Unique adds per-action permission tiers in future, these fields are
+> the first candidates for a MANAGE-level requirement.
 >
 > `update_module_config` is an untyped escape hatch that bypasses the validated paths of
 > `update_conduct_config`, `update_translator_config`, and `update_magic_table_config`. Use it
@@ -352,12 +378,12 @@ one company, so cross-company access is not possible regardless of `_meta` value
 
 ## Open questions / potential extensions
 
-- **Ask handshake clients before switching the side panel**: only `2026-07-28` clients are asked
-  today, so this server can stay stateless. A handshake client (the Unique platform's, up to
-  `2025-11-25`) can only be asked mid-call on a stateful transport, which would change every tool's
-  transport and need session affinity across replicas. Until the platform's client speaks
-  `2026-07-28`, its own confirmation for tools without `readOnlyHint` is the check there, and it
-  shows the content ID rather than the file names.
+- **Ask handshake clients before the writes that ask**: only `2026-07-28` clients are asked today,
+  so this server can stay stateless. A handshake client (the Unique platform's, up to `2025-11-25`)
+  can only be asked mid-call on a stateful transport, which would change every tool's transport and
+  need session affinity across replicas. Until the platform's client speaks `2026-07-28`, its own
+  confirmation for tools without `readOnlyHint` is the check there, and it shows the tool's
+  arguments rather than what they mean.
 - **Granular snapshot deletion**: delete a single version rather than all history (depends on KB API support).
 - **Diff view**: show what changed between two snapshots.
 - **Scheduled snapshots**: capture config on a schedule without an agent trigger.

@@ -69,11 +69,13 @@ administrator approves it. The reference for that behaviour is
 
 1. **Sign-in.** Every request needs a valid Zitadel token. Without auth configured the server binds to
    loopback only and refuses to serve beyond it.
-2. **Scope.** The space is fixed by the platform's request metadata. With sign-in configured, it is
-   also checked to exist and be readable for the caller.
+2. **Who and where.** The caller is the user and company the token names. The request metadata is
+   never used for them, so a caller cannot choose to be someone else. The metadata supplies only the
+   space, which is checked to exist and be readable for that user.
 3. **Validation.** Tool arguments are typed. Model IDs are checked against the company's list. A module
    must belong to the space. A side panel file must exist, be HTML and be at most 7 MiB.
-4. **Asking.** Switching the side panel asks the user first, on a client that can be asked. See
+4. **Asking.** The writes that widen what an agent may do, change who has access, or cannot be undone
+   ask the user first, on a client that can be asked. See
    [when the user is asked](docs/guardrails.md#when-the-user-is-asked).
 5. **Snapshot.** Every write but the snapshot tools takes a snapshot of the current configuration first,
    so `revert_space` can undo it. This needs `SPACE_CONFIG_MCP_KB_SCOPE_ID`. Without it the write goes
@@ -86,10 +88,11 @@ administrator approves it. The reference for that behaviour is
 
 | Area | State |
 |---|---|
-| Tools | 26 built and covered by 76 tests |
-| Side panel | Built. Switching asks the user on a `2026-07-28` client. Older clients rely on the platform's confirmation |
+| Tools | 26 built and covered by 168 tests |
+| Caller identity | Taken from the sign-in token, never from the request metadata |
+| Side panel | Built. Switching asks the user on a `2026-07-28` client |
+| Asking the user | Nine tools ask first. Older clients, which include the Unique platform's today, are not asked and rely on the platform's confirmation |
 | Snapshots and revert | Built. The access list is not part of a snapshot, so access changes cannot be reverted |
-| Asking the user | Only `set_side_panel` asks. The other writes rely on the platform's confirmation |
 | Threat model | Written. Its open items are the work still to do: [`docs/threat-model.md`](docs/threat-model.md) |
 
 ## Configuration
@@ -102,8 +105,9 @@ Settings come from `packages/mcp-configs` where they are shared, and are listed 
 | `SPACE_CONFIG_MCP_UNIQUE_API_KEY`, `SPACE_CONFIG_MCP_UNIQUE_APP_ID` | The credentials every API call is made with. Treat the key as a company-wide secret |
 | `SPACE_CONFIG_MCP_KB_SCOPE_ID` | The knowledge base folder snapshots are written to. Unset means no snapshots |
 | `ZITADEL_*`, `UNIQUE_MCP_PUBLIC_BASE_URL` | Sign-in. Required to serve beyond loopback |
-| `ALLOW_EPHEMERAL_OAUTH_STORAGE` | Dev and QA only. Also enables the `UNIQUE_AUTH_*` identity fallback |
-| `ELICITATION_FOR_DATA_MODIFICATION` | `disabled` stops `set_side_panel` from asking |
+| `ALLOW_EPHEMERAL_OAUTH_STORAGE` | Dev and QA only. Also lets the `UNIQUE_AUTH_*` identity stand in for a request that has no token, and never for a signed-in one |
+| `ELICITATION_FOR_DATA_MODIFICATION` | `disabled` stops the tools that change configuration or access from asking |
+| `ELICITATION_FOR_DATA_REMOVAL` | `disabled` stops `delete_space_access` and `delete_snapshots` from asking |
 | `ELICITATION_REQUEST_STATE_KEYS` | Must be shared by every replica, or an answer that reaches another replica fails |
 
 ## Run it
