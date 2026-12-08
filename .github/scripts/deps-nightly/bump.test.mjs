@@ -134,6 +134,16 @@ describe('uvLockArgs', () => {
   });
 });
 
+describe('uvLockArgs with no member behind', () => {
+  it('relocks without an upgrade, so only a stale pin in the lock metadata changes', () => {
+    assert.deepStrictEqual(uvLockArgs([], ['--exclude-newer', '3 days']), [
+      'lock',
+      '--exclude-newer',
+      '3 days',
+    ]);
+  });
+});
+
 describe('renderTitle', () => {
   it('names the package and both versions', () => {
     assert.strictEqual(renderTitle(single, 'deps'), 'build(deps): bump zod from 4.6.5 to 4.6.7');

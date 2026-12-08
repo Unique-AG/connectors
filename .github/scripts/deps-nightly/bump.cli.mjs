@@ -99,7 +99,10 @@ function bumpUv() {
     const behind = entry.members.filter(
       ({ name, to }) => held.has(name) && compareVersions(newestVersion(held.get(name)), to) < 0,
     );
-    if (behind.length === 0) {
+    if (
+      behind.length === 0 &&
+      run('uv', ['lock', '--check'], { cwd: folder, env: sandboxEnv() }).status === 0
+    ) {
       continue;
     }
     runOrThrow('uv', uvLockArgs(behind, cooldownFlag(folder)), { cwd: folder, env: sandboxEnv() });
