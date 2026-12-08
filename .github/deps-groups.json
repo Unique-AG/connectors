@@ -1,7 +1,11 @@
 {
   "cooldownDays": 3,
   "ignore": [
-    { "ecosystem": "npm", "name": "https-proxy-agent", "updateTypes": ["major"], "reason": "Version 8 and later is ESM only. The repo builds with moduleResolution node, so the types do not resolve." }
+    { "ecosystem": "npm", "name": "https-proxy-agent", "updateTypes": ["major"], "reason": "Version 8 and later is ESM only. The repo builds with moduleResolution node, so the types do not resolve." },
+    { "ecosystem": "uv", "name": "tiktoken", "updateTypes": ["major", "minor"], "reason": "unique-sdk requires tiktoken below 0.13. Remove this rule when unique-sdk accepts a newer tiktoken." },
+    { "ecosystem": "uv", "name": "httpx", "updateTypes": ["major", "minor"], "reason": "unique-sdk requires httpx below 0.29. Remove this rule when unique-sdk accepts a newer httpx." },
+    { "ecosystem": "uv", "name": "cachetools", "updateTypes": ["major"], "reason": "unique-toolkit requires cachetools below 6. Remove this rule when unique-toolkit accepts a newer cachetools." },
+    { "ecosystem": "uv", "name": "cryptography", "updateTypes": ["major"], "reason": "msal, which azure-identity needs, requires cryptography below 51. Remove this rule when msal accepts a newer cryptography." }
   ],
   "terraformPlatforms": ["linux_amd64", "linux_arm64", "darwin_arm64"],
   "groups": [
@@ -16,10 +20,14 @@
     { "name": "babel", "ecosystem": "npm", "patterns": ["@babel/*"] },
     { "name": "biome", "ecosystem": "npm", "patterns": ["@biomejs/*"] },
     { "name": "inquirer", "ecosystem": "npm", "patterns": ["@inquirer/*", "mute-stream"] },
+    { "name": "domutils", "ecosystem": "npm", "patterns": ["domutils", "dom-serializer", "entities"] },
+    { "name": "tar-fs", "ecosystem": "npm", "patterns": ["tar-fs", "tar-stream"] },
+    { "name": "bare", "ecosystem": "npm", "patterns": ["bare-*"] },
     { "name": "opentelemetry", "ecosystem": "uv", "patterns": ["opentelemetry-*"] },
     { "name": "unique", "ecosystem": "uv", "patterns": ["unique-*"] },
     { "name": "fastmcp", "ecosystem": "uv", "patterns": ["fastmcp", "fastmcp-slim"] },
     { "name": "microsoft-kiota", "ecosystem": "uv", "patterns": ["microsoft-kiota-*"] },
-    { "name": "pydantic", "ecosystem": "uv", "patterns": ["pydantic", "pydantic-core"] }
+    { "name": "pydantic", "ecosystem": "uv", "patterns": ["pydantic", "pydantic-core"] },
+    { "name": "httpx2", "ecosystem": "uv", "patterns": ["httpx2", "httpcore2"] }
   ]
 }
