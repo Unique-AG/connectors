@@ -11,6 +11,12 @@ env:
   # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
   FASTMCP_CHECK_FOR_UPDATES: "off"
   LOG_LEVEL: info
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   # Bind address inside the pod. Leave this alone in Argo overlays.
   UNIQUE_MCP_LOCAL_BASE_URL: http://0.0.0.0:8000
   # PYTHONMALLOC: malloc # PID-1 glibc allocator; enable with content_tree
@@ -138,6 +144,11 @@ service:
   port: 80
 
 internalServices:
+  dependencies:
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
   dependents:
     ingressGateway:
       name: gateway
