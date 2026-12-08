@@ -166,7 +166,7 @@ async def test_a_template_listing_that_failed_is_not_retried_on_the_next_read(
     def order(order_id: str) -> str:
         return order_id
 
-    setup_ops(server)
+    instrument(server)
     listings: list[None] = []
 
     async def failing_listing(*, run_middleware: bool = True) -> Sequence[ResourceTemplate]:
