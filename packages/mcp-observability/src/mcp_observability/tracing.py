@@ -5,6 +5,8 @@ from typing import override
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import TraceExporter
 from mcp_configs import TracingSettings
+from opentelemetry import context
+from opentelemetry import propagate
 from opentelemetry import trace
 from opentelemetry.baggage.propagation import W3CBaggagePropagator
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
@@ -22,6 +24,11 @@ from opentelemetry.sdk.util import BoundedList
 from opentelemetry.trace import ProxyTracerProvider
 from opentelemetry.trace import Status
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp
+from starlette.types import Receive
+from starlette.types import Scope
+from starlette.types import Send
 
 from mcp_observability.stacktrace import scrub_stacktrace
 
@@ -53,6 +60,30 @@ def configure_tracing(
         provider.add_span_processor(ErrorDetailsRedaction())
         _redacted_providers.add(provider)
     return enabled
+
+
+class TraceContextMiddleware:
+    """ASGI middleware that continues the trace of an HTTP request's `traceparent` and `tracestate`
+    headers, so the spans and log lines of its MCP calls join the caller's trace. FastMCP reads
+    trace context only from a JSON-RPC request's `_meta`. List it first."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app: ASGIApp = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        headers = Headers(scope=scope) if scope["type"] == "http" else None
+        if headers is None or "traceparent" not in headers:
+            await self._app(scope, receive, send)
+            return
+        carrier = {
+            "traceparent": headers["traceparent"],
+            "tracestate": ",".join(headers.getlist("tracestate")),
+        }
+        token = context.attach(propagate.extract(carrier))
+        try:
+            await self._app(scope, receive, send)
+        finally:
+            context.detach(token)
 
 
 class ErrorDetailsRedaction(SpanProcessor):

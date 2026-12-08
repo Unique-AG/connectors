@@ -33,6 +33,7 @@ from mcp_observability.tool_calls import ToolCallObservabilityMiddleware
 from mcp_observability.trace_declarations import trace_arguments
 from mcp_observability.trace_declarations import traced
 from mcp_observability.trace_declarations import validate_trace_declarations
+from mcp_observability.tracing import TraceContextMiddleware
 from mcp_observability.tracing import configure_tracing
 
 __all__ = [
@@ -50,6 +51,7 @@ __all__ = [
     "RequestIdMiddleware",
     "SecretRedaction",
     "ToolCallObservabilityMiddleware",
+    "TraceContextMiddleware",
     "access_token_subject",
     "add_log_secrets",
     "bearer_token",

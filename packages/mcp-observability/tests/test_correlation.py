@@ -300,6 +300,21 @@ class TestBootedServer:
         assert sold["session_id"] == session["mcp-session-id"]
         assert sold["request_id"] == "2"
 
+    async def test_a_tool_call_joins_the_trace_of_the_callers_traceparent(
+        self, served: _Served
+    ) -> None:
+        trace_id = "4bf92f3577b34da6a3ce929d0e0e4736"
+        traceparent = f"00-{trace_id}-00f067aa0ba902b7-01"
+        transport = StreamableHttpTransport(
+            f"{served.url}/mcp", headers={"traceparent": traceparent}
+        )
+        async with Client(transport) as client:
+            _ = await client.call_tool("sell", {"item": "tea"})
+
+        (sold,) = [line for line in served.lines() if line["msg"] == "Sold an item"]
+        assert sold["correlation_id"] == trace_id
+        assert sold["trace_id"] == trace_id
+
     async def test_the_ops_routes_answer_and_a_tool_call_is_counted(self, served: _Served) -> None:
         async with Client(StreamableHttpTransport(f"{served.url}/mcp")) as client:
             _ = await client.call_tool("sell", {"item": "tea"})

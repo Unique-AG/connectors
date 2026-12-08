@@ -32,11 +32,11 @@ mcp.run(
 - `observability_mcp_middleware()`: `RedactToolCallSecretsMiddleware`,
   `ToolCallObservabilityMiddleware` and the call metrics, in that order. List them first, so the
   lines of every middleware after them are redacted and logged against the call.
-- `observability_http_middleware()`: `RequestIdMiddleware`, `RedactRequestSecretsMiddleware` and
-  the HTTP metrics, in that order. List them first. FastMCP's built-in host guard and its auth
+- `observability_http_middleware()`: `TraceContextMiddleware`, `RequestIdMiddleware`,
+  `RedactRequestSecretsMiddleware` and the HTTP metrics, in that order. List them first. FastMCP's built-in host guard and its auth
   middleware still run outside them. A guard of the MCP's own, such as the scaffold's, goes after
   them, so the metrics count the requests it refuses.
-- `mount_ops_routes(mcp)`: `/probe`, `/health` and `/metrics`.
+- `mount_ops_routes(mcp)`: `/probe`, `/health` and `/metrics`. A second call mounts nothing.
 
 Each piece below is exported too, for an MCP that needs them in another order.
 
@@ -127,7 +127,13 @@ Each piece below is exported too, for an MCP that needs them in another order.
     inside an HTTP request `http_request_id`.
 - `RequestIdMiddleware`: the ASGI middleware that sets `http_request_id`, the gateway's
   `x-request-id` cut to 128 characters, else `req-<uuid>`. It is not reset when the request ends,
-  so uvicorn's access line, written after the app returns, carries it too.
+  so uvicorn's access line, written after the app returns, carries it too. That line is written
+  outside any span, so `http_request_id` is what joins it to the other lines of its request: its
+  `correlation_id` is the HTTP request id, not the trace.
+- `TraceContextMiddleware`: the ASGI middleware that continues the trace of a request's
+  `traceparent` and `tracestate` headers, as a gateway sends them, so the spans and lines of its
+  MCP calls join the caller's trace. FastMCP itself reads trace context only from a JSON-RPC
+  request's `_meta`.
 - `configure_identifiable_values(settings, secret=...)` and `identifiable_value(value)`: a login,
   email or search term logged as `hmac-sha256:<hex>` keyed with `secret`, as plain `sha256:<hex>`
   at DEBUG, or as itself with `LOGS_DIAGNOSTICS_DATA_POLICY=disclose`. Derive `secret` from a key
@@ -157,10 +163,11 @@ Each piece below is exported too, for an MCP that needs them in another order.
   `/metrics` from the server, counts, times and logs every tool, resource and prompt call
   (`mcp_calls_total`, `mcp_call_duration_seconds`) with `McpCallMetricsMiddleware`, which it adds
   innermost, and returns the HTTP metrics middleware (`python_http_requests_total`,
-  `python_http_requests_in_progress`, `python_http_request_duration_seconds`) for the app. The
-  metric names are the ones the dashboards and alerts of every Python service read. The `path`
-  label is the matched route template (`/items/{id}`), or `unmatched` when no route matches, so
-  scanner traffic cannot add series.
+  `python_http_requests_in_progress`, `python_http_request_duration_seconds`) for the app. A
+  second call adds neither the routes nor the call metrics again. The metric names are the ones
+  the dashboards and alerts of every Python service read. The `path` label is the matched route
+  template (`/items/{id}`), or `unmatched` when no route matches, so scanner traffic cannot add
+  series.
 - `MetricNamespace(prefix)`: a metric of the MCP's own, named `<prefix>_<name>` and served at
   `/metrics`.
 

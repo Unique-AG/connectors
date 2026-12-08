@@ -17,6 +17,7 @@ from mcp_observability.redaction import RedactRequestSecretsMiddleware
 from mcp_observability.redaction import RedactToolCallSecretsMiddleware
 from mcp_observability.redaction import SecretRedaction
 from mcp_observability.tool_calls import ToolCallObservabilityMiddleware
+from mcp_observability.tracing import TraceContextMiddleware
 from mcp_observability.tracing import configure_tracing
 
 
@@ -52,10 +53,11 @@ def observability_mcp_middleware() -> list[McpMiddleware]:
 
 
 def observability_http_middleware() -> list[Middleware]:
-    """For the HTTP app's `middleware=[*observability_http_middleware(), ...]`, outermost: an id
-    for every request, its bearer token redacted from every line, and the HTTP metrics. Serve the
-    routes with `mount_ops_routes(mcp)`."""
+    """For the HTTP app's `middleware=[*observability_http_middleware(), ...]`, outermost: the
+    caller's trace continued, an id for every request, its bearer token redacted from every line,
+    and the HTTP metrics. Serve the routes with `mount_ops_routes(mcp)`."""
     return [
+        Middleware(TraceContextMiddleware),
         Middleware(RequestIdMiddleware),
         Middleware(RedactRequestSecretsMiddleware),
         http_metrics_middleware(),

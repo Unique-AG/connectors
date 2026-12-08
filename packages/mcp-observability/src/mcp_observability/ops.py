@@ -2,6 +2,7 @@
 
 import logging
 import time
+import weakref
 from typing import override
 
 import mcp_types as mt
@@ -32,6 +33,7 @@ _calls = _mcp_metrics.counter("calls_total", "MCP calls", ["kind", "name", "stat
 _call_duration = _mcp_metrics.histogram(
     "call_duration_seconds", "MCP call duration", ["kind", "name"]
 )
+_mounted: weakref.WeakSet[FastMCP] = weakref.WeakSet()
 
 
 def setup_ops(mcp: FastMCP) -> Middleware:
@@ -39,14 +41,19 @@ def setup_ops(mcp: FastMCP) -> Middleware:
     resource and prompt call, and return the HTTP metrics middleware for the app.
 
     For an MCP not yet on `mount_ops_routes` and the `observability_*_middleware` lists, which do
-    the same in an order the MCP can see."""
+    the same in an order the MCP can see. A second call adds neither again, so no call is counted
+    twice."""
     mount_ops_routes(mcp)
-    mcp.add_middleware(McpCallMetricsMiddleware())
+    if not any(isinstance(middleware, McpCallMetricsMiddleware) for middleware in mcp.middleware):
+        mcp.add_middleware(McpCallMetricsMiddleware())
     return http_metrics_middleware()
 
 
 def mount_ops_routes(mcp: FastMCP) -> None:
-    """Serve `/probe`, `/health` and `/metrics` from `mcp`."""
+    """Serve `/probe`, `/health` and `/metrics` from `mcp`, once however often it is called."""
+    if mcp in _mounted:
+        return
+    _mounted.add(mcp)
     mcp.custom_route("/probe", methods=["GET"])(_probe)
     mcp.custom_route("/health", methods=["GET"])(_health)
     mcp.custom_route("/metrics", methods=["GET"])(_metrics)
