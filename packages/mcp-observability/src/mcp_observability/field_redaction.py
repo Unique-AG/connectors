@@ -276,9 +276,7 @@ def _censor_query_values(text: str) -> str:
     in_urls = _censor_url_queries(
         in_urls, _ENCODED_URL_QUERY, _ENCODED_URL_PARAMETER_SEPARATOR, _ENCODED_URL_EQUALS
     )
-    return _censor_named_query_values(
-        _censor_named_query_values(in_urls, _RAW_QUERY), _ENCODED_QUERY
-    )
+    return _censor_named_query_values(in_urls)
 
 
 def _censor_url_queries(
@@ -300,9 +298,27 @@ def _censored_parameter(parameter: str, equals: re.Pattern[str]) -> str:
     return parameter[: found.end()] + REDACTED
 
 
-def _censor_named_query_values(text: str, syntax: _NamedQuerySyntax) -> str:
+def _censor_named_query_values(text: str) -> str:
+    """Both readings' values are found in the same text and replaced together. Replacing one
+    reading's first could remove the name the other reading needs, as `%26code%3D` inside a raw
+    value."""
+    spans = sorted(
+        [*_named_value_spans(text, _RAW_QUERY), *_named_value_spans(text, _ENCODED_QUERY)]
+    )
     kept: list[str] = []
     copied_up_to = 0
+    for start, end in spans:
+        if end <= copied_up_to:
+            continue
+        if start > copied_up_to or not kept:
+            kept.extend((text[copied_up_to:start], REDACTED))
+        copied_up_to = end
+    kept.append(text[copied_up_to:])
+    return "".join(kept)
+
+
+def _named_value_spans(text: str, syntax: _NamedQuerySyntax) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
     scan_from = 0
     while (found := syntax.names.search(text, scan_from)) is not None:
         value_start = scan_from = found.end()
@@ -315,7 +331,6 @@ def _censor_named_query_values(text: str, syntax: _NamedQuerySyntax) -> str:
             opens_form and not text.startswith("&", value_end.start())
         ):
             continue
-        kept.extend((text[copied_up_to:value_start], REDACTED))
-        copied_up_to = scan_from = value_end.start()
-    kept.append(text[copied_up_to:])
-    return "".join(kept)
+        spans.append((value_start, value_end.start()))
+        scan_from = value_end.start()
+    return spans

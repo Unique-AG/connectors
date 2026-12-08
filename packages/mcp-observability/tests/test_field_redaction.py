@@ -280,11 +280,19 @@ class TestInText:
                 f"Sent a=1;token%26suffix={_HONEYTOKEN};b=2",
                 "Sent a=1;token%26suffix=[Redacted];b=2",
             ),
+            (
+                f"Sent a=1;state=opaque%26code%3Dprefix;{_HONEYTOKEN}",
+                "Sent a=1;state=[Redacted]",
+            ),
+            (f"Sent a;code=ab%26token%3D;{_HONEYTOKEN} end", "Sent a;code=[Redacted] end"),
             (f"code={_HONEYTOKEN}&state=s-1", "code=[Redacted]&state=[Redacted]"),
             (f"Sent code={_HONEYTOKEN}&state=s-1", "Sent code=[Redacted]&state=[Redacted]"),
             ("Sent postcode=8001&city=Zurich", "Sent postcode=8001&city=Zurich"),
             ("Upstream exited with code=1", "Upstream exited with code=1"),
-            (f'Sent body="code={_HONEYTOKEN}&state=s-1"', 'Sent body="code=[Redacted]&state=s-1"'),
+            (
+                f'Sent body="code={_HONEYTOKEN}&state=s-1"',
+                'Sent body="code=[Redacted]&state=[Redacted]"',
+            ),
         ],
     )
     def test_a_parameter_outside_a_url_query_is_redacted_by_its_name(
