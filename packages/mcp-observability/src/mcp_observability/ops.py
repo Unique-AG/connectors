@@ -141,7 +141,12 @@ class McpCallMetricsMiddleware(McpMiddleware):
         kept = self._templates.get(server)
         if kept is not None and now - kept[0] < _TEMPLATES_KEPT_SECONDS:
             return kept[1]
-        templates = await server.list_resource_templates(run_middleware=False)
+        try:
+            templates = await server.list_resource_templates(run_middleware=False)
+        except Exception:
+            # Kept too, or an upstream that fails to list would be asked again on every read.
+            self._templates[server] = (now, ())
+            raise
         self._templates[server] = (now, templates)
         return templates
 

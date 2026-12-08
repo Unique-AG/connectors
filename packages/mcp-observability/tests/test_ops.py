@@ -152,6 +152,31 @@ async def test_a_resource_read_lists_the_templates_once_for_many_reads(
     assert 'mcp_calls_total{kind="resource",name="kiosk://orders/{order_id}",status="ok"}' in text
 
 
+async def test_a_template_listing_that_failed_is_not_retried_on_the_next_read(
+    server: FastMCP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @server.resource("stall://orders/{order_id}")
+    def order(order_id: str) -> str:
+        return order_id
+
+    setup_ops(server)
+    listings: list[None] = []
+
+    async def failing_listing(*, run_middleware: bool = True) -> Sequence[ResourceTemplate]:
+        del run_middleware
+        listings.append(None)
+        raise RuntimeError("upstream down")
+
+    monkeypatch.setattr(server, "list_resource_templates", failing_listing)
+
+    async with Client(server) as client:
+        for order_id in ("o-4", "o-5"):
+            await client.read_resource(f"stall://orders/{order_id}")
+
+    assert len(listings) == 1
+    assert 'mcp_calls_total{kind="resource",name="stall://",status="ok"}' in metrics_text().decode()
+
+
 class _Relay(McpMiddleware):
     """Serves `relayed` without the server listing it, like a proxy whose tools only resolve
     for the caller a later middleware signs in."""
