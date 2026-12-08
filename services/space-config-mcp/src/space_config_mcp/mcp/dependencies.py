@@ -1,4 +1,4 @@
-from collections.abc import Callable
+from collections.abc import Mapping
 import logging
 import os
 from typing import cast
@@ -7,34 +7,20 @@ from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
+from fastmcp.server.dependencies import get_access_token
+import httpx
 from mcp_configs import ElicitationSettings
+from unique_mcp.meta.keys import MetaKeys
+from unique_mcp.unique_injectors import get_request_meta
+from unique_mcp.unique_injectors import get_unique_userinfo
 
 from space_config_mcp.persistence import Persistence
 from space_config_mcp.upstream import Upstream
 
 _LOG = logging.getLogger(__name__)
 
-_get_request_meta: Callable[[], dict[str, object] | None] | None = None
-_user_id_key: str | None = None
-_company_id_key: str | None = None
-_assistant_id_key: str | None = None
-
-try:
-    from unique_mcp.meta.keys import MetaKeys as _MetaKeys
-    from unique_mcp.unique_injectors import get_request_meta as _get_request_meta_impl
-
-    _get_request_meta = _get_request_meta_impl
-    _user_id_key = _MetaKeys.USER_ID
-    _company_id_key = _MetaKeys.COMPANY_ID
-    _assistant_id_key = _MetaKeys.ASSISTANT_ID
-    _LOG.info(
-        "auth: _meta injector available — user_id_key=%r company_id_key=%r assistant_id_key=%r",
-        _user_id_key,
-        _company_id_key,
-        _assistant_id_key,
-    )
-except ImportError:
-    _LOG.warning("auth: unique_mcp not installed — _meta injection unavailable")
+_CLAIM_USER_ID = "sub"
+_CLAIM_COMPANY_ID = "urn:zitadel:iam:user:resourceowner:id"
 
 
 def get_upstream(ctx: Context = CurrentContext()) -> Upstream:
@@ -50,65 +36,77 @@ def get_elicitation(ctx: Context = CurrentContext()) -> ElicitationSettings:
 
 
 def _auth_configured() -> bool:
-    """True when Zitadel OIDC is configured — _meta values are then verified by the auth layer."""
+    """True when Zitadel sign-in is configured, so a request without a token is not expected."""
     return bool(os.environ.get("ZITADEL_BASE_URL"))
 
 
+def _dev_fallback_allowed() -> bool:
+    return os.environ.get("ALLOW_EPHEMERAL_OAUTH_STORAGE", "").lower() == "true"
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
 async def get_caller() -> tuple[str, str]:
-    """Resolve (user_id, company_id) for the current request.
+    """Resolve `(user_id, company_id)` for the current request.
 
-    Priority:
-    1. ``_meta`` keys injected by the Unique platform per tool call.
-       When Zitadel is configured the auth layer already verified the token;
-       without it the values are trusted as-is (dev / platform-registered mode).
-    2. ``UNIQUE_AUTH_USER_ID`` / ``UNIQUE_AUTH_COMPANY_ID`` env vars (pure local dev).
+    A signed-in request is the user and company its token names. The request metadata is never
+    used for them, because the caller sets it, and every API call is made as the user returned
+    here. Without a token, which only happens on loopback during local development, the metadata
+    and then `UNIQUE_AUTH_USER_ID` / `UNIQUE_AUTH_COMPANY_ID` stand in.
     """
-    auth_configured = _auth_configured()
-    _LOG.info(
-        "get_caller: auth_configured=%s meta_injector=%s user_id_key=%r company_id_key=%r",
-        auth_configured,
-        _get_request_meta is not None,
-        _user_id_key,
-        _company_id_key,
-    )
+    token = get_access_token()
+    if token is not None:
+        return await _caller_named_by(token.claims)
+    if _auth_configured():
+        raise ToolError("Sign-in is required.")
+    return _caller_without_sign_in()
 
-    if _get_request_meta is not None and _user_id_key is not None and _company_id_key is not None:
-        meta = _get_request_meta()
-        _LOG.info(
-            "get_caller: _meta present=%s keys=%s",
-            meta is not None,
-            sorted(meta.keys()) if meta is not None else [],
+
+async def _caller_named_by(claims: Mapping[str, object]) -> tuple[str, str]:
+    user_id = _text(claims.get(_CLAIM_USER_ID))
+    company_id = _text(claims.get(_CLAIM_COMPANY_ID))
+    named = (user_id, company_id) if user_id and company_id else await _named_by_userinfo()
+    if named is None:
+        raise ToolError("Cannot tell who is calling from the sign-in token.")
+    _warn_if_metadata_names_someone_else(named)
+    return named
+
+
+async def _named_by_userinfo() -> tuple[str, str] | None:
+    try:
+        info = await get_unique_userinfo()
+    except httpx.HTTPError, ValueError:
+        _LOG.warning("Could not read the signed-in user from the identity provider", exc_info=True)
+        return None
+    return (info.user_id, info.company_id) if info is not None else None
+
+
+def _warn_if_metadata_names_someone_else(named: tuple[str, str]) -> None:
+    meta = get_request_meta() or {}
+    claimed = (_text(meta.get(MetaKeys.USER_ID)), _text(meta.get(MetaKeys.COMPANY_ID)))
+    if any(value is not None and value != own for value, own in zip(claimed, named, strict=True)):
+        _LOG.warning(
+            "Request metadata names a different user or company than the sign-in token. "
+            "The token's is used"
         )
-        if meta is not None:
-            uid = meta.get(_user_id_key)
-            cid = meta.get(_company_id_key)
-            if uid and isinstance(uid, str) and cid and isinstance(cid, str):
-                _LOG.info("get_caller: resolved via _meta (auth_configured=%s)", auth_configured)
-                return uid, cid
-            _LOG.warning(
-                "get_caller: _meta present but user_id/company_id keys missing or wrong type "
-                "(uid=%r cid=%r); falling back to env vars",
-                type(uid).__name__,
-                type(cid).__name__,
-            )
 
-    allow_ephemeral = os.environ.get("ALLOW_EPHEMERAL_OAUTH_STORAGE", "").lower() == "true"
-    _LOG.info("get_caller: ALLOW_EPHEMERAL_OAUTH_STORAGE=%s", allow_ephemeral)
-    if allow_ephemeral:
-        uid = os.environ.get("UNIQUE_AUTH_USER_ID")
-        cid = os.environ.get("UNIQUE_AUTH_COMPANY_ID")
-        _LOG.info("get_caller: env vars uid_set=%s cid_set=%s", uid is not None, cid is not None)
-        if uid and cid:
-            _LOG.info("get_caller: resolved via env vars")
-            return uid, cid
 
-    ephemeral = os.environ.get("ALLOW_EPHEMERAL_OAUTH_STORAGE", "unset")
+def _caller_without_sign_in() -> tuple[str, str]:
+    meta = get_request_meta() or {}
+    user_id = _text(meta.get(MetaKeys.USER_ID))
+    company_id = _text(meta.get(MetaKeys.COMPANY_ID))
+    if user_id and company_id:
+        return user_id, company_id
+    if _dev_fallback_allowed():
+        user_id = os.environ.get("UNIQUE_AUTH_USER_ID")
+        company_id = os.environ.get("UNIQUE_AUTH_COMPANY_ID")
+        if user_id and company_id:
+            return user_id, company_id
     raise ToolError(
-        "Cannot resolve caller identity. "
-        f"auth_configured={auth_configured}, "
-        f"meta_injector={'available' if _get_request_meta is not None else 'missing'}, "
-        f"ALLOW_EPHEMERAL_OAUTH_STORAGE={ephemeral!r}. "
-        "Set UNIQUE_AUTH_USER_ID / UNIQUE_AUTH_COMPANY_ID or register via Zitadel."
+        "Cannot resolve caller identity. Set UNIQUE_AUTH_USER_ID and UNIQUE_AUTH_COMPANY_ID "
+        "with ALLOW_EPHEMERAL_OAUTH_STORAGE=true, or sign in."
     )
 
 
@@ -116,46 +114,29 @@ async def get_space_id(
     caller: tuple[str, str] = Depends(get_caller),
     upstream: Upstream = Depends(get_upstream),
 ) -> str:
-    """Resolve the calling space's assistant ID from request meta.
+    """Resolve the calling space's assistant ID from request metadata.
 
-    The Unique platform injects the assistant ID into every tool call's ``_meta``.
-    When Zitadel is configured the space is verified against the authenticated company.
-    Without Zitadel the value is trusted as-is (dev / platform-registered mode).
-    Falls back to ``UNIQUE_AUTH_ASSISTANT_ID`` when _meta has no assistant ID.
+    The Unique platform injects the assistant ID into every tool call's metadata. For a signed-in
+    request the space is then checked to exist and be readable for the user the token names, so a
+    made-up ID reaches nothing. Without sign-in, `UNIQUE_AUTH_ASSISTANT_ID` stands in when the
+    metadata has none.
     """
-    auth_configured = _auth_configured()
-
-    if _get_request_meta is not None and _assistant_id_key is not None:
-        meta = _get_request_meta()
-        if meta is not None:
-            aid = meta.get(_assistant_id_key)
-            _LOG.info(
-                "get_space_id: _meta assistant_id present=%s auth_configured=%s",
-                bool(aid),
-                auth_configured,
-            )
-            if aid and isinstance(aid, str):
-                if auth_configured:
-                    user_id, company_id = caller
-                    try:
-                        await upstream.get_space(user_id, company_id, aid)
-                    except Exception as exc:
-                        raise ToolError("Space not found or not accessible.") from exc
-                _LOG.info("get_space_id: resolved via _meta: %s", aid)
-                return aid
-
-    allow_ephemeral = os.environ.get("ALLOW_EPHEMERAL_OAUTH_STORAGE", "").lower() == "true"
-    if allow_ephemeral:
-        aid = os.environ.get("UNIQUE_AUTH_ASSISTANT_ID")
-        if aid:
-            _LOG.info("get_space_id: resolved via env var: %s", aid)
-            return aid
-
-    ephemeral = os.environ.get("ALLOW_EPHEMERAL_OAUTH_STORAGE", "unset")
+    signed_in = get_access_token() is not None or _auth_configured()
+    meta = get_request_meta() or {}
+    space_id = _text(meta.get(MetaKeys.ASSISTANT_ID))
+    if space_id is not None:
+        if signed_in:
+            user_id, company_id = caller
+            try:
+                await upstream.get_space(user_id, company_id, space_id)
+            except Exception as exc:
+                raise ToolError("Space not found or not accessible.") from exc
+        return space_id
+    if not signed_in and _dev_fallback_allowed():
+        fallback = os.environ.get("UNIQUE_AUTH_ASSISTANT_ID")
+        if fallback:
+            return fallback
     raise ToolError(
-        "Cannot resolve space ID. "
-        f"auth_configured={auth_configured}, "
-        f"meta_injector={'available' if _get_request_meta is not None else 'missing'}, "
-        f"ALLOW_EPHEMERAL_OAUTH_STORAGE={ephemeral!r}. "
-        "Set UNIQUE_AUTH_ASSISTANT_ID or register via Zitadel."
+        "Cannot resolve space ID. The platform sends it with every tool call. For local "
+        "development set UNIQUE_AUTH_ASSISTANT_ID with ALLOW_EPHEMERAL_OAUTH_STORAGE=true."
     )
