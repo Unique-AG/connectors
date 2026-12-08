@@ -89,6 +89,17 @@ class TestReadableLine:
         assert line.endswith(r"Looked up a\nb  order_id=7\x1b[2J")
         assert _ANSI not in line
 
+    def test_a_field_name_with_control_characters_is_shown_escaped(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        terminal = _configure_on_terminal(monkeypatch)
+
+        _log.info("Looked up", extra={"a\nb\x1b[2J": "7"})
+
+        (line,) = terminal.getvalue().splitlines()
+        assert line.endswith(r"Looked up  a\nb\x1b[2J=7")
+        assert _ANSI not in line
+
     @pytest.mark.parametrize("unprintable", ["\x9b", "\u202e", "\u2028"])
     def test_a_character_that_does_not_print_is_shown_escaped(
         self, monkeypatch: pytest.MonkeyPatch, unprintable: str

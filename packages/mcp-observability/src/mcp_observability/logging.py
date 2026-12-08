@@ -217,7 +217,8 @@ class ReadableFormatter(PinoJsonFormatter):
         time = datetime.fromtimestamp(cast(int, fields["time"]) / 1000).strftime("%H:%M:%S.%f")
         level = str(fields["log_level"])
         rest = "  ".join(
-            f"{key}={_visible(value if isinstance(value, str) else json.dumps(value, default=str))}"
+            f"{_visible(key)}="
+            f"{_visible(value if isinstance(value, str) else json.dumps(value, default=str))}"
             for key, value in fields.items()
             if key not in _READABLE_OWN
         )
