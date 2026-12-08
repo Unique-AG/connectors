@@ -134,6 +134,22 @@ class TestInText:
                 f'Upstream said {{\\"x-api-key\\": \\"{_HONEYTOKEN}\\"}}',
                 'Upstream said {\\"x-api-key\\": \\"[Redacted]\\"}',
             ),
+            (
+                f'Upstream said {{"secret": {{"a": "{_HONEYTOKEN}", "b": "}}"}}, "id": 7}}',
+                'Upstream said {"secret": [Redacted], "id": 7}',
+            ),
+            (
+                f'Upstream said {{"tokens": ["{_HONEYTOKEN}", "{_HONEYTOKEN}"]}}',
+                'Upstream said {"tokens": [Redacted]}',
+            ),
+            (
+                f'Upstream said {{\\"secret\\": {{\\"a\\": \\"{_HONEYTOKEN}\\"}}}}',
+                'Upstream said {\\"secret\\": [Redacted]}',
+            ),
+            (
+                f'Upstream said {{"secret": [{{"a": "{_HONEYTOKEN}"',
+                'Upstream said {"secret": [Redacted]',
+            ),
         ],
     )
     def test_the_value_of_a_sensitive_key_in_the_message_is_redacted(
@@ -175,28 +191,24 @@ class TestInText:
         [
             (
                 f"/callback?code={_HONEYTOKEN}&state=s-1",
-                "/callback?code=[Redacted]&state=s-1",
-            ),
-            (
-                f"/authorize?login_hint={_HONEYTOKEN}&prompt=none",
-                "/authorize?login_hint=[Redacted]&prompt=none",
-            ),
-            (
-                f"/token?client_assertion={_HONEYTOKEN}",
-                "/token?client_assertion=[Redacted]",
+                "/callback?code=[Redacted]&state=[Redacted]",
             ),
             (
                 f"/next%3Fcode%3D{_HONEYTOKEN}%26state%3Ds-1",
-                "/next%3Fcode%3D[Redacted]%26state%3Ds-1",
+                "/next%3Fcode%3D[Redacted]%26state%3D[Redacted]",
             ),
-            (f"/rates?subscription-key={_HONEYTOKEN}", "/rates?subscription-key=[Redacted]"),
-            (f"/rates?api_key={_HONEYTOKEN}&page=2", "/rates?api_key=[Redacted]&page=2"),
-            (f"/rates?key={_HONEYTOKEN}", "/rates?key=[Redacted]"),
-            ("/stores?postcode=8001", "/stores?postcode=8001"),
-            ("/search?keyword=report&sort_key=date", "/search?keyword=report&sort_key=date"),
+            (
+                f"/files?sig={_HONEYTOKEN}&s=2&jwt=3",
+                "/files?sig=[Redacted]&s=[Redacted]&jwt=[Redacted]",
+            ),
+            (
+                f"/done#access_token={_HONEYTOKEN}&state=s-1",
+                "/done#access_token=[Redacted]&state=[Redacted]",
+            ),
+            ("/search?q=&page=2", "/search?q=&page=[Redacted]"),
         ],
     )
-    def test_the_value_of_a_sensitive_query_parameter_is_redacted(
+    def test_every_value_of_a_url_query_or_fragment_is_redacted_and_its_names_are_kept(
         self, capsys: pytest.CaptureFixture[str], url: str, expected: str
     ) -> None:
         _configure()
@@ -206,6 +218,28 @@ class TestInText:
         line = _logged(capsys)
         assert line["msg"] == f"Served {expected}"
         assert line["path"] == expected
+
+    @pytest.mark.parametrize(
+        ("text", "expected"),
+        [
+            (f"Sent a=1;code={_HONEYTOKEN}", "Sent a=1;code=[Redacted]"),
+            (f"Sent a=1;oauth_verifier={_HONEYTOKEN}", "Sent a=1;oauth_verifier=[Redacted]"),
+            (f"Sent a=1;auth_code={_HONEYTOKEN}", "Sent a=1;auth_code=[Redacted]"),
+            (f"Sent a=1;api_key={_HONEYTOKEN}", "Sent a=1;api_key=[Redacted]"),
+            ("Sent a=1;postcode=8001", "Sent a=1;postcode=8001"),
+            ("Sent a=1;author=Carol", "Sent a=1;author=Carol"),
+            ("Sent a=1;authority=login", "Sent a=1;authority=login"),
+            ("Sent a=1;keyword=report", "Sent a=1;keyword=report"),
+        ],
+    )
+    def test_a_parameter_outside_a_url_query_is_redacted_by_its_name(
+        self, capsys: pytest.CaptureFixture[str], text: str, expected: str
+    ) -> None:
+        _configure()
+
+        _log.info(text)
+
+        assert _logged(capsys)["msg"] == expected
 
     def test_a_sensitive_key_in_the_disclosed_error_is_redacted(
         self, capsys: pytest.CaptureFixture[str]

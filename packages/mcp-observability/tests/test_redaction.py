@@ -122,10 +122,10 @@ class TestKnownSecrets:
     ) -> None:
         _configure(("pa ss/word!*~(1)",))
 
-        _log.info("GET /token?secret=%s&x=1", encoded)
+        _log.info("GET /token/%s/x", encoded)
 
         (line,) = logged(capsys)
-        assert line["msg"] == "GET /token?secret=[Redacted]&x=1"
+        assert line["msg"] == "GET /token/[Redacted]/x"
 
     def test_the_longest_secret_wins_when_one_contains_another(self) -> None:
         redactor = SecretRedactor(("shared-prefix", "shared-prefix-and-more"))
@@ -240,7 +240,10 @@ class TestDefaultPatterns:
                 "token [Redacted]",
             ),
             ("x-api-key: 0123456789abcdef", "x-api-key: [Redacted]"),
-            ("GET /items?api_key=0123456789&page=2", "GET /items?api_key=[Redacted]&page=2"),
+            (
+                "GET /items?api_key=0123456789&page=2",
+                "GET /items?api_key=[Redacted]&page=[Redacted]",
+            ),
             ("GET /items?x_api_key=0123456789", "GET /items?x_api_key=[Redacted]"),
             ("login with password=hunter2 failed", "login with password=[Redacted] failed"),
             ("client_secret=abc123&grant_type=x", "client_secret=[Redacted]&grant_type=x"),
