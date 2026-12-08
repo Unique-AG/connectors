@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.2](https://github.com/Unique-AG/connectors/compare/office-365-mcp@0.5.1...office-365-mcp@0.5.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **services,mcp-scaffold:** turn off the FastMCP update check in every MCP chart ([#2168](https://github.com/Unique-AG/connectors/issues/2168)) ([aa802bf](https://github.com/Unique-AG/connectors/commit/aa802bf65d39a9b5e8348198d8babf855b6bf7df))
+
+
+### Dependencies
+
+* **deps:** bump azurerm from 5.15.0 to 5.16.0 ([#2123](https://github.com/Unique-AG/connectors/issues/2123)) ([d58c576](https://github.com/Unique-AG/connectors/commit/d58c576c497703061cd1015361bd76a498f179f3))
+* **deps:** bump cyclopts from 5.7.2 to 5.7.3 ([#2163](https://github.com/Unique-AG/connectors/issues/2163)) ([87f1602](https://github.com/Unique-AG/connectors/commit/87f1602accca7f69b27504df97c4c5faf02a6977))
+* **deps:** bump fastmcp packages ([#2153](https://github.com/Unique-AG/connectors/issues/2153)) ([1a830d8](https://github.com/Unique-AG/connectors/commit/1a830d847426121f3e357fded80e7bdb13f49eae))
+* **deps:** bump filelock from 4.3.2 to 4.3.3 ([#2164](https://github.com/Unique-AG/connectors/issues/2164)) ([74f5fd1](https://github.com/Unique-AG/connectors/commit/74f5fd19b6bffa21308f2452e41d3b6946f19f3d))
+* **deps:** bump httpx2 from 2.17.1 to 2.18.0 ([#2154](https://github.com/Unique-AG/connectors/issues/2154)) ([e522ec1](https://github.com/Unique-AG/connectors/commit/e522ec16606d47656db2cbebd51169bb22fbe377))
+* **deps:** bump unique packages ([#2156](https://github.com/Unique-AG/connectors/issues/2156)) ([10249be](https://github.com/Unique-AG/connectors/commit/10249bed6932b85021aaec8ea3c5b2b3f61e7b7e))
+* **deps:** bump uvicorn from 0.54.0 to 0.55.0 ([#2071](https://github.com/Unique-AG/connectors/issues/2071)) ([fee817e](https://github.com/Unique-AG/connectors/commit/fee817ed993b189745acdb70fbd8accb6f04a59a))
+
 ## [0.5.1](https://github.com/Unique-AG/connectors/compare/office-365-mcp@0.5.0...office-365-mcp@0.5.1) (2026-12-07)
 
 
