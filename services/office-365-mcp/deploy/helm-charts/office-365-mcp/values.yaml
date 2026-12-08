@@ -9,6 +9,8 @@ podLabels:
   logging.unique.app/format: pino-json
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   APP_ENV: production
   LOG_LEVEL: info
   # Inert: the base chart appends PORT last, from ports.application, and that wins.
