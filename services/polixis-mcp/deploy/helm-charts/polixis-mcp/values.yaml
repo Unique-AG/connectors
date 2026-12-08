@@ -87,6 +87,8 @@ mcpConfig:
     errorDetailsPolicy: redact
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   HOST: "0.0.0.0"
   PORT: "8000"
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.

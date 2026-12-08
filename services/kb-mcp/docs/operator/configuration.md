@@ -121,9 +121,9 @@ The chart neither creates nor owns that secret either way. See
 | `MEMORY_TRIM_INTERVAL_SECONDS` | `120` | Periodic glibc `malloc_trim` (Docker/Linux only); keeps RSS near the tested limit |
 | `OTEL_SERVICE_NAME` / `OTEL_TRACES_EXPORTER` / `OTEL_EXPORTER_OTLP_ENDPOINT` | unset | Opt-in OpenTelemetry tracing |
 
-!!! warning "Required under a default-deny network policy"
-    Set `FASTMCP_CHECK_FOR_UPDATES: "off"`. FastMCP otherwise pings `pypi.org` on startup and hangs
-    when egress is blocked.
+!!! note "FastMCP update check"
+    The chart sets `env.FASTMCP_CHECK_FOR_UPDATES: "off"`. Keep it off under a default-deny network
+    policy: with it on, FastMCP pings `pypi.org` on startup and hangs when egress is blocked.
 
 ## Never Set in Production
 
