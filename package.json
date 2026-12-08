@@ -28,7 +28,7 @@
     "@biomejs/biome": "2.6.10",
     "rimraf": "6.1.4",
     "skills": "1.10.1",
-    "syncpack": "15.3.5",
+    "syncpack": "15.4.0",
     "turbo": "2.11.13",
     "typescript": "catalog:",
     "unplugin-swc": "catalog:",
