@@ -12,8 +12,10 @@ means writing the client here, opening it in `server.py` and adding `get_upstrea
 
 ## OpenAPI
 
-The vendor's spec is vendored as `upstream/openapi.yml`. An operation becomes a tool in one of
-two ways:
+The vendor's spec is vendored as `upstream/openapi.yml`. `upstream/client.py` reads it with
+`load_spec`, so a key the spec writes as an unquoted number, such as a `200:` status code, stays
+the text it is. An MCP scaffolded before that reads it with `yaml.safe_load`, which only works
+while every key is text. An operation becomes a tool in one of two ways:
 
 - **Served from the spec.** List its operationId in `EXPOSED` in `upstream/routes.py`.
   `upstream_tools` serves it with the name, arguments and output schema the spec gives

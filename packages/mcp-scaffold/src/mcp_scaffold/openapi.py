@@ -7,7 +7,7 @@ from http.client import HTTPResponse
 from pathlib import Path
 from typing import Annotated, Self, cast
 
-import yaml
+from mcp_openapi.openapi import load_spec as load_spec_text
 from mcp_openapi.vendoring import HTTP_METHODS, as_yaml
 from pydantic import AnyHttpUrl, BaseModel, BeforeValidator, Field, TypeAdapter, ValidationError
 
@@ -35,7 +35,7 @@ class VendorSpec(BaseModel):
                 text = response.read().decode()
         else:
             text = (repo / source).read_text()
-        spec = _OpenApi.model_validate(yaml.safe_load(text))
+        spec = _OpenApi.model_validate(load_spec_text(text))
         operations = [
             (method, operation.operation_id)
             for item in spec.paths.values()
@@ -147,14 +147,13 @@ class _Response(BaseModel):
 
 class _Operation(BaseModel):
     operation_id: str | None = Field(default=None, alias="operationId")
-    # YAML reads an unquoted `200:` as an int.
-    responses: Annotated[dict[str | int, _Response], BeforeValidator(_without_extensions)] = {}
+    responses: Annotated[dict[str, _Response], BeforeValidator(_without_extensions)] = {}
 
     @property
     def answers_json(self) -> bool:
         """mcp-openapi's codegen only types an operation whose success response is JSON."""
         return any(
-            str(code).startswith("2")
+            code.startswith("2")
             and (
                 response.ref is not None
                 or any(media.startswith("application/json") for media in response.content)

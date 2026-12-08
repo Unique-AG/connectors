@@ -10,6 +10,8 @@ from typing import cast
 import httpx2
 import yaml
 
+from mcp_openapi.openapi import load_spec
+
 HTTP_METHODS = frozenset({"get", "put", "post", "delete", "options", "head", "patch", "trace"})
 
 
@@ -26,8 +28,10 @@ def refresh_spec(*, spec: Path, source: str | Path) -> list[str]:
         response = httpx2.get(source, follow_redirects=True)
         response.raise_for_status()
         text = as_yaml(response.text)
-    before: set[str] = _operation_ids(spec.read_text()) if spec.is_file() else set()
-    after = _operation_ids(text)
+    vendored = spec.read_text() if spec.is_file() else ""
+    # An empty vendored file is one a refresh repairs.
+    before = _operation_ids(vendored, spec) if vendored.strip() else set[str]()
+    after = _operation_ids(text, source)
     spec.write_text(text)
     return [f"+ {operation}" for operation in sorted(after - before)] + [
         f"- {operation}" for operation in sorted(before - after)
@@ -76,8 +80,11 @@ def _restored(paths: list[Path]) -> Generator[dict[Path, str | None]]:
                 path.write_text(text)
 
 
-def _operation_ids(text: str) -> set[str]:
-    spec = cast(dict[str, object], yaml.safe_load(text) or {})
+def _operation_ids(text: str, origin: str | Path) -> set[str]:
+    try:
+        spec = load_spec(text)
+    except ValueError as exc:
+        raise ValueError(f"{origin}: {exc}") from exc
     paths = cast(dict[str, dict[str, object]], spec.get("paths") or {})
     return {
         str(operation_id)

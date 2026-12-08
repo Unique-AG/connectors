@@ -1239,6 +1239,7 @@ dependencies = [
     { name = "jsonschema-path" },
     { name = "mcp-types" },
     { name = "pydantic" },
+    { name = "pyyaml" },
     { name = "tenacity" },
 ]
 
@@ -1246,7 +1247,6 @@ dependencies = [
 codegen = [
     { name = "datamodel-code-generator" },
     { name = "openapi-pydantic" },
-    { name = "pyyaml" },
     { name = "ruff" },
 ]
 
@@ -1259,7 +1259,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3,<3" },
     { name = "openapi-pydantic", marker = "extra == 'codegen'", specifier = ">=0.6,<1" },
     { name = "pydantic", specifier = ">=2.14,<3" },
-    { name = "pyyaml", marker = "extra == 'codegen'", specifier = ">=6,<7" },
+    { name = "pyyaml", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'codegen'", specifier = ">=0.17,<1" },
     { name = "tenacity", specifier = ">=9.1,<10" },
 ]
