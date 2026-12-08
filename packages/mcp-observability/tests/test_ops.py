@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Sequence
 from typing import override
 
 import mcp.types as mt
@@ -7,10 +8,13 @@ import pytest
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.resources import ResourceTemplate
 from fastmcp.server.middleware import CallNext
 from fastmcp.server.middleware import Middleware as McpMiddleware
 from fastmcp.server.middleware import MiddlewareContext
+from fastmcp.tools import Tool
 from fastmcp.tools import ToolResult
+from fastmcp.utilities.versions import VersionSpec
 from mcp.shared.exceptions import MCPError
 from starlette.testclient import TestClient
 
@@ -100,6 +104,52 @@ async def test_a_call_to_a_name_the_server_does_not_have_is_counted_under_one_na
     assert 'mcp_calls_total{kind="prompt",name="<unknown>"' in text
     assert "aaa1" not in text
     assert "missing-prompt" not in text
+
+
+async def test_a_name_the_server_does_not_have_is_looked_up_only_by_fastmcp(
+    server: FastMCP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup_ops(server)
+    looked_up: list[str] = []
+    get_tool = server.get_tool
+
+    async def counted_get_tool(name: str, version: VersionSpec | None = None) -> Tool | None:
+        looked_up.append(name)
+        return await get_tool(name, version)
+
+    monkeypatch.setattr(server, "get_tool", counted_get_tool)
+
+    async with Client(server) as client:
+        with pytest.raises(ToolError):
+            await client.call_tool("aaa3", {})
+
+    assert looked_up == ["aaa3"]
+
+
+async def test_a_resource_read_lists_the_templates_once_for_many_reads(
+    server: FastMCP, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    @server.resource("kiosk://orders/{order_id}")
+    def order(order_id: str) -> str:
+        return order_id
+
+    setup_ops(server)
+    listings: list[None] = []
+    list_resource_templates = server.list_resource_templates
+
+    async def counted_listing(*, run_middleware: bool = True) -> Sequence[ResourceTemplate]:
+        listings.append(None)
+        return await list_resource_templates(run_middleware=run_middleware)
+
+    monkeypatch.setattr(server, "list_resource_templates", counted_listing)
+
+    async with Client(server) as client:
+        for order_id in ("o-1", "o-2", "o-3"):
+            await client.read_resource(f"kiosk://orders/{order_id}")
+
+    assert len(listings) == 1
+    text = metrics_text().decode()
+    assert 'mcp_calls_total{kind="resource",name="kiosk://orders/{order_id}",status="ok"}' in text
 
 
 class _Relay(McpMiddleware):
