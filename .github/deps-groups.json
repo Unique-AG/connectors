@@ -2,8 +2,8 @@
   "cooldownDays": 3,
   "ignore": [
     { "ecosystem": "npm", "name": "https-proxy-agent", "updateTypes": ["major"], "reason": "Version 8 and later is ESM only. The repo builds with moduleResolution node, so the types do not resolve." },
-    { "ecosystem": "uv", "name": "tiktoken", "updateTypes": ["major", "minor"], "reason": "unique-sdk requires tiktoken below 0.13. Remove this rule when unique-sdk accepts a newer tiktoken." },
-    { "ecosystem": "uv", "name": "httpx", "updateTypes": ["major", "minor"], "reason": "unique-sdk requires httpx below 0.29. Remove this rule when unique-sdk accepts a newer httpx." },
+    { "ecosystem": "uv", "name": "tiktoken", "updateTypes": ["major", "minor"], "reason": "unique-sdk and unique-toolkit require tiktoken below 0.13. Remove this rule when both accept a newer tiktoken." },
+    { "ecosystem": "uv", "name": "httpx", "updateTypes": ["major", "minor"], "reason": "unique-sdk and unique-toolkit require httpx below 0.29. Remove this rule when both accept a newer httpx." },
     { "ecosystem": "uv", "name": "cachetools", "updateTypes": ["major"], "reason": "unique-toolkit requires cachetools below 6. Remove this rule when unique-toolkit accepts a newer cachetools." },
     { "ecosystem": "uv", "name": "cryptography", "updateTypes": ["major"], "reason": "msal, which azure-identity needs, requires cryptography below 51. Remove this rule when msal accepts a newer cryptography." }
   ],
