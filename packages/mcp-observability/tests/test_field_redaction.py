@@ -150,6 +150,14 @@ class TestInText:
                 f'Upstream said {{"secret": [{{"a": "{_HONEYTOKEN}"',
                 'Upstream said {"secret": [Redacted]',
             ),
+            (
+                f"Upstream said credentials={{'a': '}}', 'b': '{_HONEYTOKEN}'}} then",
+                "Upstream said credentials=[Redacted] then",
+            ),
+            (
+                f'Upstream said token={{"a": "C:\\\\", "b": "{_HONEYTOKEN}"}} then',
+                "Upstream said token=[Redacted] then",
+            ),
         ],
     )
     def test_the_value_of_a_sensitive_key_in_the_message_is_redacted(
@@ -206,6 +214,22 @@ class TestInText:
                 "/done#access_token=[Redacted]&state=[Redacted]",
             ),
             ("/search?q=&page=2", "/search?q=&page=[Redacted]"),
+            (
+                f"/users?$filter=mail%20eq%20'{_HONEYTOKEN}'&$top=5",
+                "/users?$filter=[Redacted]&$top=[Redacted]",
+            ),
+            (f"/files?debug&sig={_HONEYTOKEN}", "/files?debug&sig=[Redacted]"),
+            (f"/files?a=1&&sig={_HONEYTOKEN}", "/files?a=[Redacted]&&sig=[Redacted]"),
+            (f"/files?a=1&amp;sig={_HONEYTOKEN}", "/files?a=[Redacted]&amp;sig=[Redacted]"),
+            (f"/files?a~b@c=1&sig={_HONEYTOKEN}", "/files?a~b@c=[Redacted]&sig=[Redacted]"),
+            (
+                f"/authorize?login_hint={_HONEYTOKEN}&prompt=none",
+                "/authorize?login_hint=[Redacted]&prompt=[Redacted]",
+            ),
+            (f"/token?client_assertion={_HONEYTOKEN}", "/token?client_assertion=[Redacted]"),
+            (f"/rates?subscription-key={_HONEYTOKEN}", "/rates?subscription-key=[Redacted]"),
+            (f"/rates?key={_HONEYTOKEN}", "/rates?key=[Redacted]"),
+            ("/stores?postcode=8001", "/stores?postcode=[Redacted]"),
         ],
     )
     def test_every_value_of_a_url_query_or_fragment_is_redacted_and_its_names_are_kept(
@@ -230,6 +254,13 @@ class TestInText:
             ("Sent a=1;author=Carol", "Sent a=1;author=Carol"),
             ("Sent a=1;authority=login", "Sent a=1;authority=login"),
             ("Sent a=1;keyword=report", "Sent a=1;keyword=report"),
+            (f"Sent a=1;auth={_HONEYTOKEN}", "Sent a=1;auth=[Redacted]"),
+            (f"Sent a=1;x_auth={_HONEYTOKEN}", "Sent a=1;x_auth=[Redacted]"),
+            (f"Sent a=1;login_hint={_HONEYTOKEN}", "Sent a=1;login_hint=[Redacted]"),
+            (f"Sent a=1;client_assertion={_HONEYTOKEN}", "Sent a=1;client_assertion=[Redacted]"),
+            (f"Sent a=1;subscription-key={_HONEYTOKEN}", "Sent a=1;subscription-key=[Redacted]"),
+            (f"Sent a=1;key={_HONEYTOKEN}", "Sent a=1;key=[Redacted]"),
+            (f"Sent a=1;token={_HONEYTOKEN};b=2", "Sent a=1;token=[Redacted];b=2"),
         ],
     )
     def test_a_parameter_outside_a_url_query_is_redacted_by_its_name(

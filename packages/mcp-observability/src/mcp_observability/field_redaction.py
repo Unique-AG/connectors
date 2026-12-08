@@ -44,23 +44,37 @@ _SENSITIVE_MARKERS = (
 _NOT_ALPHANUMERIC = re.compile(r"[^a-z0-9]")
 
 # Matched against the percent-decoded name of a parameter outside a URL's query, such as one after
-# a `;`. `code`, the OAuth authorization code, must be the whole name, so `postcode` is kept. `key`
-# must be the whole name or a credential's key, such as `api_key` or `subscription-key`, so
-# `keyword` and `sort_key` are kept. `auth` alone is not a marker: it matches `author`.
+# a `;` or in a form body. `code`, the OAuth authorization code, must be the whole name, so
+# `postcode` is kept. `key` must be the whole name or a credential's key, such as `api_key` or
+# `subscription-key`, so `keyword` and `sort_key` are kept. `auth` must stand between separators,
+# as in `x_auth` or `auth-code`, since it is the start of `author` and `authority`.
 _SENSITIVE_QUERY_NAME = re.compile(
     r"(?is).*(?:token|secret|password|passwd|credential|assertion|oauth|authorization).*"
-    r"|.*auth[_-]?(?:code|key)|code|login[_-]?hint"
+    r"|(?:.*[_-])?auth(?:[_-].*)?|.*auth(?:code|key)|code|login[_-]?hint"
     r"|key|.*(?:api|access|private|subscription|client|signing)[_-]?key"
 )
-# A query or fragment starts at these, and each parameter after the first follows an `&`.
-_URL_PARAMETERS_START = frozenset({"?", "#", "%3F", "%3f"})
-_URL_PARAMETER_SEPARATORS = frozenset({"&", "%26"})
 _QUERY_NAME = re.compile(
     r"(?P<delimiter>[?&#;]|%3[Ff]|%26)"
     r"(?P<name>(?:[A-Za-z0-9_.\[\]+-]|%(?!26|3[DdFf])[0-9A-Fa-f]{2})+)(?:=|%3[Dd])"
 )
-_QUERY_VALUE_END = re.compile(r"[&#\s\"]|$")
+_QUERY_VALUE_END = re.compile(r"[&#;\s\"]|$")
 _ENCODED_QUERY_VALUE_END = re.compile(r"[&#\s\"]|%26|$")
+
+# A URL's query or fragment, after a `?` or `#` that follows a non-space, up to a space, a double
+# quote, a backslash, `<`, `>`, the next `#`, or a single quote that closes a quoted URL, as before
+# a `,`. A single quote elsewhere stays in, as in OData's `$filter=name eq 'a'`. Every value in it
+# is redacted, whatever its name, as monorepo's request-query serializer does, so its names may be
+# anything, `$filter` included.
+_URL_QUERY = re.compile(r"(?<=\S)[?#](?P<query>(?:[^\s\"'\\<>#]|'(?![,\]}\s]|$))+)")
+_URL_PARAMETER_SEPARATOR = re.compile(r"([&;])")
+_URL_EQUALS = re.compile(r"=")
+# The same, percent-encoded inside another value, such as a `next=` URL. It ends at the `&` that
+# ends that value.
+_ENCODED_URL_QUERY = re.compile(
+    r"(?<=\S)%3[Ff](?P<query>(?:[^\s\"'\\<>#&%]|'(?![,\]}\s]|$)|%(?!23)[0-9A-Fa-f]{2})+)"
+)
+_ENCODED_URL_PARAMETER_SEPARATOR = re.compile(r"(%26)")
+_ENCODED_URL_EQUALS = re.compile(r"%3[Dd]")
 
 # `key: 'value'`, `"key": "value"`, `\"key\": \"value\"` (JSON inside a string), and an unquoted
 # `key=value` or `Key: value`, whose value runs to the next space or separator. Not `key = value`,
@@ -192,18 +206,19 @@ def _censor_keyed_values(text: str, depth: int) -> str:
 
 def _container_end(text: str, start: int) -> int:
     """The end of the `{...}` or `[...]` that opens at `start`, or of `text` if it never closes.
-    A quote delimits a string when as many backslashes precede it as precede the first quote, so
-    JSON escaped inside a string is read like JSON, and a bracket in a string is not counted."""
+    Its first quote, `"` or `'`, sets the strings' delimiter and how many backslashes escape it:
+    none in JSON, one in JSON escaped inside a string. A bracket in a string is not counted."""
     depth = 0
     in_string = False
-    delimiter_backslashes: int | None = None
+    delimiter: tuple[str, int] | None = None
     for index in range(start, len(text)):
         character = text[index]
-        if character == '"':
+        if character in "\"'":
             backslashes = _backslashes_before(text, index)
-            if delimiter_backslashes is None:
-                delimiter_backslashes = backslashes
-            if backslashes == delimiter_backslashes:
+            delimiter = delimiter or (character, backslashes)
+            quote, level = delimiter
+            # An escaped quote has `2 * level + 1` backslashes more than a delimiting one.
+            if character == quote and (backslashes - level) % (2 * (level + 1)) == 0:
                 in_string = not in_string
         elif not in_string and character in "{[":
             depth += 1
@@ -222,23 +237,44 @@ def _backslashes_before(text: str, index: int) -> int:
 
 
 def _censor_query_values(text: str) -> str:
+    """Every value of a URL's query or fragment, then a value elsewhere whose name is sensitive."""
+    in_urls = _censor_url_queries(text, _URL_QUERY, _URL_PARAMETER_SEPARATOR, _URL_EQUALS)
+    in_urls = _censor_url_queries(
+        in_urls, _ENCODED_URL_QUERY, _ENCODED_URL_PARAMETER_SEPARATOR, _ENCODED_URL_EQUALS
+    )
+    return _censor_named_query_values(in_urls)
+
+
+def _censor_url_queries(
+    text: str, queries: re.Pattern[str], separator: re.Pattern[str], equals: re.Pattern[str]
+) -> str:
+    def censored(found: re.Match[str]) -> str:
+        head = found[0][: found.start("query") - found.start()]
+        parameters = separator.split(found["query"])
+        return head + "".join(_censored_parameter(parameter, equals) for parameter in parameters)
+
+    return queries.sub(censored, text)
+
+
+def _censored_parameter(parameter: str, equals: re.Pattern[str]) -> str:
+    """`name=value` as `name=[Redacted]`. A separator, a name alone and an empty value are kept."""
+    found = equals.search(parameter)
+    if found is None or found.end() == len(parameter):
+        return parameter
+    return parameter[: found.end()] + REDACTED
+
+
+def _censor_named_query_values(text: str) -> str:
     kept: list[str] = []
     copied_up_to = 0
     scan_from = 0
-    url_parameter_at = -1
     while (found := _QUERY_NAME.search(text, scan_from)) is not None:
         value_start = scan_from = found.end()
-        delimiter = found["delimiter"]
-        ends = _QUERY_VALUE_END if delimiter[0] != "%" else _ENCODED_QUERY_VALUE_END
+        if _SENSITIVE_QUERY_NAME.fullmatch(unquote_plus(found["name"])) is None:
+            continue
+        ends = _QUERY_VALUE_END if found["delimiter"][0] != "%" else _ENCODED_QUERY_VALUE_END
         value_end = ends.search(text, value_start)
         assert value_end is not None, "the end of the text always ends a value"
-        in_url = delimiter in _URL_PARAMETERS_START or (
-            delimiter in _URL_PARAMETER_SEPARATORS and found.start() == url_parameter_at
-        )
-        if in_url:
-            url_parameter_at = value_end.start()
-        elif _SENSITIVE_QUERY_NAME.fullmatch(unquote_plus(found["name"])) is None:
-            continue
         if value_end.start() == value_start:
             continue
         kept.extend((text[copied_up_to:value_start], REDACTED))

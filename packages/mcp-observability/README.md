@@ -62,13 +62,14 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     A name is sensitive when, lowercased and without separators, it contains `apikey`,
     `assertion`, `authorization`, `cookie`, `credential`, `loginhint`, `passwd`, `password`,
     `privatekey`, `secret` or `token`. `auth` alone is not one, since it matches `author`. Every
-    value of a URL's query or fragment is redacted and its name kept, percent-encoded too, as
-    after `%3F`. A parameter elsewhere, such as after a `;`, is redacted when its name holds
-    `token`, `secret`, `password`, `credential`, `assertion`, `oauth` or `authorization`, is
-    `auth_code`, `auth_key`, `code`, `login_hint` or `key`, or ends in a credential's key such as
-    `api_key` or `subscription-key` (not `keyword` or `sort_key`). The
-    second layer catches what has an innocent name, and this one what has no known value or
-    shape.
+    value of a URL's query or fragment is redacted and its name kept, whatever the name, such as
+    `$filter`, and percent-encoded too, as after `%3F`. The query ends at a space, so an unencoded
+    space in a value ends it there. A parameter elsewhere, such as after a `;` or in a form body,
+    is redacted when its name holds `token`, `secret`, `password`, `credential`, `assertion`,
+    `oauth` or `authorization`, holds `auth` between separators (`auth`, `x_auth`, `auth-code`),
+    is `code`, `login_hint` or `key`, or ends in a credential's key such as `api_key` or
+    `subscription-key` (not `keyword` or `sort_key`). The second layer catches what has an
+    innocent name, and this one what has no known value or shape.
   - An `extra` named like a field of the line (`level`, `log_level`, `time`, `msg`, `context`,
     `trace_id`, `span_id`, `trace_flags`) is written as `extra_<name>`. A value whose own `str`
     raises is written as `[Unprintable]`, and one nested deeper than ten levels, or inside
