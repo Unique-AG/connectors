@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Header,
@@ -7,6 +6,7 @@ import {
   HttpStatus,
   Logger,
   Post,
+  UseFilters,
   UseGuards,
   UsePipes,
 } from '@nestjs/common';
@@ -16,6 +16,8 @@ import { OAUTH_ENDPOINTS, OAUTH_FALLBACK_ENDPOINTS } from '../constants/oauth.co
 import { type IntrospectionResponse, IntrospectRequestDto } from '../dtos/introspect-request.dto';
 import { RevokeRequestDto } from '../dtos/revoke-request.dto';
 import { TokenRequestDto } from '../dtos/token-request.dto';
+import { OAuthTokenError } from '../errors/oauth-token.error';
+import { OAuthTokenValidationFilter } from '../filters/oauth-token-validation.filter';
 import { McpOAuthThrottlerGuard } from '../guards/mcp-oauth-throttler.guard';
 import { PerIpCeiling } from '../guards/per-ip-ceiling.decorator';
 import { McpOAuthService } from '../services/mcp-oauth.service';
@@ -35,6 +37,7 @@ export class TokenController {
   @Post([OAUTH_ENDPOINTS.token, OAUTH_FALLBACK_ENDPOINTS.token])
   @Throttle({ default: { getTracker: tokenCredentialTracker } })
   @PerIpCeiling(TOKEN_ENDPOINT_PER_IP_CEILING)
+  @UseFilters(OAuthTokenValidationFilter)
   @Header('Cache-Control', 'no-store')
   @Header('Pragma', 'no-cache')
   @Header('X-Content-Type-Options', 'nosniff')
@@ -53,7 +56,7 @@ export class TokenController {
       case 'refresh_token':
         return this.authService.exchangeRefreshTokenForToken(tokenDto);
       default:
-        throw new BadRequestException(`Unsupported grant type ${tokenDto.grant_type}`);
+        throw new OAuthTokenError('unsupported_grant_type', 'Unsupported grant type');
     }
   }
 

@@ -127,7 +127,7 @@ describe('TokenController', () => {
     });
 
     describe('unsupported grant types', () => {
-      it('throws BadRequestException for unsupported grant type', async () => {
+      it('rejects an unsupported grant type with unsupported_grant_type', async () => {
         const unsupportedDto = {
           grant_type: 'password',
           username: 'user',
@@ -135,21 +135,23 @@ describe('TokenController', () => {
           // biome-ignore lint/suspicious/noExplicitAny: Testing invalid grant type
         } as any;
 
-        await expect(controller.token(unsupportedDto)).rejects.toThrow(BadRequestException);
-        await expect(controller.token(unsupportedDto)).rejects.toThrow(
-          'Unsupported grant type password',
-        );
+        await expect(controller.token(unsupportedDto)).rejects.toMatchObject({
+          response: {
+            error: 'unsupported_grant_type',
+            error_description: 'Unsupported grant type',
+          },
+        });
       });
 
-      it('throws BadRequestException for implicit grant', async () => {
+      it('rejects the implicit grant with unsupported_grant_type', async () => {
         const implicitDto = {
           grant_type: 'implicit',
           // biome-ignore lint/suspicious/noExplicitAny: Testing invalid grant type
         } as any;
 
-        await expect(controller.token(implicitDto)).rejects.toThrow(
-          'Unsupported grant type implicit',
-        );
+        await expect(controller.token(implicitDto)).rejects.toMatchObject({
+          response: { error: 'unsupported_grant_type' },
+        });
       });
     });
 
