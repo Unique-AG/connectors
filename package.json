@@ -50,7 +50,9 @@
       "skills>tar": "8.1.5",
       "gaxios@7>rimraf": "-",
       "@swc/cli>minimatch": "11.0.10",
-      "archiver-utils>glob": "14.0.7"
+      "archiver-utils>glob": "14.0.7",
+      "terser@>=5 <5.51.3": "5.51.3",
+      "minimatch@>=11 <11.0.10": "11.0.10"
     }
   }
 }
