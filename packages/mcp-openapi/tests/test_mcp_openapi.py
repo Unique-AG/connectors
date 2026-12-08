@@ -1009,16 +1009,15 @@ def models_for(
     return output.read_text()
 
 
-def _model(tmp_path: Path, name: str) -> type[BaseModel]:
-    module = ModuleType("generated_models")
+def generated_model(path: Path, name: str) -> type[BaseModel]:
+    module = ModuleType(f"generated_{path.parent.name}_{path.stem}")
     sys.modules[module.__name__] = module
-    source = (tmp_path / "models.py").read_text()
-    exec(compile(source, str(tmp_path / "models.py"), "exec"), module.__dict__)  # noqa: S102
+    exec(compile(path.read_text(), str(path), "exec"), module.__dict__)  # noqa: S102
     return cast(type[BaseModel], getattr(module, name))
 
 
 def validated(tmp_path: Path, name: str, payload: Mapping[str, object]) -> dict[str, object]:
-    return _model(tmp_path, name).model_validate(payload).model_dump()
+    return generated_model(tmp_path / "models.py", name).model_validate(payload).model_dump()
 
 
 def test_models_drop_undeclared_fields_unless_asked_to_keep_them(tmp_path: Path) -> None:
@@ -1033,7 +1032,7 @@ def test_a_field_cut_by_fields_stays_as_an_extra_when_extra_fields_are_kept(
     tmp_path: Path,
 ) -> None:
     models_for(tmp_path, SPEC, ["getThing"], fields={"Thing": ("name",)}, allow_extra_fields=True)
-    assert "secret" not in _model(tmp_path, "Thing").model_fields
+    assert "secret" not in generated_model(tmp_path / "models.py", "Thing").model_fields
     assert validated(tmp_path, "Thing", {"name": "a", "secret": "s"})["secret"] == "s"
 
 
@@ -1064,7 +1063,9 @@ def test_fields_are_snake_case_validate_from_the_spec_names_and_dump_back_to_the
     tmp_path: Path,
 ) -> None:
     models_for(tmp_path, CASED_SPEC, ["getBar"])
-    bar = _model(tmp_path, "Bar").model_validate({"adjClose": 1.5, "start-date": "2024-01-02"})
+    bar = generated_model(tmp_path / "models.py", "Bar").model_validate(
+        {"adjClose": 1.5, "start-date": "2024-01-02"}
+    )
 
     assert bar.model_dump() == {"adj_close": 1.5, "start_date": "2024-01-02"}
     assert bar.model_dump(by_alias=True) == {"adjClose": 1.5, "start-date": "2024-01-02"}
@@ -1073,7 +1074,10 @@ def test_fields_are_snake_case_validate_from_the_spec_names_and_dump_back_to_the
 def test_fields_keep_the_spec_names_when_snake_case_is_turned_off(tmp_path: Path) -> None:
     models_for(tmp_path, CASED_SPEC, ["getBar"], snake_case_fields=False)
 
-    assert set(_model(tmp_path, "Bar").model_fields) == {"adjClose", "start_date"}
+    assert set(generated_model(tmp_path / "models.py", "Bar").model_fields) == {
+        "adjClose",
+        "start_date",
+    }
 
 
 STRICT_SPEC = """
@@ -1776,3 +1780,325 @@ def test_cli_rejects_a_spec_source_without_a_vendored_spec(tmp_path: Path) -> No
 
     with pytest.raises(ValidationError, match="spec-source"):
         main([str(codegen_project(tmp_path, config))])
+
+
+# Two fictional specs of one API that each have a getStatus and an Error schema of their own.
+STATUS_SPEC = """
+openapi: 3.0.3
+info: {title: Fictional {service}, version: "1.0.0"}
+paths:
+  /statuses/{id}:
+    get:
+      operationId: getStatus
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Status"}
+components:
+  schemas:
+    Status:
+      type: object
+      properties:
+        entries: {type: array, items: {type: string}}
+        error: {$ref: "#/components/schemas/Error"}
+    Error:
+      type: object
+      properties:
+        {service}Code: {type: string}
+"""
+
+# A fictional spec at v1. v2 adds `blocked` to the status enum of the query and the response.
+ORDER_V1_SPEC = """
+openapi: 3.0.3
+info: {title: Fictional Orders, version: "1.0.0"}
+paths:
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+        - {name: status, in: query, schema: {type: string, enum: [open, closed]}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+components:
+  schemas:
+    Order:
+      type: object
+      properties:
+        id: {type: string}
+        status: {type: string, enum: [open, closed]}
+"""
+ORDER_V2_SPEC = ORDER_V1_SPEC.replace("[open, closed]", "[open, closed, blocked]")
+
+
+def spec_entry(name: str, operation_id: str) -> str:
+    return f"""
+[tool.mcp-openapi.specs.{name}]
+spec = "{name}.yml"
+operation-ids = ["{operation_id}"]
+operation-module = "mcp_openapi.upstream"
+models-module = "{name}.models"
+models-output = "out/{name}/models.py"
+requests-module = "{name}.requests"
+requests-output = "out/{name}/requests.py"
+operations-output = "out/{name}/operations.py"
+"""
+
+
+def several_specs_project(tmp_path: Path, specs: dict[str, str], config: str) -> Path:
+    for name, text in specs.items():
+        (tmp_path / f"{name}.yml").write_text(text)
+        (tmp_path / "out" / name).mkdir(parents=True)
+    (tmp_path / "pyproject.toml").write_text(config)
+    return tmp_path
+
+
+def status_project(tmp_path: Path) -> Path:
+    return several_specs_project(
+        tmp_path,
+        {
+            "accounts": STATUS_SPEC.replace("{service}", "account"),
+            "cards": STATUS_SPEC.replace("{service}", "card"),
+        },
+        spec_entry("accounts", "getStatus") + spec_entry("cards", "getStatus"),
+    )
+
+
+def test_cli_generates_each_spec_into_modules_of_its_own(tmp_path: Path) -> None:
+    main([str(status_project(tmp_path))])
+
+    for service in ("account", "card"):
+        out = tmp_path / f"out/{service}s"
+        assert f"{service}_code: str | None" in (out / "models.py").read_text()
+        operations = (out / "operations.py").read_text()
+        assert f"from {service}s.models import Status" in operations
+        assert "GET_STATUS = Operation[Status, GetStatusRequest]" in operations
+    main([str(tmp_path), "--check"])
+
+
+def test_cli_check_names_the_stale_output_of_any_spec(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main([str(status_project(tmp_path))])
+    stale = tmp_path / "out/cards/models.py"
+    stale.write_text(stale.read_text() + "# edited\n")
+    capsys.readouterr()
+
+    with pytest.raises(SystemExit) as exit_:
+        main([str(tmp_path), "--check"])
+
+    assert exit_.value.code == 1
+    report = capsys.readouterr().out
+    assert "out/cards/models.py" in report
+    assert "out/accounts" not in report
+
+
+def test_a_spec_at_two_versions_keeps_older_response_enums_open_and_request_enums_closed(
+    tmp_path: Path,
+) -> None:
+    project = several_specs_project(
+        tmp_path,
+        {"orders_v1": ORDER_V1_SPEC, "orders_v2": ORDER_V2_SPEC},
+        spec_entry("orders_v1", "getOrder") + spec_entry("orders_v2", "getOrder"),
+    )
+    main([str(project)])
+    v1, v2 = tmp_path / "out/orders_v1", tmp_path / "out/orders_v2"
+    order = generated_model(v1 / "models.py", "Order")
+    query = generated_model(v1 / "requests.py", "GetOrderQuery")
+    v2_query = generated_model(v2 / "requests.py", "GetOrderQuery")
+
+    assert order.model_validate({"status": "blocked"}).model_dump()["status"] == "blocked"
+    with pytest.raises(ValidationError, match="'open' or 'closed'"):
+        query.model_validate({"status": "blocked"})
+    assert v2_query.model_validate({"status": "blocked"}).model_dump() == {"status": "blocked"}
+
+
+@pytest.mark.parametrize(
+    ("replace", "repeated"),
+    [
+        (
+            ('models-output = "out/cards/models.py"', 'models-output = "out/accounts/models.py"'),
+            "out/accounts/models.py",
+        ),
+        (
+            ('requests-module = "cards.requests"', 'requests-module = "accounts.requests"'),
+            "accounts.requests",
+        ),
+        (
+            (
+                'operations-output = "out/cards/operations.py"',
+                'operations-output = "out/cards/models.py"',
+            ),
+            "out/cards/models.py",
+        ),
+    ],
+)
+def test_cli_rejects_specs_that_share_an_output_or_a_module(
+    tmp_path: Path, replace: tuple[str, str], repeated: str
+) -> None:
+    config = (spec_entry("accounts", "getStatus") + spec_entry("cards", "getStatus")).replace(
+        *replace
+    )
+    (tmp_path / "pyproject.toml").write_text(config)
+
+    with pytest.raises(ValidationError, match=rf"repeated: \['{re.escape(repeated)}'\]"):
+        main([str(tmp_path)])
+
+
+def test_cli_rejects_one_spec_keys_beside_named_specs(tmp_path: Path) -> None:
+    config = '[tool.mcp-openapi]\nspec = "spec.yml"\n' + spec_entry("cards", "getStatus")
+    (tmp_path / "pyproject.toml").write_text(config)
+
+    with pytest.raises(ValidationError, match=r"spec\n  Extra inputs are not permitted"):
+        main([str(tmp_path)])
+
+
+def test_cli_rejects_a_specs_table_without_a_spec(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("[tool.mcp-openapi.specs]\n")
+
+    with pytest.raises(ValidationError, match="specs\n  Dictionary should have at least 1 item"):
+        main([str(tmp_path)])
+
+
+LIST_STATUSES = """  /statuses:
+    get: {operationId: listStatuses, responses: {}}
+"""
+
+
+def refreshable_project(tmp_path: Path) -> Path:
+    project = status_project(tmp_path)
+    config = (project / "pyproject.toml").read_text()
+    for name in ("accounts", "cards"):
+        spec = f'spec = "{name}.yml"'
+        config = config.replace(spec, f'{spec}\nspec-source = "{name}-v2.yml"')
+        vendored = (project / f"{name}.yml").read_text()
+        (project / f"{name}-v2.yml").write_text(
+            vendored.replace("paths:\n", f"paths:\n{LIST_STATUSES}")
+        )
+    (project / "pyproject.toml").write_text(config)
+    return project
+
+
+def test_cli_refresh_spec_with_a_name_refreshes_only_that_spec(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = refreshable_project(tmp_path)
+
+    main([str(project), "--refresh-spec", "cards"])
+
+    assert capsys.readouterr().out == "cards: operationIds changed:\n+ listStatuses\n"
+    assert "listStatuses" in (project / "cards.yml").read_text()
+    assert "listStatuses" not in (project / "accounts.yml").read_text()
+
+
+def test_cli_refresh_spec_without_a_name_refreshes_every_spec(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = refreshable_project(tmp_path)
+
+    main([str(project), "--refresh-spec"])
+
+    assert capsys.readouterr().out == (
+        "accounts: operationIds changed:\n+ listStatuses\n"
+        "cards: operationIds changed:\n+ listStatuses\n"
+    )
+
+
+def test_cli_refresh_spec_rejects_a_name_that_is_not_a_spec(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_:
+        main([str(refreshable_project(tmp_path)), "--refresh-spec", "loans"])
+
+    assert exit_.value.code == 2
+    assert "has no spec 'loans'" in capsys.readouterr().err
+
+
+def test_cli_refresh_spec_without_a_name_says_which_specs_it_skips(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    project = refreshable_project(tmp_path)
+    config = (project / "pyproject.toml").read_text()
+    (project / "pyproject.toml").write_text(config.replace('spec-source = "cards-v2.yml"\n', ""))
+
+    main([str(project), "--refresh-spec"])
+
+    assert capsys.readouterr().out == (
+        "accounts: operationIds changed:\n+ listStatuses\ncards: no spec-source, so not refreshed\n"
+    )
+
+
+def test_cli_refresh_spec_names_the_table_a_spec_source_is_missing_from(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_:
+        main([str(status_project(tmp_path)), "--refresh-spec", "cards"])
+
+    assert exit_.value.code == 2
+    assert "spec-source in [tool.mcp-openapi.specs.cards]" in capsys.readouterr().err
+
+
+def test_cli_refresh_spec_with_a_name_needs_named_specs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exit_:
+        main([str(codegen_project(tmp_path)), "--refresh-spec", "../service"])
+
+    assert exit_.value.code == 2
+    assert "put the project folder before the flag" in capsys.readouterr().err
+
+
+def test_cli_rejects_a_spec_without_a_name(tmp_path: Path) -> None:
+    config = spec_entry("cards", "getStatus")
+    (tmp_path / "pyproject.toml").write_text(config.replace(".specs.cards]", '.specs.""]'))
+
+    with pytest.raises(ValueError, match="every spec in \\[tool.mcp-openapi.specs\\] needs a name"):
+        main([str(tmp_path)])
+
+
+def test_cli_rejects_outputs_that_are_one_file_written_two_ways(tmp_path: Path) -> None:
+    config = (spec_entry("accounts", "getStatus") + spec_entry("cards", "getStatus")).replace(
+        'models-output = "out/cards/models.py"', 'models-output = "out/../out/accounts/Models.py"'
+    )
+    (tmp_path / "pyproject.toml").write_text(config)
+
+    with pytest.raises(ValidationError, match=r"repeated: \['out/accounts/models.py'\]"):
+        main([str(tmp_path)])
+
+
+def test_cli_needs_an_mcp_openapi_table(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'x'\n")
+
+    with pytest.raises(SystemExit) as exit_:
+        main([str(tmp_path)])
+
+    assert exit_.value.code == 2
+    assert "has no [tool.mcp-openapi] table" in capsys.readouterr().err
+
+
+def test_cli_names_the_spec_of_an_operation_without_a_request_model(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    post = """  /statuses/{id}/notes:
+    post:
+      operationId: postNote
+      requestBody: {content: {application/xml: {schema: {type: string}}}}
+      responses:
+        "200":
+          description: ok
+          content: {application/json: {schema: {$ref: "#/components/schemas/Status"}}}
+"""
+    cards = STATUS_SPEC.replace("{service}", "card").replace("paths:\n", f"paths:\n{post}")
+    project = several_specs_project(tmp_path, {"cards": cards}, spec_entry("cards", "postNote"))
+
+    main([str(project)])
+
+    assert capsys.readouterr().out.startswith("cards: postNote has no request model")

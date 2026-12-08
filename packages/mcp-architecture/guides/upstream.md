@@ -81,6 +81,14 @@ When the vendor changes the spec:
 CI runs `uv run poe codegen --check`, which fails when the generated code is not what
 the spec and the table generate.
 
+A vendor that splits its API into several specs, or an MCP that calls two versions of one spec,
+names each spec in a `[tool.mcp-openapi.specs.<name>]` table with the keys above, and vendors
+and generates each into a package of its own, so operationIds and schema names that repeat
+across specs do not clash. `--refresh-spec <name>` refreshes one of them. mcp-openapi's README
+shows the table. The scaffold starts with one spec, so `upstream/client.py` adds the others
+itself: each spec gets its own `load_spec`, its own `OperationClient` over an `httpx2` client
+with that service's base URL, and its own served routes.
+
 ## Custom
 
 `upstream/client.py` starts as a small HTTP client, ours to change: `Upstream` has one
