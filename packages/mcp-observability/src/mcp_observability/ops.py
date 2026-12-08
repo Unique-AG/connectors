@@ -159,7 +159,7 @@ async def _served_resource_name[T](context: MiddlewareContext[T], uri: str) -> s
     server = context.fastmcp_context.fastmcp if context.fastmcp_context is not None else None
     try:
         templates: Sequence[ResourceTemplate] = (
-            await server.list_resource_templates() if server is not None else ()
+            await server.list_resource_templates(run_middleware=False) if server is not None else ()
         )
         template = next((t.uri_template for t in templates if t.matches(uri) is not None), None)
     except Exception as error:  # noqa: BLE001 - the scheme still labels the read
@@ -181,15 +181,21 @@ async def _measured[T, R](
 ) -> R:
     """Times and counts the call under the name `served` or `failed` gives, after it finished."""
     start = time.perf_counter()
-    failure: Exception | None = None
+    failure: BaseException | None = None
     try:
         return await call_next(context)
-    except Exception as error:
+    except BaseException as error:
         failure = error
         raise
     finally:
         elapsed = time.perf_counter() - start
-        name = await (served() if failure is None else failed())
+        if failure is None:
+            name = await served()
+        elif isinstance(failure, Exception):
+            name = await failed()
+        else:
+            # Cancelled: nothing may be awaited in this scope, and the call was never served.
+            name = UNRESOLVED_NAME
         status = "ok" if failure is None else type(failure).__name__
         _call_duration.labels(kind=kind, name=name).observe(elapsed)
         _calls.labels(kind=kind, name=name, status=status).inc()

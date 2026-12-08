@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import override
 
@@ -126,6 +127,24 @@ async def test_a_call_that_succeeded_keeps_its_name_when_the_server_cannot_look_
         await client.call_tool("relayed", {})
 
     assert 'mcp_calls_total{kind="tool",name="relayed",status="ok"}' in metrics_text().decode()
+
+
+async def test_a_cancelled_call_is_counted_as_cancelled_under_the_unresolved_name() -> None:
+    async def cancelled(context: MiddlewareContext[mt.CallToolRequestParams]) -> ToolResult:
+        del context
+        raise asyncio.CancelledError
+
+    context = MiddlewareContext(
+        message=mt.CallToolRequestParams(name="cancelled-anything", arguments={}),
+        method="tools/call",
+    )
+
+    with pytest.raises(asyncio.CancelledError):
+        await McpCallMetricsMiddleware().on_call_tool(context, cancelled)
+
+    text = metrics_text().decode()
+    assert 'mcp_calls_total{kind="tool",name="<unknown>",status="CancelledError"}' in text
+    assert "cancelled-anything" not in text
 
 
 async def test_a_resource_read_is_counted_under_its_template_or_scheme_and_a_failed_one_unknown(
