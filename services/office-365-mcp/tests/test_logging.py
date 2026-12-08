@@ -267,7 +267,7 @@ class TestNothingSecretReachesTheLog:
         _log(f'"GET /authorize?client_id=abc&{name}=ada%40contoso.example HTTP/1.1" 302')
 
         assert sink.one()["msg"] == (
-            f'"GET /authorize?client_id=abc&{name}={_REDACTED} HTTP/1.1" 302'
+            f'"GET /authorize?client_id={_REDACTED}&{name}={_REDACTED} HTTP/1.1" 302'
         )
 
     @pytest.mark.parametrize(
@@ -288,13 +288,13 @@ class TestNothingSecretReachesTheLog:
         name = query.split("=")[0]
         _log("GET /nope?a=1&%s HTTP/1.1", query)
 
-        assert sink.one()["msg"] == f"GET /nope?a=1&{name}={_REDACTED} HTTP/1.1"
+        assert sink.one()["msg"] == f"GET /nope?a={_REDACTED}&{name}={_REDACTED} HTTP/1.1"
 
     def test_a_credential_in_an_encoded_query_is_redacted(self, sink: _Sink) -> None:
         _log("redirect=https%3A%2F%2Fexample%3Fapi%2Dkey%3Dhoneypot-value%26next%3D1")
 
         assert sink.one()["msg"] == (
-            f"redirect=https%3A%2F%2Fexample%3Fapi%2Dkey%3D{_REDACTED}%26next%3D1"
+            f"redirect=https%3A%2F%2Fexample%3Fapi%2Dkey%3D{_REDACTED}%26next%3D{_REDACTED}"
         )
 
     @pytest.mark.parametrize(
@@ -318,10 +318,17 @@ class TestNothingSecretReachesTheLog:
         assert sink.one()["msg"] == f'"GET /auth/callback?%73tate={_REDACTED} HTTP/1.1" 302'
 
     @pytest.mark.parametrize("query", ["postcode=8001", "error_code=AADSTS65001"])
-    def test_a_parameter_that_merely_ends_in_code_is_kept(self, sink: _Sink, query: str) -> None:
-        _log("GET /search?%s", query)
+    def test_a_form_parameter_that_merely_ends_in_code_is_kept(
+        self, sink: _Sink, query: str
+    ) -> None:
+        _log("Posted grant_type=refresh&%s", query)
 
-        assert sink.one()["msg"] == f"GET /search?{query}"
+        assert sink.one()["msg"] == f"Posted grant_type=refresh&{query}"
+
+    def test_every_value_of_a_url_query_is_redacted(self, sink: _Sink) -> None:
+        _log("GET /search?postcode=8001&error_code=AADSTS65001")
+
+        assert sink.one()["msg"] == f"GET /search?postcode={_REDACTED}&error_code={_REDACTED}"
 
     def test_a_password_in_a_url_is_redacted(self, sink: _Sink) -> None:
         _log("unreachable", dsn="postgresql://office:hunter2@db.internal:5432/office")
