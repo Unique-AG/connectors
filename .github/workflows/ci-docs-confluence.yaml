@@ -1,0 +1,60 @@
+name: "[CI] Docs for Confluence"
+
+on:
+  pull_request:
+    paths:
+      - "services/*/docs/**"
+      - "docs/recordings-and-transcripts/**"
+      - "scripts/check-confluence-page-ids.py"
+      - ".github/workflows/_template-docs-confluence.yaml"
+      - ".github/workflows/ci-docs-confluence.yaml"
+
+permissions:
+  contents: read # to read the repository
+
+concurrency:
+  group: ci-docs-confluence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read # to read the repository
+      pull-requests: read # to list the files of the pull request
+    outputs:
+      docs-paths: ${{ steps.detect.outputs.docs-paths }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the docs folders to check
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          files=$(gh pr view "$PR_NUMBER" --json files -q '.files[].path')
+          all=$(ls -d services/*/docs docs/recordings-and-transcripts)
+          if grep -qE '^(scripts/check-confluence-page-ids\.py|\.github/workflows/(_template|ci)-docs-confluence\.yaml)$' <<< "$files"; then
+            paths="$all"
+          else
+            paths=$(for dir in $all; do if grep -q "^$dir/" <<< "$files"; then echo "$dir"; fi; done)
+          fi
+          echo "docs-paths=$(jq -cnR '[inputs | select(length > 0)]' <<< "$paths")" >> "$GITHUB_OUTPUT"
+
+  check:
+    needs: detect
+    if: needs.detect.outputs.docs-paths != '[]'
+    permissions:
+      contents: read # to let the called workflow read the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        docs-path: ${{ fromJSON(needs.detect.outputs.docs-paths) }}
+    uses: ./.github/workflows/_template-docs-confluence.yaml
+    with:
+      docs-path: ${{ matrix.docs-path }}
+      publish: false
