@@ -8,6 +8,7 @@ from mcp_configs import (
     DiagnosticsDataPolicy,
     ElicitationSettings,
     ErrorDetailsPolicy,
+    LogFormat,
     LoggingSettings,
     LogLevel,
     RateLimitSettings,
@@ -103,6 +104,7 @@ def test_logging_defaults_to_info_and_conceals_diagnostics() -> None:
     assert not settings.discloses_diagnostics
     assert settings.error_details_policy is ErrorDetailsPolicy.REDACT
     assert not settings.discloses_error_details
+    assert settings.log_format is LogFormat.JSON
 
 
 def test_logging_reads_the_lowercase_level_the_charts_set(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -368,3 +370,9 @@ def test_rate_limit_rejects_a_value_that_cannot_limit(
 
     with pytest.raises(ValidationError):
         RateLimitSettings()
+
+
+def test_logging_reads_the_log_format_in_any_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "Pretty")
+
+    assert LoggingSettings().log_format is LogFormat.PRETTY

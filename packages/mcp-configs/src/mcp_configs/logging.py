@@ -15,6 +15,14 @@ class LogLevel(StrEnum):
     CRITICAL = "CRITICAL"
 
 
+class LogFormat(StrEnum):
+    """`json` for every deployment: Pino JSON, which the log pipeline parses. `pretty` for a
+    local console: one readable line per record, coloured on a terminal."""
+
+    JSON = "json"
+    PRETTY = "pretty"
+
+
 class DiagnosticsDataPolicy(StrEnum):
     """Whether identifying values in logs are printed or replaced by `sha256:<hex>`, which still
     correlates them across lines."""
@@ -47,6 +55,7 @@ class LoggingSettings(BaseSettings):
         validation_alias="LOGS_DIAGNOSTICS_DATA_POLICY",
     )
     error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT
+    log_format: LogFormat = LogFormat.JSON
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -65,7 +74,7 @@ class LoggingSettings(BaseSettings):
             for name, level in levels.items()
         }
 
-    @field_validator("diagnostics_data_policy", "error_details_policy", mode="before")
+    @field_validator("diagnostics_data_policy", "error_details_policy", "log_format", mode="before")
     @classmethod
     def _lowercase(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value

@@ -1,20 +1,24 @@
-"""Pino-JSON logs on stderr, which Loki parses under the `pino-json` label."""
+"""Pino-JSON logs on stderr, which Loki parses under the `pino-json` label, or with
+`LOG_FORMAT=pretty` one readable line per record for a local console."""
 
 import copy
 import json
 import logging
+import os
 import re
 import sys
 import traceback
 from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Sequence
+from datetime import datetime
 from functools import partial
 from types import TracebackType
 from typing import cast
 from typing import override
 
 from mcp_configs import ErrorDetailsPolicy
+from mcp_configs import LogFormat
 from mcp_configs import LoggingSettings
 from mcp_configs import LogLevel
 from opentelemetry import trace
@@ -67,6 +71,17 @@ _NOT_EXTRA = frozenset(logging.LogRecord("", 0, "", 0, "", (), None).__dict__) |
     "message",
     "color_message",
 }
+_RESET = "\x1b[0m"
+_DIM = "\x1b[2m"
+_LEVEL_COLOUR = {
+    "debug": "\x1b[34m",
+    "info": "\x1b[32m",
+    "warn": "\x1b[33m",
+    "error": "\x1b[31m",
+    "fatal": "\x1b[1;31m",
+}
+# Shown in their own place on a readable line, or, for `correlation_id`, a copy of another id.
+_READABLE_OWN = frozenset({"level", "log_level", "time", "msg", "context", "err", "correlation_id"})
 
 
 def configure_logging(
@@ -76,7 +91,8 @@ def configure_logging(
     redaction: SecretRedaction | None = None,
 ) -> None:
     """Send every log record to stderr as Pino JSON, with the trace and span of the call, and
-    without exception text unless `ERROR_DETAILS_POLICY=disclose`. Safe to call more than once: the
+    without exception text unless `ERROR_DETAILS_POLICY=disclose`. `LOG_FORMAT=pretty` writes the
+    same fields as one readable line instead, for a local console. Safe to call more than once: the
     last call's `redaction` replaces the earlier one.
 
     The secrets and patterns of `redaction` are replaced with `[Redacted]` in every line.
@@ -97,7 +113,12 @@ def configure_logging(
         output = logging.StreamHandler(sys.stderr)
         root.addHandler(output)
     redaction = redaction or SecretRedaction()
-    output.setFormatter(PinoJsonFormatter(SecretRedactor(redaction.secrets, redaction.patterns)))
+    redactor = SecretRedactor(redaction.secrets, redaction.patterns)
+    output.setFormatter(
+        ReadableFormatter(redactor, colour=_colour_on(output))
+        if settings.log_format is LogFormat.PRETTY
+        else PinoJsonFormatter(redactor)
+    )
     output.setLevel(logging.NOTSET)
     for stale in [kept for kept in output.filters if isinstance(kept, _ErrorDetails)]:
         output.removeFilter(stale)
@@ -173,6 +194,50 @@ class PinoJsonFormatter(logging.Formatter):
                 for key, value in self._fields.fields(extra).items()
             },
         }
+
+
+class ReadableFormatter(PinoJsonFormatter):
+    """One readable line per record, read back from the finished JSON line, so it shows only what
+    the JSON line would, redacted the same way."""
+
+    def __init__(self, redactor: SecretRedactor | None = None, *, colour: bool = False) -> None:
+        super().__init__(redactor)
+        self._colour: bool = colour
+
+    @override
+    def format(self, record: logging.LogRecord) -> str:
+        line = super().format(record)
+        try:
+            return self._readable(cast(dict[str, object], json.loads(line)))
+        except Exception:  # noqa: BLE001 - the JSON line is already safe to write
+            return line
+
+    def _readable(self, fields: dict[str, object]) -> str:
+        time = datetime.fromtimestamp(cast(int, fields["time"]) / 1000).strftime("%H:%M:%S.%f")
+        level = str(fields["log_level"])
+        rest = "  ".join(
+            f"{key}={value if isinstance(value, str) else json.dumps(value, default=str)}"
+            for key, value in fields.items()
+            if key not in _READABLE_OWN
+        )
+        label = self._paint(f"{level.upper():<5}", _LEVEL_COLOUR.get(level, ""))
+        head = f"{time[:-3]} {label} {self._paint(str(fields['context']), _DIM)} {fields['msg']}"
+        text = f"{head}  {self._paint(rest, _DIM)}" if rest else head
+        error = fields.get("err")
+        if isinstance(error, dict):
+            details = cast(dict[str, object], error)
+            stack = details.get("stack") or f"{details.get('name')}: {details.get('message')}"
+            text = f"{text}\n{str(stack).rstrip()}"
+        return text
+
+    def _paint(self, text: str, colour: str) -> str:
+        return f"{colour}{text}{_RESET}" if self._colour and colour else text
+
+
+def _colour_on(handler: logging.Handler) -> bool:
+    """Colour only on a terminal, and not when `NO_COLOR` is set."""
+    isatty = getattr(getattr(handler, "stream", None), "isatty", None)
+    return "NO_COLOR" not in os.environ and callable(isatty) and bool(isatty())
 
 
 class _ErrorDetails(logging.Filter):
