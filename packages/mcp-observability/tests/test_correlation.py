@@ -298,6 +298,7 @@ class TestBootedServer:
         (sold,) = [line for line in served.lines() if line["msg"] == "Sold an item"]
         assert sold["http_request_id"] == "gw-call"
         assert sold["session_id"] == session["mcp-session-id"]
+        assert sold["request_id"] == "2"
 
     async def test_the_ops_routes_answer_and_a_tool_call_is_counted(self, served: _Served) -> None:
         async with Client(StreamableHttpTransport(f"{served.url}/mcp")) as client:

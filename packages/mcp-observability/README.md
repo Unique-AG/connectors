@@ -33,8 +33,9 @@ mcp.run(
   `ToolCallObservabilityMiddleware` and the call metrics, in that order. List them first, so the
   lines of every middleware after them are redacted and logged against the call.
 - `observability_http_middleware()`: `RequestIdMiddleware`, `RedactRequestSecretsMiddleware` and
-  the HTTP metrics, in that order. List them first. FastMCP's own host guard and auth middleware
-  still run outside them.
+  the HTTP metrics, in that order. List them first. FastMCP's built-in host guard and its auth
+  middleware still run outside them. A guard of the MCP's own, such as the scaffold's, goes after
+  them, so the metrics count the requests it refuses.
 - `mount_ops_routes(mcp)`: `/probe`, `/health` and `/metrics`.
 
 Each piece below is exported too, for an MCP that needs them in another order.
