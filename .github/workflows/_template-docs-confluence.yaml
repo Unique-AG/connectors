@@ -53,8 +53,11 @@ jobs:
         env:
           CONFLUENCE_DOMAIN: unique-ch.atlassian.net
         run: |
+          local_copy="$RUNNER_TEMP/docs"
+          cp -R "$DOCS_PATH" "$local_copy"
+          chmod -R a+rwX "$local_copy"
           docker run --rm \
-            -v "$GITHUB_WORKSPACE/$DOCS_PATH:/data" \
+            -v "$local_copy:/data" \
             -e CONFLUENCE_DOMAIN \
             "$MD2CONF_IMAGE" \
             --local \
