@@ -182,8 +182,8 @@ catalogs:
       specifier: 5.9.3
       version: 5.9.3
     undici:
-      specifier: 8.14.0
-      version: 8.14.0
+      specifier: 8.14.1
+      version: 8.14.1
     unplugin-swc:
       specifier: 2.0.0
       version: 2.0.0
@@ -531,7 +531,7 @@ importers:
         version: 2.62.4
       undici:
         specifier: 'catalog:'
-        version: 8.14.0
+        version: 8.14.1
     devDependencies:
       '@nestjs/common':
         specifier: 'catalog:'
@@ -583,7 +583,7 @@ importers:
         version: 2.62.4
       undici:
         specifier: 'catalog:'
-        version: 8.14.0
+        version: 8.14.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -732,7 +732,7 @@ importers:
         version: 1.2.0
       undici:
         specifier: 'catalog:'
-        version: 8.14.0
+        version: 8.14.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -943,7 +943,7 @@ importers:
         version: 1.2.0
       undici:
         specifier: 'catalog:'
-        version: 8.14.0
+        version: 8.14.1
       windows-iana:
         specifier: 5.1.0
         version: 5.1.0
@@ -1115,7 +1115,7 @@ importers:
         version: 0.3.1
       undici:
         specifier: 'catalog:'
-        version: 8.14.0
+        version: 8.14.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -1438,7 +1438,7 @@ importers:
         version: 1.2.0
       undici:
         specifier: 'catalog:'
-        version: 8.14.0
+        version: 8.14.1
       zod:
         specifier: 'catalog:'
         version: 4.6.7
@@ -6370,8 +6370,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  undici@8.14.0:
-    resolution: {integrity: sha512-MqM6wqORYo0jb1WFUwFKZTFWFz6VeBMPj9op5Hq+RvlrQjISQCyLEfx5+/iqOLWC/LL1HliJ5t0NP1BgYpXeVQ==}
+  undici@8.14.1:
+    resolution: {integrity: sha512-mZ8eZekRw1Cv94xAigmXNwZJqvLz8VSt4w61TYkf61twqjTMog818vNzOIbnnuUeyWE5VrKQHG3607WVwRHEGQ==}
     engines: {node: '>=22.19.0'}
 
   unicode-emoji-modifier-base@1.0.0:
@@ -11466,7 +11466,7 @@ snapshots:
       ssh2: 1.17.0
       tar-fs: 3.1.3
       tmp: 0.2.7
-      undici: 8.14.0
+      undici: 8.14.1
     transitivePeerDependencies:
       - bare-abort-controller
       - bare-buffer
@@ -11591,7 +11591,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  undici@8.14.0: {}
+  undici@8.14.1: {}
 
   unicode-emoji-modifier-base@1.0.0: {}
 
