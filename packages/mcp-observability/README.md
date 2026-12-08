@@ -11,7 +11,7 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
   fields passed in `extra`. `level` is pino's number, which the pipeline reads, and `log_level`
   its name (`debug`, `info`, `warn`, `error`, `fatal`). FastMCP and Python warnings join the same stream; run uvicorn with
   `log_config=None` so its lines do too. The access log lines of the ops routes, and of an MCP's
-  own `/ready`, are dropped.
+  own `/ready`, are dropped, and so is uvicorn's `color_message`, an ANSI copy of its message.
   - `LOG_LEVEL` is the level of `own_loggers` (the MCP's package). `LIBRARY_LOG_LEVELS`, a JSON
     object such as `{"httpx": "INFO"}`, sets libraries, over defaults that keep `httpx`,
     `httpx2` and `httpcore` at WARNING (their INFO lines are request URLs) and `sse_starlette` at

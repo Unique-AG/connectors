@@ -12,6 +12,8 @@ podLabels:
   logging.unique.app/format: pino-json
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   # Bind address — 0.0.0.0 so the pod is reachable from the mesh.
   # ServerSettings reads HOST (not UNIQUE_MCP_LOCAL_BASE_URL); MCP_BASE_URL is set via
   # chart.config.mcpEnv below when mcpConfig.enabled is true.

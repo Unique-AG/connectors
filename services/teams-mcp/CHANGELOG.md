@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.5.4](https://github.com/Unique-AG/connectors/compare/teams-mcp@0.5.3...teams-mcp@0.5.4) (2026-12-08)
+
+
+### Features
+
+* **mcp-oauth,teams-mcp,outlook-semantic-mcp:** absolute refresh-token expiry and an optional provider refresh token (UN-30471) ([#1917](https://github.com/Unique-AG/connectors/issues/1917)) ([d8f0d03](https://github.com/Unique-AG/connectors/commit/d8f0d03bbb05c4fc94c59fab55ca8be24c7b4de7))
+
+
+### Bug Fixes
+
+* **teams-mcp:** cite each Teams message by a title and its Teams link (UN-30123, UN-30575) ([#1770](https://github.com/Unique-AG/connectors/issues/1770)) ([b1f66e8](https://github.com/Unique-AG/connectors/commit/b1f66e8ac0ae501fe93f31d9ce1a17474606db9f))
+
+
+### Dependencies
+
+* **deps:** bump azurerm from 5.14.0 to 5.15.0 ([#1927](https://github.com/Unique-AG/connectors/issues/1927)) ([aa6838e](https://github.com/Unique-AG/connectors/commit/aa6838ee2abd419d48e77e13647ecd38409e35c8))
+* **deps:** bump azurerm from 5.15.0 to 5.16.0 ([#2123](https://github.com/Unique-AG/connectors/issues/2123)) ([d58c576](https://github.com/Unique-AG/connectors/commit/d58c576c497703061cd1015361bd76a498f179f3))
+* **deps:** bump node from 26.13.1-trixie@e18c3ccdf7d7 to 26.13.1-trixie@f8e5d4bb28fa ([#1960](https://github.com/Unique-AG/connectors/issues/1960)) ([e21ada2](https://github.com/Unique-AG/connectors/commit/e21ada2cab541f754755298b08f8025674dfb90e))
+* **deps:** bump node from 26.13.1-trixie@f8e5d4bb28fa to 26.14.0-trixie@7cac8c49096b ([#2149](https://github.com/Unique-AG/connectors/issues/2149)) ([70ead78](https://github.com/Unique-AG/connectors/commit/70ead78b7971e1071baf7d8f247bca8f85dc9a80))
+
 ## [0.5.3](https://github.com/Unique-AG/connectors/compare/teams-mcp@0.5.2...teams-mcp@0.5.3) (2026-11-23)
 
 

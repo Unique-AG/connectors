@@ -160,8 +160,9 @@ entry, which builds the rule from `servicePort` and `podPort`. The chart does no
 
 ## Troubleshooting
 
-- **Startup hangs under a default-deny network policy**: FastMCP pings `pypi.org` on startup.
-  Set `FASTMCP_CHECK_FOR_UPDATES: "off"`.
+- **Startup hangs under a default-deny network policy**: FastMCP pings `pypi.org` on startup
+  unless `FASTMCP_CHECK_FOR_UPDATES` is `"off"`. The chart sets it, so check that the overlay does
+  not override `env.FASTMCP_CHECK_FOR_UPDATES`.
 - **Tool calls hang or time out**: there is probably no egress rule for the Unique API, or it targets
   the Service port instead of the pod port. See [Network Policies](#Network-Policies).
 - **Server refuses to boot**: `kb-mcp` requires both `DATABASE_URL` and `ENCRYPTION_KEY` unless

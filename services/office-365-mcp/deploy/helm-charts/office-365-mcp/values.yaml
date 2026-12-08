@@ -9,6 +9,8 @@ podLabels:
   logging.unique.app/format: pino-json
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   APP_ENV: production
   LOG_LEVEL: info
   # Inert: the base chart appends PORT last, from ports.application, and that wins.
@@ -58,7 +60,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/office-365-mcp
-  tag: 0.5.1 # x-release-please-version
+  tag: 0.5.2 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
