@@ -17,7 +17,8 @@ class LogLevel(StrEnum):
 
 class LogFormat(StrEnum):
     """`json` for every deployment: Pino JSON, which the log pipeline parses. `pretty` for a
-    local console: one readable line per record, coloured on a terminal."""
+    local terminal: one readable line per record, coloured. Output that is not a terminal stays
+    JSON either way."""
 
     JSON = "json"
     PRETTY = "pretty"

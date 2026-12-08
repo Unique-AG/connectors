@@ -48,11 +48,12 @@ Each piece below is exported too, for an MCP that needs them in another order.
   its name (`debug`, `info`, `warn`, `error`, `fatal`). FastMCP and Python warnings join the same stream; run uvicorn with
   `log_config=None` so its lines do too. The access log lines of the ops routes, and of an MCP's
   own `/ready`, are dropped, and so is uvicorn's `color_message`, an ANSI copy of its message.
-  - `LOG_FORMAT=pretty` writes each line readably instead, such as
-    `12:04:31.207 INFO  kb_mcp.search Search completed  duration_ms=41.2`, coloured on a terminal
-    unless `NO_COLOR` is set. It is read back from the redacted JSON line, so it shows nothing the
-    JSON would not. For a local console only: the `.env.example` files set it, and a deployment
-    leaves it unset, since the log pipeline parses JSON. The default is `json`.
+  - `LOG_FORMAT=pretty` writes each line readably instead when stderr is a terminal, such as
+    `12:04:31.207 INFO  kb_mcp.search Search completed  duration_ms=41.2`, coloured unless
+    `NO_COLOR` is set. Piped or captured output, such as a test's or a pod's, stays JSON. The line
+    is read back from the redacted JSON line, so it shows nothing the JSON would not, and control
+    characters in it are written as escapes such as `\n`. The `.env.example` files set it, and a
+    deployment leaves it unset. The default is `json`.
   - `LOG_LEVEL` is the level of `own_loggers` (the MCP's package). `LIBRARY_LOG_LEVELS`, a JSON
     object such as `{"fastmcp": "WARNING"}`, sets libraries. A library not named logs at INFO.
   - The loggers that write payloads stay at WARNING or higher, with their child loggers such as

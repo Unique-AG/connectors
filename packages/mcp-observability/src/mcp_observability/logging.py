@@ -1,5 +1,5 @@
 """Pino-JSON logs on stderr, which Loki parses under the `pino-json` label, or with
-`LOG_FORMAT=pretty` one readable line per record for a local console."""
+`LOG_FORMAT=pretty` one readable line per record on a local terminal."""
 
 import copy
 import json
@@ -81,6 +81,7 @@ _LEVEL_COLOUR = {
     "fatal": "\x1b[1;31m",
 }
 # Shown in their own place on a readable line, or, for `correlation_id`, a copy of another id.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _READABLE_OWN = frozenset({"level", "log_level", "time", "msg", "context", "err", "correlation_id"})
 
 
@@ -92,8 +93,8 @@ def configure_logging(
 ) -> None:
     """Send every log record to stderr as Pino JSON, with the trace and span of the call, and
     without exception text unless `ERROR_DETAILS_POLICY=disclose`. `LOG_FORMAT=pretty` writes the
-    same fields as one readable line instead, for a local console. Safe to call more than once: the
-    last call's `redaction` replaces the earlier one.
+    same fields as one readable line instead when stderr is a terminal. Safe to call more than
+    once: the last call's `redaction` replaces the earlier one.
 
     The secrets and patterns of `redaction` are replaced with `[Redacted]` in every line.
 
@@ -115,8 +116,8 @@ def configure_logging(
     redaction = redaction or SecretRedaction()
     redactor = SecretRedactor(redaction.secrets, redaction.patterns)
     output.setFormatter(
-        ReadableFormatter(redactor, colour=_colour_on(output))
-        if settings.log_format is LogFormat.PRETTY
+        ReadableFormatter(redactor, colour="NO_COLOR" not in os.environ)
+        if settings.log_format is LogFormat.PRETTY and _on_terminal(output)
         else PinoJsonFormatter(redactor)
     )
     output.setLevel(logging.NOTSET)
@@ -216,28 +217,37 @@ class ReadableFormatter(PinoJsonFormatter):
         time = datetime.fromtimestamp(cast(int, fields["time"]) / 1000).strftime("%H:%M:%S.%f")
         level = str(fields["log_level"])
         rest = "  ".join(
-            f"{key}={value if isinstance(value, str) else json.dumps(value, default=str)}"
+            f"{key}={_visible(value if isinstance(value, str) else json.dumps(value, default=str))}"
             for key, value in fields.items()
             if key not in _READABLE_OWN
         )
         label = self._paint(f"{level.upper():<5}", _LEVEL_COLOUR.get(level, ""))
-        head = f"{time[:-3]} {label} {self._paint(str(fields['context']), _DIM)} {fields['msg']}"
+        context = self._paint(_visible(str(fields["context"])), _DIM)
+        head = f"{time[:-3]} {label} {context} {_visible(str(fields['msg']))}"
         text = f"{head}  {self._paint(rest, _DIM)}" if rest else head
         error = fields.get("err")
         if isinstance(error, dict):
             details = cast(dict[str, object], error)
             stack = details.get("stack") or f"{details.get('name')}: {details.get('message')}"
-            text = f"{text}\n{str(stack).rstrip()}"
+            lines = str(stack).rstrip().splitlines()
+            text = "\n".join([text, *(_visible(line) for line in lines)])
         return text
 
     def _paint(self, text: str, colour: str) -> str:
         return f"{colour}{text}{_RESET}" if self._colour and colour else text
 
 
-def _colour_on(handler: logging.Handler) -> bool:
-    """Colour only on a terminal, and not when `NO_COLOR` is set."""
+def _visible(text: str) -> str:
+    """`text` with each control character written as its escape, such as `\\n` or `\\x1b`: the
+    JSON line keeps them escaped, and decoded they would split the line or drive the terminal."""
+    return _CONTROL.sub(lambda match: repr(match.group())[1:-1], text)
+
+
+def _on_terminal(handler: logging.Handler) -> bool:
+    """Whether `handler` writes to a terminal. Captured or piped output, such as a test's or a
+    pod's, stays JSON whatever `LOG_FORMAT` says."""
     isatty = getattr(getattr(handler, "stream", None), "isatty", None)
-    return "NO_COLOR" not in os.environ and callable(isatty) and bool(isatty())
+    return callable(isatty) and bool(isatty())
 
 
 class _ErrorDetails(logging.Filter):
