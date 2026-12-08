@@ -185,13 +185,13 @@ rabbitmq:
 service:
   port: 80
 
-# Who may call this service (used by base NetworkPolicy generators).
 internalServices:
   dependencies:
     otelTraces:
       enabled: false
       name: otel-traces
       servicePort: 4318
+  # Who may call this service (used by base NetworkPolicy generators).
   dependents:
     ingressGateway:
       name: gateway
