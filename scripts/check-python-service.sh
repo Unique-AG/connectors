@@ -81,8 +81,9 @@ check "Types" "Fix what \`uv run basedpyright\` lists. Never turn a report down.
 other_modules='unique_mcp\.(logging|monitoring)|unique_toolkit\.monitoring|opentelemetry\.exporter\.prometheus|opentelemetry\.sdk\.metrics'
 other_names='unique_mcp[[:space:]]+import.*[^[:alnum:]_](logging|monitoring)|unique_toolkit[[:space:]]+import.*[^[:alnum:]_.]monitoring|opentelemetry\.sdk[[:space:]]+import.*[^[:alnum:]_]metrics|opentelemetry\.exporter[[:space:]]+import.*[^[:alnum:]_]prometheus'
 other_observability="^[[:space:]]*((from|import)[[:space:]]+($other_modules)|from[[:space:]]+($other_names))([^[:alnum:]_]|\$)"
-# Matched against grep's `path:line:` output, so a line that imports the memory module alone.
-memory_trimmer="^[^:]+:[0-9]+:[[:space:]]*(import[[:space:]]+unique_toolkit\.monitoring\.memory([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?|from[[:space:]]+unique_toolkit\.monitoring\.memory[[:space:]]+import[[:space:]].*|from[[:space:]]+unique_toolkit\.monitoring[[:space:]]+import[[:space:]]+memory([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?)[[:space:]]*(#.*)?\$"
+# Matched against grep's `path:line:` output, so a line that imports the memory module alone, with
+# no second statement after a `;`.
+memory_trimmer="^[^:]+:[0-9]+:[[:space:]]*(import[[:space:]]+unique_toolkit\.monitoring\.memory([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?|from[[:space:]]+unique_toolkit\.monitoring\.memory[[:space:]]+import[[:space:]][^;#]*|from[[:space:]]+unique_toolkit\.monitoring[[:space:]]+import[[:space:]]+\(?[[:space:]]*memory([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?[[:space:]]*,?[[:space:]]*\)?)[[:space:]]*(#.*)?\$"
 check "Observability" \
   "Set up logging, tracing and metrics with mcp_observability (configure_observability, the default middleware lists, MetricNamespace) instead of the import named above." \
   bash -c "! grep -rnE --include='*.py' '$other_observability' src | grep -vE '$memory_trimmer'"
