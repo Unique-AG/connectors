@@ -53,8 +53,10 @@ _SENSITIVE_QUERY_NAME = re.compile(
     r"|(?:.*[_-])?auth(?:[_-].*)?|.*auth(?:code|key)|code|login[_-]?hint"
     r"|key|.*(?:api|access|private|subscription|client|signing)[_-]?key"
 )
+# A form body's first parameter has no delimiter: it starts the text or follows a space or a quote,
+# and is taken only when an `&` follows its value, so `exit code=1` in prose is kept.
 _QUERY_NAME = re.compile(
-    r"(?P<delimiter>[?&#;]|%3[Ff]|%26)"
+    r"(?P<delimiter>[?&#;]|%3[Ff]|%26|^|(?<=[\s'\"]))"
     r"(?P<name>(?:[A-Za-z0-9_.\[\]+-]|%(?!26|3[DdFf])[0-9A-Fa-f]{2})+)(?:=|%3[Dd])"
 )
 _QUERY_VALUE_END = re.compile(r"[&#;\s\"]|$")
@@ -206,27 +208,38 @@ def _censor_keyed_values(text: str, depth: int) -> str:
 
 def _container_end(text: str, start: int) -> int:
     """The end of the `{...}` or `[...]` that opens at `start`, or of `text` if it never closes.
-    Its first quote, `"` or `'`, sets the strings' delimiter and how many backslashes escape it:
-    none in JSON, one in JSON escaped inside a string. A bracket in a string is not counted."""
+    Each string's opening quote, `"` or `'`, sets its delimiter and how many backslashes escape
+    it: none in JSON, one in JSON escaped inside a string. A bracket in a string is not counted,
+    nor is the other quote, as in `"can't"`. A quote opens a string only where one can start, so
+    the apostrophe of an unquoted `can't` does not."""
     depth = 0
-    in_string = False
-    delimiter: tuple[str, int] | None = None
+    string: tuple[str, int] | None = None
     for index in range(start, len(text)):
         character = text[index]
         if character in "\"'":
             backslashes = _backslashes_before(text, index)
-            delimiter = delimiter or (character, backslashes)
-            quote, level = delimiter
+            if string is None:
+                if _starts_string(text, index - backslashes, start):
+                    string = (character, backslashes)
+                continue
+            quote, level = string
             # An escaped quote has `2 * level + 1` backslashes more than a delimiting one.
             if character == quote and (backslashes - level) % (2 * (level + 1)) == 0:
-                in_string = not in_string
-        elif not in_string and character in "{[":
+                string = None
+        elif string is None and character in "{[":
             depth += 1
-        elif not in_string and character in "}]":
+        elif string is None and character in "}]":
             depth -= 1
             if depth == 0:
                 return index + 1
     return len(text)
+
+
+def _starts_string(text: str, quote_start: int, container_start: int) -> bool:
+    before = quote_start - 1
+    while before > container_start and text[before].isspace():
+        before -= 1
+    return text[before] in "{[(,:="
 
 
 def _backslashes_before(text: str, index: int) -> int:
@@ -272,10 +285,15 @@ def _censor_named_query_values(text: str) -> str:
         value_start = scan_from = found.end()
         if _SENSITIVE_QUERY_NAME.fullmatch(unquote_plus(found["name"])) is None:
             continue
-        ends = _QUERY_VALUE_END if found["delimiter"][0] != "%" else _ENCODED_QUERY_VALUE_END
-        value_end = ends.search(text, value_start)
+        encoded = found["delimiter"].startswith("%")
+        value_end = (_ENCODED_QUERY_VALUE_END if encoded else _QUERY_VALUE_END).search(
+            text, value_start
+        )
         assert value_end is not None, "the end of the text always ends a value"
-        if value_end.start() == value_start:
+        opens_form = not found["delimiter"]
+        if value_end.start() == value_start or (
+            opens_form and not text.startswith("&", value_end.start())
+        ):
             continue
         kept.extend((text[copied_up_to:value_start], REDACTED))
         copied_up_to = scan_from = value_end.start()

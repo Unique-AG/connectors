@@ -158,6 +158,14 @@ class TestInText:
                 f'Upstream said token={{"a": "C:\\\\", "b": "{_HONEYTOKEN}"}} then',
                 "Upstream said token=[Redacted] then",
             ),
+            (
+                f"""Upstream said credentials={{'note': "}}can't", 'b': '{_HONEYTOKEN}'}} then""",
+                "Upstream said credentials=[Redacted] then",
+            ),
+            (
+                f'Upstream said secret={{"a": 1, note: can\'t, "b": "{_HONEYTOKEN}"}} user=7',
+                "Upstream said secret=[Redacted] user=7",
+            ),
         ],
     )
     def test_the_value_of_a_sensitive_key_in_the_message_is_redacted(
@@ -261,6 +269,11 @@ class TestInText:
             (f"Sent a=1;subscription-key={_HONEYTOKEN}", "Sent a=1;subscription-key=[Redacted]"),
             (f"Sent a=1;key={_HONEYTOKEN}", "Sent a=1;key=[Redacted]"),
             (f"Sent a=1;token={_HONEYTOKEN};b=2", "Sent a=1;token=[Redacted];b=2"),
+            (f"code={_HONEYTOKEN}&state=s-1", "code=[Redacted]&state=s-1"),
+            (f"Sent code={_HONEYTOKEN}&state=s-1", "Sent code=[Redacted]&state=s-1"),
+            ("Sent postcode=8001&city=Zurich", "Sent postcode=8001&city=Zurich"),
+            ("Upstream exited with code=1", "Upstream exited with code=1"),
+            (f'Sent body="code={_HONEYTOKEN}&state=s-1"', 'Sent body="code=[Redacted]&state=s-1"'),
         ],
     )
     def test_a_parameter_outside_a_url_query_is_redacted_by_its_name(
