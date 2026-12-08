@@ -22,9 +22,9 @@ dependencies = [
     "python-dotenv==1.2.4",
     "starlette==1.10.0",
     "tenacity==9.2.1",
-    "unique-mcp==2026.48.1",
-    "unique-sdk==2026.48.1",
-    "unique-toolkit[monitoring,otel]==2026.48.1",
+    "unique-mcp==2026.50.0",
+    "unique-sdk==2026.50.0",
+    "unique-toolkit[monitoring,otel]==2026.50.0",
     "uvicorn[standard]==0.55.0",
 ]
 
