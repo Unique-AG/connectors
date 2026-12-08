@@ -15,10 +15,9 @@ from mcp_types import InputRequiredResult
 from pydantic import SecretStr
 import pytest
 
-from space_config_mcp.mcp.confirmation import confirm_switch
+from space_config_mcp.mcp.confirmation import confirm_change
 from space_config_mcp.mcp.confirmation import request_digest
 from space_config_mcp.mcp.confirmation import request_state_security
-from tests.offline_server import fake_elicitation_settings
 
 _MODERN = "2026-07-28"
 _HANDSHAKE = "2025-11-25"
@@ -46,9 +45,9 @@ def _approval(*, approve: bool) -> ElicitResult:
 
 class TestConfirmSwitch:
     def test_asks_a_modern_client_and_binds_the_question_to_the_request(self) -> None:
-        decision = confirm_switch(
+        decision = confirm_change(
             _ctx(protocol=_MODERN),
-            settings=fake_elicitation_settings(),
+            toggle=Toggle.ENABLED,
             about=_ABOUT,
             message=_MESSAGE,
         )
@@ -60,9 +59,9 @@ class TestConfirmSwitch:
         assert question.params.message == _MESSAGE
 
     def test_proceeds_once_the_user_approves_this_request(self) -> None:
-        decision = confirm_switch(
+        decision = confirm_change(
             _ctx(protocol=_MODERN, answer=_approval(approve=True), state=_ABOUT),
-            settings=fake_elicitation_settings(),
+            toggle=Toggle.ENABLED,
             about=_ABOUT,
             message=_MESSAGE,
         )
@@ -79,9 +78,9 @@ class TestConfirmSwitch:
         ],
     )
     def test_declines_unless_the_user_ticks_approve(self, answer: ElicitResult) -> None:
-        decision = confirm_switch(
+        decision = confirm_change(
             _ctx(protocol=_MODERN, answer=answer, state=_ABOUT),
-            settings=fake_elicitation_settings(),
+            toggle=Toggle.ENABLED,
             about=_ABOUT,
             message=_MESSAGE,
         )
@@ -90,36 +89,35 @@ class TestConfirmSwitch:
     def test_refuses_an_answer_given_for_a_different_request(self) -> None:
         other = request_digest(space_id="space", content_id="cont_b", fullscreen=None)
         with pytest.raises(ToolError, match="different request"):
-            confirm_switch(
+            confirm_change(
                 _ctx(protocol=_MODERN, answer=_approval(approve=True), state=other),
-                settings=fake_elicitation_settings(),
+                toggle=Toggle.ENABLED,
                 about=_ABOUT,
                 message=_MESSAGE,
             )
 
     def test_refuses_an_answer_that_arrives_without_its_state(self) -> None:
         with pytest.raises(ToolError, match="different request"):
-            confirm_switch(
+            confirm_change(
                 _ctx(protocol=_MODERN, answer=_approval(approve=True), state=None),
-                settings=fake_elicitation_settings(),
+                toggle=Toggle.ENABLED,
                 about=_ABOUT,
                 message=_MESSAGE,
             )
 
     @pytest.mark.parametrize("protocol", [_HANDSHAKE, "2025-06-18", None])
     def test_does_not_ask_a_client_that_cannot_be_asked(self, protocol: str | None) -> None:
-        decision = confirm_switch(
+        decision = confirm_change(
             _ctx(protocol=protocol),
-            settings=fake_elicitation_settings(),
+            toggle=Toggle.ENABLED,
             about=_ABOUT,
             message=_MESSAGE,
         )
         assert decision == "proceed"
 
     def test_does_not_ask_when_the_operator_turned_asking_off(self) -> None:
-        settings = ElicitationSettings(for_data_modification=Toggle.DISABLED)
-        decision = confirm_switch(
-            _ctx(protocol=_MODERN), settings=settings, about=_ABOUT, message=_MESSAGE
+        decision = confirm_change(
+            _ctx(protocol=_MODERN), toggle=Toggle.DISABLED, about=_ABOUT, message=_MESSAGE
         )
         assert decision == "proceed"
 

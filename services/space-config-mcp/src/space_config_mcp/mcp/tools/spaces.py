@@ -2,7 +2,10 @@ from typing import Annotated, Literal
 
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
+from fastmcp.server.context import Context
 from fastmcp.tools import tool
+from mcp_configs import ElicitationSettings
+from mcp_types import InputRequiredResult
 from mcp_types import ToolAnnotations
 from pydantic import Field
 from unique_mcp.meta.context_requirements import ContextRequirements
@@ -11,10 +14,14 @@ from unique_mcp.meta.part import merge_tool_meta
 import unique_sdk
 
 from space_config_mcp import contexts
+from space_config_mcp.mcp.confirmation import approval_digest
+from space_config_mcp.mcp.confirmation import ask_first
 from space_config_mcp.mcp.dependencies import get_caller
+from space_config_mcp.mcp.dependencies import get_elicitation
 from space_config_mcp.mcp.dependencies import get_persistence
 from space_config_mcp.mcp.dependencies import get_space_id
 from space_config_mcp.mcp.dependencies import get_upstream
+from space_config_mcp.mcp.questions import space_question
 from space_config_mcp.persistence import Persistence
 from space_config_mcp.shared import AssistantPrompt
 from space_config_mcp.shared import LanguageModelsResponse
@@ -187,17 +194,53 @@ async def update_space(  # noqa: PLR0913
             )
         ),
     ] = None,
+    ctx: Context,
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
+    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
-) -> dict[str, object]:
+) -> dict[str, object] | InputRequiredResult:
     """Update metadata and configuration of the current space. Only provided fields are changed.
 
-    Creates a pre-update snapshot before applying changes.
+    Creates a pre-update snapshot before applying changes. A client that supports it asks the
+    user to approve first when `explanation` or `mcp_servers` is set, because they steer the
+    agent for every user of the space. If the user declines, nothing is changed: do not call
+    again unless they ask.
     """
     user_id, company_id = caller
     model_changed = language_model is not None or switchable_language_models is not None
+    if explanation is not None or mcp_servers is not None:
+        arguments: dict[str, object] = {
+            "name": name,
+            "explanation": explanation,
+            "alert": alert,
+            "language_model": language_model,
+            "allow_model_switching": allow_model_switching,
+            "switchable_language_models": switchable_language_models,
+            "is_pinned": is_pinned,
+            "chat_upload": chat_upload,
+            "settings": settings,
+            "assistant_prompts": assistant_prompts,
+            "mcp_servers": mcp_servers,
+        }
+        asked = await ask_first(
+            ctx,
+            toggle=elicitation.for_data_modification,
+            about=approval_digest(
+                tool="update_space", user_id=user_id, space_id=space_id, **arguments
+            ),
+            question=space_question(
+                explanation=explanation,
+                mcp_server_ids=(
+                    [server.mcp_server_id for server in mcp_servers]
+                    if mcp_servers is not None
+                    else None
+                ),
+            ),
+        )
+        if asked is not None:
+            return asked
     try:
         space = await contexts.update_space(
             upstream=upstream,

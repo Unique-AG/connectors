@@ -13,13 +13,14 @@ from unique_mcp.meta.keys import MetaKeys
 from unique_mcp.meta.part import merge_tool_meta
 
 from space_config_mcp import contexts
-from space_config_mcp.mcp.confirmation import confirm_switch
-from space_config_mcp.mcp.confirmation import request_digest
+from space_config_mcp.mcp.confirmation import approval_digest
+from space_config_mcp.mcp.confirmation import ask_first
 from space_config_mcp.mcp.dependencies import get_caller
 from space_config_mcp.mcp.dependencies import get_elicitation
 from space_config_mcp.mcp.dependencies import get_persistence
 from space_config_mcp.mcp.dependencies import get_space_id
 from space_config_mcp.mcp.dependencies import get_upstream
+from space_config_mcp.mcp.questions import side_panel_question
 from space_config_mcp.persistence import Persistence
 from space_config_mcp.shared import SidePanel
 from space_config_mcp.shared import SpaceConfigError
@@ -112,26 +113,21 @@ async def set_side_panel(
             clear_file_path=clear_file_path,
         )
         if switch.changes_panel:
-            decision = confirm_switch(
+            asked = await ask_first(
                 ctx,
-                settings=elicitation,
-                about=request_digest(
+                toggle=elicitation.for_data_modification,
+                about=approval_digest(
+                    tool="set_side_panel",
                     user_id=user_id,
                     space_id=space_id,
                     content_id=content_id,
                     fullscreen=fullscreen,
                     clear_file_path=clear_file_path,
                 ),
-                message=_question(switch),
+                question=side_panel_question(switch),
             )
-            if isinstance(decision, InputRequiredResult):
-                return decision
-            if decision == "declined":
-                raise ToolError(
-                    "The user did not approve the switch, so the side panel is unchanged. "
-                    "This is not a failure: say that it was not approved, and do not call this "
-                    "tool again unless the user asks."
-                )
+            if asked is not None:
+                return asked
         return await contexts.set_side_panel(
             upstream=upstream,
             persistence=persistence,
@@ -144,16 +140,3 @@ async def set_side_panel(
         )
     except SpaceConfigError as exc:
         raise ToolError(str(exc)) from exc
-
-
-def _question(switch: contexts.SidePanelSwitch) -> str:
-    now = (
-        f"It shows {switch.current_file_name!r} now."
-        if switch.current_file_name is not None
-        else "It shows no file now."
-    )
-    return (
-        f"Show {switch.new_file_name!r} in the side panel of this space? "
-        f"Every user of the space sees it in every chat. {now} "
-        "Tick the box and select Confirm to switch. Declining leaves the panel unchanged."
-    )

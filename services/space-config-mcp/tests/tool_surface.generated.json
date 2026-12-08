@@ -3,7 +3,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Grant access to a user or group on the current space.",
+    "description": "Grant access to a user or group on the current space.\n\nA client that supports it asks the user to approve first. If the user declines, nothing is\nchanged: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -98,7 +98,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Delete all stored snapshots for the current space.\n\nRemoves the snapshot file and every version it contains. This cannot be undone.\nIndividual version deletion is not supported by the KB API.",
+    "description": "Delete all stored snapshots for the current space.\n\nRemoves the snapshot file and every version it contains. This cannot be undone.\nIndividual version deletion is not supported by the KB API. A client that supports it asks\nthe user to approve first. If the user declines, nothing is changed: do not call again\nunless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {},
@@ -115,7 +115,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Revoke access entries from the current space.",
+    "description": "Revoke access entries from the current space.\n\nA client that supports it asks the user to approve first. If the user declines, nothing is\nchanged: do not call again unless they ask. A snapshot does not hold the access list, so\nreverting cannot restore what is removed here.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -593,7 +593,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.",
+    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nA client that supports it asks the user to approve first. If the user declines, nothing is\nchanged: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -798,7 +798,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Restore the current space to a prior snapshot version.\n\nAuto-snapshots the current state first so the revert itself is reversible.\nReturns the pre-revert snapshot ID alongside the restored snapshot ID.",
+    "description": "Restore the current space to a prior snapshot version.\n\nAuto-snapshots the current state first so the revert itself is reversible.\nReturns the pre-revert snapshot ID alongside the restored snapshot ID. A client that\nsupports it asks the user to approve first. If the user declines, nothing is changed: do not\ncall again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1023,7 +1023,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Update the current space's SwappableIntelligence harness configuration.\n\nEach parameter targets a specific key in the stored configuration. Only provided\n(non-None) parameters are written; everything else in the existing config is preserved.\nUse get_conduct_config first to inspect the current state.\nCreates a pre-update snapshot before applying changes.",
+    "description": "Update the current space's SwappableIntelligence harness configuration.\n\nEach parameter targets a specific key in the stored configuration. Only provided\n(non-None) parameters are written; everything else in the existing config is preserved.\nUse get_conduct_config first to inspect the current state.\nCreates a pre-update snapshot before applying changes. A client that supports it asks the\nuser to approve first when `custom_instructions`, `system_prompt_override`,\n`agent_md_instructions`, `enable_code_execution`, `enable_browser_control` or\n`claude_permission_mode` is set, because they change what the agent may do for every user\nof the space. If the user declines, nothing is changed: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1617,7 +1617,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Merge config_patch into a module's configuration dict. Existing unpatched keys are kept.",
+    "description": "Merge config_patch into a module's configuration dict. Existing unpatched keys are kept.\n\nThe patch is not checked against a schema. A client that supports it asks the user to\napprove first. If the user declines, nothing is changed: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1644,7 +1644,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Update metadata and configuration of the current space. Only provided fields are changed.\n\nCreates a pre-update snapshot before applying changes.",
+    "description": "Update metadata and configuration of the current space. Only provided fields are changed.\n\nCreates a pre-update snapshot before applying changes. A client that supports it asks the\nuser to approve first when `explanation` or `mcp_servers` is set, because they steer the\nagent for every user of the space. If the user declines, nothing is changed: do not call\nagain unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
