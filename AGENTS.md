@@ -131,7 +131,8 @@ This applies to internal preconditions, postconditions, and unreachable-state gu
   label a metric with a value the caller or an upstream chooses, such as a URL, an id or a name.
 - Never set up observability another way. The Observability step of
   `scripts/check-python-service.sh` fails on `unique_mcp.logging`, `unique_mcp.monitoring`,
-  `unique_toolkit.monitoring`'s tracing and registry, and OpenTelemetry's metrics SDK.
+  every `unique_toolkit.monitoring` import but its `memory` module, and OpenTelemetry's metrics
+  SDK.
 
 ## Formatting
 

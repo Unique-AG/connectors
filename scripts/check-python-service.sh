@@ -75,14 +75,17 @@ check "Types" "Fix what \`uv run basedpyright\` lists. Never turn a report down.
   uv run basedpyright
 
 # One way to observe a service: logging, tracing and metrics come from mcp_observability. The
-# memory trimmer in unique_toolkit.monitoring.memory and the OpenTelemetry API stay allowed. Both
-# `import a.b` and `from a import b` are matched; an import split over lines is not.
-other_modules='unique_mcp\.(logging|monitoring)|unique_toolkit\.monitoring\.(tracing|registry|middleware)|opentelemetry\.exporter\.prometheus|opentelemetry\.sdk\.metrics'
-other_names='unique_mcp[[:space:]]+import.*[^[:alnum:]_](logging|monitoring)|unique_toolkit\.monitoring[[:space:]]+import.*[^[:alnum:]_](tracing|registry|middleware)|opentelemetry\.sdk[[:space:]]+import.*[^[:alnum:]_]metrics|opentelemetry\.exporter[[:space:]]+import.*[^[:alnum:]_]prometheus'
+# memory trimmer, unique_toolkit.monitoring.memory, and the OpenTelemetry API stay allowed; every
+# other unique_toolkit.monitoring import fails, its top level included. Both `import a.b` and
+# `from a import b` are matched; an import split over lines is not.
+other_modules='unique_mcp\.(logging|monitoring)|unique_toolkit\.monitoring|opentelemetry\.exporter\.prometheus|opentelemetry\.sdk\.metrics'
+other_names='unique_mcp[[:space:]]+import.*[^[:alnum:]_](logging|monitoring)|unique_toolkit[[:space:]]+import.*[^[:alnum:]_.]monitoring|opentelemetry\.sdk[[:space:]]+import.*[^[:alnum:]_]metrics|opentelemetry\.exporter[[:space:]]+import.*[^[:alnum:]_]prometheus'
 other_observability="^[[:space:]]*((from|import)[[:space:]]+($other_modules)|from[[:space:]]+($other_names))([^[:alnum:]_]|\$)"
+# Matched against grep's `path:line:` output, so a line that imports the memory module alone.
+memory_trimmer="^[^:]+:[0-9]+:[[:space:]]*(import[[:space:]]+unique_toolkit\.monitoring\.memory([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?|from[[:space:]]+unique_toolkit\.monitoring\.memory[[:space:]]+import[[:space:]].*|from[[:space:]]+unique_toolkit\.monitoring[[:space:]]+import[[:space:]]+memory([[:space:]]+as[[:space:]]+[[:alnum:]_]+)?)[[:space:]]*(#.*)?\$"
 check "Observability" \
   "Set up logging, tracing and metrics with mcp_observability (configure_observability, the default middleware lists, MetricNamespace) instead of the import named above." \
-  bash -c "! grep -rnE --include='*.py' '$other_observability' src"
+  bash -c "! grep -rnE --include='*.py' '$other_observability' src | grep -vE '$memory_trimmer'"
 
 if $mcp; then
   check "Imports" \
