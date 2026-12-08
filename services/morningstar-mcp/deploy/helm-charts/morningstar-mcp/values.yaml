@@ -67,8 +67,9 @@ mcpConfig:
   logging:
     # LOG_LEVEL, the level of morningstar-mcp's own loggers.
     level: info
-    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, over the app's defaults, e.g.
-    # {httpx: INFO}. A library not named logs at INFO. The MCP client's DEBUG lines stay out at
+    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, e.g. {fastmcp: WARNING}. A library
+    # not named logs at INFO. Loggers that write payloads or URLs, such as httpx and sse_starlette,
+    # stay at WARNING or higher. The MCP client's DEBUG lines stay out at
     # any level: they hold the tool arguments and results proxied to Morningstar.
     libraryLevels: {}
     # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become hmac-sha256:<hex>.

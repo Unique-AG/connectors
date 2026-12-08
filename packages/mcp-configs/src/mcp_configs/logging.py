@@ -36,8 +36,12 @@ class LoggingSettings(BaseSettings):
 
     # The level of the MCP's own loggers.
     log_level: LogLevel = LogLevel.INFO
-    # `{"httpx": "INFO"}`, merged over the defaults. A library not named logs at INFO.
+    # `{"fastmcp": "WARNING"}`. A library not named logs at INFO. The loggers that write payloads or
+    # request URLs stay at WARNING or higher, whatever this says.
     library_log_levels: dict[str, LogLevel] = {}
+    # Emergencies only: the one way to set a payload logger below WARNING, such as
+    # `{"sse_starlette": "DEBUG"}`, which logs every tool result. No chart sets it.
+    unsafe_library_log_levels: dict[str, LogLevel] = {}
     diagnostics_data_policy: DiagnosticsDataPolicy = Field(
         default=DiagnosticsDataPolicy.CONCEAL,
         validation_alias="LOGS_DIAGNOSTICS_DATA_POLICY",
@@ -50,7 +54,7 @@ class LoggingSettings(BaseSettings):
         """The charts set `LOG_LEVEL: info`."""
         return value.upper() if isinstance(value, str) else value
 
-    @field_validator("library_log_levels", mode="before")
+    @field_validator("library_log_levels", "unsafe_library_log_levels", mode="before")
     @classmethod
     def _uppercase_each(cls, value: object) -> object:
         if not isinstance(value, dict):

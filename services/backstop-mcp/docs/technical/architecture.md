@@ -260,9 +260,10 @@ a line has the same `msg` and groups in Loki: `Fetched tasks for party`, `Backst
 `Login rejected`, `Applied tenant guidance`. Outcomes are past tense, state is present tense, with
 no trailing period and no ids in the text.
 
-`LOG_LEVEL` is the level of the `backstop_mcp` loggers. `LIBRARY_LOG_LEVELS` sets libraries over
-defaults that keep `httpx` and `httpcore` at WARNING, because their INFO lines are request URLs
-with query strings, and `sse_starlette` at INFO, because its DEBUG lines are tool results.
+`LOG_LEVEL` is the level of the `backstop_mcp` loggers. `LIBRARY_LOG_LEVELS` sets libraries, but
+`httpx`, `httpx2`, `httpcore`, `hpack` and `sse_starlette` stay at WARNING or higher, because
+below it they write request URLs with query strings, HTTP/2 headers and tool results. A library
+line below INFO is written without its values.
 FastMCP's DEBUG line that prints a tool call's arguments is dropped.
 
 Identifying values go through `identifiable_value`: Backstop logins are `hmac-sha256:<hex>`, keyed

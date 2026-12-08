@@ -13,9 +13,24 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
   `log_config=None` so its lines do too. The access log lines of the ops routes, and of an MCP's
   own `/ready`, are dropped, and so is uvicorn's `color_message`, an ANSI copy of its message.
   - `LOG_LEVEL` is the level of `own_loggers` (the MCP's package). `LIBRARY_LOG_LEVELS`, a JSON
-    object such as `{"httpx": "INFO"}`, sets libraries, over defaults that keep `httpx`,
-    `httpx2` and `httpcore` at WARNING (their INFO lines are request URLs) and `sse_starlette` at
-    INFO (its DEBUG lines are tool results). A library not named logs at INFO.
+    object such as `{"fastmcp": "WARNING"}`, sets libraries. A library not named logs at INFO.
+  - The loggers that write payloads stay at WARNING or higher, with their child loggers such as
+    `sse_starlette.sse`: `sse_starlette` (each event body, which is the tool result), `hpack`
+    (each HTTP/2 header), `httpx`, `httpx2` and `httpcore` (each request URL with its query
+    string) and `azure.core.pipeline.policies.http_logging_policy` (request URLs and headers).
+    `LIBRARY_LOG_LEVELS` can raise them, not lower them: an entry below WARNING is held there, and
+    a warning line names it.
+  - A library line below INFO logged %-style keeps its template but not its values: `chunk: %s`
+    is written as is, and a message that is an object is written as its type name. `own_loggers`
+    and this package keep theirs. This covers only %-style arguments: an f-string message and
+    `extra` fields still reach the line, so the floors are what keep payloads out.
+  - `UNSAFE_LIBRARY_LOG_LEVELS`, the same JSON shape, is for emergencies where nothing else helps.
+    It is the only way to set a payload logger below WARNING, and the loggers it names keep their
+    values below INFO, so their lines hold tool results, headers and URLs. Naming a parent opens
+    the payload loggers under it too: `{"azure": "DEBUG"}` reaches
+    `azure.core.pipeline.policies.http_logging_policy`, unless either setting names that logger. No chart has a value of
+    its own for it: set it in the chart's generic `env` map, in the deployment's values, and remove
+    it once done. Each entry is logged at WARNING when the service starts, whatever `LOG_LEVEL` is.
   - A line logged with an exception names it in `error_type`. Below ERROR its stack is dropped; at
     ERROR, `err` keeps the frames and exception types but no message, which can quote a payload. A
     pydantic `ValidationError`, or one it was raised from, adds `failed_fields`: `path (error

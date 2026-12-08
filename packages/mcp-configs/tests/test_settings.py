@@ -98,6 +98,7 @@ def test_logging_defaults_to_info_and_conceals_diagnostics() -> None:
 
     assert settings.log_level is LogLevel.INFO
     assert settings.library_log_levels == {}
+    assert settings.unsafe_library_log_levels == {}
     assert settings.diagnostics_data_policy is DiagnosticsDataPolicy.CONCEAL
     assert not settings.discloses_diagnostics
     assert settings.error_details_policy is ErrorDetailsPolicy.REDACT
@@ -138,6 +139,14 @@ def test_logging_reads_library_levels_as_json_in_any_case(
         "httpx": LogLevel.INFO,
         "sqlalchemy.engine": LogLevel.WARNING,
     }
+
+
+def test_logging_reads_unsafe_library_levels_as_json_in_any_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("UNSAFE_LIBRARY_LOG_LEVELS", '{"sse_starlette": "debug"}')
+
+    assert LoggingSettings().unsafe_library_log_levels == {"sse_starlette": LogLevel.DEBUG}
 
 
 def test_logging_rejects_library_levels_that_are_not_json(monkeypatch: pytest.MonkeyPatch) -> None:

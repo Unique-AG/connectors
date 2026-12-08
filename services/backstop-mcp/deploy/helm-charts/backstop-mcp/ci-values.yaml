@@ -25,6 +25,6 @@ mcpConfig:
   logging:
     level: debug
     libraryLevels:
-      httpx: INFO
+      fastmcp: WARNING
     diagnosticsDataPolicy: disclose
     errorDetailsPolicy: disclose

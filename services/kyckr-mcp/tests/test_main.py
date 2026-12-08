@@ -128,10 +128,22 @@ async def test_logs_the_failed_call_to_kyckr_but_not_its_url_at_info(
 
 
 @pytest.mark.usefixtures("served")
-async def test_the_library_log_levels_setting_brings_the_url_line_back(
+async def test_the_library_log_levels_setting_keeps_the_url_line_out(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("LIBRARY_LOG_LEVELS", '{"httpx2":"INFO"}')
+
+    err, lines = await failed_call_log_lines(capsys)
+
+    assert httpx_lines(lines) == []
+    assert "Acme Placeholder" not in err
+
+
+@pytest.mark.usefixtures("served")
+async def test_only_the_unsafe_library_log_levels_setting_brings_the_url_line_back(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("UNSAFE_LIBRARY_LOG_LEVELS", '{"httpx2":"INFO"}')
 
     _, lines = await failed_call_log_lines(capsys)
 

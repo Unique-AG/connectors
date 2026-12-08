@@ -2378,7 +2378,7 @@
             },
             "libraryLevels": {
               "type": "object",
-              "description": "LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, merged over the app's defaults (httpx and httpcore WARNING, sse_starlette INFO). A library not named logs at INFO. Empty keeps the defaults.",
+              "description": "LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, A library not named logs at INFO. Loggers that write payloads or URLs, such as httpx and sse_starlette, stay at WARNING or higher.",
               "additionalProperties": {
                 "type": "string",
                 "enum": [
