@@ -89,6 +89,19 @@ class TestReadableLine:
         assert line.endswith(r"Looked up a\nb  order_id=7\x1b[2J")
         assert _ANSI not in line
 
+    @pytest.mark.parametrize("unprintable", ["\x9b", "\u202e", "\u2028"])
+    def test_a_character_that_does_not_print_is_shown_escaped(
+        self, monkeypatch: pytest.MonkeyPatch, unprintable: str
+    ) -> None:
+        terminal = _configure_on_terminal(monkeypatch)
+
+        _log.info("Looked up %s", f"a{unprintable}b", extra={"order_id": f"7{unprintable}"})
+
+        written = terminal.getvalue()
+        escaped = repr(unprintable)[1:-1]
+        assert unprintable not in written
+        assert written.endswith(f"Looked up a{escaped}b  order_id=7{escaped}\n")
+
     def test_an_exception_shows_its_stack_below_its_line_without_its_message(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
@@ -134,6 +147,22 @@ class TestWhenItApplies:
         _log.warning("Low stock")
 
         assert _ANSI not in terminal.getvalue()
+
+    def test_a_stream_that_cannot_tell_whether_it_is_a_terminal_gets_json(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        class _Unsure(io.StringIO):
+            @override
+            def isatty(self) -> bool:
+                raise OSError("closed")
+
+        stream = _Unsure()
+        monkeypatch.setattr("sys.stderr", stream)
+        configure_logging(_PRETTY, own_loggers=("tests",))
+
+        _log.info("Sold an item")
+
+        assert json.loads(stream.getvalue())["msg"] == "Sold an item"
 
     def test_output_that_is_not_a_terminal_stays_json(
         self, capsys: pytest.CaptureFixture[str]

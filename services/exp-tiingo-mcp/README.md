@@ -14,7 +14,7 @@ uv run tiingo-mcp   # http://localhost:9549/mcp, plus /probe, /health and /metri
 - Otherwise the server needs `ZITADEL_ISSUER_URL`, `ZITADEL_CLIENT_ID` (a public client, no secret) and `MCP_JWT_SIGNING_KEY`, and fails at startup if one is missing. OAuth state lives in memory, so sessions end when the process stops.
 - `MCP_BASE_URL` defaults to `http://HOST:PORT`. Both `localhost` and `127.0.0.1` work locally.
 - Browser clients must be listed in `MCP_ALLOWED_ORIGINS` (default: the MCP Inspector on port 6274 in development, none in production).
-- `LOG_LEVEL` sets the log level. Logs are JSON on stderr, like the other services.
+- `LOG_LEVEL` sets the log level. Logs are JSON on stderr, like the other services. `LOG_FORMAT=pretty`, which `.env.example` sets, makes them readable on a terminal; piped or captured output stays JSON.
 
 Try the chart app with `npx @modelcontextprotocol/inspector`: connect with Streamable HTTP to the URL above, open the Apps tab and run `plot_cumulative_returns`.
 

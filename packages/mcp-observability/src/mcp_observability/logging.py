@@ -81,7 +81,6 @@ _LEVEL_COLOUR = {
     "fatal": "\x1b[1;31m",
 }
 # Shown in their own place on a readable line, or, for `correlation_id`, a copy of another id.
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
 _READABLE_OWN = frozenset({"level", "log_level", "time", "msg", "context", "err", "correlation_id"})
 
 
@@ -93,7 +92,8 @@ def configure_logging(
 ) -> None:
     """Send every log record to stderr as Pino JSON, with the trace and span of the call, and
     without exception text unless `ERROR_DETAILS_POLICY=disclose`. `LOG_FORMAT=pretty` writes the
-    same fields as one readable line instead when stderr is a terminal. Safe to call more than
+    line readably instead when stderr is a terminal, without `correlation_id` and with an
+    exception's stack on the lines below. Safe to call more than
     once: the last call's `redaction` replaces the earlier one.
 
     The secrets and patterns of `redaction` are replaced with `[Redacted]` in every line.
@@ -238,16 +238,20 @@ class ReadableFormatter(PinoJsonFormatter):
 
 
 def _visible(text: str) -> str:
-    """`text` with each control character written as its escape, such as `\\n` or `\\x1b`: the
-    JSON line keeps them escaped, and decoded they would split the line or drive the terminal."""
-    return _CONTROL.sub(lambda match: repr(match.group())[1:-1], text)
+    """`text` with each character that does not print written as its escape, such as `\\n`,
+    `\\x9b` or `\\u202e`: the JSON line keeps them escaped, and decoded they would split the line,
+    reorder it or drive the terminal."""
+    return "".join(char if char.isprintable() else repr(char)[1:-1] for char in text)
 
 
 def _on_terminal(handler: logging.Handler) -> bool:
     """Whether `handler` writes to a terminal. Captured or piped output, such as a test's or a
     pod's, stays JSON whatever `LOG_FORMAT` says."""
     isatty = getattr(getattr(handler, "stream", None), "isatty", None)
-    return callable(isatty) and bool(isatty())
+    try:
+        return callable(isatty) and bool(isatty())
+    except Exception:  # noqa: BLE001 - a stream that cannot tell gets JSON
+        return False
 
 
 class _ErrorDetails(logging.Filter):
