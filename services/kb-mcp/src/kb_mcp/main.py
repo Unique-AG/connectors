@@ -13,16 +13,14 @@ from fastmcp.server.providers.skills import SkillsDirectoryProvider
 from mcp_configs import LoggingSettings, RateLimitSettings
 from mcp_observability import (
     RateLimitMiddleware,
-    RedactRequestSecretsMiddleware,
-    RedactToolCallSecretsMiddleware,
     SecretRedaction,
-    ToolCallObservabilityMiddleware,
     access_token_subject,
-    configure_logging,
+    configure_observability,
+    mount_ops_routes,
+    observability_http_middleware,
+    observability_mcp_middleware,
 )
 from starlette.middleware import Middleware
-from unique_mcp.monitoring import setup_ops
-from unique_toolkit.monitoring import configure_tracing
 from unique_toolkit.monitoring.memory import start_memory_trimmer
 
 from kb_mcp.auth import build_auth
@@ -98,17 +96,17 @@ async def tree_cache_expire_lifespan(_mcp: FastMCP) -> AsyncIterator[None]:
 
 
 def main() -> None:
-    # unique_toolkit and the logging/tracing setup read os.environ directly.
+    # unique_toolkit and the tracing setup read os.environ directly.
     # None would make load_dotenv fall back to searching for any .env.
     if ENV_FILE is not None:
         load_dotenv(ENV_FILE, override=False)
 
     settings = get_settings()
-    # Opt-in via OTEL_* (e.g. OTEL_TRACES_EXPORTER=console locally).
-    configure_tracing(service_name="kb-mcp")
-    configure_logging(
-        LoggingSettings(),
+    # Tracing is opt-in via OTEL_* (e.g. OTEL_TRACES_EXPORTER=console locally).
+    configure_observability(
+        service_name="kb-mcp",
         own_loggers=("kb_mcp",),
+        logging=LoggingSettings(),
         redaction=SecretRedaction(secrets=settings.secret_values()),
     )
     logging.getLogger("unique_toolkit.monitoring.memory").addFilter(
@@ -133,10 +131,11 @@ def main() -> None:
         auth=oidc_proxy,
         providers=providers,
         lifespan=tree_cache_expire_lifespan,
-        # Redaction first, so the tool-call lines are redacted too.
+        # Outermost: the caller's access token redacted from every line, one line per
+        # tool call, which replaces FastMCP's per-call lines that can quote the input, and
+        # the call metrics.
         middleware=[
-            RedactToolCallSecretsMiddleware(),
-            ToolCallObservabilityMiddleware(),
+            *observability_mcp_middleware(),
             RateLimitMiddleware(
                 RateLimitSettings(), get_request_key=access_token_subject
             ),
@@ -145,15 +144,15 @@ def main() -> None:
     )
     apply_enabled_tools(mcp, settings)
     add_favicon_route(mcp)
+    mount_ops_routes(mcp)
 
     # No CORS: /mcp is server-side and OAuth redirects are top-level navigation.
     middleware = [
-        # First, so the bearer token is redacted from every line logged below it.
-        Middleware(RedactRequestSecretsMiddleware),
-        # Short-circuits /probe before anything else of ours looks at it.
+        # First: the request id, the bearer token redacted from every line logged below it,
+        # and the HTTP metrics, which leave /probe out.
+        *observability_http_middleware(),
+        # Answers /probe from the pool's health, before the route behind it.
         Middleware(PoolHealthMiddleware),
-        # HTTP Prometheus metrics; MCP tool spans come from FastMCP + configure_tracing.
-        setup_ops(mcp),
     ]
 
     # No allowed_hosts: the DNS-rebinding guard is off by default in FastMCP
@@ -163,6 +162,9 @@ def main() -> None:
         host=settings.local_base_url.host,
         port=settings.local_base_url.port,
         middleware=middleware,
+        # `None`, not `{}`: uvicorn's default config puts its lines on plain-text handlers, out
+        # of the JSON stream and its redaction.
+        uvicorn_config={"access_log": False, "log_config": None},
     )
 
 

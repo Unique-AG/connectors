@@ -9,6 +9,8 @@ import pytest
 from mcp_observability import (
     RedactRequestSecretsMiddleware,
     RedactToolCallSecretsMiddleware,
+    RequestIdMiddleware,
+    TraceContextMiddleware,
 )
 
 from kb_mcp.main import main
@@ -38,12 +40,10 @@ def ephemeral_storage(monkeypatch: pytest.MonkeyPatch) -> None:
 def _run_main() -> MagicMock:
     with (
         patch("kb_mcp.main.ENV_FILE", None),
-        patch("kb_mcp.main.configure_tracing"),
         patch("kb_mcp.main.start_memory_trimmer"),
         patch("kb_mcp.main.install_pooled_http_client"),
         patch("kb_mcp.main.build_auth", return_value=MagicMock()),
         patch("kb_mcp.main.FastMCP") as mock_fastmcp,
-        patch("kb_mcp.main.setup_ops", return_value=MagicMock()),
     ):
         main()
     return mock_fastmcp
@@ -111,6 +111,20 @@ def test_redacts_the_callers_token_around_every_request_and_tool_call() -> None:
 
     (first_tool_middleware, *_) = mock_fastmcp.call_args.kwargs["middleware"]
     run = mock_fastmcp.return_value.run
-    (first_http_middleware, *_) = run.call_args.kwargs["middleware"]
+    (trace_context, request_id, redact_request, *_) = run.call_args.kwargs["middleware"]
     assert isinstance(first_tool_middleware, RedactToolCallSecretsMiddleware)
-    assert first_http_middleware.cls is RedactRequestSecretsMiddleware
+    assert trace_context.cls is TraceContextMiddleware
+    assert request_id.cls is RequestIdMiddleware
+    assert redact_request.cls is RedactRequestSecretsMiddleware
+
+
+def test_uvicorn_logs_through_the_json_stream_without_an_access_line() -> None:
+    """uvicorn's default config would put its lines on plain-text handlers, unredacted. The
+    access line would carry the query of every request, such as the OAuth callback's `state`."""
+    mock_fastmcp = _run_main()
+
+    run = mock_fastmcp.return_value.run
+    assert run.call_args.kwargs["uvicorn_config"] == {
+        "access_log": False,
+        "log_config": None,
+    }
