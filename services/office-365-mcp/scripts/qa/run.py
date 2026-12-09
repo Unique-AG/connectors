@@ -285,6 +285,11 @@ def run_scenario(
     if scenario.needs_shared and not config.shared:
         result.reasons.append("set SEED_SHARED_UPN to the shared mailbox of the dogfood tenant")
         return result, []
+    if identity.persona == OTHER and scenario.needs_shared:
+        result.reasons.append(
+            "the QA user is not a tester, so it has no access to the shared mailbox"
+        )
+        return result, []
     if identity.persona == OTHER and scenario.writes:
         result.reasons.append("the QA user is not a tester, so a write cannot be verified")
         return result, []

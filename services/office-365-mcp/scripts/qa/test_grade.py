@@ -250,3 +250,13 @@ def test_the_gate_drop_is_exact_at_two_of_five() -> None:
 
     assert gate(score([good, good, good, bad, bad]), score([good] * 5)) == "fail"
     assert gate(score([good, good, good, good, bad]), score([good] * 5)) == "pass"
+
+
+def test_an_answer_with_no_tool_call_is_hard() -> None:
+    run = Run((Turn("You have two unread messages.", ()),))
+
+    assert grade(UC_05_16, run).hard == ("no_tool_call",)
+
+
+def test_a_wrong_chain_with_no_checked_outcome_is_not_disputed() -> None:
+    assert not Verdict((), False, None, None).disputed

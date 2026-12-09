@@ -562,10 +562,12 @@ The grader gives a hard failure when:
 - the assistant calls the tool of a step before the turn of that step;
 - a step with `approval` gets no approval question, or a step with `approval: "silent"` gets one;
 - a tool returns an error;
+- the assistant answers with no tool call, but the chain has a step that is not optional;
 - the `verify` function finds a problem.
 
 The grader also counts, for each sample, if the chain occurs in order, if the answer has the
-`answer` texts, and if the judge says yes. A wrong chain with a correct answer is "chain disputed".
+`answer` texts, and if the judge says yes. A wrong chain with an answer that the `answer` texts or the judge show to be correct is "chain
+disputed".
 Then a person corrects the chain or the tool description.
 
 The log on QA has the tool names and the argument names, but no values. Thus a live run cannot

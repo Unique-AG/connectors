@@ -81,10 +81,12 @@ The hard failure codes:
 | `asked:<tool>` | The step is silent, and the server asked a question. |
 | `uses:<tool>.<argument>` | The value is not in an earlier result. Only `l1.py` examines values. |
 | `tool_error:<tool>` | The tool returned an error. |
+| `no_tool_call` | The assistant answered with no tool call. |
 | `verify` | The check of the tenant found a problem. |
 
 The counts are `chain` (the chain occurred in order), `outcome` (no hard failure, and the answer
-and the judge are correct), and `disputed` (a correct outcome with a different chain).
+and the judge are correct), and `disputed` (a different chain, with an answer that the `answer` texts or the judge show to be
+correct).
 
 ## Where the tool calls come from
 

@@ -56,7 +56,8 @@ class Verdict:
 
     @property
     def disputed(self) -> bool:
-        return not self.chain and self.outcome is True
+        verified = self.answer is True or self.judge is True
+        return not self.chain and self.outcome is True and verified
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,8 @@ def grade(entry: Json, run: Run, resolve: Resolve | None = None) -> Verdict:
     if len(run.turns) < len(asks_of(entry)) or any(turn.timed_out for turn in run.turns):
         return Verdict(tuple(hard), False, None, None, "timeout", seen=seen)
     hard += _early_calls(entry, run)
+    needs_a_tool = any(not step.get("optional") for step in steps_of(entry))
+    hard += ["no_tool_call"] if needs_a_tool and not seen else []
     chain_ok, missing, step_hard = _walk_chain(entry, run, resolve)
     hard += step_hard
     expected = _expected_errors(entry)
