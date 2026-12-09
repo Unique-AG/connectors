@@ -14,6 +14,7 @@ from jsonschema_path import SchemaPath
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from mcp_openapi.lock import LockConfig
+from mcp_openapi.openapi import DELIMITERS
 from mcp_openapi.retry import RetryPolicy
 
 
@@ -121,10 +122,11 @@ class OperationClient:
             raise ValueError(f"{operation.operation_id}: path {unsafe} is empty, . or ..")
         path = _PATH_PARAMETER.sub(lambda name: _path_segment(values[name[1]]), route.path)
         body = request.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"body"})
+        query = cast(dict[str, _QueryValue], parameters.get("query", {}))
         built = self._http.build_request(
             route.method,
             path,
-            params=cast(dict[str, _QueryValue], parameters.get("query")) or None,
+            params=_joined(query, route) or None,
             json=cast(dict[str, object], body).get("body"),
             headers=headers,
         )
@@ -273,3 +275,24 @@ def _path_segment(value: object) -> str:
 # What a query parameter dumps to in JSON mode: a value, or a list of them sent repeated.
 type _Scalar = str | int | float | bool | None
 type _QueryValue = _Scalar | list[_Scalar]
+
+
+def _joined(query: dict[str, _QueryValue], route: HTTPRoute) -> dict[str, _QueryValue]:
+    """The query with each list the spec sends delimited joined into one value: `a|b`."""
+    delimiters = {
+        parameter.name: DELIMITERS[parameter.style]
+        for parameter in route.parameters
+        if parameter.location == "query"
+        and parameter.style in DELIMITERS
+        and parameter.explode is not True
+    }
+    return {
+        name: delimiters[name].join(_query_text(item) for item in value)
+        if name in delimiters and isinstance(value, list)
+        else value
+        for name, value in query.items()
+    }
+
+
+def _query_text(value: _Scalar) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)

@@ -652,3 +652,90 @@ def test_the_requests_module_and_its_output_are_configured_together() -> None:
                 "operations-output": "operations.py",
             }
         )
+
+
+DELIMITED_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /cases:
+    get:
+      operationId: listCases
+      parameters:
+        - name: status
+          in: query
+          style: pipeDelimited
+          explode: false
+          schema: {type: array, items: {type: string, enum: [OPEN, CLOSED, ARCHIVED]}}
+        - name: labels
+          in: query
+          style: spaceDelimited
+          schema: {type: array, items: {type: string}}
+        - {name: ids, in: query, schema: {type: array, items: {type: integer}}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {caseId: {type: string}}}
+  /exploded:
+    get:
+      operationId: listExploded
+      parameters:
+        - name: status
+          in: query
+          style: pipeDelimited
+          explode: true
+          schema: {type: array, items: {type: string}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {caseId: {type: string}}}
+  /single:
+    get:
+      operationId: listSingle
+      parameters:
+        - {name: status, in: query, style: pipeDelimited, schema: {type: string}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {caseId: {type: string}}}
+"""
+
+
+def test_a_delimited_query_list_is_sent_as_one_joined_value(requests_for: RequestsFor) -> None:
+    generated = requests_for(["listCases"], DELIMITED_SPEC)
+    request = model(generated, "ListCasesRequest")(
+        query=model(generated, "ListCasesQuery")(
+            status=["OPEN", "CLOSED"], labels=["urgent", "vip"], ids=[1, 2]
+        )
+    )
+
+    sent = sent_by("listCases", request, DELIMITED_SPEC)
+
+    assert sent.url.params.multi_items() == [
+        ("status", "OPEN|CLOSED"),
+        ("labels", "urgent vip"),
+        ("ids", "1"),
+        ("ids", "2"),
+    ]
+
+
+@pytest.mark.parametrize("operation_id", ["listExploded", "listSingle"])
+def test_a_delimited_query_parameter_that_cannot_be_joined_gets_no_request_model(
+    tmp_path: Path, operation_id: str
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(DELIMITED_SPEC)
+
+    untyped = generate_request_models(
+        spec_path=spec, operation_ids=[operation_id], output=tmp_path / "requests.py"
+    )
+
+    assert untyped == {
+        operation_id: "the query parameter status is not a list of single values sent joined"
+    }

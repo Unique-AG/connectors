@@ -21,7 +21,7 @@ from openapi_pydantic.v3.v3_0 import (
 from openapi_pydantic.v3.v3_0 import Operation as OpenApiOperation
 from pydantic import BaseModel
 
-from mcp_openapi.openapi import load_spec, mcp_name
+from mcp_openapi.openapi import DELIMITERS, load_spec, mcp_name
 
 # A schema with additionalProperties gets its own `model_config`, which datamodel-codegen does
 # not annotate, while the base model declares it a ClassVar.
@@ -576,17 +576,26 @@ def _untyped_reason(operation: OpenApiOperation, spec: OpenAPI) -> str | None:
 
 def _parameter_problem(parameter: Parameter, spec: OpenAPI) -> str | None:
     """Why `call` cannot send `parameter`, or None when it can. It sends a path parameter as one
-    value, and a query parameter as one value or, repeated, as a list of them."""
+    value, and a query parameter as one value or, repeated, as a list of them. A list in
+    `pipeDelimited` or `spaceDelimited` style that does not explode goes as one value, joined."""
     location = parameter.param_in
     if location not in (ParameterLocation.PATH, ParameterLocation.QUERY):
         return None
     described = f"the {location.value} parameter {parameter.name}"
     if parameter.content:
         return f"{described} is sent as content"
+    schema = _resolved_schema(parameter.param_schema, spec)
+    if location == ParameterLocation.QUERY and parameter.style in DELIMITERS:
+        joined = (
+            parameter.explode is not True
+            and schema is not None
+            and schema.type == DataType.ARRAY
+            and _is_single_value(schema.items, spec)
+        )
+        return None if joined else f"{described} is not a list of single values sent joined"
     style = "simple" if location == ParameterLocation.PATH else "form"
     if parameter.style not in (None, style):
         return f"{described} uses the {parameter.style} style"
-    schema = _resolved_schema(parameter.param_schema, spec)
     if location == ParameterLocation.PATH:
         return None if _is_single_value(schema, spec) else f"{described} is not a single value"
     if schema is not None and schema.type == DataType.ARRAY:
