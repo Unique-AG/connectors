@@ -40,7 +40,7 @@ use case. Turn on all of them to cover the whole use case. Turn on fewer to cove
 | Sharing and delegating calendars | Share a calendar, take a share back, and work on the calendar of another person. | `outlook-read`, `outlook-calendar-manage`, `outlook-calendar-delegate`, `outlook-group-calendar`, `teams-channels` | ⚠️ Yes |
 | Managing contacts | Find, read, create, and change contacts. | `outlook-read`, `outlook-contacts-write` | No |
 | Keeping track of tasks | Find, plan, change, complete, and delete tasks, their steps, links, and files, and the task lists in Microsoft To Do. | `outlook-tasks-delete`, `outlook-read` | No |
-| Catching up on Teams | Read chats, channel posts, replies, and meeting transcripts. | `teams`, `teams-files`, `outlook-calendar` | ⚠️ Yes |
+| Catching up on Teams | Read chats, channel posts, replies, and meeting and call transcripts. | `teams`, `teams-files`, `outlook-calendar`, `teams-call-transcripts` | ⚠️ Yes |
 | Posting in Teams | Post, edit, and react in chats and channels, with files from SharePoint. Send a note to yourself. | `teams-write-files`, `teams-edit`, `teams-self` | ⚠️ Yes |
 | Running Teams chats and online meetings | Make a chat, manage its members, and set up an online meeting. | `teams-chat-admin`, `teams-meetings-write`, `outlook-read` | ⚠️ Yes |
 | Finding and reading files in OneDrive and SharePoint | Find a file, open a folder, and read a file. | `sharepoint-write`, `sharepoint-sites`, `teams-files`, `teams-channels` | ⚠️ Yes |
