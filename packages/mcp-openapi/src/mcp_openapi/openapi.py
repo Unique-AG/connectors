@@ -29,7 +29,8 @@ def load_spec(text: str) -> dict[str, object]:
     `yaml.safe_load` reads an unquoted key such as a `200:` status code, a `01:` discriminator
     mapping or a `no:` property as an int or a bool, which OpenAPI does not allow, so the codegen
     and FastMCP reject the spec it returns. ValueError when the text is not YAML, is empty, is not
-    a mapping, or has a mapping key that is not text or that the mapping gives twice.
+    a mapping, or has a mapping key that is not text or that the mapping gives twice, merge keys
+    included.
     """
     try:
         spec = cast(object, yaml.load(text, Loader=_SpecLoader))
@@ -49,8 +50,13 @@ class _SpecLoader(yaml.SafeLoader):
         # Checked as composed: constructing a mapping that merges an anchor rewrites its node.
         node = super().compose_mapping_node(anchor)
         written: set[str] = set()
+        merged = False
         for key_node, _ in cast(list[tuple[yaml.Node, yaml.Node]], node.value):
             if key_node.tag == "tag:yaml.org,2002:merge":
+                # PyYAML keeps the last of two merge keys and drops the first without a word.
+                if merged:
+                    raise ValueError(f"the merge key '<<' repeats\n{key_node.start_mark}")
+                merged = True
                 continue
             if not isinstance(key_node, yaml.ScalarNode):
                 raise ValueError(f"a mapping key is not text\n{key_node.start_mark}")

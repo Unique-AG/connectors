@@ -882,6 +882,10 @@ def test_the_client_calls_a_spec_with_integer_keys() -> None:
         ("- openapi", "the spec is not a mapping but list"),
         ("responses:\n  200: a\n  '200': b\n", r"the key '200' repeats\n.*line 3, column 3"),
         ("? [a]\n: b\n", "a mapping key is not text"),
+        (
+            "a: &a {k: 1}\nb: &b {k: 2}\nc:\n  <<: *a\n  <<: *b\n",
+            r"the merge key '<<' repeats\n.*line 5, column 3",
+        ),
         ("key: value: other\n", "not valid YAML or JSON"),
     ],
 )
@@ -1719,6 +1723,27 @@ def test_refresh_spec_rejects_a_source_that_is_not_a_spec_and_keeps_the_vendored
     source.write_text("paths:\n  /a: {}\n  /a: {}\n")
 
     with pytest.raises(ValueError, match=r"v2\.yml: the key '/a' repeats"):
+        refresh_spec(spec=vendored, source=source)
+
+    assert vendored.read_text() == SPEC
+
+
+@pytest.mark.parametrize(
+    ("source_text", "message"),
+    [
+        ('{"paths": {"/a": {}, "/a": {}}}', r"v2\.json: the key '/a' repeats"),
+        ("{openapi: 3.0.0}", r"v2\.json: the spec is not valid JSON"),
+    ],
+)
+def test_refresh_spec_rejects_a_json_source_that_is_not_a_spec_and_keeps_the_vendored_one(
+    tmp_path: Path, source_text: str, message: str
+) -> None:
+    vendored = tmp_path / "spec.yml"
+    vendored.write_text(SPEC)
+    source = tmp_path / "v2.json"
+    source.write_text(source_text)
+
+    with pytest.raises(ValueError, match=message):
         refresh_spec(spec=vendored, source=source)
 
     assert vendored.read_text() == SPEC
