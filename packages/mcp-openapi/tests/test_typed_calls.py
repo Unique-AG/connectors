@@ -741,6 +741,38 @@ def test_a_delimited_query_parameter_that_cannot_be_joined_gets_no_request_model
     }
 
 
+DEFAULTS_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /cases:
+    get:
+      operationId: listCases
+      parameters:
+        - {name: tags, in: query, schema: {type: array, items: {type: string}, default: [1]}}
+        - {name: either, in: query, schema: {anyOf: [{type: integer}, {type: string}], default: []}}
+        - {name: states, in: query, schema: {type: array, items: {type: string}, default: [open]}}
+        - {name: limit, in: query, schema: {anyOf: [{type: integer}, {type: string}], default: 5}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {caseId: {type: string}}}
+"""
+
+
+def test_a_default_whose_items_or_branches_do_not_fit_it_is_left_out_and_one_that_fits_is_sent(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["listCases"], DEFAULTS_SPEC)
+    request = model(generated, "ListCasesRequest").model_validate({"query": {}})
+
+    sent = sent_by("listCases", request, DEFAULTS_SPEC)
+
+    assert sent.url.params.multi_items() == [("states", "open"), ("limit", "5")]
+
+
 def test_a_default_that_is_not_of_its_parameters_type_is_left_out(
     requests_for: RequestsFor,
 ) -> None:

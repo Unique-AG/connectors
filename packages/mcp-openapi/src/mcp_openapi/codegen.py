@@ -108,10 +108,9 @@ def _clean(node: Reference | Schema, around: Collection[str] = ()) -> Reference 
     cleaned = node.model_copy(
         update={**_DROPPED, **_extensions(node, "examples"), "required": kept or None}
     )
-    children = _with_children(cleaned, _clean)
-    if node.allOf is None:
-        return children
-    return children.model_copy(update={"allOf": [_clean(part, declared) for part in node.allOf]})
+    parts = None if node.allOf is None else [_clean(part, declared) for part in node.allOf]
+    children = _with_children(cleaned.model_copy(update={"allOf": None}), _clean)
+    return children.model_copy(update={"allOf": parts})
 
 
 def _response_schema_model(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
@@ -243,14 +242,14 @@ def _with_bases_in_place(node: Schema, spec: OpenAPI, seen: frozenset[str]) -> S
 
 
 def _without_fields(node: Schema, names: set[str]) -> Schema:
-    """`node` without the properties in `names`, at any depth of its allOf parts."""
+    """`node` without the properties in `names`, at any depth of its allOf parts. Their `required`
+    entries stay, so a field the base requires stays required where it is declared again."""
     properties = node.properties
     return node.model_copy(
         update={
             "properties": None
             if properties is None
             else {key: value for key, value in properties.items() if key not in names},
-            "required": [key for key in node.required or [] if key not in names] or None,
             "allOf": None
             if node.allOf is None
             else [
@@ -339,7 +338,8 @@ def generate_response_models(
         if (target := _response_target(operation, spec)) is not None
     }
     in_place = [node for node in targets.values() if isinstance(node, Schema) and _in_place(node)]
-    # Untrimmed, since `<Operation>Response` keeps what `fields` cuts from the schema it copies.
+    # Untrimmed, since `fields` can keep in `<Operation>Response` what it cuts from the schema the
+    # response copies.
     # datamodel-codegen keeps the class of a schema that only refers to itself.
     used = {
         *(
@@ -363,10 +363,20 @@ def generate_response_models(
     named = {name: _slim(name, node, trimmed) for name, node in untrimmed.items()}
     unknown = trimmed.keys() - {*named, *inline}
     assert not unknown, f"fields name models that are not generated: {sorted(unknown)}"
+    # A response that copies a component is trimmed as the component is, unless `fields` names it.
+    copied = {
+        _inline_model_name(operation_id): _ref_name(node)
+        for operation_id, node in targets.items()
+        if isinstance(node, Reference) and isinstance(sources.get(operation_id), Schema)
+    }
+    inline_fields = {
+        **{copy: trimmed[origin] for copy, origin in copied.items() if origin in trimmed},
+        **trimmed,
+    }
     schemas = {
         **named,
         **{
-            name: _slim(name, _response_schema_model(schema, spec), trimmed)
+            name: _slim(name, _response_schema_model(schema, spec), inline_fields)
             for name, schema in inline.items()
         },
     }
@@ -487,7 +497,8 @@ def _without_mistyped_defaults(node: Reference | Schema, spec: OpenAPI) -> Refer
     if isinstance(node, Reference):
         return node
     mistyped = node.default is not None and (
-        _has_formatted_string(node, spec, frozenset()) or not _default_fits(node)
+        _has_formatted_string(node, spec, frozenset())
+        or not _fits(cast(object, node.default), node, spec, frozenset())
     )
     kept = node.model_copy(update={"default": None}) if mistyped else node
     return _with_children(kept, lambda child: _without_mistyped_defaults(child, spec))
@@ -503,14 +514,29 @@ _DEFAULT_TYPES: dict[DataType, tuple[type, ...]] = {
 }
 
 
-def _default_fits(node: Schema) -> bool:
-    """Whether `node`'s default, if any, is a value of the type `node` declares."""
-    default = cast(object, node.default)
+def _fits(value: object, node: Reference | Schema, spec: OpenAPI, seen: frozenset[str]) -> bool:
+    """Whether `value` is of the type `node` declares, each item of a list of its items, and of
+    every allOf part and one of the anyOf or oneOf branches, `$ref`s followed."""
+    if isinstance(node, Reference):
+        name = _ref_name(node)
+        base = _resolved_base(node, spec)
+        return name in seen or _fits(value, base, spec, seen | {name})
+    if value is None:
+        return node.nullable is True or node.type is None
+    branches = [*(node.anyOf or []), *(node.oneOf or [])]
+    if branches and not any(_fits(value, branch, spec, seen) for branch in branches):
+        return False
+    if not all(_fits(value, part, spec, seen) for part in node.allOf or []):
+        return False
     expected = _DEFAULT_TYPES.get(node.type) if isinstance(node.type, DataType) else None
-    if default is None or expected is None:
+    if expected is None:
         return True
-    a_bool_for_a_number = isinstance(default, bool) and bool not in expected
-    return isinstance(default, expected) and not a_bool_for_a_number
+    a_bool_for_a_number = isinstance(value, bool) and bool not in expected
+    if not isinstance(value, expected) or a_bool_for_a_number:
+        return False
+    items = node.items
+    values = cast(list[object], value) if isinstance(value, list) else []
+    return items is None or all(_fits(item, items, spec, seen) for item in values)
 
 
 def _has_formatted_string(node: Reference | Schema, spec: OpenAPI, seen: frozenset[str]) -> bool:
@@ -701,16 +727,17 @@ def _writable(node: Reference | Schema) -> Reference | Schema:
     """`node` without its readOnly properties, which a request does not send."""
     if isinstance(node, Reference):
         return node
+    read_only = {
+        key
+        for key, prop in (node.properties or {}).items()
+        if isinstance(prop, Schema) and prop.readOnly
+    }
     properties = (
         None
         if node.properties is None
-        else {
-            key: prop
-            for key, prop in node.properties.items()
-            if not (isinstance(prop, Schema) and prop.readOnly)
-        }
+        else {key: prop for key, prop in node.properties.items() if key not in read_only}
     )
-    required = [key for key in node.required or [] if properties is None or key in properties]
+    required = [key for key in node.required or [] if key not in read_only]
     writable = node.model_copy(update={"properties": properties, "required": required or None})
     return _with_children(writable, _writable)
 
@@ -833,19 +860,17 @@ def _inline_model_name(operation_id: str) -> str:
 def _response_target(
     operation: OpenApiOperation, spec: OpenAPI
 ) -> tuple[Reference | Schema, bool] | None:
-    """The schema of the success response, or of its items and True when the body is an array,
-    named or written in place, of items that can have a model."""
+    """The schema of the success response, or of its items and True when the body is an array
+    written in place, or a named array of a named schema."""
     schema = _response_schema(operation, spec)
     if schema is None:
         return None
     array = _resolved_base(schema, spec) if isinstance(schema, Reference) else schema
     if array.type != DataType.ARRAY or array.items is None:
         return schema, False
-    # Items such as numbers get no model, so a named array of them keeps its own.
-    items = array.items
-    if isinstance(schema, Reference) and isinstance(items, Schema) and not _in_place(items):
+    if isinstance(schema, Reference) and isinstance(array.items, Schema):
         return schema, False
-    return items, True
+    return array.items, True
 
 
 def _in_place(node: Schema) -> bool:

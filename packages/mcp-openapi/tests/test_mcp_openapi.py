@@ -19,7 +19,11 @@ from fastmcp.tools import Tool
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from mcp_openapi.cli import main
-from mcp_openapi.codegen import generate_operations, generate_response_models
+from mcp_openapi.codegen import (
+    generate_operations,
+    generate_request_models,
+    generate_response_models,
+)
 from mcp_openapi.headers import only_headers
 from mcp_openapi.lock import LockConfig, RequestLock
 from mcp_openapi.openapi import load_spec, mcp_name, route_map, set_tool_hints
@@ -1715,7 +1719,7 @@ def test_a_response_that_names_a_schema_no_other_model_uses_imports_it_by_its_ow
 ) -> None:
     spec = tmp_path / "spec.yml"
     spec.write_text(NAMED_ROOTS_SPEC)
-    ids = ["getPet", "listPets", "countTags", "getLabels", "listTags", "listScores"]
+    ids = ["getPet", "listPets", "countTags", "getLabels", "listTags", "listScores", "listBadges"]
     output = tmp_path / "own_operations.py"
     generate_operations(
         spec_path=spec,
@@ -1732,12 +1736,14 @@ def test_a_response_that_names_a_schema_no_other_model_uses_imports_it_by_its_ow
     operations = import_module("own_operations")
 
     written = output.read_text()
-    assert "from own_models import Labels, Pet, Scores, Tag, TagCount\n" in written
+    assert "from own_models import Badges, Labels, Pet, Scores, Tag, TagCount\n" in written
+    assert 'LIST_BADGES = Operation[Badges]("listBadges", TypeAdapter(Badges))' in written
     assert 'LIST_TAGS = Operation[list[Tag]]("listTags", TypeAdapter(list[Tag]))' in written
     assert 'LIST_SCORES = Operation[Scores]("listScores", TypeAdapter(Scores))' in written
     assert "Response" not in (tmp_path / "own_models.py").read_text()
     assert parsed(operations, "LIST_TAGS", [{"label": "a"}]) == [{"label": "a"}]
     assert parsed(operations, "LIST_SCORES", [1, 2]) == [1, 2]
+    assert parsed(operations, "LIST_BADGES", [{"name": "a"}]) == [{"name": "a"}]
     assert parsed(operations, "GET_PET", {"barks": True}) == {"barks": True}
     assert parsed(operations, "LIST_PETS", [{"purrs": True}]) == [{"purrs": True}]
     assert parsed(operations, "COUNT_TAGS", 3) == 3
@@ -2033,6 +2039,140 @@ def test_a_field_one_allof_part_declares_and_another_requires_stays_required(
 
     with pytest.raises(ValidationError, match="id"):
         thing.model_validate({"name": "a"})
+
+
+REDECLARED_REQUIRED_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /leaf:
+    get:
+      operationId: getLeaf
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Leaf"}
+    post:
+      operationId: postLeaf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Leaf"}
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Leaf"}
+components:
+  schemas:
+    Base:
+      type: object
+      required: [key]
+      properties: {key: {type: string}, size: {type: string}}
+    Leaf:
+      allOf:
+        - $ref: "#/components/schemas/Base"
+        - type: object
+          properties: {key: {type: string}, size: {type: integer}}
+"""
+
+
+def test_a_field_a_base_requires_stays_required_when_a_flattened_subtype_declares_it_again(
+    tmp_path: Path,
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(REDECLARED_REQUIRED_SPEC)
+    generate_response_models(spec_path=spec, operation_ids=["getLeaf"], output=tmp_path / "m.py")
+    generate_request_models(spec_path=spec, operation_ids=["postLeaf"], output=tmp_path / "r.py")
+
+    with pytest.raises(ValidationError, match="key"):
+        generated_model(tmp_path / "m.py", "Leaf").model_validate({"size": 1})
+    with pytest.raises(ValidationError, match="key"):
+        generated_model(tmp_path / "r.py", "LeafInput").model_validate({"size": 1})
+
+
+COPIED_SHELTER_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /shelter:
+    get:
+      operationId: getShelter
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Shelter"}
+  /holder:
+    get:
+      operationId: getHolder
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Holder"}
+components:
+  schemas:
+    Cat:
+      type: object
+      properties: {purrs: {type: boolean}}
+    Shelter:
+      type: object
+      properties: {name: {type: string}, note: {type: string}}
+      oneOf: [{$ref: "#/components/schemas/Cat"}]
+    Holder:
+      type: object
+      properties: {shelter: {$ref: "#/components/schemas/Shelter"}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("fields", "keeps_note"),
+    [
+        ({"Shelter": ("name",)}, False),
+        ({"Shelter": ("name",), "GetShelterResponse": ("name", "note")}, True),
+    ],
+)
+def test_a_response_that_copies_a_component_is_trimmed_as_the_component_unless_fields_names_it(
+    tmp_path: Path, fields: dict[str, tuple[str, ...]], keeps_note: bool
+) -> None:
+    models = models_for(tmp_path, COPIED_SHELTER_SPEC, ["getShelter", "getHolder"], fields)
+
+    assert "GetShelterResponse" in models
+    assert ("note" in models) is keeps_note
+
+
+def test_a_deep_chain_of_inline_allof_parts_is_generated(tmp_path: Path) -> None:
+    deep: dict[str, object] = {"type": "object", "properties": {"x": {"type": "string"}}}
+    for _ in range(30):
+        deep = {"allOf": [deep]}
+    spec = {
+        "openapi": "3.0.3",
+        "info": {"title": "t", "version": "1"},
+        "paths": {
+            "/deep": {
+                "get": {
+                    "operationId": "getDeep",
+                    "responses": {
+                        "200": {
+                            "description": "ok",
+                            "content": {"application/json": {"schema": deep}},
+                        }
+                    },
+                }
+            }
+        },
+    }
+
+    models_for(tmp_path, json.dumps(spec), ["getDeep"])
+
+    assert generated_model(tmp_path / "models.py", "GetDeepResponse").model_validate({"x": "a"})
 
 
 def test_a_response_model_whose_name_a_component_took_is_imported_under_the_name_it_got(
