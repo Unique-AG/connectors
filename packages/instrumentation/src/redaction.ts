@@ -1,18 +1,26 @@
 import type { Attributes, Context } from '@opentelemetry/api';
 import type { IAttributesProcessor, ViewOptions } from '@opentelemetry/sdk-metrics';
 import type { ReadableSpan, Span, SpanProcessor } from '@opentelemetry/sdk-trace';
+import { ATTR_URL_FULL, ATTR_URL_QUERY } from '@opentelemetry/semantic-conventions';
 
 const REDACTED = '[REDACTED]';
 
 type Redact = (value: string) => string;
 
-/** Redacts in `onEnding`, after routing has set `http.route` and the span name, while still writable. */
+const stripQuery = (value: string): string => value.split(/[?#]/, 1)[0] ?? value;
+
+/** Drops URL query strings and redacts in `onEnding`, after routing has set `http.route` and the span name, while still writable. */
 class RedactingSpanProcessor implements SpanProcessor {
   public constructor(private readonly redact: Redact) {}
 
   public onStart(_span: Span, _parentContext: Context): void {}
 
   public onEnding(span: Span): void {
+    delete span.attributes[ATTR_URL_QUERY];
+    const url = span.attributes[ATTR_URL_FULL];
+    if (typeof url === 'string') {
+      span.setAttribute(ATTR_URL_FULL, stripQuery(url));
+    }
     span.updateName(this.redact(span.name));
     for (const [key, value] of Object.entries(span.attributes)) {
       if (typeof value === 'string') {

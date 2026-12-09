@@ -6,7 +6,8 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc",
-    "test": "echo 'No test specified'",
+    "test": "vitest run",
+    "test:watch": "vitest watch",
     "style": "biome check .",
     "style:fix": "biome check . --write",
     "check-types": "tsc --noEmit"
@@ -33,7 +34,8 @@
     "@opentelemetry/instrumentation-pg": "catalog:",
     "@types/node": "catalog:",
     "dotenv": "18.0.10",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@opentelemetry/instrumentation-pg": "^0.77.0"
