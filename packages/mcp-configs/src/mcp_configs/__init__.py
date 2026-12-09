@@ -3,6 +3,7 @@ from mcp_configs.elicitation import ElicitationSettings
 from mcp_configs.logging import (
     DiagnosticsDataPolicy,
     ErrorDetailsPolicy,
+    LogFormat,
     LoggingSettings,
     LogLevel,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "DiagnosticsDataPolicy",
     "ElicitationSettings",
     "ErrorDetailsPolicy",
+    "LogFormat",
     "LogLevel",
     "LoggingSettings",
     "PostgresSettings",
