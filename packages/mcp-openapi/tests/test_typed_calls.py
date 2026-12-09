@@ -466,7 +466,7 @@ def test_models_with_additional_properties_pass_the_strictest_type_check(
         check=False,
     )
 
-    assert "0 errors" in checked.stdout, checked.stdout
+    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 NOTES_SPEC = """
@@ -622,7 +622,7 @@ def test_code_generated_from_lower_case_names_subtypes_and_date_defaults_passes_
         check=False,
     )
 
-    assert "0 errors" in checked.stdout, checked.stdout
+    assert checked.returncode == 0, checked.stdout + checked.stderr
     assert (
         "from notes import TextNote, VoiceNote\n" in (tmp_path / "note_operations.py").read_text()
     )

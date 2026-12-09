@@ -216,7 +216,10 @@ def _generate(root: Path, config: CodegenConfig, label: str) -> None:
     response_models = generate_response_models(
         spec_path=spec_path,
         spec_url=config.spec_url,
-        operation_ids=config.response_operation_ids or config.operation_ids,
+        # Each Operation constant imports its operation's response model.
+        operation_ids=list(
+            dict.fromkeys([*(config.response_operation_ids or []), *config.operation_ids])
+        ),
         fields=config.fields,
         allow_extra_fields=config.allow_extra_fields,
         snake_case_fields=config.snake_case_fields,

@@ -93,17 +93,25 @@ def _extensions(node: Schema, *also: str) -> dict[str, None]:
     )
 
 
-def _clean(node: Reference | Schema) -> Reference | Schema:
+def _clean(node: Reference | Schema, around: Collection[str] = ()) -> Reference | Schema:
+    """`node` without what a response model drops, and with `required` cut to the fields `node`
+    or the inline allOf it is a part of, whose fields are `around`, declares in place.
+
+    A field only a `$ref` declares is inherited from the model of that `$ref`, where it may be
+    optional, and a subclass that makes one required narrows its type, which the type check
+    refuses.
+    """
     if isinstance(node, Reference):
         return node
+    declared = {*around, *_properties_in_place(node)}
+    kept = [name for name in node.required or [] if name in declared]
     cleaned = node.model_copy(
-        update={
-            **_DROPPED,
-            **_extensions(node, "examples"),
-            "required": _required_of_its_own(node),
-        }
+        update={**_DROPPED, **_extensions(node, "examples"), "required": kept or None}
     )
-    return _with_children(cleaned, _clean)
+    children = _with_children(cleaned, _clean)
+    if node.allOf is None:
+        return children
+    return children.model_copy(update={"allOf": [_clean(part, declared) for part in node.allOf]})
 
 
 def _response_schema_model(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
@@ -111,17 +119,6 @@ def _response_schema_model(node: Reference | Schema, spec: OpenAPI) -> Reference
     only a base declares stays optional once the base is copied in place, and again after, so the
     copied bases are cleaned too."""
     return _clean(_flattened(_clean(node), spec, for_request=False))
-
-
-def _required_of_its_own(node: Schema) -> list[str] | None:
-    """`required` without the fields that only a `$ref` declares.
-
-    The model inherits those from the model of that `$ref`, where they may be optional, and a
-    subclass that makes one required narrows its type, which the type check refuses.
-    """
-    declared = _properties_in_place(node)
-    kept = [name for name in node.required or [] if name in declared]
-    return kept or None
 
 
 def _properties_in_place(node: Schema) -> dict[str, Reference | Schema]:
@@ -489,7 +486,9 @@ def _without_mistyped_defaults(node: Reference | Schema, spec: OpenAPI) -> Refer
     sent without its defaults."""
     if isinstance(node, Reference):
         return node
-    mistyped = _has_formatted_string(node, spec, frozenset()) or not _default_fits(node)
+    mistyped = node.default is not None and (
+        _has_formatted_string(node, spec, frozenset()) or not _default_fits(node)
+    )
     kept = node.model_copy(update={"default": None}) if mistyped else node
     return _with_children(kept, lambda child: _without_mistyped_defaults(child, spec))
 
@@ -835,14 +834,18 @@ def _response_target(
     operation: OpenApiOperation, spec: OpenAPI
 ) -> tuple[Reference | Schema, bool] | None:
     """The schema of the success response, or of its items and True when the body is an array,
-    named or written in place."""
+    named or written in place, of items that can have a model."""
     schema = _response_schema(operation, spec)
     if schema is None:
         return None
     array = _resolved_base(schema, spec) if isinstance(schema, Reference) else schema
-    if array.type == DataType.ARRAY and array.items is not None:
-        return array.items, True
-    return schema, False
+    if array.type != DataType.ARRAY or array.items is None:
+        return schema, False
+    # Items such as numbers get no model, so a named array of them keeps its own.
+    items = array.items
+    if isinstance(schema, Reference) and isinstance(items, Schema) and not _in_place(items):
+        return schema, False
+    return items, True
 
 
 def _in_place(node: Schema) -> bool:

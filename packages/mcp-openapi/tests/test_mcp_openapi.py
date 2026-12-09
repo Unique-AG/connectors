@@ -1615,6 +1615,15 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Shelter"}
+  /scores:
+    get:
+      operationId: listScores
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Scores"}
   /holder:
     get:
       operationId: getHolder
@@ -1639,6 +1648,7 @@ components:
     Pet:
       oneOf: [{$ref: "#/components/schemas/Cat"}, {$ref: "#/components/schemas/Dog"}]
     TagCount: {type: integer}
+    Scores: {type: array, items: {type: integer}}
     Labels: {type: object, additionalProperties: {type: string}}
     Shelter:
       type: object
@@ -1705,7 +1715,7 @@ def test_a_response_that_names_a_schema_no_other_model_uses_imports_it_by_its_ow
 ) -> None:
     spec = tmp_path / "spec.yml"
     spec.write_text(NAMED_ROOTS_SPEC)
-    ids = ["getPet", "listPets", "countTags", "getLabels"]
+    ids = ["getPet", "listPets", "countTags", "getLabels", "listTags", "listScores"]
     output = tmp_path / "own_operations.py"
     generate_operations(
         spec_path=spec,
@@ -1721,8 +1731,13 @@ def test_a_response_that_names_a_schema_no_other_model_uses_imports_it_by_its_ow
 
     operations = import_module("own_operations")
 
-    assert "from own_models import Labels, Pet, TagCount\n" in output.read_text()
+    written = output.read_text()
+    assert "from own_models import Labels, Pet, Scores, Tag, TagCount\n" in written
+    assert 'LIST_TAGS = Operation[list[Tag]]("listTags", TypeAdapter(list[Tag]))' in written
+    assert 'LIST_SCORES = Operation[Scores]("listScores", TypeAdapter(Scores))' in written
     assert "Response" not in (tmp_path / "own_models.py").read_text()
+    assert parsed(operations, "LIST_TAGS", [{"label": "a"}]) == [{"label": "a"}]
+    assert parsed(operations, "LIST_SCORES", [1, 2]) == [1, 2]
     assert parsed(operations, "GET_PET", {"barks": True}) == {"barks": True}
     assert parsed(operations, "LIST_PETS", [{"purrs": True}]) == [{"purrs": True}]
     assert parsed(operations, "COUNT_TAGS", 3) == 3
@@ -1986,6 +2001,40 @@ def test_a_field_a_base_declares_again_keeps_that_type_when_a_subtype_copies_the
     assert leaf.model_validate({"x": 3, "y": 1.5}).model_dump() == {"x": 3, "y": 1.5}
 
 
+SIBLING_REQUIRED_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /thing:
+    get:
+      operationId: getThing
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Thing"}
+components:
+  schemas:
+    Thing:
+      allOf:
+        - type: object
+          properties: {id: {type: string}, name: {type: string}}
+        - type: object
+          required: [id]
+"""
+
+
+def test_a_field_one_allof_part_declares_and_another_requires_stays_required(
+    tmp_path: Path,
+) -> None:
+    models_for(tmp_path, SIBLING_REQUIRED_SPEC, ["getThing"])
+    thing = generated_model(tmp_path / "models.py", "Thing")
+
+    with pytest.raises(ValidationError, match="id"):
+        thing.model_validate({"name": "a"})
+
+
 def test_a_response_model_whose_name_a_component_took_is_imported_under_the_name_it_got(
     tmp_path: Path,
 ) -> None:
@@ -2203,6 +2252,22 @@ def test_cli_generates_models_for_more_operations_than_it_makes_constants_for(
 
     assert "POST_THING" not in (tmp_path / "out/operations.py").read_text()
     assert "PostThingResponse" in (tmp_path / "out/models.py").read_text()
+
+
+def test_cli_generates_the_response_models_of_operations_response_operation_ids_leaves_out(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "spec.yml").write_text(SPEC)
+    config = CODEGEN_CONFIG.replace(
+        'operation-ids = ["getThings"]',
+        'operation-ids = ["getThing"]\nresponse-operation-ids = ["getThings"]',
+    )
+    (tmp_path / "pyproject.toml").write_text(config)
+    (tmp_path / "out").mkdir()
+
+    main([str(tmp_path)])
+
+    assert "GET_THING = Operation[Thing]" in (tmp_path / "out/operations.py").read_text()
 
 
 def test_cli_rejects_an_unknown_key_in_the_table(tmp_path: Path) -> None:
