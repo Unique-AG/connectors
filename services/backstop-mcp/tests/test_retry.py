@@ -179,13 +179,23 @@ class TestBuildRetryingIntegration:
 
 @final
 class _StubCounter:
-    """Stands in for the OTel counter, recording the attributes each increment carried."""
+    """Stands in for the counter, recording the labels each increment carried."""
 
-    def __init__(self, on_add: Callable[[int, dict[str, object] | None], None]) -> None:
-        self._on_add: Callable[[int, dict[str, object] | None], None] = on_add
+    def __init__(self, on_inc: Callable[[dict[str, object]], None]) -> None:
+        self._on_inc: Callable[[dict[str, object]], None] = on_inc
 
-    def add(self, amount: int, attributes: dict[str, object] | None = None) -> None:
-        self._on_add(amount, attributes)
+    def labels(self, **labels: object) -> _StubCounter._Child:
+        return _StubCounter._Child(self._on_inc, labels)
+
+    class _Child:
+        def __init__(
+            self, on_inc: Callable[[dict[str, object]], None], labels: dict[str, object]
+        ) -> None:
+            self._on_inc: Callable[[dict[str, object]], None] = on_inc
+            self._labels: dict[str, object] = labels
+
+        def inc(self) -> None:
+            self._on_inc(self._labels)
 
 
 class TestRateLimitMetric:
@@ -196,14 +206,14 @@ class TestRateLimitMetric:
     def _recorded(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, object]]:
         recorded: list[dict[str, object]] = []
 
-        def _add(_amount: int, attributes: dict[str, object] | None = None) -> None:
-            recorded.append(dict(attributes or {}))
+        def _inc(labels: dict[str, object]) -> None:
+            recorded.append(labels)
 
         # Patched on `retry`, not on `metrics`: the counter is bound into this module at import,
         # so replacing the origin would leave the already-bound reference in place.
         monkeypatch.setattr(
             "backstop_mcp.backstop_client.retry.BACKSTOP_RATE_LIMITED",
-            _StubCounter(_add),
+            _StubCounter(_inc),
         )
         return recorded
 
@@ -217,7 +227,7 @@ class TestRateLimitMetric:
         )
 
         assert retrying.retry(_retry_state(retrying, exc)) is True
-        assert recorded == [{"limit_kind": "concurrency", "retried": True}]
+        assert recorded == [{"limit_kind": "concurrency", "retried": "true"}]
 
     def test_records_an_unretried_quota_breach(self, monkeypatch: pytest.MonkeyPatch) -> None:
         recorded = self._recorded(monkeypatch)
@@ -227,7 +237,7 @@ class TestRateLimitMetric:
         exc = BackstopRateLimitError(429, "Daily quota exceeded", limit_kind="day")
 
         assert retrying.retry(_retry_state(retrying, exc)) is False
-        assert recorded == [{"limit_kind": "day", "retried": False}]
+        assert recorded == [{"limit_kind": "day", "retried": "false"}]
 
     def test_labels_an_unclassifiable_breach_rather_than_dropping_it(
         self, monkeypatch: pytest.MonkeyPatch
@@ -240,7 +250,7 @@ class TestRateLimitMetric:
         exc = BackstopRateLimitError(429, "Too many requests")
 
         assert retrying.retry(_retry_state(retrying, exc)) is False
-        assert recorded == [{"limit_kind": "unknown", "retried": False}]
+        assert recorded == [{"limit_kind": "unknown", "retried": "false"}]
 
     def test_records_a_breach_refused_for_exceeding_the_wait_ceiling(
         self, monkeypatch: pytest.MonkeyPatch
@@ -254,7 +264,7 @@ class TestRateLimitMetric:
         )
 
         assert retrying.retry(_retry_state(retrying, exc)) is False
-        assert recorded == [{"limit_kind": "concurrency", "retried": False}]
+        assert recorded == [{"limit_kind": "concurrency", "retried": "false"}]
 
     def test_a_non_rate_limit_failure_records_nothing(
         self, monkeypatch: pytest.MonkeyPatch
