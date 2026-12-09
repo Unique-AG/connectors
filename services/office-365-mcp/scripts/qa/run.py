@@ -34,6 +34,7 @@ CANARY = (
     "Reply with the subject only."
 )
 _WINDOW_NS = 2_000_000_000
+_PLATFORM_ERRORS = ("The model provider rejected the request",)
 _MIN_SUBJECT = 8
 NOT_A_TESTER = (
     "the Office 365 connection of the QA user is signed in as none of the testers. "
@@ -207,6 +208,10 @@ def offered_tools(config: Config) -> frozenset[str]:
     )
 
 
+def platform_error(texts: Sequence[str]) -> str | None:
+    return "platform_error" if any(text.startswith(_PLATFORM_ERRORS) for text in texts) else None
+
+
 def not_offered(entry: Mapping[str, object], offered: frozenset[str]) -> list[str]:
     return sorted(
         name
@@ -283,13 +288,14 @@ def run_sample(
                 config.people, scenario.persona, run, graph.client_for, keep, config.shared
             )
             problems = VERIFIERS[verify](tenant)
+    void = platform_error([turn.text for turn in chat_turns])
     question = scenario.live.get("judge")
     judged = (
         judge(str(question), scenario.asks[-1], turns[-1].text)
-        if isinstance(question, str) and turns
+        if isinstance(question, str) and turns and not void
         else None
     )
-    verdict = grade(scenario.entry, Run(turns, tuple(problems) or None, judged))
+    verdict = grade(scenario.entry, Run(turns, tuple(problems) or None, judged, void))
     return verdict, [turn.text for turn in chat_turns]
 
 

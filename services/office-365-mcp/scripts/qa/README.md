@@ -65,7 +65,7 @@ that the space enables. An admin enables new tools with "Refresh Tool Settings" 
 | 0 | All scenarios that ran passed. |
 | 1 | A scenario has a hard failure. |
 | 2 | A person must do a step: a sign-in, a connection, or Tailscale. |
-| 3 | All samples are void. The chat or the log did not answer. |
+| 3 | All samples are void. The chat or the log did not answer, or the chat answered with a platform error such as "The model provider rejected the request". |
 
 ## Results
 

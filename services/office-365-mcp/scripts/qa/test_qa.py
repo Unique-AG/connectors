@@ -21,6 +21,7 @@ from scripts.qa.run import (
     exit_code,
     graded_turns,
     persona_of,
+    platform_error,
     read_env,
 )
 
@@ -384,3 +385,13 @@ def test_offered_tools_reads_the_enabled_servers_of_the_space(
     config = run.Config("u", "c", "a", {}, "")
 
     assert run.offered_tools(config) == frozenset({"outlook_list_mail"})
+
+
+def test_a_platform_error_answer_voids_the_sample() -> None:
+    texts = ["Hi", "The model provider rejected the request. Please check your input."]
+
+    assert platform_error(texts) == "platform_error"
+
+
+def test_an_ordinary_answer_is_not_a_platform_error() -> None:
+    assert platform_error(["You have three unread emails."]) is None
