@@ -20,6 +20,11 @@ from starlette.types import Scope
 from starlette.types import Send
 
 REGISTRY = CollectorRegistry()
+# For a duration: `prometheus_client`'s defaults, which end at 10 s, and 30 s to 5 min past them. A
+# tool call that waits on an upstream's retries takes minutes, and a quantile past the last bound
+# reads as that bound. Every histogram of the package uses it, so a dashboard can set one beside
+# another, and an MCP's own duration should too.
+DURATION_BUCKETS = (*Histogram.DEFAULT_BUCKETS[:-1], 30.0, 60.0, 120.0, 300.0)
 _log = logging.getLogger("mcp_observability")
 
 
@@ -72,10 +77,14 @@ _duration = Histogram(
     "HTTP request duration",
     ["method", "path"],
     registry=REGISTRY,
+    buckets=DURATION_BUCKETS,
 )
 
 
 _UNMATCHED = "unmatched"
+# The server accepts any method token, and labelling it as sent would let a caller mint series.
+_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"})
+_OTHER_METHOD = "OTHER"
 
 
 def _route_label(entry_scope: Scope) -> str:
@@ -109,7 +118,8 @@ class HttpMetricsMiddleware:
         if cast(str, scope["type"]) != "http" or path in self._excluded_paths:
             await self._app(scope, receive, send)
             return
-        method = cast(str, scope.get("method", "UNKNOWN"))
+        sent_method = cast(str, scope.get("method", ""))
+        method = sent_method if sent_method in _METHODS else _OTHER_METHOD
         entry_scope = {**scope}
         status_code = "500"
 

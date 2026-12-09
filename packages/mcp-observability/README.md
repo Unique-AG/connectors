@@ -172,8 +172,20 @@ Each piece below is exported too, for an MCP that needs them in another order.
   `python_http_requests_in_progress`, `python_http_request_duration_seconds`) for the app. A
   second call adds neither the routes nor the call metrics again. The metric names are the ones
   the dashboards and alerts of every Python service read. The `path` label is the matched route
-  template (`/items/{id}`), or `unmatched` when no route matches, so scanner traffic cannot add
-  series.
+  template (`/items/{id}`), or `unmatched` when no route matches, and `method` is `OTHER` for a
+  method the server does not serve, so scanner traffic cannot add series. For the same reason a
+  call's `name` is what it resolved to on the server: the tool or prompt name, else `<unknown>`
+  (`UNRESOLVED_NAME`). A resource read is labelled by the template it matched, such as
+  `kiosk://orders/{order_id}`, else by its URI's scheme, such as `skill://`, and a failed one
+  `<unknown>`: never by the URI, which can hold an id or a name, one series each. The templates
+  are listed once per server every five minutes, since a proxy lists them upstream, and a call
+  to a name the server reports it does not have is `<unknown>` without another lookup. The
+  per-call line these metrics log uses the same name. For a tool, `ToolCallObservabilityMiddleware`
+  drops that line, and its own lines name the tool as the client sent it, cut to 64 characters,
+  so a call to a tool the server does not have can still be found by the name the client used.
+- `DURATION_BUCKETS`: `prometheus_client`'s default buckets, which end at 10 s, then 30 s, 60 s,
+  120 s and 5 min. The HTTP and call duration histograms use them; use them for a duration of the
+  MCP's own too, so a dashboard can set it beside them.
 - `MetricNamespace(prefix)`: a metric of the MCP's own, named `<prefix>_<name>` and served at
   `/metrics`.
 

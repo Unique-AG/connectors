@@ -242,3 +242,22 @@ async def test_a_non_http_scope_passes_through_unrecorded() -> None:
 
     assert received == ["lifespan"]
     assert series(REQUESTS) == recorded
+
+
+def test_a_method_the_server_does_not_serve_shares_one_series(client: TestClient) -> None:
+    client.request("BANANA", "/orders/7")
+
+    assert total(REQUESTS, method="OTHER", path="/orders/{order_id}") == 1
+    assert not [labels for labels in series(REQUESTS) if labels["method"] == "BANANA"]
+
+
+def test_the_duration_buckets_reach_five_minutes(client: TestClient) -> None:
+    client.get("/orders/7")
+
+    bounds = {
+        labels["le"]
+        for labels in series("python_http_request_duration_seconds_bucket")
+        if labels["path"] == "/orders/{order_id}"
+    }
+
+    assert {"10.0", "60.0", "300.0"} <= bounds
