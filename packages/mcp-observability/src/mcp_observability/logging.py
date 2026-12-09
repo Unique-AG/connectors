@@ -154,7 +154,8 @@ class PinoJsonFormatter(logging.Formatter):
             "msg": self._fields.text(record.getMessage()),
             "context": record.name,
             **_trace_fields(),
-            **correlation_fields(),
+            # `http_request_id` is the client's `x-request-id`, which can hold anything.
+            **self._fields.fields(correlation_fields()),
         }
         extra = {
             key: value

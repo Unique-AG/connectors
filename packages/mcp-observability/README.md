@@ -133,7 +133,8 @@ Each piece below is exported too, for an MCP that needs them in another order.
 - `TraceContextMiddleware`: the ASGI middleware that continues the trace of a request's
   `traceparent` and `tracestate` headers, as a gateway sends them, so the spans and lines of its
   MCP calls join the caller's trace. FastMCP itself reads trace context only from a JSON-RPC
-  request's `_meta`.
+  request's `_meta`, and that wins: when `_meta` names another trace, the call's span and its
+  `correlation_id` join that trace, with a link to the HTTP one.
 - `configure_identifiable_values(settings, secret=...)` and `identifiable_value(value)`: a login,
   email or search term logged as `hmac-sha256:<hex>` keyed with `secret`, as plain `sha256:<hex>`
   at DEBUG, or as itself with `LOGS_DIAGNOSTICS_DATA_POLICY=disclose`. Derive `secret` from a key

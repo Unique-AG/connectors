@@ -157,6 +157,18 @@ class TestHttpRequest:
         (line,) = [line for line in _lines(capsys) if line["msg"] == "Handled a request"]
         assert line["http_request_id"] == "gw-7f3a"
 
+    def test_a_gateway_request_id_holding_a_query_loses_its_values(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        configure_logging(LoggingSettings(), own_loggers=("tests",))
+
+        with _logging_app() as client:
+            _ = client.get("/", headers={"x-request-id": "gw?code=opaque-oauth-value"})
+
+        (line,) = [line for line in _lines(capsys) if line["msg"] == "Handled a request"]
+        assert line["http_request_id"] == "gw?code=[Redacted]"
+        assert line["correlation_id"] == "gw?code=[Redacted]"
+
     def test_a_line_in_an_mcp_session_carries_its_session_id(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
