@@ -81,12 +81,12 @@ export function npmCandidates({ outdated, lockChanges, overrides }) {
   };
 }
 
-function eligibleLatest(pypi, now, cooldownDays) {
+function eligibleLatest(pypi, now, cooldownDays, allowPrerelease) {
   const cutoff = now - cooldownDays * DAY_MS;
   const versions = Object.entries(pypi.releases ?? {})
     .filter(
       ([version, files]) =>
-        isStable(version) &&
+        (allowPrerelease || isStable(version)) &&
         files.length > 0 &&
         files.every((file) => !file.yanked && Date.parse(file.upload_time_iso_8601) <= cutoff),
     )
@@ -102,13 +102,19 @@ async function pypiOrUndefined(fetchPypi, name) {
   }
 }
 
-export async function latestEligibleVersions(names, fetchPypi, now, cooldownDays) {
+export async function latestEligibleVersions(
+  names,
+  fetchPypi,
+  now,
+  cooldownDays,
+  prereleaseNames = new Set(),
+) {
   const answers = await Promise.all(
     names.map(async (name) => ({ name, pypi: await pypiOrUndefined(fetchPypi, name) })),
   );
   const pairs = answers.map(({ name, pypi }) => [
     name,
-    eligibleLatest(pypi ?? {}, now, cooldownDays),
+    eligibleLatest(pypi ?? {}, now, cooldownDays, prereleaseNames.has(name)),
   ]);
   return {
     latest: new Map(pairs.filter(([, version]) => version !== undefined)),

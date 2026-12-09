@@ -121,6 +121,24 @@ describe('latestEligibleVersions', () => {
     assert.deepStrictEqual(await latestAt(NOW), [['a', '1.1.0']]);
   });
 
+  it('takes a prerelease only for a name that a prerelease pin holds', async () => {
+    const betas = {
+      releases: {
+        '0.66b1': [file('2026-10-01T00:00:00Z')],
+        '0.67b1': [file('2026-10-20T00:00:00Z')],
+        '0.68b0': [file('2026-10-26T00:00:00Z')],
+      },
+    };
+    const { latest } = await latestEligibleVersions(
+      ['beta', 'other'],
+      async () => betas,
+      NOW,
+      3,
+      new Set(['beta']),
+    );
+    assert.deepStrictEqual([...latest], [['beta', '0.67b1']]);
+  });
+
   it('leaves out a name when no release is old enough', async () => {
     assert.deepStrictEqual(await latestAt(Date.parse('2026-08-01T00:00:00Z')), []);
   });

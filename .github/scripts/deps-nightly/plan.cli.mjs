@@ -31,6 +31,7 @@ import {
 import { isNotFound, run, runOrThrow, sandboxEnv } from './run.mjs';
 import { closedBodiesOf, closedKeysOf } from './state.mjs';
 import { createTerraformLookup, planTerraform } from './terraform.mjs';
+import { isStable } from './versions.mjs';
 
 const CLOSED_PULLS_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
@@ -100,15 +101,15 @@ async function planUv() {
   });
   const updates = new Map(folderUpdates.map(({ folder, updates }) => [folder, updates]));
   const blocked = folderUpdates.flatMap(({ needsPerson }) => needsPerson);
-  const pinnedNames = [
-    ...new Set(
-      Object.values(pyprojects).flatMap((text) =>
-        parseRequirements(text)
-          .filter(({ spec }) => pinnedVersion(spec))
-          .map(({ name }) => name),
-      ),
-    ),
-  ];
+  const pins = Object.values(pyprojects).flatMap((text) =>
+    parseRequirements(text)
+      .map(({ name, spec }) => ({ name, version: pinnedVersion(spec) }))
+      .filter(({ version }) => version !== undefined),
+  );
+  const pinnedNames = [...new Set(pins.map(({ name }) => name))];
+  const prereleaseNames = new Set(
+    pins.filter(({ version }) => !isStable(version)).map(({ name }) => name),
+  );
   const { latest, needsPerson: unanswered } = await latestEligibleVersions(
     pinnedNames,
     async (name) => {
@@ -122,6 +123,7 @@ async function planUv() {
     },
     Date.now(),
     config.cooldownDays,
+    prereleaseNames,
   );
   const { candidates, needsPerson } = uvCandidates({
     projects: folders.map((folder) => ({
