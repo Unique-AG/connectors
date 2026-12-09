@@ -166,7 +166,9 @@ def _flattened_here(node: Schema, spec: OpenAPI, *, for_request: bool) -> Schema
         != _typed(inherited[name], for_request=for_request)
     }
     only_inherited = (required - own.keys()) & inherited.keys() if for_request else set[str]()
-    return _with_bases_in_place(node, spec, frozenset()) if changed | only_inherited else node
+    if not changed | only_inherited:
+        return node
+    return _with_bases_in_place(node, spec, frozenset(), for_request=for_request)
 
 
 def _required_in_place(node: Schema) -> set[str]:
@@ -224,9 +226,13 @@ def _undocumented(node: Reference | Schema) -> Reference | Schema:
     return _with_children(bare, _undocumented)
 
 
-def _with_bases_in_place(node: Schema, spec: OpenAPI, seen: frozenset[str]) -> Schema:
+def _with_bases_in_place(
+    node: Schema, spec: OpenAPI, seen: frozenset[str], *, for_request: bool
+) -> Schema:
     """`node` with each allOf `$ref` base copied in place, bases of bases too, each without the
-    fields the schema that names it declares, so every field is declared once."""
+    fields the schema that names it declares, so every field is declared once. For a request,
+    a base's readOnly fields go first, so the base does not make a field it declares again
+    required."""
     if node.allOf is None:
         return node
     own = set(_properties_in_place(node))
@@ -235,7 +241,9 @@ def _with_bases_in_place(node: Schema, spec: OpenAPI, seen: frozenset[str]) -> S
     for part in node.allOf:
         if isinstance(part, Reference):
             base, below = next(bases)
-            parts.append(_without_fields(_with_bases_in_place(base, spec, below), own))
+            copied = _with_bases_in_place(base, spec, below, for_request=for_request)
+            writable = _writable_schema(copied) if for_request else copied
+            parts.append(_without_fields(writable, own))
         else:
             parts.append(part)
     return node.model_copy(update={"allOf": parts})
@@ -725,11 +733,14 @@ def _request_models(
 
 def _writable(node: Reference | Schema) -> Reference | Schema:
     """`node` without its readOnly properties, which a request does not send."""
-    if isinstance(node, Reference):
-        return node
+    return node if isinstance(node, Reference) else _writable_schema(node)
+
+
+def _writable_schema(node: Schema) -> Schema:
+    # A field written readOnly in an inline part is not required where `node` lists it.
     read_only = {
         key
-        for key, prop in (node.properties or {}).items()
+        for key, prop in _properties_in_place(node).items()
         if isinstance(prop, Schema) and prop.readOnly
     }
     properties = (

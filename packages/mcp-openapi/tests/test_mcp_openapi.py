@@ -2095,6 +2095,64 @@ def test_a_field_a_base_requires_stays_required_when_a_flattened_subtype_declare
         generated_model(tmp_path / "r.py", "LeafInput").model_validate({"size": 1})
 
 
+def test_a_field_a_base_requires_and_marks_read_only_is_not_required_in_a_request(
+    tmp_path: Path,
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(
+        REDECLARED_REQUIRED_SPEC.replace(
+            "properties: {key: {type: string}, size: {type: string}}",
+            "properties: {key: {type: string, readOnly: true}, size: {type: string}}",
+        )
+    )
+    generate_request_models(spec_path=spec, operation_ids=["postLeaf"], output=tmp_path / "r.py")
+
+    leaf = generated_model(tmp_path / "r.py", "LeafInput").model_validate({"size": 1})
+
+    assert leaf.model_dump(exclude_none=True) == {"size": 1}
+
+
+READ_ONLY_PART_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /things:
+    post:
+      operationId: postThing
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, name]
+              properties: {name: {type: string}}
+              allOf:
+                - type: object
+                  properties: {id: {type: string, readOnly: true}}
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {id: {type: string}}}
+"""
+
+
+def test_a_required_field_an_inline_part_marks_read_only_is_left_out_of_a_request(
+    tmp_path: Path,
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(READ_ONLY_PART_SPEC)
+    generate_request_models(spec_path=spec, operation_ids=["postThing"], output=tmp_path / "r.py")
+
+    body = generated_model(tmp_path / "r.py", "PostThingBody")
+
+    assert body.model_validate({"name": "a"}).model_dump(exclude_none=True) == {"name": "a"}
+    with pytest.raises(ValidationError, match="name"):
+        body.model_validate({})
+
+
 COPIED_SHELTER_SPEC = """
 openapi: 3.0.3
 info: {title: t, version: "1"}
