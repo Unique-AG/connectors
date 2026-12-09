@@ -104,7 +104,10 @@ Each piece below is exported too, for an MCP that needs them in another order.
     is redacted when its name holds `token`, `secret`, `password`, `credential`, `assertion`,
     `oauth` or `authorization`, holds `auth` between separators (`auth`, `x_auth`, `auth-code`),
     is `code`, `state`, `login_hint` or `key`, or ends in a credential's key such as `api_key` or
-    `subscription-key` (not `keyword` or `sort_key`). The second layer catches what has an
+    `subscription-key` (not `keyword` or `sort_key`). A name that is sensitive anywhere, as above,
+    counts on its own too. The others count as a form body's first parameter only when an `&`
+    follows its value, so `exit code=1` in prose is kept, and so is a body of one such parameter,
+    as `state=abc123`. The second layer catches what has an
     innocent name, and this one what has no known value or shape.
   - An `extra` named like a field of the line (`level`, `log_level`, `time`, `msg`, `context`,
     `trace_id`, `span_id`, `trace_flags`, and the ids below) is written as `extra_<name>`. A
@@ -168,7 +171,8 @@ Each piece below is exported too, for an MCP that needs them in another order.
 - `McpCallMetricsMiddleware` counts, times and logs every tool, resource and prompt call
   (`mcp_calls_total`, `mcp_call_duration_seconds`), and `http_metrics_middleware()` every HTTP
   request (`python_http_requests_total`, `python_http_requests_in_progress`,
-  `python_http_request_duration_seconds`). The metric names are the ones the dashboards and
+  `python_http_request_duration_seconds`) but those to `/probe`, `/health`, `/ready`, `/metrics`,
+  `/` and `/favicon.ico`, which Kubernetes, Prometheus and browsers call all the time. The metric names are the ones the dashboards and
   alerts of every Python service read. The `path` label is the matched route template
   (`/items/{id}`), or `unmatched` when no route matches, and `method` is `OTHER` for a method the
   server does not serve, so scanner traffic cannot add series. For the same reason a call's
