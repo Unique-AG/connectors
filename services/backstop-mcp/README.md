@@ -105,10 +105,10 @@ uv run backstop-mcp
 ```
 
 - MCP endpoint: `http://localhost:9546/mcp` (HTTP transport)
-- Health: `GET /health` — liveness via `mcp_observability.setup_ops`
-- Probe: `GET /probe` — process-up (setup_ops)
+- Health: `GET /health` — liveness, from `mcp_observability.mount_ops_routes`
+- Probe: `GET /probe` — process-up (`mount_ops_routes`)
 - Ready: `GET /ready` — 503 when Postgres is unreachable
-- Metrics: `GET /metrics` — Prometheus (setup_ops)
+- Metrics: `GET /metrics` — Prometheus (`mount_ops_routes`)
 
 Generate an encryption key with:
 

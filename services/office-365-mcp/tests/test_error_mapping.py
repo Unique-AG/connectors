@@ -158,22 +158,21 @@ _NOTEBOOK = {"id": "NB1", "displayName": "Work", "isShared": False, "userRole": 
 # before `_McpMetrics` reads it. `tests/test_app.py` holds the rule that pins the two relative to
 # each other.
 _CHAIN = (
+    "RedactToolCallSecretsMiddleware",
     "ToolCallObservabilityMiddleware",
-    "BoundedNameMiddleware",
     "GraphAdviceMiddleware",
     "SpendAnsweredState",
     "TraceContextRestoreMiddleware",
-    "MessageLogMiddleware",
     "RateLimitMiddleware",
     "GraphOperationMiddleware",
+    "McpCallMetricsMiddleware",
     "DereferenceRefsMiddleware",
-    "_McpMetrics",
 )
 
-# The members of that chain that record what happened to a call — one log line, two sets of
-# counters — and so the ones the advice has to stay outside of. This, rather than the whole tuple
-# above, is the ordering the class below is named for.
-_RECORDS_THE_OUTCOME = ("MessageLogMiddleware", "GraphOperationMiddleware", "_McpMetrics")
+# The members of that chain that count what happened to a call — two sets of counters — and so
+# the ones the advice has to stay outside of. This, rather than the whole tuple above, is the
+# ordering the class below is named for.
+_RECORDS_THE_OUTCOME = ("GraphOperationMiddleware", "McpCallMetricsMiddleware")
 
 _ORACLE = "worded_alone"
 
@@ -463,8 +462,8 @@ class TestWhereTheMappingSits:
     def test_the_advice_is_outside_the_operations_layer(
         self, app_as_main_composes_it: Starlette
     ) -> None:
-        """The order is load-bearing in both directions. Outside `_McpMetrics`, a refusal is logged
-        and counted as it happened, with the Graph failure still under it, and the client is handed
+        """The order is load-bearing in both directions. Outside the call metrics, a refusal is
+        counted as it happened, with the Graph failure still under it, and the client is handed
         the polished text; inside it, every operator-facing record of a 403 would read as the advice
         and the cause chain would be gone.
 
@@ -494,9 +493,8 @@ class TestWhereTheMappingSits:
     ) -> None:
         """Not an ordering rule: a tripwire, so a middleware that appears or disappears underneath
         this service is read here rather than inferred later from a metric that stopped being
-        emitted. Two of them are not this repository's — `DereferenceRefsMiddleware` is
-        FastMCP's, appended at construction, and `_McpMetrics` is `unique_mcp`'s, appended by
-        `setup_ops`. Update this tuple deliberately when a bump moves it; the ordering above is the
+        emitted. `DereferenceRefsMiddleware` is not this repository's: FastMCP appends it at
+        construction. Update this tuple deliberately when a bump moves it; the ordering above is the
         part that may not move quietly.
         """
         assert self._chain_of(app_as_main_composes_it) == _CHAIN

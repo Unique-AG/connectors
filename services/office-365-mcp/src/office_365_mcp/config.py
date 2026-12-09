@@ -2,7 +2,7 @@ import os
 from enum import StrEnum
 from importlib.metadata import version as pkg_version
 from typing import Annotated, ClassVar, Self, cast
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 from uuid import UUID
 
 from kiota_http.middleware.options.retry_handler_option import RetryHandlerOption
@@ -59,14 +59,6 @@ class AppEnv(StrEnum):
 _NON_PUBLIC_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "[::1]", "0.0.0.0", "[::]"})
 
 
-class LogLevel(StrEnum):
-    DEBUG = "debug"
-    INFO = "info"
-    WARNING = "warning"
-    ERROR = "error"
-    CRITICAL = "critical"
-
-
 class ToolsPreset(StrEnum):
     TEAMS = "teams"
     TEAMS_CHAT = "teams-chat"
@@ -120,7 +112,6 @@ class AppConfig(BaseSettings):
     app_env: AppEnv = AppEnv.PRODUCTION
     version: str = PKG_VERSION
     port: int = Field(default=9544, ge=0, le=65535)
-    log_level: LogLevel = LogLevel.INFO
 
     public_base_url: HttpUrl = HttpUrl("http://localhost:9544")
 
@@ -134,7 +125,7 @@ class AppConfig(BaseSettings):
     graph_connect_timeout_seconds: float = Field(default=10.0, gt=0)
     graph_max_retries: int = Field(default=3, ge=0, le=RetryHandlerOption.MAX_MAX_RETRIES)
 
-    @field_validator("log_level", "app_env", mode="before")
+    @field_validator("app_env", mode="before")
     @classmethod
     def _lowercase(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value
@@ -345,6 +336,14 @@ class DatabaseConfig(BaseSettings):
         database = quote(self.name, safe="")
         self._driver_dsn = f"postgresql://{userinfo}@{self.host}:{self.port}/{database}"
         return self
+
+    def passwords(self) -> tuple[str, ...]:
+        """Every password this configuration carries, which the logs redact: `DB_PASSWORD`, the
+        URL's own, and a `password` query parameter of the URL."""
+        url = urlsplit(str(self.url or ""))
+        query = [value for name, value in parse_qsl(url.query) if name == "password"]
+        candidates = (self.password, unquote(url.password) if url.password else None, *query)
+        return tuple(password for password in candidates if password)
 
     @property
     def driver_dsn(self) -> str:

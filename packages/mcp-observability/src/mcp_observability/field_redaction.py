@@ -15,6 +15,7 @@ from collections.abc import Callable
 from collections.abc import Iterable
 from collections.abc import Mapping
 from collections.abc import Sequence
+from typing import NamedTuple
 from typing import cast
 from urllib.parse import unquote_plus
 
@@ -44,23 +45,43 @@ _SENSITIVE_MARKERS = (
 _NOT_ALPHANUMERIC = re.compile(r"[^a-z0-9]")
 
 # Matched against the percent-decoded name of a parameter outside a URL's query, such as one after
-# a `;` or in a form body. `code`, the OAuth authorization code, must be the whole name, so
-# `postcode` is kept. `key` must be the whole name or a credential's key, such as `api_key` or
-# `subscription-key`, so `keyword` and `sort_key` are kept. `auth` must stand between separators,
-# as in `x_auth` or `auth-code`, since it is the start of `author` and `authority`.
+# a `;` or in a form body. `code` and `state`, the OAuth authorization code and its CSRF value,
+# must be the whole name, so `postcode` and `estate` are kept. `key` must be the whole name or a
+# credential's key, such as `api_key` or `subscription-key`, so `keyword` and `sort_key` are kept.
+# `auth` must stand between separators, as in `x_auth` or `auth-code`, since it is the start of
+# `author` and `authority`.
 _SENSITIVE_QUERY_NAME = re.compile(
     r"(?is).*(?:token|secret|password|passwd|credential|assertion|oauth|authorization).*"
-    r"|(?:.*[_-])?auth(?:[_-].*)?|.*auth(?:code|key)|code|login[_-]?hint"
+    r"|(?:.*[_-])?auth(?:[_-].*)?|.*auth(?:code|key)|code|state|login[_-]?hint"
     r"|key|.*(?:api|access|private|subscription|client|signing)[_-]?key"
 )
+
+
+class _NamedQuerySyntax(NamedTuple):
+    names: re.Pattern[str]
+    value_ends: re.Pattern[str]
+
+
+# Two passes, because `%26` means two things. In a raw query it is an `&` inside a name, as in
+# `token%26suffix=…`, whose name is `token&suffix`. In a query that is itself encoded, such as a
+# `next=` URL, it separates two parameters. One pattern that took either reading would miss the
+# other.
 # A form body's first parameter has no delimiter: it starts the text or follows a space or a quote,
 # and is taken only when an `&` follows its value, so `exit code=1` in prose is kept.
-_QUERY_NAME = re.compile(
-    r"(?P<delimiter>[?&#;]|%3[Ff]|%26|^|(?<=[\s'\"]))"
-    r"(?P<name>(?:[A-Za-z0-9_.\[\]+-]|%(?!26|3[DdFf])[0-9A-Fa-f]{2})+)(?:=|%3[Dd])"
+_RAW_QUERY = _NamedQuerySyntax(
+    re.compile(
+        r"(?P<delimiter>[?&#;]|^|(?<=[\s'\"]))"
+        r"(?P<name>(?:[A-Za-z0-9_.\[\]+-]|%(?!3[DdFf])[0-9A-Fa-f]{2})+)(?:=|%3[Dd])"
+    ),
+    re.compile(r"[&#;\s\"]|$"),
 )
-_QUERY_VALUE_END = re.compile(r"[&#;\s\"]|$")
-_ENCODED_QUERY_VALUE_END = re.compile(r"[&#\s\"]|%26|$")
+_ENCODED_QUERY = _NamedQuerySyntax(
+    re.compile(
+        r"(?P<delimiter>%3[Ff]|%26)"
+        r"(?P<name>(?:[A-Za-z0-9_.\[\]+-]|%(?!26|3[DdFf])[0-9A-Fa-f]{2})+)(?:=|%3[Dd])"
+    ),
+    re.compile(r"[&#\s\"]|%26|$"),
+)
 
 # A URL's query or fragment, after a `?` or `#` that follows a non-space, up to a space, a double
 # quote, a backslash, `<`, `>`, the next `#`, or a single quote that closes a quoted URL, as before
@@ -278,24 +299,38 @@ def _censored_parameter(parameter: str, equals: re.Pattern[str]) -> str:
 
 
 def _censor_named_query_values(text: str) -> str:
+    """Both readings' values are found in the same text and replaced together. Replacing one
+    reading's first could remove the name the other reading needs, as `%26code%3D` inside a raw
+    value."""
+    spans = sorted(
+        [*_named_value_spans(text, _RAW_QUERY), *_named_value_spans(text, _ENCODED_QUERY)]
+    )
     kept: list[str] = []
     copied_up_to = 0
+    for start, end in spans:
+        if end <= copied_up_to:
+            continue
+        if start > copied_up_to or not kept:
+            kept.extend((text[copied_up_to:start], REDACTED))
+        copied_up_to = end
+    kept.append(text[copied_up_to:])
+    return "".join(kept)
+
+
+def _named_value_spans(text: str, syntax: _NamedQuerySyntax) -> list[tuple[int, int]]:
+    spans: list[tuple[int, int]] = []
     scan_from = 0
-    while (found := _QUERY_NAME.search(text, scan_from)) is not None:
+    while (found := syntax.names.search(text, scan_from)) is not None:
         value_start = scan_from = found.end()
         if _SENSITIVE_QUERY_NAME.fullmatch(unquote_plus(found["name"])) is None:
             continue
-        encoded = found["delimiter"].startswith("%")
-        value_end = (_ENCODED_QUERY_VALUE_END if encoded else _QUERY_VALUE_END).search(
-            text, value_start
-        )
+        value_end = syntax.value_ends.search(text, value_start)
         assert value_end is not None, "the end of the text always ends a value"
         opens_form = not found["delimiter"]
         if value_end.start() == value_start or (
             opens_form and not text.startswith("&", value_end.start())
         ):
             continue
-        kept.extend((text[copied_up_to:value_start], REDACTED))
-        copied_up_to = scan_from = value_end.start()
-    kept.append(text[copied_up_to:])
-    return "".join(kept)
+        spans.append((value_start, value_end.start()))
+        scan_from = value_end.start()
+    return spans

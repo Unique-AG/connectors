@@ -1,11 +1,12 @@
 """Office 365 MCP: FastMCP server over Microsoft 365 via Microsoft Graph."""
 
-import importlib.util
-import sys
+import os
 
-for _name in ("unique_mcp", "unique_toolkit", "unique_toolkit.app"):
-    _spec = importlib.util.find_spec(_name)
-    if _spec is not None and _name not in sys.modules:
-        sys.modules[_name] = importlib.util.module_from_spec(_spec)
+# Off unless set: FastMCP would otherwise ask PyPI for a newer version on every start.
+os.environ.setdefault("FASTMCP_CHECK_FOR_UPDATES", "off")
 
-from unique_mcp import _bootstrap as _bootstrap  # noqa: E402
+import fastmcp  # noqa: E402 - after the default above, which fastmcp reads when it loads
+
+# For when something imported fastmcp before this package, and its settings missed the default.
+if os.environ["FASTMCP_CHECK_FOR_UPDATES"] == "off":
+    fastmcp.settings.check_for_updates = "off"

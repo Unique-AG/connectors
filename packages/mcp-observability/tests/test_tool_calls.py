@@ -22,16 +22,26 @@ from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from starlette.middleware import Middleware
 
+from mcp_observability import McpCallMetricsMiddleware
 from mcp_observability import PinoJsonFormatter
 from mcp_observability import RedactToolCallSecretsMiddleware
 from mcp_observability import ToolCallObservabilityMiddleware
 from mcp_observability import configure_logging
+from mcp_observability import http_metrics_middleware
 from mcp_observability import metrics_text
-from mcp_observability import setup_ops
+from mcp_observability import mount_ops_routes
 from mcp_observability import trace_arguments
 
 _CANARY = "zq-canary-value"
+
+
+def instrument(server: FastMCP) -> Middleware:
+    """The routes, the call metrics innermost, and the HTTP metrics middleware for the app."""
+    mount_ops_routes(server)
+    server.add_middleware(McpCallMetricsMiddleware())
+    return http_metrics_middleware()
 
 
 @pytest.fixture
@@ -55,7 +65,7 @@ def pino() -> Iterator[io.StringIO]:
 @pytest.fixture
 async def client() -> AsyncIterator[Client[FastMCPTransport]]:
     server = FastMCP("kiosk", middleware=[ToolCallObservabilityMiddleware()])
-    setup_ops(server)
+    instrument(server)
 
     @server.tool
     @trace_arguments("till", result=lambda sold: {"sold": sold})

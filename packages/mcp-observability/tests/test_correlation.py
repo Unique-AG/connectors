@@ -44,7 +44,7 @@ def root_handlers() -> Iterator[None]:
     yield
     root.handlers, root.level = handlers, level
     logging.getLogger("uvicorn.access").filters.clear()
-    # `ToolCallObservabilityMiddleware` installs one, which would hide `setup_ops`' lines later.
+    # `ToolCallObservabilityMiddleware` installs one, which hides later tests' call-metric lines.
     logging.getLogger("mcp_observability").filters.clear()
 
 

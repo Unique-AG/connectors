@@ -9,7 +9,7 @@ src/office_365_mcp/
   app.py                 Compose the app.
   config.py              Configuration classes.
   auth.py                Entra auth setup.
-  logging.py metrics.py  Cross-cutting utilities.
+  cardinality.py         Bounds the path and method on the request span.
   graph_client/          Microsoft Graph transport (official SDK).
   shared/                Code that two or more tools must share.
   tools/                 One file per tool, plus the registry that selects and unions them.
@@ -203,29 +203,31 @@ docstring near that function for why.
 
 ## Logs
 
-Every log line is one pino-json object, on **stderr**. An operator sets the level with the
-`LOG_LEVEL` variable (default `info`). This matches what the chart's pod label,
-`logging.unique.app/format: pino-json`, promises the log pipeline.
+Logging, tracing, the ops routes and the shared metrics come from `packages/mcp-observability`,
+set up in `create_app` as in every Python MCP of this repo. Its README is the full contract; what
+follows is what an operator of this service needs.
 
-`LOG_LEVEL` applies to all loggers, including those of FastMCP, the MCP SDK and uvicorn. A debug
-line of a library shows only its message template, without the values. These values can contain a
-request body, a tool argument, or a tool result. A debug line of this service shows its values.
+Every log line is one pino-json object, on **stderr**, which the chart's pod label,
+`logging.unique.app/format: pino-json`, promises the log pipeline. Nothing goes to stdout: uvicorn's
+access lines, FastMCP's own lines and Python warnings join the same stream.
 
-Nothing goes to stdout. By default, three other sources write outside this contract: uvicorn's
-access lines, FastMCP's own lines, and Python warnings. This service routes all three through the
-same handler instead, onto stderr as pino-json. The file `src/office_365_mcp/logging.py` states how
-and why, for each of the three.
+- `LOG_LEVEL` (default `info`) sets this service's own loggers. A library logs at `info`, or at its
+  `LIBRARY_LOG_LEVELS` entry, a JSON object such as `{"fastmcp": "warning"}`. A library's debug line
+  shows only its message template, without the values, which can be a request body, a tool
+  argument or a tool result.
+- Six loggers write customer data below `warning`, and stay at `warning` or higher whatever these
+  say: `httpx`, `httpx2` and `azure.core.pipeline.policies.http_logging_policy` write the URL of each
+  outbound request, which can hold search words, mailbox addresses and chat ids; `sse_starlette`
+  writes each SSE event, the full tool result; `hpack` and `httpcore` write request headers and
+  paths, the `Authorization` header included.
+- `ERROR_DETAILS_POLICY` defaults to `redact`: a line keeps an exception's type and frames, and the
+  names of the fields that failed validation, but not its message, which can quote a tool argument
+  or what Graph returned. `disclose` keeps them, for debugging.
 
-Every line carries a `correlation_id` field, so a reader can always group a line with its related
-lines. The value comes from the first of these that exists:
-
-1. the trace id of the active span
-2. else, the MCP request id of the message this line is about
-3. else, the id of the HTTP request
-4. else, the id of this process's own boot
-
-When the service knows `trace_id`, `request_id`, `session_id`, or `http_request_id`, these fields
-appear beside `correlation_id`. This service uses an `x-request-id` header from a gateway as-is.
+Every line carries a `correlation_id`, so a reader can always group it with its related lines: the
+trace id of the active span, else `mcp-<MCP request id>`, else the HTTP request id, else the id of
+this process's own boot. `request_id`, `session_id` and `http_request_id` appear beside it when the
+line has one. A gateway's `x-request-id` is used as the HTTP request id as-is.
 
 Each failed Microsoft Graph call writes one `graph call failed` line. The line has these fields:
 `graph_operation`, `graph_step`, `graph_remedy`, `graph_status`, `graph_code`, `graph_inner_code`,
@@ -242,28 +244,16 @@ the arguments of the call that have a value, and never the values. It does not l
 No secret reaches a log line. Two independent nets remove secrets, because a credential with an
 innocent-sounding field name, and an innocent-looking credential value, are two different failures:
 
-- **By field name.** A field can have a name similar to a credential name. Examples are
-  `Authorization`, `x-api-key`, and `client_secret`, in any spelling. This service replaces that
-  field's value with `[Redacted]`. This also applies inside an `extra=` mapping.
-- **By value shape.** A value can have the shape of a credential. Examples are a bearer token, a
-  JWT, a password in a URL, and a credential in a query string. This service replaces that value
-  with `[Redacted]` wherever it appears, including inside an exception's stack trace.
+- **By value.** The Entra client secret, the database password and the caller's token are replaced
+  with `[Redacted]` wherever they appear, and so is a value with a credential's shape: a bearer
+  token, a JWT, a password in a URL, or a PEM key.
+- **By field name.** A value under a name such as `Authorization`, `x-api-key` or `client_secret`,
+  in any spelling, an `extra=` field, a header pair or a `key=value` in text, and a query parameter
+  such as `code`, `state` or `login_hint`.
 
 A configuration error at startup occurs before logging starts, so neither net sees it. For this
 reason, the error gives the field and the problem, but it does not print the input that the
 configuration class read. Only a validator message can show a value, for example the tenant id.
-
-A Microsoft Graph URL can contain user data, for example, search words, mailbox addresses, and chat
-ids. Three loggers write the URL of each outbound request: `httpx`, `httpx2`, and
-`azure.core.pipeline.policies.http_logging_policy`. Three other loggers write customer data at
-`debug`. `sse_starlette` writes each SSE event, which is the full tool result. `hpack` and
-`httpcore` write request headers and paths. The headers can include the `Authorization` header.
-This service sets these six loggers to `warning` at every `LOG_LEVEL`. As a result, these loggers
-write only warnings and errors.
-
-The text of an exception can contain a tool argument. For this reason, the line for a failed tool
-call keeps only the exception types, the stack frames, and the names of the fields that failed
-validation. It does not keep the exception messages.
 
 ## Run locally
 
@@ -280,8 +270,8 @@ CREATE rights in it. The OAuth store creates its table the first time the servic
 Once the service runs, it exposes these endpoints:
 
 - **MCP endpoint**, `http://localhost:9544/mcp`. HTTP, authenticated.
-- **Health**, `GET /health`. Reports liveness, through `unique_mcp.monitoring.setup_ops`.
-- **Probe**, `GET /probe`. Reports that the process is up, through `setup_ops`.
+- **Health**, `GET /health`. Reports liveness.
+- **Probe**, `GET /probe`. Reports that the process is up.
 - **Ready**, `GET /ready`. When Postgres is unreachable, this returns 503. It asks only the OAuth
   store, because that is the only connection a sign-in depends on. Even when sign-in still fails, a
   different connection can report ready.
@@ -290,7 +280,7 @@ Once the service runs, it exposes these endpoints:
   carries the same scopes.
 - **Admin consent**, `GET /admin/consent`. Redirects to the Microsoft admin-consent page for this
   deployment. It needs no authentication. See "Admin consent" in `docs/README.md`.
-- **Metrics**, `GET /metrics`. Prometheus, through `setup_ops`. Beside `unique_toolkit`'s own HTTP
+- **Metrics**, `GET /metrics`. Prometheus. Beside `mcp_observability`'s HTTP and MCP call
   series, eight metrics report what this connector asked Microsoft Graph and Entra for:
   - `graph_operations_total{operation,status}`
   - `graph_operation_duration_seconds{operation}`
