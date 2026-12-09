@@ -140,10 +140,15 @@ Each piece below is exported too, for an MCP that needs them in another order.
   the MCP holds; never pass that key itself.
 - `configure_tracing(settings, service_name=..., service_version=..., error_details_policy=...)`:
   the trace provider `mcp_configs.TracingSettings` asks for, off unless the environment turns it
-  on, with W3C trace context and baggage propagation. Unless `ERROR_DETAILS_POLICY=disclose`,
-  every exported span, on a provider installed before this too, loses its exception messages and
-  its status description: an `exception` event keeps `exception.type` and a stack of frames and
-  exception types. FastMCP records every exception a tool raises on its span, message included.
+  on, with W3C trace context and baggage propagation. With tracing on, every outbound httpx,
+  httpx2 and requests call gets a client span, so a slow tool call shows which upstream it waited
+  on, and carries `traceparent`. Every exported span, on a provider installed before this too,
+  whatever the policy, loses the query, fragment and header attributes of its URL. An outbound
+  call's span keeps only the URL's scheme and host, since its path can name a user or a file, and
+  its error text loses any query it quotes. Unless `ERROR_DETAILS_POLICY=disclose`, every
+  exported span also loses its exception messages and its status description: an `exception`
+  event keeps `exception.type` and a stack of frames and exception types. FastMCP records every
+  exception a tool raises on its span, message included.
 - `@traced(arguments=..., identifying=..., result=...)` opens a child span named `Class.method`,
   or the function's name, with the declared arguments as `input.<name>` and the result as
   `result.<name>`. `@trace_arguments(...)` under
