@@ -158,9 +158,8 @@ def _flattened_here(node: Schema, spec: OpenAPI, *, for_request: bool) -> Schema
     own = _properties_in_place(node)
     inherited = {
         name: prop
-        for part in node.allOf
-        if isinstance(part, Reference)
-        for name, prop in _properties_with_bases(_resolved_base(part, spec), spec).items()
+        for base, seen in _allof_bases(node, spec, frozenset())
+        for name, prop in _properties_with_bases(base, spec, seen).items()
     }
     required = _required_in_place(node)
     changed = {
@@ -171,7 +170,7 @@ def _flattened_here(node: Schema, spec: OpenAPI, *, for_request: bool) -> Schema
         != _typed(inherited[name], for_request=for_request)
     }
     only_inherited = (required - own.keys()) & inherited.keys() if for_request else set[str]()
-    return _with_bases_in_place(node, spec) if changed | only_inherited else node
+    return _with_bases_in_place(node, spec, frozenset()) if changed | only_inherited else node
 
 
 def _required_in_place(node: Schema) -> set[str]:
@@ -186,14 +185,30 @@ def _resolved_base(node: Reference, spec: OpenAPI) -> Schema:
     return resolved
 
 
-def _properties_with_bases(node: Schema, spec: OpenAPI) -> dict[str, Reference | Schema]:
+def _allof_bases(
+    node: Schema, spec: OpenAPI, seen: frozenset[str]
+) -> list[tuple[Schema, frozenset[str]]]:
+    """The allOf `$ref` bases of `node`, each with the names of the bases on the way to it, which
+    `seen` starts. A spec whose schema inherits from itself is refused."""
+    bases: list[tuple[Schema, frozenset[str]]] = []
+    for part in node.allOf or []:
+        if isinstance(part, Reference):
+            name = _ref_name(part)
+            if name in seen:
+                raise ValueError(f"{name} inherits from itself through allOf")
+            bases.append((_resolved_base(part, spec), seen | {name}))
+    return bases
+
+
+def _properties_with_bases(
+    node: Schema, spec: OpenAPI, seen: frozenset[str]
+) -> dict[str, Reference | Schema]:
     """The properties of `node`, of its parts written in place and of its allOf `$ref` bases."""
-    bases = [_resolved_base(part, spec) for part in node.allOf or [] if isinstance(part, Reference)]
     return {
         **{
             name: prop
-            for base in bases
-            for name, prop in _properties_with_bases(base, spec).items()
+            for base, below in _allof_bases(node, spec, seen)
+            for name, prop in _properties_with_bases(base, spec, below).items()
         },
         **_properties_in_place(node),
     }
@@ -213,18 +228,20 @@ def _undocumented(node: Reference | Schema) -> Reference | Schema:
     return _with_children(bare, _undocumented)
 
 
-def _with_bases_in_place(node: Schema, spec: OpenAPI) -> Schema:
+def _with_bases_in_place(node: Schema, spec: OpenAPI, seen: frozenset[str]) -> Schema:
     """`node` with each allOf `$ref` base copied in place, bases of bases too, each without the
     fields the schema that names it declares, so every field is declared once."""
     if node.allOf is None:
         return node
     own = set(_properties_in_place(node))
-    parts = [
-        _without_fields(_with_bases_in_place(_resolved_base(part, spec), spec), own)
-        if isinstance(part, Reference)
-        else part
-        for part in node.allOf
-    ]
+    bases = iter(_allof_bases(node, spec, seen))
+    parts: list[Reference | Schema] = []
+    for part in node.allOf:
+        if isinstance(part, Reference):
+            base, below = next(bases)
+            parts.append(_without_fields(_with_bases_in_place(base, spec, below), own))
+        else:
+            parts.append(part)
     return node.model_copy(update={"allOf": parts})
 
 
@@ -819,22 +836,24 @@ def _response_source(
         return node if _in_place(node) else None
     name = _ref_name(node)
     schema = _resolved_base(node, spec)
-    if _has_class(schema, spec) or name not in used:
+    if _has_class(schema, spec, frozenset({name})) or name not in used:
         return name
     return schema
 
 
-def _has_class(schema: Schema, spec: OpenAPI) -> bool:
+def _has_class(schema: Schema, spec: OpenAPI, seen: frozenset[str]) -> bool:
     """Whether datamodel-codegen writes a class of a named schema that another schema uses,
     rather than putting its type in place. An allOf gets none over a oneOf or anyOf base, nor
     when it adds no fields to bases that get none."""
     if schema.type not in (None, DataType.OBJECT) or schema.oneOf or schema.anyOf:
         return False
     if schema.allOf:
-        bases = [_resolved_base(part, spec) for part in schema.allOf if isinstance(part, Reference)]
-        if any(base.oneOf or base.anyOf for base in bases):
+        bases = _allof_bases(schema, spec, seen)
+        if any(base.oneOf or base.anyOf for base, _ in bases):
             return False
-        return bool(_properties_in_place(schema)) or any(_has_class(base, spec) for base in bases)
+        return bool(_properties_in_place(schema)) or any(
+            _has_class(base, spec, below) for base, below in bases
+        )
     if schema.properties:
         return True
     return schema.type == DataType.OBJECT and not schema.additionalProperties

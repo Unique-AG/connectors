@@ -1905,6 +1905,37 @@ def models_for_operations(
     )
 
 
+CYCLIC_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /loop:
+    get:
+      operationId: getLoop
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Loop"}
+components:
+  schemas:
+    Loop:
+      allOf:
+        - $ref: "#/components/schemas/Knot"
+        - {type: object, properties: {a: {type: integer}}}
+    Knot:
+      allOf:
+        - $ref: "#/components/schemas/Loop"
+        - {type: object, properties: {a: {type: string}}}
+"""
+
+
+def test_a_schema_that_inherits_from_itself_is_named(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="inherits from itself through allOf"):
+        models_for(tmp_path, CYCLIC_SPEC, ["getLoop"])
+
+
 def test_an_operation_left_out_of_the_response_models_is_named(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="getBag has no response model: it was left out"):
         operations_for(tmp_path, ["getBag"], ROOT_SHAPES_SPEC, response_models={})
