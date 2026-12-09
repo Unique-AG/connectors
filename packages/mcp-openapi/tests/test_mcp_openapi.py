@@ -5,6 +5,7 @@ import subprocess
 import sys
 from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager
+from importlib import import_module
 from pathlib import Path
 from types import ModuleType
 from typing import cast
@@ -933,7 +934,14 @@ def test_operations_without_a_named_response_schema_are_rejected(tmp_path: Path)
         generate(tmp_path, spec_path=spec)
 
 
-def operations_for(tmp_path: Path, operation_ids: list[str], spec_text: str = SPEC) -> str:
+def operations_for(
+    tmp_path: Path,
+    operation_ids: list[str],
+    spec_text: str = SPEC,
+    response_models: Mapping[str, str] | None = None,
+) -> str:
+    """The operations file of `operation_ids`, typed with the models `generate_response_models`
+    writes for them unless `response_models` is given."""
     spec = tmp_path / "spec.yml"
     spec.write_text(spec_text)
     output = tmp_path / "operations.py"
@@ -942,6 +950,13 @@ def operations_for(tmp_path: Path, operation_ids: list[str], spec_text: str = SP
         operation_ids=operation_ids,
         operation_module="mcp_openapi.upstream",
         models_module="models",
+        response_models=(
+            generate_response_models(
+                spec_path=spec, operation_ids=operation_ids, output=tmp_path / "models.py"
+            )
+            if response_models is None
+            else response_models
+        ),
         output=output,
     )
     return output.read_text()
@@ -973,7 +988,7 @@ def test_a_constant_for_an_operation_without_an_object_or_named_response_is_refu
     spec_text = SPEC.replace(" " * 16 + "type: object\n", " " * 16 + "type: string\n")
     assert POST_THING_FIELDS in spec_text
     with pytest.raises(ValueError, match="postThing: the success response is not an object"):
-        operations_for(tmp_path, ["postThing"], spec_text)
+        operations_for(tmp_path, ["getThings", "postThing"], spec_text)
 
 
 def test_a_response_written_in_place_gets_a_model_named_after_its_operation(
@@ -1124,7 +1139,7 @@ def test_fields_trim_a_model_written_for_a_response_in_place(tmp_path: Path) -> 
 def test_an_object_without_fields_is_not_made_into_an_empty_model(tmp_path: Path) -> None:
     spec_text = SPEC.replace(POST_THING_FIELDS, "")
     with pytest.raises(ValueError, match="postThing: the success response is not an object"):
-        operations_for(tmp_path, ["postThing"], spec_text)
+        operations_for(tmp_path, ["getThings", "postThing"], spec_text)
 
 
 ONE_OF_SPEC = """
@@ -1325,6 +1340,9 @@ def test_a_response_defined_in_components_is_resolved(tmp_path: Path) -> None:
         operation_ids=["getParents"],
         operation_module="mcp_openapi.upstream",
         models_module="models",
+        response_models=generate_response_models(
+            spec_path=spec, operation_ids=["getParents"], output=tmp_path / "models.py"
+        ),
         output=output,
     )
     assert (
@@ -1464,9 +1482,541 @@ def test_input_constraints_are_not_carried_into_the_models_inside_allof_and_arra
     assert reply["rows"] == [{"size": 0, "tag": "other"}]
 
 
+SUBTYPES_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /shapes/{id}:
+    get:
+      operationId: get-shape
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Circle"
+                  - $ref: "#/components/schemas/Square"
+                discriminator:
+                  propertyName: kind
+                  mapping:
+                    CIRCLE: "#/components/schemas/Circle"
+                    SQUARE: "#/components/schemas/Square"
+components:
+  schemas:
+    Circle:
+      required: [kind, radius]
+      allOf:
+        - type: object
+          properties: {radius: {type: number}}
+        - $ref: "#/components/schemas/Kind"
+    Square:
+      required: [kind, side]
+      allOf:
+        - allOf:
+            - $ref: "#/components/schemas/Kind"
+            - type: object
+              properties: {side: {type: number}, size: {type: number}}
+    Kind:
+      type: object
+      properties: {kind: {type: string, enum: [CIRCLE, SQUARE]}, size: {type: string}}
+"""
+
+
+def test_a_subtype_keeps_a_field_of_its_base_as_the_base_declares_it(tmp_path: Path) -> None:
+    models_for(tmp_path, SUBTYPES_SPEC, ["get-shape"])
+    for name, body in (("Circle", {"radius": 2.0}), ("Square", {"side": 1.0})):
+        model = generated_model(tmp_path / "models.py", name)
+        assert not model.model_fields["kind"].is_required()
+        assert model.model_validate(body).model_dump()["kind"] is None
+    square = generated_model(tmp_path / "models.py", "Square")
+    assert (
+        square.model_validate({"side": 1.0, "kind": "TRIANGLE"}).model_dump()["kind"] == "TRIANGLE"
+    )
+    for name, own in (("Circle", "radius"), ("Square", "side")):
+        assert generated_model(tmp_path / "models.py", name).model_fields[own].is_required()
+
+
+def test_a_subtype_that_declares_a_field_of_its_base_again_parses_it_with_its_own_type(
+    tmp_path: Path,
+) -> None:
+    models_for(tmp_path, SUBTYPES_SPEC, ["get-shape"])
+    square = generated_model(tmp_path / "models.py", "Square")
+    assert square.model_validate({"side": 1.0, "size": 2.5}).model_dump()["size"] == 2.5
+
+
+NAMED_ROOTS_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /tags:
+    get:
+      operationId: listTags
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tags"}
+  /pet:
+    get:
+      operationId: getPet
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Pet"}
+  /pets:
+    get:
+      operationId: listPets
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Pet"}}
+  /tags/count:
+    get:
+      operationId: countTags
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TagCount"}
+  /badges:
+    get:
+      operationId: listBadges
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Badges"}
+  /labels:
+    get:
+      operationId: getLabels
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Labels"}
+  /shelter:
+    get:
+      operationId: getShelter
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Shelter"}
+  /holder:
+    get:
+      operationId: getHolder
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Holder"}
+components:
+  schemas:
+    Tag:
+      type: object
+      properties: {label: {type: string}}
+    Tags: {type: array, items: {$ref: "#/components/schemas/Tag"}}
+    Cat:
+      type: object
+      properties: {purrs: {type: boolean}}
+    Dog:
+      type: object
+      properties: {barks: {type: boolean}}
+    Pet:
+      oneOf: [{$ref: "#/components/schemas/Cat"}, {$ref: "#/components/schemas/Dog"}]
+    TagCount: {type: integer}
+    Labels: {type: object, additionalProperties: {type: string}}
+    Shelter:
+      type: object
+      properties: {name: {type: string}}
+      oneOf: [{$ref: "#/components/schemas/Cat"}, {$ref: "#/components/schemas/Dog"}]
+    Badges:
+      type: array
+      items: {type: object, properties: {name: {type: string}}}
+    Holder:
+      type: object
+      properties:
+        tags: {$ref: "#/components/schemas/Tags"}
+        pet: {$ref: "#/components/schemas/Pet"}
+        count: {$ref: "#/components/schemas/TagCount"}
+        badges: {$ref: "#/components/schemas/Badges"}
+        labels: {$ref: "#/components/schemas/Labels"}
+        shelter: {$ref: "#/components/schemas/Shelter"}
+"""
+
+
+def test_a_response_that_names_a_schema_other_schemas_use_without_a_class_gets_a_model(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(NAMED_ROOTS_SPEC)
+    ids = [
+        "listTags",
+        "getPet",
+        "listPets",
+        "countTags",
+        "listBadges",
+        "getLabels",
+        "getShelter",
+        "getHolder",
+    ]
+    generate_operations(
+        spec_path=spec,
+        operation_ids=ids,
+        operation_module="mcp_openapi.upstream",
+        models_module="pet_models",
+        response_models=generate_response_models(
+            spec_path=spec, operation_ids=ids, output=tmp_path / "pet_models.py"
+        ),
+        output=tmp_path / "pet_operations.py",
+    )
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+
+    operations = import_module("pet_operations")
+
+    assert parsed(operations, "LIST_TAGS", [{"label": "a"}]) == [{"label": "a"}]
+    assert parsed(operations, "GET_PET", {"barks": True}) == {"barks": True}
+    assert parsed(operations, "LIST_PETS", [{"purrs": True}]) == [{"purrs": True}]
+    assert parsed(operations, "COUNT_TAGS", 3) == 3
+    assert parsed(operations, "LIST_BADGES", [{"name": "a"}]) == [{"name": "a"}]
+    assert parsed(operations, "GET_LABELS", {"a": "b"}) == {"a": "b"}
+    assert parsed(operations, "GET_SHELTER", {"name": "n", "barks": True}) == {
+        "name": "n",
+        "barks": True,
+    }
+
+
+def test_a_response_that_names_a_schema_no_other_model_uses_imports_it_by_its_own_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(NAMED_ROOTS_SPEC)
+    ids = ["getPet", "listPets", "countTags", "getLabels"]
+    output = tmp_path / "own_operations.py"
+    generate_operations(
+        spec_path=spec,
+        operation_ids=ids,
+        operation_module="mcp_openapi.upstream",
+        models_module="own_models",
+        response_models=generate_response_models(
+            spec_path=spec, operation_ids=ids, output=tmp_path / "own_models.py"
+        ),
+        output=output,
+    )
+    monkeypatch.setattr(sys, "path", [str(tmp_path), *sys.path])
+
+    operations = import_module("own_operations")
+
+    assert "from own_models import Labels, Pet, TagCount\n" in output.read_text()
+    assert "Response" not in (tmp_path / "own_models.py").read_text()
+    assert parsed(operations, "GET_PET", {"barks": True}) == {"barks": True}
+    assert parsed(operations, "LIST_PETS", [{"purrs": True}]) == [{"purrs": True}]
+    assert parsed(operations, "COUNT_TAGS", 3) == 3
+    assert parsed(operations, "GET_LABELS", {"a": "b"}) == {"a": "b"}
+
+
+ROOT_SHAPES_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /tree:
+    get:
+      operationId: getTree
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Tree"}
+  /wrapper:
+    get:
+      operationId: getWrapper
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Wrapper"}
+  /bag:
+    get:
+      operationId: getBag
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Bag"}
+  /holder:
+    get:
+      operationId: getHolder
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Holder"}
+  /sub:
+    get:
+      operationId: getSub
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Sub"}
+  /alias:
+    get:
+      operationId: getAlias
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Alias"}
+components:
+  schemas:
+    Leaf: {type: object, properties: {name: {type: string}}}
+    Other: {type: object, properties: {n: {type: string}}}
+    Tree:
+      oneOf:
+        - $ref: "#/components/schemas/Leaf"
+        - {type: array, items: {$ref: "#/components/schemas/Tree"}}
+    Bag: {type: object, additionalProperties: {type: string}}
+    Wrapper:
+      type: object
+      properties: {a: {type: string}, bag: {$ref: "#/components/schemas/Bag"}}
+      oneOf: [{$ref: "#/components/schemas/Leaf"}, {$ref: "#/components/schemas/Other"}]
+    Pet:
+      oneOf: [{$ref: "#/components/schemas/Leaf"}, {$ref: "#/components/schemas/Other"}]
+    Sub:
+      allOf: [{$ref: "#/components/schemas/Pet"}, {type: object, properties: {x: {type: string}}}]
+    Alias:
+      allOf: [{$ref: "#/components/schemas/Bag"}]
+    Holder:
+      type: object
+      properties:
+        wrapper: {$ref: "#/components/schemas/Wrapper"}
+        sub: {$ref: "#/components/schemas/Sub"}
+        alias: {$ref: "#/components/schemas/Alias"}
+"""
+
+
+def test_a_schema_that_only_refers_to_itself_is_imported_by_its_own_name(tmp_path: Path) -> None:
+    generated = operations_for(tmp_path, ["getTree"], ROOT_SHAPES_SPEC)
+    assert 'GET_TREE = Operation[Tree]("getTree", TypeAdapter(Tree))' in generated
+    assert "GetTreeResponse" not in (tmp_path / "models.py").read_text()
+
+
+def test_a_schema_only_a_trimmed_copy_refers_to_still_gets_a_model(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(
+        ROOT_SHAPES_SPEC.replace('        sub: {$ref: "#/components/schemas/Sub"}\n', "")
+    )
+    generated = generate_response_models(
+        spec_path=spec,
+        operation_ids=["getHolder", "getWrapper", "getBag"],
+        fields={"Wrapper": ("a",)},
+        output=tmp_path / "models.py",
+    )
+    assert generated == {
+        "getHolder": "Holder",
+        "getWrapper": "GetWrapperResponse",
+        "getBag": "GetBagResponse",
+    }
+    bag = generated_model(tmp_path / "models.py", "GetBagResponse")
+    assert bag.model_validate({"k": "v"}).model_dump() == {"k": "v"}
+
+
+def test_an_allof_that_another_model_puts_in_place_gets_a_response_model(
+    tmp_path: Path,
+) -> None:
+    generated = models_for_operations(
+        tmp_path, ROOT_SHAPES_SPEC, ["getSub", "getAlias", "getHolder"]
+    )
+
+    assert generated == {
+        "getSub": "GetSubResponse",
+        "getAlias": "GetAliasResponse",
+        "getHolder": "Holder",
+    }
+    sub = generated_model(tmp_path / "models.py", "GetSubResponse")
+    assert sub.model_validate({"name": "n", "x": "y"}).model_dump() == {"name": "n", "x": "y"}
+    alias = generated_model(tmp_path / "models.py", "GetAliasResponse")
+    assert alias.model_validate({"k": "v"}).model_dump() == {"k": "v"}
+
+
+DUPLICATE_SCHEMAS_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /a:
+    get:
+      operationId: getA
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/my-schema"}
+  /b:
+    get:
+      operationId: getB
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/My_Schema"}
+components:
+  schemas:
+    my-schema: {type: object, properties: {a: {type: string}}}
+    My_Schema: {type: object, properties: {a: {type: string}}}
+"""
+
+
+def test_a_response_datamodel_codegen_writes_no_model_of_is_named(tmp_path: Path) -> None:
+    with pytest.raises(
+        ValueError, match=r"wrote no model of these responses: \['getA: my-schema'\]"
+    ):
+        models_for(tmp_path, DUPLICATE_SCHEMAS_SPEC, ["getA", "getB"])
+
+
+def models_for_operations(
+    tmp_path: Path, spec_text: str, operation_ids: list[str]
+) -> dict[str, str]:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(spec_text)
+    return generate_response_models(
+        spec_path=spec, operation_ids=operation_ids, output=tmp_path / "models.py"
+    )
+
+
+def test_an_operation_left_out_of_the_response_models_is_named(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="getBag has no response model: it was left out"):
+        operations_for(tmp_path, ["getBag"], ROOT_SHAPES_SPEC, response_models={})
+
+
+def parsed(operations: ModuleType, constant: str, body: object) -> object:
+    """`body` parsed by the operation `constant` and dumped back to plain data."""
+    adapter = cast(Operation[object], getattr(operations, constant)).adapter
+    return cast(object, adapter.dump_python(adapter.validate_python(body)))
+
+
+CHAINED_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /leaf:
+    get:
+      operationId: getLeaf
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Leaf"}
+components:
+  schemas:
+    Root:
+      type: object
+      properties: {x: {type: string}}
+    Branch:
+      allOf:
+        - $ref: "#/components/schemas/Root"
+        - type: object
+          properties: {x: {type: integer}, y: {type: string}}
+    Leaf:
+      allOf:
+        - $ref: "#/components/schemas/Branch"
+        - type: object
+          properties: {y: {type: number}}
+"""
+
+
+def test_a_field_a_base_declares_again_keeps_that_type_when_a_subtype_copies_the_base(
+    tmp_path: Path,
+) -> None:
+    models_for(tmp_path, CHAINED_SPEC, ["getLeaf"])
+    leaf = generated_model(tmp_path / "models.py", "Leaf")
+    assert leaf.model_validate({"x": 3, "y": 1.5}).model_dump() == {"x": 3, "y": 1.5}
+
+
+def test_a_response_model_whose_name_a_component_took_is_imported_under_the_name_it_got(
+    tmp_path: Path,
+) -> None:
+    company = """      properties:
+        name: {type: string}
+        last: {$ref: "#/components/schemas/getCompaniesResponse"}
+    getCompaniesResponse: {type: object, properties: {x: {type: string}}}"""
+    spec_text = ENVELOPE_SPEC.replace("      properties: {name: {type: string}}", company)
+
+    generated = operations_for(tmp_path, ["get-companies"], spec_text)
+
+    assert "from models import GetCompaniesResponse1\n" in generated
+    envelope = {"details": "d", "data": [{"name": "a", "last": {"x": "b"}}]}
+    assert validated(tmp_path, "GetCompaniesResponse1", envelope) == envelope
+
+
+TAKEN_NAME_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /venue:
+    get:
+      operationId: getVenue
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/venue"}
+  /event:
+    get:
+      operationId: getEvent
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Event"}
+components:
+  schemas:
+    Event:
+      type: object
+      properties:
+        venue: {type: object, properties: {seats: {type: integer}}}
+    venue:
+      type: object
+      properties: {city: {type: string}}
+"""
+
+
+def test_a_returned_schema_whose_model_name_another_model_took_is_imported_under_the_name_it_got(
+    tmp_path: Path,
+) -> None:
+    generated = operations_for(tmp_path, ["getEvent", "getVenue"], TAKEN_NAME_SPEC)
+
+    assert 'GET_VENUE = Operation[Venue1]("getVenue", TypeAdapter(Venue1))' in generated
+    assert validated(tmp_path, "Venue1", {"city": "c"}) == {"city": "c"}
+
+
 def test_a_response_without_a_json_body_is_named(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="delete-empty: the success response has no JSON body"):
-        operations_for(tmp_path, ["delete-empty"], SHAPES_SPEC)
+        operations_for(tmp_path, ["delete-empty"], SHAPES_SPEC, response_models={})
 
 
 def test_an_operation_id_without_letters_or_digits_is_refused(tmp_path: Path) -> None:

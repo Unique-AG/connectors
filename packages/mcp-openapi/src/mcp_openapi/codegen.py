@@ -2,7 +2,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
@@ -19,6 +19,7 @@ from openapi_pydantic.v3.v3_0 import (
     Schema,
 )
 from openapi_pydantic.v3.v3_0 import Operation as OpenApiOperation
+from pydantic import BaseModel
 
 from mcp_openapi.openapi import load_spec, mcp_name
 
@@ -55,33 +56,193 @@ _DROPPED = dict.fromkeys(
 )
 
 
-def _clean_all(nodes: list[Reference | Schema] | None) -> list[Reference | Schema] | None:
-    return None if nodes is None else [_clean(node) for node in nodes]
+# Schema fields that document a schema without changing the type of its model.
+_DOCUMENTATION = dict.fromkeys(["description", "title", "example", "externalDocs"])
+
+
+def _with_children(
+    node: Schema, change: Callable[[Reference | Schema], Reference | Schema]
+) -> Schema:
+    """`node` with `change` applied to each schema directly inside it."""
+
+    def each(children: list[Reference | Schema] | None) -> list[Reference | Schema] | None:
+        return None if children is None else [change(child) for child in children]
+
+    additional = node.additionalProperties
+    return node.model_copy(
+        update={
+            "properties": None
+            if node.properties is None
+            else {name: change(prop) for name, prop in node.properties.items()},
+            "items": None if node.items is None else change(node.items),
+            "additionalProperties": change(additional)
+            if isinstance(additional, Reference | Schema)
+            else additional,
+            "allOf": each(node.allOf),
+            "oneOf": each(node.oneOf),
+            "anyOf": each(node.anyOf),
+            "schema_not": None if node.schema_not is None else change(node.schema_not),
+        }
+    )
+
+
+def _extensions(node: Schema, *also: str) -> dict[str, None]:
+    """The `x-` extensions of `node`, and the extra keys in `also`, to drop with `model_copy`."""
+    return dict.fromkeys(
+        key for key in node.model_extra or {} if key.startswith("x-") or key in also
+    )
 
 
 def _clean(node: Reference | Schema) -> Reference | Schema:
     if isinstance(node, Reference):
         return node
-    extensions = dict.fromkeys(
-        key for key in node.model_extra or {} if key.startswith("x-") or key == "examples"
-    )
-    properties = node.properties
-    additional = node.additionalProperties
-    return node.model_copy(
+    cleaned = node.model_copy(
         update={
             **_DROPPED,
-            **extensions,
+            **_extensions(node, "examples"),
+            "required": _required_of_its_own(node),
+        }
+    )
+    return _with_children(cleaned, _clean)
+
+
+def _response_schema_model(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
+    """`node` as its response model is generated from. Cleaned before it is flattened, so a field
+    only a base declares stays optional once the base is copied in place, and again after, so the
+    copied bases are cleaned too."""
+    return _clean(_flattened(_clean(node), spec, for_request=False))
+
+
+def _required_of_its_own(node: Schema) -> list[str] | None:
+    """`required` without the fields that only a `$ref` declares.
+
+    The model inherits those from the model of that `$ref`, where they may be optional, and a
+    subclass that makes one required narrows its type, which the type check refuses.
+    """
+    declared = _properties_in_place(node)
+    kept = [name for name in node.required or [] if name in declared]
+    return kept or None
+
+
+def _properties_in_place(node: Schema) -> dict[str, Reference | Schema]:
+    """The properties of `node` and of its allOf, oneOf and anyOf parts written in place."""
+    parts = [*(node.allOf or []), *(node.oneOf or []), *(node.anyOf or [])]
+    return {
+        **{
+            name: prop
+            for part in parts
+            if isinstance(part, Schema)
+            for name, prop in _properties_in_place(part).items()
+        },
+        **(node.properties or {}),
+    }
+
+
+def _flattened(node: Reference | Schema, spec: OpenAPI, *, for_request: bool) -> Reference | Schema:
+    """`node` and every schema written in place in it, flattened by `_flattened_here`."""
+    if isinstance(node, Reference):
+        return node
+    return _with_children(
+        _flattened_here(node, spec, for_request=for_request),
+        lambda child: _flattened(child, spec, for_request=for_request),
+    )
+
+
+def _flattened_here(node: Schema, spec: OpenAPI, *, for_request: bool) -> Schema:
+    """`node` with its allOf `$ref` bases copied in place when its model could not extend theirs:
+    when it declares a field of a base again with another type or as required, or, for a request,
+    requires a field that only a base declares. A subclass cannot change the type of a field it
+    inherits."""
+    if not node.allOf:
+        return node
+    own = _properties_in_place(node)
+    inherited = {
+        name: prop
+        for part in node.allOf
+        if isinstance(part, Reference)
+        for name, prop in _properties_with_bases(_resolved_base(part, spec), spec).items()
+    }
+    required = _required_in_place(node)
+    changed = {
+        name
+        for name in own.keys() & inherited.keys()
+        if name in required
+        or _typed(own[name], for_request=for_request)
+        != _typed(inherited[name], for_request=for_request)
+    }
+    only_inherited = (required - own.keys()) & inherited.keys() if for_request else set[str]()
+    return _with_bases_in_place(node, spec) if changed | only_inherited else node
+
+
+def _required_in_place(node: Schema) -> set[str]:
+    """`required` of `node` and of its allOf parts written in place."""
+    parts = [part for part in node.allOf or [] if isinstance(part, Schema)]
+    return {*(node.required or []), *(name for part in parts for name in _required_in_place(part))}
+
+
+def _resolved_base(node: Reference, spec: OpenAPI) -> Schema:
+    resolved = _resolved_schema(node, spec)
+    assert resolved is not None, f"{node.ref} is not a schema of the spec"
+    return resolved
+
+
+def _properties_with_bases(node: Schema, spec: OpenAPI) -> dict[str, Reference | Schema]:
+    """The properties of `node`, of its parts written in place and of its allOf `$ref` bases."""
+    bases = [_resolved_base(part, spec) for part in node.allOf or [] if isinstance(part, Reference)]
+    return {
+        **{
+            name: prop
+            for base in bases
+            for name, prop in _properties_with_bases(base, spec).items()
+        },
+        **_properties_in_place(node),
+    }
+
+
+def _typed(node: Reference | Schema, *, for_request: bool) -> dict[str, object]:
+    """`node` without what only documents it and, for a response, without the constraints a
+    response model drops, so two declarations of a field compare by type."""
+    shaped = _undocumented(node if for_request else _clean(node))
+    return cast(dict[str, object], shaped.model_dump(exclude_none=True, mode="json"))
+
+
+def _undocumented(node: Reference | Schema) -> Reference | Schema:
+    if isinstance(node, Reference):
+        return node
+    bare = node.model_copy(update={**_DOCUMENTATION, **_extensions(node, "examples")})
+    return _with_children(bare, _undocumented)
+
+
+def _with_bases_in_place(node: Schema, spec: OpenAPI) -> Schema:
+    """`node` with each allOf `$ref` base copied in place, bases of bases too, each without the
+    fields the schema that names it declares, so every field is declared once."""
+    if node.allOf is None:
+        return node
+    own = set(_properties_in_place(node))
+    parts = [
+        _without_fields(_with_bases_in_place(_resolved_base(part, spec), spec), own)
+        if isinstance(part, Reference)
+        else part
+        for part in node.allOf
+    ]
+    return node.model_copy(update={"allOf": parts})
+
+
+def _without_fields(node: Schema, names: set[str]) -> Schema:
+    """`node` without the properties in `names`, at any depth of its allOf parts."""
+    properties = node.properties
+    return node.model_copy(
+        update={
             "properties": None
             if properties is None
-            else {name: _clean(prop) for name, prop in properties.items()},
-            "items": None if node.items is None else _clean(node.items),
-            "allOf": _clean_all(node.allOf),
-            "oneOf": _clean_all(node.oneOf),
-            "anyOf": _clean_all(node.anyOf),
-            "schema_not": None if node.schema_not is None else _clean(node.schema_not),
-            "additionalProperties": _clean(additional)
-            if isinstance(additional, Reference | Schema)
-            else additional,
+            else {key: value for key, value in properties.items() if key not in names},
+            "required": [key for key in node.required or [] if key not in names] or None,
+            "allOf": None
+            if node.allOf is None
+            else [
+                _without_fields(part, names) if isinstance(part, Schema) else part
+                for part in node.allOf
+            ],
         }
     )
 
@@ -138,8 +299,10 @@ def generate_response_models(
     allow_extra_fields: bool = False,
     snake_case_fields: bool = True,
     output: Path,
-) -> None:
-    """Write pydantic models for the responses of `operation_ids`, trimmed to `fields` per model.
+) -> dict[str, str]:
+    """Write pydantic models for the responses of `operation_ids`, trimmed to `fields` per model,
+    and return the model each operation's response parses into, by operationId, which
+    `generate_operations` takes.
 
     With `allow_extra_fields` the models keep fields the spec does not declare, so a field cut by
     `fields` stays in the data as an untyped extra and only the schema is trimmed. Each field is
@@ -151,25 +314,63 @@ def generate_response_models(
     spec = _load_spec(spec_path, spec_url, client)
     declared = (spec.components.schemas if spec.components else None) or {}
     operations = _selected_operations(spec, operation_ids)
-    inline = _inline_models(operations, spec)
+    trimmed = fields or {}
+    untrimmed = {
+        name: _response_schema_model(declared[name], spec)
+        for name in sorted(_response_schema_names(operations.values(), spec))
+    }
+    targets = {
+        operation_id: target[0]
+        for operation_id, operation in operations.items()
+        if (target := _response_target(operation, spec)) is not None
+    }
+    in_place = [node for node in targets.values() if isinstance(node, Schema) and _in_place(node)]
+    # Untrimmed, since `<Operation>Response` keeps what `fields` cuts from the schema it copies.
+    # datamodel-codegen keeps the class of a schema that only refers to itself.
+    used = {
+        *(
+            ref
+            for name, node in untrimmed.items()
+            for ref in _referenced_names(node)
+            if ref != name
+        ),
+        *(ref for node in in_place for ref in _referenced_names(node)),
+    }
+    sources = {
+        operation_id: source
+        for operation_id, node in targets.items()
+        if (source := _response_source(node, spec, used)) is not None
+    }
+    inline = _inline_models(sources)
     clashes = inline.keys() & declared.keys()
     assert not clashes, f"components.schemas already has {sorted(clashes)}"
-    names = sorted(_response_schema_names(operations.values(), spec))
-    if not names and not inline:
+    if not untrimmed and not inline:
         raise ValueError("none of the operations has a response schema to generate a model from")
-    trimmed = fields or {}
-    unknown = trimmed.keys() - {*names, *inline}
+    named = {name: _slim(name, node, trimmed) for name, node in untrimmed.items()}
+    unknown = trimmed.keys() - {*named, *inline}
     assert not unknown, f"fields name models that are not generated: {sorted(unknown)}"
-    schemas = {**{name: declared[name] for name in names}, **inline}
+    schemas = {
+        **named,
+        **{
+            name: _slim(name, _response_schema_model(schema, spec), trimmed)
+            for name, schema in inline.items()
+        },
+    }
     selected = {
-        name: _slim(name, _clean(schema), trimmed).model_dump(
-            by_alias=True, exclude_none=True, mode="json"
-        )
+        name: schema.model_dump(by_alias=True, exclude_none=True, mode="json")
         for name, schema in schemas.items()
     }
     extra_fields = ["--extra-fields", "allow"] if allow_extra_fields else []
     snake_case = ["--snake-case-field"] if snake_case_fields else []
-    _write_models(selected, output, [*extra_fields, *snake_case])
+    written = _write_models(selected, output, [*extra_fields, *snake_case])
+    models = {
+        operation_id: source if isinstance(source, str) else _inline_model_name(operation_id)
+        for operation_id, source in sources.items()
+    }
+    unwritten = sorted(f"{oid}: {name}" for oid, name in models.items() if name not in written)
+    if unwritten:
+        raise ValueError(f"datamodel-codegen wrote no model of these responses: {unwritten}")
+    return {operation_id: written[name] for operation_id, name in models.items()}
 
 
 def generate_request_models(
@@ -192,12 +393,8 @@ def generate_request_models(
     only `call_untyped` calls it.
     """
     spec = _load_spec(spec_path, spec_url, client)
-    # Renamed before the request models join them, so a component named like one of those, such
-    # as `CreateOrderRequest` for `createOrder`, does not take its place.
-    inputs = {
-        f"{name}Input": _as_input(_writable(schema))
-        for name, schema in ((spec.components.schemas if spec.components else None) or {}).items()
-    }
+    components = (spec.components.schemas if spec.components else None) or {}
+    by_input_name = {f"{name}Input": schema for name, schema in components.items()}
     operations = _selected_operations(spec, operation_ids)
     untyped = {
         operation_id: reason
@@ -213,11 +410,18 @@ def generate_request_models(
     if not requests:
         output.write_text("# generated by mcp_openapi.codegen: no operation has a request model\n")
         return untyped
-    available = {**inputs, **requests}
-    names = _schema_names_reached(list(requests.values()), available) | requests.keys()
+
+    # Each input is flattened before its refs are followed, so a base copied into a subtype is not
+    # written as well, and a component no request sends cannot fail the run.
+    def schema_of(name: str) -> Reference | Schema | None:
+        if name in requests:
+            return requests[name]
+        return _request_schema(by_input_name[name], spec) if name in by_input_name else None
+
+    available = {**_schemas_reached(list(requests.values()), schema_of), **requests}
     selected = {
         name: available[name].model_dump(by_alias=True, exclude_none=True, mode="json")
-        for name in sorted(names)
+        for name in sorted(available)
     }
     request_options = [
         "--snake-case-field",
@@ -229,8 +433,14 @@ def generate_request_models(
         "--enum-field-as-literal",
         "all",
     ]
-    _write_models(selected, output, request_options)
+    _ = _write_models(selected, output, request_options)
     return untyped
+
+
+def _request_schema(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
+    """`node` as a request model is generated from."""
+    flat = _flattened(node, spec, for_request=True)
+    return _as_input(_writable(_without_formatted_defaults(flat, spec)))
 
 
 def _as_input(node: Reference | Schema) -> Reference | Schema:
@@ -255,7 +465,47 @@ def _with_input_refs(node: object) -> object:
     return node
 
 
-def _write_models(schemas: Mapping[str, object], output: Path, options: list[str]) -> None:
+def _without_formatted_defaults(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
+    """`node` without the default of a string with a format, which the model types as a `date`
+    or the like while the default stays text. A query parameter left out takes the server's
+    default, and a body is sent without its defaults."""
+    if isinstance(node, Reference):
+        return node
+    kept = (
+        node.model_copy(update={"default": None})
+        if _has_formatted_string(node, spec, frozenset())
+        else node
+    )
+    return _with_children(kept, lambda child: _without_formatted_defaults(child, spec))
+
+
+def _has_formatted_string(node: Reference | Schema, spec: OpenAPI, seen: frozenset[str]) -> bool:
+    """Whether `node`, its items or one of its allOf, oneOf and anyOf parts, `$ref`s followed, is a
+    string with a format."""
+    if isinstance(node, Reference):
+        name = _ref_name(node)
+        base = _resolved_base(node, spec)
+        return name not in seen and _has_formatted_string(base, spec, seen | {name})
+    if node.type == DataType.STRING and node.schema_format is not None:
+        return True
+    items = [] if node.items is None else [node.items]
+    parts = [*items, *(node.allOf or []), *(node.oneOf or []), *(node.anyOf or [])]
+    return any(_has_formatted_string(part, spec, seen) for part in parts)
+
+
+class _GeneratedModel(BaseModel):
+    class_name: str
+    source_path: list[str]
+
+
+class _ModelMetadata(BaseModel):
+    models: list[_GeneratedModel]
+
+
+def _write_models(
+    schemas: Mapping[str, object], output: Path, options: list[str]
+) -> dict[str, str]:
+    """Write the models of `schemas` and return the class each schema got, by schema name."""
     with TemporaryDirectory() as directory:
         source = Path(directory) / "schemas.json"
         source.write_text(
@@ -282,10 +532,17 @@ def _write_models(schemas: Mapping[str, object], output: Path, options: list[str
                 "--disable-timestamp",
                 "--custom-file-header", _MODELS_HEADER,
                 "--formatters", "ruff-check", "ruff-format",
+                "--emit-model-metadata", str(Path(directory) / "metadata.json"),
                 *options,
             ],
             check=True,
         )  # fmt: skip
+        metadata = (Path(directory) / "metadata.json").read_text()
+    return {
+        model.source_path[2]: model.class_name
+        for model in _ModelMetadata.model_validate_json(metadata).models
+        if model.source_path[:2] == ["components", "schemas"] and len(model.source_path) == 3
+    }
 
 
 def _untyped_reason(operation: OpenApiOperation, spec: OpenAPI) -> str | None:
@@ -368,7 +625,8 @@ def _request_models(
         models[model] = Schema(
             type=DataType.OBJECT,
             properties={
-                parameter.name: _as_input(_parameter_schema(parameter)) for parameter in chosen
+                parameter.name: _request_schema(_parameter_schema(parameter), spec)
+                for parameter in chosen
             },
             required=needed or None,
         )
@@ -379,7 +637,7 @@ def _request_models(
     if body is not None:
         schema = _json_schema(body)
         assert schema is not None, f"{operation_id}: the request body is not JSON"
-        schema = _as_input(_writable(schema))
+        schema = _request_schema(schema, spec)
         if (
             isinstance(schema, Schema)
             and schema.type in (None, DataType.OBJECT)
@@ -404,30 +662,14 @@ def _writable(node: Reference | Schema) -> Reference | Schema:
         None
         if node.properties is None
         else {
-            key: _writable(prop)
+            key: prop
             for key, prop in node.properties.items()
             if not (isinstance(prop, Schema) and prop.readOnly)
         }
     )
     required = [key for key in node.required or [] if properties is None or key in properties]
-    additional = node.additionalProperties
-    return node.model_copy(
-        update={
-            "properties": properties,
-            "required": required or None,
-            "items": None if node.items is None else _writable(node.items),
-            "allOf": _writable_all(node.allOf),
-            "oneOf": _writable_all(node.oneOf),
-            "anyOf": _writable_all(node.anyOf),
-            "additionalProperties": _writable(additional)
-            if isinstance(additional, Reference | Schema)
-            else additional,
-        }
-    )
-
-
-def _writable_all(nodes: list[Reference | Schema] | None) -> list[Reference | Schema] | None:
-    return None if nodes is None else [_writable(node) for node in nodes]
+    writable = node.model_copy(update={"properties": properties, "required": required or None})
+    return _with_children(writable, _writable)
 
 
 def _schema_reference(name: str) -> Reference:
@@ -463,18 +705,21 @@ def _json_schema(body: RequestBody) -> Reference | Schema | None:
     return None if media is None else media.media_type_schema or Schema()
 
 
-def _schema_names_reached(
-    nodes: list[Reference | Schema | None], schemas: Mapping[str, Reference | Schema]
-) -> set[str]:
-    """Every schema of `schemas` that `nodes` reach, nested ones included."""
-    found: set[str] = set()
+def _schemas_reached(
+    nodes: list[Reference | Schema | None],
+    schema_of: Callable[[str], Reference | Schema | None],
+) -> dict[str, Reference | Schema]:
+    """Every schema `nodes` reach, nested ones included, by name, as `schema_of` gives it. The
+    refs followed are those of the schema `schema_of` returns."""
+    found: dict[str, Reference | Schema] = {}
     pending = [name for node in nodes for name in _referenced_names(node)]
     while pending:
         name = pending.pop()
         if name not in found:
-            assert name in schemas, f"{name} is referenced but not in components.schemas"
-            found.add(name)
-            pending.extend(_referenced_names(schemas[name]))
+            schema = schema_of(name)
+            assert schema is not None, f"{name} is referenced but not in components.schemas"
+            found[name] = schema
+            pending.extend(_referenced_names(schema))
     return found
 
 
@@ -542,46 +787,91 @@ def _inline_model_name(operation_id: str) -> str:
     return _pascal(operation_id) + "Response"
 
 
-def _inline_response(operation: OpenApiOperation, spec: OpenAPI) -> Schema | None:
-    """The success response when it is an object with fields, or allOf, oneOf, anyOf, in place."""
+def _response_target(
+    operation: OpenApiOperation, spec: OpenAPI
+) -> tuple[Reference | Schema, bool] | None:
+    """The schema of the success response, or of its items and True when the body is an array,
+    named or written in place."""
     schema = _response_schema(operation, spec)
-    if not isinstance(schema, Schema):
+    if schema is None:
         return None
-    composed = schema.allOf or schema.oneOf or schema.anyOf
-    described = schema.properties or schema.additionalProperties
-    return schema if schema.type in (None, DataType.OBJECT) and (composed or described) else None
+    array = _resolved_base(schema, spec) if isinstance(schema, Reference) else schema
+    if array.type == DataType.ARRAY and array.items is not None:
+        return array.items, True
+    return schema, False
 
 
-def _inline_models(operations: Mapping[str, OpenApiOperation], spec: OpenAPI) -> dict[str, Schema]:
+def _in_place(node: Schema) -> bool:
+    """Whether `node` is an object with fields, or an allOf, oneOf or anyOf, written in place."""
+    composed = node.allOf or node.oneOf or node.anyOf
+    described = node.properties or node.additionalProperties
+    return node.type in (None, DataType.OBJECT) and bool(composed or described)
+
+
+def _response_source(
+    node: Reference | Schema, spec: OpenAPI, used: Collection[str]
+) -> str | Schema | None:
+    """The schema name of the model the response parses into, or the schema `<Operation>Response`
+    is made of, or None when the response gets no model. A named schema datamodel-codegen puts in
+    place where another model uses it, such as a oneOf, a map or a number, gets no class of its
+    own then, so a response made of one gets `<Operation>Response`."""
+    if isinstance(node, Schema):
+        return node if _in_place(node) else None
+    name = _ref_name(node)
+    schema = _resolved_base(node, spec)
+    if _has_class(schema, spec) or name not in used:
+        return name
+    return schema
+
+
+def _has_class(schema: Schema, spec: OpenAPI) -> bool:
+    """Whether datamodel-codegen writes a class of a named schema that another schema uses,
+    rather than putting its type in place. An allOf gets none over a oneOf or anyOf base, nor
+    when it adds no fields to bases that get none."""
+    if schema.type not in (None, DataType.OBJECT) or schema.oneOf or schema.anyOf:
+        return False
+    if schema.allOf:
+        bases = [_resolved_base(part, spec) for part in schema.allOf if isinstance(part, Reference)]
+        if any(base.oneOf or base.anyOf for base in bases):
+            return False
+        return bool(_properties_in_place(schema)) or any(_has_class(base, spec) for base in bases)
+    if schema.properties:
+        return True
+    return schema.type == DataType.OBJECT and not schema.additionalProperties
+
+
+def _inline_models(sources: Mapping[str, str | Schema]) -> dict[str, Schema]:
     models: dict[str, Schema] = {}
-    for operation_id, operation in operations.items():
-        schema = _inline_response(operation, spec)
-        if schema is None:
+    for operation_id, source in sources.items():
+        if isinstance(source, str):
             continue
         name = _inline_model_name(operation_id)
         assert operation_id.isascii(), f"{operation_id!r} has characters a name would lose"
         assert name != "Response", f"{operation_id!r} has no letters or digits to name a model by"
         assert name.isidentifier(), f"{operation_id} would make the invalid model name {name!r}"
         assert name not in models, f"two operationIds make the model name {name}"
-        models[name] = schema
+        models[name] = source
     return models
 
 
 def _response_model(
-    operation_id: str, operation: OpenApiOperation, spec: OpenAPI
+    operation_id: str,
+    operation: OpenApiOperation,
+    spec: OpenAPI,
+    response_models: Mapping[str, str],
 ) -> tuple[str, bool]:
-    """The model name of the success response, and whether the body is an array of it."""
-    if _inline_response(operation, spec):
-        return _inline_model_name(operation_id), False
-    schema = _response_schema(operation, spec)
-    if schema is None:
+    """The model the success response parses into, and whether the body is an array of it."""
+    target = _response_target(operation, spec)
+    if target is None:
         raise ValueError(f"{operation_id}: the success response has no JSON body")
-    items = schema.items if isinstance(schema, Schema) and schema.type == DataType.ARRAY else None
-    target = items or schema
-    if not isinstance(target, Reference):
-        problem = "is not an object with fields, a named schema or an array of one"
-        raise ValueError(f"{operation_id}: the success response {problem}")
-    return _ref_name(target), items is not None
+    node, is_array = target
+    if operation_id in response_models:
+        return response_models[operation_id], is_array
+    if isinstance(node, Reference) or _in_place(node):
+        left_out = "it was left out of the operations its response models were generated for"
+        raise ValueError(f"{operation_id} has no response model: {left_out}")
+    shape = "an object with fields, a named schema or an array of one"
+    raise ValueError(f"{operation_id}: the success response is not {shape}")
 
 
 def _referenced_names(node: Reference | Schema | bool | None) -> list[str]:
@@ -605,8 +895,10 @@ def _referenced_names(node: Reference | Schema | bool | None) -> list[str]:
 def _response_schema_names(operations: Collection[OpenApiOperation], spec: OpenAPI) -> set[str]:
     """Every component schema the responses of `operations` reach, nested ones included."""
     schemas = spec.components.schemas if spec.components and spec.components.schemas else {}
-    return _schema_names_reached(
-        [_response_schema(operation, spec) for operation in operations], schemas
+    return set(
+        _schemas_reached(
+            [_response_schema(operation, spec) for operation in operations], schemas.get
+        )
     )
 
 
@@ -641,27 +933,29 @@ def generate_operations(
     operation_ids: Collection[str],
     operation_module: str,
     models_module: str,
+    response_models: Mapping[str, str],
     requests_module: str | None = None,
     output: Path,
 ) -> None:
-    """Write an `Operation` constant per operationId, typed with its model from `models_module`
-    and, when `requests_module` is given, the `<Operation>Request` from it that `call` takes. An
-    operation that `call` cannot send has none, and a comment above its constant says why.
+    """Write an `Operation` constant per operationId, typed with its model from `models_module`,
+    named in `response_models` as `generate_response_models` returns them, and, when
+    `requests_module` is given, the `<Operation>Request` from it that `call` takes. An operation
+    that `call` cannot send has none, and a comment above its constant says why.
 
     `operation_module` is where `Operation` is imported from.
     """
     spec = _load_spec(spec_path, spec_url, client)
     operations = _selected_operations(spec, operation_ids)
-    responses = {
-        operation_id: _response_model(operation_id, operation, spec)
-        for operation_id, operation in operations.items()
-    }
-    ascii_only = all(operation_id.isascii() for operation_id in responses)
+    ascii_only = all(operation_id.isascii() for operation_id in operations)
     assert ascii_only, "an operationId has characters that a constant name would lose"
-    names = {operation_id: _constant_name(operation_id) for operation_id in responses}
+    names = {operation_id: _constant_name(operation_id) for operation_id in operations}
     invalid = sorted(oid for oid, name in names.items() if not name.isidentifier())
     assert not invalid, f"operationIds that make an invalid constant name: {invalid}"
     assert len(set(names.values())) == len(names), "two operationIds make the same constant name"
+    responses = {
+        operation_id: _response_model(operation_id, operation, spec, response_models)
+        for operation_id, operation in operations.items()
+    }
     untyped = (
         {
             operation_id: _untyped_reason(operation, spec)

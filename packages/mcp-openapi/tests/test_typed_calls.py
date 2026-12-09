@@ -2,14 +2,12 @@ import asyncio
 import json
 import subprocess
 import sys
-from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import cast
+from typing import Protocol, cast
 
 import httpx2
 import pytest
-import yaml
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from mcp_openapi.cli import CodegenConfig
@@ -18,6 +16,7 @@ from mcp_openapi.codegen import (
     generate_request_models,
     generate_response_models,
 )
+from mcp_openapi.openapi import load_spec
 from mcp_openapi.upstream import Operation, OperationClient
 
 SPEC = """
@@ -163,14 +162,15 @@ components:
 """
 
 
-type RequestsFor = Callable[[list[str]], ModuleType]
+class RequestsFor(Protocol):
+    def __call__(self, operation_ids: list[str], spec_text: str = ...) -> ModuleType: ...
 
 
 @pytest.fixture
 def requests_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RequestsFor:
-    def generate(operation_ids: list[str]) -> ModuleType:
+    def generate(operation_ids: list[str], spec_text: str = SPEC) -> ModuleType:
         spec = tmp_path / "spec.yml"
-        spec.write_text(SPEC)
+        spec.write_text(spec_text)
         output = tmp_path / "requests.py"
         generate_request_models(spec_path=spec, operation_ids=operation_ids, output=output)
         module = ModuleType("generated_requests")
@@ -185,7 +185,9 @@ def model(module: ModuleType, name: str) -> type[BaseModel]:
     return cast(type[BaseModel], getattr(module, name))
 
 
-def sent_by(operation_id: str, request: BaseModel, **headers: str) -> httpx2.Request:
+def sent_by(
+    operation_id: str, request: BaseModel, spec_text: str = SPEC, **headers: str
+) -> httpx2.Request:
     seen: list[httpx2.Request] = []
 
     def handler(sent: httpx2.Request) -> httpx2.Response:
@@ -195,7 +197,7 @@ def sent_by(operation_id: str, request: BaseModel, **headers: str) -> httpx2.Req
     http = httpx2.AsyncClient(
         base_url="https://upstream.example/v3", transport=httpx2.MockTransport(handler)
     )
-    client = OperationClient(cast(dict[str, object], yaml.safe_load(SPEC)), http)
+    client = OperationClient(load_spec(spec_text), http)
     operation = Operation[dict[str, object], BaseModel](
         operation_id, TypeAdapter(dict[str, object])
     )
@@ -383,6 +385,11 @@ def test_each_operation_constant_carries_its_request_model(tmp_path: Path) -> No
         operation_ids=["updateCase", "uploadFile"],
         operation_module="mcp_openapi.upstream",
         models_module="models",
+        response_models=generate_response_models(
+            spec_path=spec,
+            operation_ids=["updateCase", "uploadFile"],
+            output=tmp_path / "models.py",
+        ),
         requests_module="requests",
         output=output,
     )
@@ -460,6 +467,176 @@ def test_models_with_additional_properties_pass_the_strictest_type_check(
     )
 
     assert "0 errors" in checked.stdout, checked.stdout
+
+
+NOTES_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /notes:
+    get:
+      operationId: listNotes
+      parameters:
+        - {name: since, in: query, schema: {type: string, format: date, default: "2020-01-01"}}
+        - {name: limit, in: query, schema: {type: integer, default: 10}}
+        - name: days
+          in: query
+          schema: {type: array, items: {$ref: "#/components/schemas/day"}, default: ["2020-01-01"]}
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/textNote"}}
+    post:
+      operationId: addNote
+      requestBody:
+        content:
+          application/json:
+            schema:
+              required: [kind]
+              allOf:
+                - $ref: "#/components/schemas/noteKind"
+                - type: object
+                  properties:
+                    due: {anyOf: [{type: string, format: date}], default: "2020-01-01"}
+                    default: {type: boolean}
+                    items: {type: array, items: {type: string, format: date}}
+                    related:
+                      type: array
+                      items:
+                        allOf:
+                          - {type: object, properties: {pinned: {type: boolean}}}
+                          - {required: [kind]}
+                          - $ref: "#/components/schemas/noteKind"
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/textNote"}
+  /notes/{noteId}:
+    get:
+      operationId: getVoiceNote
+      parameters:
+        - {name: noteId, in: path, required: true, schema: {type: string}}
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/voice_note"}
+    put:
+      operationId: replaceVoiceNote
+      parameters:
+        - {name: noteId, in: path, required: true, schema: {type: string}}
+      requestBody:
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/voice_note"}
+      responses:
+        204: {description: replaced}
+components:
+  schemas:
+    textNote:
+      required: [kind]
+      allOf:
+        - $ref: "#/components/schemas/noteKind"
+        - type: object
+          properties: {text: {type: string}}
+    voice_note:
+      required: [kind, seconds]
+      allOf:
+        - $ref: "#/components/schemas/noteKind"
+        - type: object
+          properties: {seconds: {type: integer}, length: {type: integer}}
+    day: {type: string, format: date}
+    noteKind:
+      type: object
+      properties: {kind: {type: string, enum: [TEXT, VOICE]}, length: {type: string}}
+"""
+
+NOTES_IDS = ["listNotes", "addNote", "getVoiceNote"]
+
+
+def test_a_request_body_requires_a_field_its_base_declares(requests_for: RequestsFor) -> None:
+    body = model(requests_for(["addNote"], NOTES_SPEC), "AddNoteBody")
+
+    with pytest.raises(ValidationError, match="kind"):
+        body.model_validate({})
+    assert body.model_validate({"kind": "TEXT"}).model_dump()["kind"] == "TEXT"
+
+
+def test_a_base_every_request_copies_in_place_gets_no_model_of_its_own(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["replaceVoiceNote"], NOTES_SPEC)
+    assert [name for name in dir(generated) if name.endswith("Input")] == ["VoiceNoteInput"]
+
+
+def test_a_property_named_default_is_kept(requests_for: RequestsFor) -> None:
+    body = model(requests_for(["addNote"], NOTES_SPEC), "AddNoteBody")
+    assert body.model_validate({"kind": "TEXT", "default": True}).model_dump()["default"] is True
+
+
+def test_a_component_no_request_sends_cannot_fail_the_run(requests_for: RequestsFor) -> None:
+    broken = (
+        '    Loop: {allOf: [{$ref: "#/components/schemas/Knot"}]}\n'
+        '    Knot: {allOf: [{$ref: "#/components/schemas/Loop"}]}\n'
+        '    Dangling: {allOf: [{$ref: "#/components/schemas/Gone"}]}\n'
+    )
+    spec_text = SPEC.replace("  schemas:\n", "  schemas:\n" + broken, 1)
+    assert "UpdateCaseRequest" in dir(requests_for(["updateCase"], spec_text))
+
+
+def test_code_generated_from_lower_case_names_subtypes_and_date_defaults_passes_the_type_check(
+    tmp_path: Path,
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(NOTES_SPEC)
+    response_models = generate_response_models(
+        spec_path=spec, operation_ids=NOTES_IDS, output=tmp_path / "notes.py"
+    )
+    generate_request_models(
+        spec_path=spec, operation_ids=NOTES_IDS, output=tmp_path / "note_requests.py"
+    )
+    generate_operations(
+        spec_path=spec,
+        operation_ids=NOTES_IDS,
+        operation_module="mcp_openapi.upstream",
+        models_module="notes",
+        response_models=response_models,
+        requests_module="note_requests",
+        output=tmp_path / "note_operations.py",
+    )
+    included = ["notes.py", "note_requests.py", "note_operations.py"]
+    (tmp_path / "pyrightconfig.json").write_text(
+        json.dumps({"typeCheckingMode": "all", "include": included})
+    )
+
+    checked = subprocess.run(
+        [str(Path(sys.executable).parent / "basedpyright"), "--pythonpath", sys.executable],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert "0 errors" in checked.stdout, checked.stdout
+    assert (
+        "from notes import TextNote, VoiceNote\n" in (tmp_path / "note_operations.py").read_text()
+    )
+
+
+def test_a_formatted_default_is_left_out_while_a_plain_one_is_sent(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["listNotes"], NOTES_SPEC)
+    request = model(generated, "ListNotesRequest").model_validate({"query": {}})
+
+    sent = sent_by("listNotes", request, NOTES_SPEC)
+
+    assert dict(sent.url.params) == {"limit": "10"}
 
 
 def test_the_requests_module_and_its_output_are_configured_together() -> None:
