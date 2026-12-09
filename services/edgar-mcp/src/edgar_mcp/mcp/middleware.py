@@ -2,13 +2,13 @@
 
 from typing import override
 
-from fastmcp import FastMCP
 from fastmcp.server.http import HostOriginGuardMiddleware
 from fastmcp.server.middleware import CallNext
 from fastmcp.server.middleware import Middleware as McpMiddleware
 from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp_configs import ServerSettings
+from mcp_observability import observability_http_middleware
 import mcp_types as mt
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
@@ -17,20 +17,21 @@ from starlette.types import Scope
 from starlette.types import Send
 
 from edgar_mcp.shared import call_deadline
-from edgar_mcp.telemetry import instrument
 
 OPS_PATHS = frozenset({"/probe", "/health", "/metrics", "/ready"})
 # The MCP Hub stops a tool call at 30 s. Ending ours sooner leaves time to answer why.
 _TOOL_CALL_SECONDS = 25
 
 
-def http_middleware(mcp: FastMCP, settings: ServerSettings) -> list[Middleware]:
-    """The host and origin guard, then CORS, then the MCP's own HTTP middleware.
+def http_middleware(settings: ServerSettings) -> list[Middleware]:
+    """The request id, the bearer token redacted from every line and the HTTP metrics, then the
+    host and origin guard, then CORS.
 
-    Add the MCP's own after `instrument(mcp)`, such as a request id. MCP-level middleware, which
-    sees tool calls rather than HTTP requests, goes on the server: `mcp.add_middleware(...)`.
+    Add the MCP's own HTTP middleware at the end. MCP-level middleware, which sees tool calls
+    rather than HTTP requests, goes in the server's `FastMCP(middleware=[...])`.
     """
     return [
+        *observability_http_middleware(),
         Middleware(
             _OpsExemptGuard,
             allowed_hosts=settings.allowed_hosts,
@@ -52,7 +53,6 @@ def http_middleware(mcp: FastMCP, settings: ServerSettings) -> list[Middleware]:
             # A browser client reads the auth pointer of a 401 from WWW-Authenticate.
             expose_headers=["WWW-Authenticate", "Mcp-Session-Id"],
         ),
-        instrument(mcp),
     ]
 
 

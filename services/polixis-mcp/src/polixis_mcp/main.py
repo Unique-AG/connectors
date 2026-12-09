@@ -5,6 +5,7 @@ from mcp_configs import LoggingSettings
 from mcp_configs import RateLimitSettings
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
+from mcp_observability import configure_observability
 from pydantic import Field
 
 from polixis_mcp.mcp import AuthMode
@@ -14,7 +15,6 @@ from polixis_mcp.mcp import create_server
 from polixis_mcp.mcp import run_server
 from polixis_mcp.persistence import create_persistence
 from polixis_mcp.persistence import PersistenceSettings
-from polixis_mcp.telemetry import init_telemetry
 from polixis_mcp.upstream import UpstreamSettings
 
 
@@ -27,7 +27,10 @@ class _RateLimitSettings(RateLimitSettings):
 
 
 def main() -> None:
-    init_telemetry(LoggingSettings())
+    # Before anything logs. Tracing reads its settings (OTEL_*) from the environment.
+    configure_observability(
+        service_name="polixis-mcp", own_loggers=("polixis_mcp",), logging=LoggingSettings()
+    )
     server_settings = ServerSettings()
     persistence_settings = PersistenceSettings()
     # Read only in zitadel mode, so a server without sign-in starts without its variables.
