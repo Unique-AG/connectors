@@ -6165,8 +6165,8 @@ packages:
     resolution: {integrity: sha512-yEFYrVhod+hdNyx7g5Bnkkb0G6si8HJurOoOEgC8B/O0uXLHlaey/65KRv6cuWBNhBgHKAROVpc7QyYqE5gFng==}
     engines: {node: '>=20'}
 
-  tapable@2.3.5:
-    resolution: {integrity: sha512-d3v8XoKcB6f2Ez2phHYI8ywkzkSoApnmrgnEkd9JWSZAaWpUI9xWYJFpe1Qorw+iUCnPGAXSZzCQXxmsMib8IA==}
+  tapable@2.3.6:
+    resolution: {integrity: sha512-PLvwBVHOkT+I3o03s88ZTNf9xid1+7kS5qGKxIXUsC8iEfpmvRYCzptLiajDcpbS8tVmMUlAFQk9NdgF1UUQWA==}
     engines: {node: '>=6'}
 
   tar-fs@2.1.5:
@@ -9593,7 +9593,7 @@ snapshots:
   enhanced-resolve@5.27.2:
     dependencies:
       graceful-fs: 4.2.12
-      tapable: 2.3.5
+      tapable: 2.3.6
     optional: true
 
   entities@4.5.0: {}
@@ -9872,7 +9872,7 @@ snapshots:
       node-abort-controller: 3.1.1
       schema-utils: 3.3.0
       semver: 7.8.6
-      tapable: 2.3.5
+      tapable: 2.3.6
       typescript: 5.9.3
       webpack: 5.106.2(@swc/core@1.16.22)(esbuild@0.28.2)
     optional: true
@@ -11366,7 +11366,7 @@ snapshots:
 
   tagged-tag@1.0.0: {}
 
-  tapable@2.3.5:
+  tapable@2.3.6:
     optional: true
 
   tar-fs@2.1.5:
@@ -11514,7 +11514,7 @@ snapshots:
     dependencies:
       chalk: 4.1.2
       enhanced-resolve: 5.27.2
-      tapable: 2.3.5
+      tapable: 2.3.6
       tsconfig-paths: 4.2.0
     optional: true
 
@@ -11736,7 +11736,7 @@ snapshots:
       mime-db: 1.54.0
       neo-async: 2.6.2
       schema-utils: 4.8.6(webpack@5.106.2(@swc/core@1.16.22)(esbuild@0.28.2))
-      tapable: 2.3.5
+      tapable: 2.3.6
       terser-webpack-plugin: 5.6.1(@swc/core@1.16.22)(esbuild@0.28.2)(webpack@5.106.2(@swc/core@1.16.22)(esbuild@0.28.2))
       watchpack: 2.6.4
       webpack-sources: 3.7.1
