@@ -95,7 +95,8 @@ def grade(entry: Json, run: Run, resolve: Resolve | None = None) -> Verdict:
         return Verdict(tuple(hard), False, None, None, "timeout", seen=seen)
     hard += _early_calls(entry, run)
     needs_a_tool = any(not step.get("optional") for step in steps_of(entry))
-    hard += ["no_tool_call"] if needs_a_tool and not seen else []
+    if needs_a_tool and not seen:
+        hard.append("clarified" if "?" in run.turns[-1].text else "no_tool_call")
     chain_ok, missing, step_hard = _walk_chain(entry, run, resolve)
     hard += step_hard
     expected = _expected_errors(entry)

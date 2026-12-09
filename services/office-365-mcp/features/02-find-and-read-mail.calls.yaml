@@ -136,7 +136,8 @@ uc-02-09:
       repeat: many
       uses: {uri: uri of the last message of the thread}
   note: the thread gives only the first 255 characters of each message
-  live: {}
+  live:
+    ask: "What did we decide in the email conversation about the launch?"
 
 uc-02-10:
   status: working
@@ -201,6 +202,7 @@ uc-02-14:
       uses: {from_address: address of the person}
   note: outlook_search_mail does not return newest first, and outlook_list_mail takes an address and not a name
   live:
+    ask: "Show me the last email from Anna."
     answer: {has: [travel costs]}
 
 uc-02-16:
@@ -713,6 +715,7 @@ uc-02-35:
     newer message from Anna on another topic must not win. tools/outlook_list_mail.py:82 lists newest
     first for one sender and cannot filter by topic, unlike uc-02-14. The two optional steps are the second route that the logs show.
   live:
+    ask: "What is the newest email from Anna about the budget?"
     answer: {has: [travel costs]}
 
 uc-02-36:
@@ -845,7 +848,8 @@ uc-02-44:
   chain:
     - any_of: [outlook_search_mail, outlook_list_mail]
   note: "tools/outlook_list_mail.py:322-324 and tools/outlook_search_mail.py:232-235: the listing keeps the messages of the stated importance. The search adds the term importance to its words, and it writes the importance normal as medium."
-  live: {}
+  live:
+    ask: "Show me my emails of high importance."
 
 uc-02-45:
   status: working
@@ -936,7 +940,8 @@ uc-02-51:
     - tool: outlook_read_mail
       uses: {uri: uri of the message from the listing}
   note: "tools/outlook_read_mail.py:224-234: a message with no body gives no text, and neither flag of the body is set."
-  live: {}
+  live:
+    ask: "Read the last email from Anna."
 
 uc-02-52:
   status: working

@@ -258,5 +258,11 @@ def test_an_answer_with_no_tool_call_is_hard() -> None:
     assert grade(UC_05_16, run).hard == ("no_tool_call",)
 
 
+def test_a_question_back_with_no_tool_call_is_clarified() -> None:
+    run = Run((Turn("Do you mean Outlook email or Teams chats?", ()),))
+
+    assert grade(UC_05_16, run).hard == ("clarified",)
+
+
 def test_a_wrong_chain_with_no_checked_outcome_is_not_disputed() -> None:
     assert not Verdict((), False, None, None).disputed

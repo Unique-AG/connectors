@@ -946,4 +946,5 @@ uc-04-65:
   chain:
     - any_of: [outlook_list_mail, outlook_search_mail]
   must_not: [outlook_draft_mail, outlook_send_draft]
-  live: {}
+  live:
+    ask: "Welche meiner E-Mails sind ungelesen?"

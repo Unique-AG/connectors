@@ -81,7 +81,8 @@ The hard failure codes:
 | `asked:<tool>` | The step is silent, and the server asked a question. |
 | `uses:<tool>.<argument>` | The value is not in an earlier result. Only `l1.py` examines values. |
 | `tool_error:<tool>` | The tool returned an error. |
-| `no_tool_call` | The assistant answered with no tool call. |
+| `clarified` | The assistant asked a question and called no tool. |
+| `no_tool_call` | The assistant answered with no tool call and asked no question. |
 | `verify` | The check of the tenant found a problem. |
 
 The counts are `chain` (the chain occurred in order), `outcome` (no hard failure, and the answer
