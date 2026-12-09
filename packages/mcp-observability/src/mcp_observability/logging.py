@@ -21,6 +21,7 @@ from opentelemetry import trace
 
 from mcp_observability.failed_fields import FAILED_FIELDS_SHOWN
 from mcp_observability.failed_fields import failed_fields
+from mcp_observability.field_redaction import FieldRedactor
 from mcp_observability.ops import OPS_PATHS
 from mcp_observability.redaction import SecretRedaction
 from mcp_observability.redaction import SecretRedactor
@@ -120,6 +121,7 @@ class PinoJsonFormatter(logging.Formatter):
     def __init__(self, redactor: SecretRedactor | None = None) -> None:
         super().__init__()
         self._redactor: SecretRedactor = redactor or SecretRedactor()
+        self._fields: FieldRedactor = FieldRedactor(self._redactor.redact_text)
 
     @override
     def format(self, record: logging.LogRecord) -> str:
@@ -132,28 +134,36 @@ class PinoJsonFormatter(logging.Formatter):
                 "formatting",
                 error,
                 source=source,
-                original_msg=lambda: self._redactor.salvage(_record_msg(record)),
+                original_msg=lambda: self._fields.text(_record_msg(record)),
             )
         return self._redactor.redact_line(line, source=source)
 
     def _payload(self, record: logging.LogRecord) -> dict[str, object]:
         level, log_level = _PINO_LEVEL.get(record.levelno, _PINO_LEVEL[logging.INFO])
-        payload: dict[str, object] = {
+        own: dict[str, object] = {
             "level": level,
             "log_level": log_level,
             "time": int(record.created * 1000),
-            "msg": record.getMessage(),
+            "msg": self._fields.text(record.getMessage()),
             "context": record.name,
             **_trace_fields(),
+        }
+        extra = {
+            key: value
+            for key, value in cast(dict[str, object], record.__dict__).items()
+            if key not in _NOT_EXTRA and not key.startswith("_")
+        }
+        if record.exc_info and record.exc_info[0] is not None and "err" not in extra:
+            extra = {**extra, "err": _error(*record.exc_info)}
+        # An `extra` named like one of ours, such as `level`, would replace the number the log
+        # pipeline reads, so it is kept under another name.
+        return {
+            **own,
             **{
-                key: value
-                for key, value in cast(dict[str, object], record.__dict__).items()
-                if key not in _NOT_EXTRA and not key.startswith("_")
+                f"extra_{key}" if key in own else key: value
+                for key, value in self._fields.fields(extra).items()
             },
         }
-        if record.exc_info and record.exc_info[0] is not None and "err" not in payload:
-            payload["err"] = _error(*record.exc_info)
-        return payload
 
 
 class _ErrorDetails(logging.Filter):

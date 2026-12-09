@@ -44,11 +44,36 @@ Prometheus metrics, and the routes Kubernetes and Prometheus call. A scaffolded 
     the error's message and stack, and nested `extra`. Empty and blank secrets are
     skipped, and one shorter than 8 characters is replaced only where it stands alone, so a
     password of `test` is redacted in `password is test` but not in `testserver`. Each is also matched as `encodeURIComponent`, `quote`, `quote_plus` and
-    `URLSearchParams` encode it. `patterns` replace secret-shaped text. Pass
-    `DEFAULT_SECRET_PATTERNS` for Bearer/Basic credentials, JWTs, `password=` and other
-    `key=value` or quoted JSON credentials, URL userinfo, PEM private keys, and `sk-`, GitHub,
-    Slack and AWS keys. They are off by default, since they can also replace text that is not a
-    secret. A pattern's `secret` group narrows what is replaced.
+    `URLSearchParams` encode it. `patterns` replace secret-shaped text, `DEFAULT_SECRET_PATTERNS`
+    unless given: Bearer/Basic credentials, JWTs, `password=` and other `key=value` or quoted
+    JSON credentials, URL userinfo, PEM private keys, and `sk-`, GitHub, Slack and AWS keys. They
+    can also replace text that is not a secret; `patterns=()` turns them off. A pattern's `secret`
+    group narrows what is replaced. A known secret inside a pattern's match does not stop the
+    match: both are found in the original text, then replaced together.
+  - While the line is built, a value is redacted by the name it is logged under, whatever the
+    value. Each string first has its known secrets and secret shapes replaced, as above, so a
+    name never replaces part of a known secret and leaves the rest unrecognisable. Then: an
+    `extra` key, at any depth, an ASGI header pair such as `(b"cookie", b"…")`, and the value of
+    a `key='value'`, `"key": "value"`, `key=value` or `Key: value` in any string, message and
+    error included. An unquoted value runs to the next space, `,` or `;`, so `Cookie: a=1; b=2`
+    keeps `b=2`, and after a scheme such as `Bearer` it is the credential. A sensitive value that
+    opens a `{` or `[` is redacted up to its closing bracket. `key = value`, with spaces, is code
+    and is kept.
+    A name is sensitive when, lowercased and without separators, it contains `apikey`,
+    `assertion`, `authorization`, `cookie`, `credential`, `loginhint`, `passwd`, `password`,
+    `privatekey`, `secret` or `token`. `auth` alone is not one, since it matches `author`. Every
+    value of a URL's query or fragment is redacted and its name kept, whatever the name, such as
+    `$filter`, and percent-encoded too, as after `%3F`. The query ends at a space, so an unencoded
+    space in a value ends it there. A parameter elsewhere, such as after a `;` or in a form body,
+    is redacted when its name holds `token`, `secret`, `password`, `credential`, `assertion`,
+    `oauth` or `authorization`, holds `auth` between separators (`auth`, `x_auth`, `auth-code`),
+    is `code`, `login_hint` or `key`, or ends in a credential's key such as `api_key` or
+    `subscription-key` (not `keyword` or `sort_key`). The second layer catches what has an
+    innocent name, and this one what has no known value or shape.
+  - An `extra` named like a field of the line (`level`, `log_level`, `time`, `msg`, `context`,
+    `trace_id`, `span_id`, `trace_flags`) is written as `extra_<name>`. A value whose own `str`
+    raises is written as `[Unprintable]`, and one nested deeper than ten levels, or inside
+    itself, as `[Truncated]`.
   - `RedactRequestSecretsMiddleware` (ASGI, the request's bearer token unless `secrets_of` is
     given) and `RedactToolCallSecretsMiddleware` (FastMCP, the caller's access token unless given,
     listed before `ToolCallObservabilityMiddleware`) redact a request's secrets while it is

@@ -149,7 +149,8 @@ async def test_only_the_unsafe_library_log_levels_setting_brings_the_url_line_ba
 
     (request,) = httpx_lines(lines)
     assert request["context"] == "httpx2"
-    assert "/companies?name=Acme+Placeholder" in str(request["msg"])
+    # The line is back, but its query values are not: the log redacts every one of a URL.
+    assert "/companies?name=[Redacted]" in str(request["msg"])
 
 
 def test_redacts_the_callers_token_around_every_request_and_tool_call(served: Runs) -> None:

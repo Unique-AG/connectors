@@ -6,6 +6,7 @@ import re
 import time
 from collections.abc import Callable
 from collections.abc import Iterator
+from collections.abc import Mapping
 from typing import cast
 from typing import final
 from typing import override
@@ -130,9 +131,11 @@ class _ExplodingPattern:
         self._message: str = message
         self._left: int = times
 
-    def sub(self, _replacement: object, text: str) -> str:
+    groupindex: Mapping[str, int] = {}
+
+    def finditer(self, _text: str) -> Iterator[re.Match[str]]:
         if self._left == 0:
-            return text
+            return iter(())
         self._left -= 1
         raise RuntimeError(self._message)
 
@@ -154,7 +157,9 @@ def _configure_exploding(
 def test_a_redaction_failure_writes_a_line_naming_the_error_without_its_message(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    _configure_exploding(f"matching exploded on {_SECRET}", times=1)
+    # The first failure is in the per-string pass before the line is built, which skips the
+    # pattern; the second is in the pass over the finished line, which replaces it.
+    _configure_exploding(f"matching exploded on {_SECRET}", times=2)
 
     _log.info("leaking %s", _SECRET)
     _log.info("second %s", _SECRET)
@@ -166,7 +171,7 @@ def test_a_redaction_failure_writes_a_line_naming_the_error_without_its_message(
     assert isinstance(failed["time"], int)
     err = cast("dict[str, str]", failed["err"])
     assert err["name"] == "RuntimeError"
-    assert "in sub" in err["stack"]
+    assert "in finditer" in err["stack"]
     assert err["stack"].endswith("\nRuntimeError")
     assert second["msg"] == "second [Redacted]"
 
@@ -247,19 +252,29 @@ def _log_with_mismatched_arguments() -> None:
     _log.info("value %d", _SECRET)
 
 
-def _log_an_unprintable_extra() -> None:
-    _log.info("value", extra={"upstream": _UnprintableValue()})
-
-
 def _log_an_unprintable_exception() -> None:
     _log.error("failed", exc_info=_UnprintableError())
+
+
+def test_an_unprintable_extra_is_written_as_a_placeholder_in_its_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure_logging(
+        LoggingSettings(), own_loggers=("tests",), redaction=SecretRedaction(secrets=(_SECRET,))
+    )
+
+    _log.info("value", extra={"upstream": _UnprintableValue(), "till": 3})
+
+    (line,) = _written(capsys)
+    assert line["msg"] == "value"
+    assert line["upstream"] == "[Unprintable]"
+    assert line["till"] == 3
 
 
 @pytest.mark.parametrize(
     ("log_call", "original_msg"),
     [
         (_log_with_mismatched_arguments, "value %d"),
-        (_log_an_unprintable_extra, "value"),
         (_log_an_unprintable_exception, "failed"),
     ],
 )
