@@ -792,3 +792,48 @@ def test_a_default_that_is_not_of_its_parameters_type_is_left_out(
     sent = sent_by("listCases", request, DELIMITED_SPEC)
 
     assert dict(sent.url.params) == {}
+
+
+WHOLE_NUMBER_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /cases/{caseKey}:
+    get:
+      operationId: getCase
+      parameters:
+        - name: caseKey
+          in: path
+          required: true
+          schema: {type: number, multipleOf: 1, minimum: 1, maximum: 1E+22}
+        - {name: page, in: query, schema: {type: number, multipleOf: 5, default: 10}}
+        - {name: ratio, in: query, schema: {type: number, multipleOf: 0.5}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object}
+"""
+
+
+def test_a_number_that_can_only_be_whole_is_sent_as_an_integer(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["getCase"], WHOLE_NUMBER_SPEC)
+    request = model(generated, "GetCaseRequest").model_validate(
+        {"path": {"case_key": 65261026703571123}, "query": {"page": 15, "ratio": 1.5}}
+    )
+
+    sent = sent_by("getCase", request, WHOLE_NUMBER_SPEC)
+
+    assert sent.url.path == "/v3/cases/65261026703571123"
+    assert dict(sent.url.params) == {"page": "15", "ratio": "1.5"}
+    path_fields = model(generated, "GetCasePath").model_fields
+    assert path_fields["case_key"].annotation is int
+    defaulted = model(generated, "GetCaseRequest").model_validate(
+        {"path": {"case_key": 7}, "query": {}}
+    )
+    assert dict(sent_by("getCase", defaulted, WHOLE_NUMBER_SPEC).url.params) == {"page": "10"}
+    with pytest.raises(ValidationError):
+        _ = model(generated, "GetCaseQuery").model_validate({"page": 12})

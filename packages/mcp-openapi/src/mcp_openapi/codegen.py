@@ -472,7 +472,28 @@ def generate_request_models(
 def _request_schema(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
     """`node` as a request model is generated from."""
     flat = _flattened(node, spec, for_request=True)
-    return _as_input(_writable(_without_mistyped_defaults(flat, spec)))
+    return _as_input(_writable(_whole_numbers(_without_mistyped_defaults(flat, spec))))
+
+
+def _whole_numbers(node: Reference | Schema) -> Reference | Schema:
+    """`node` with a number that can only be whole, a `multipleOf` a whole number, as an integer.
+    As a float it would be sent as `7.0`, which a path cannot take, and lose digits past 2**53,
+    which a key can have. A default that is not whole is left out, as the server's applies."""
+    if isinstance(node, Reference):
+        return node
+    kept = node
+    step = node.multipleOf
+    if node.type == DataType.NUMBER and step is not None and float(step).is_integer():
+        default = cast(object, node.default)
+        whole_default = isinstance(default, int | float) and float(default).is_integer()
+        kept = node.model_copy(
+            update={
+                "type": DataType.INTEGER,
+                "multipleOf": None if step == 1 else int(step),
+                "default": int(cast(float, default)) if whole_default else None,
+            }
+        )
+    return _with_children(kept, _whole_numbers)
 
 
 def _as_input(node: Reference | Schema) -> Reference | Schema:
