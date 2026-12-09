@@ -457,7 +457,7 @@ def generate_request_models(
 def _request_schema(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
     """`node` as a request model is generated from."""
     flat = _flattened(node, spec, for_request=True)
-    return _as_input(_writable(_without_formatted_defaults(flat, spec)))
+    return _as_input(_writable(_without_mistyped_defaults(flat, spec)))
 
 
 def _as_input(node: Reference | Schema) -> Reference | Schema:
@@ -482,18 +482,36 @@ def _with_input_refs(node: object) -> object:
     return node
 
 
-def _without_formatted_defaults(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
+def _without_mistyped_defaults(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
     """`node` without the default of a string with a format, which the model types as a `date`
-    or the like while the default stays text. A query parameter left out takes the server's
-    default, and a body is sent without its defaults."""
+    or the like while the default stays text, nor a default that is not of `node`'s type, such
+    as text for an array. A query parameter left out takes the server's default, and a body is
+    sent without its defaults."""
     if isinstance(node, Reference):
         return node
-    kept = (
-        node.model_copy(update={"default": None})
-        if _has_formatted_string(node, spec, frozenset())
-        else node
-    )
-    return _with_children(kept, lambda child: _without_formatted_defaults(child, spec))
+    mistyped = _has_formatted_string(node, spec, frozenset()) or not _default_fits(node)
+    kept = node.model_copy(update={"default": None}) if mistyped else node
+    return _with_children(kept, lambda child: _without_mistyped_defaults(child, spec))
+
+
+_DEFAULT_TYPES: dict[DataType, tuple[type, ...]] = {
+    DataType.ARRAY: (list,),
+    DataType.OBJECT: (dict,),
+    DataType.STRING: (str,),
+    DataType.INTEGER: (int,),
+    DataType.NUMBER: (int, float),
+    DataType.BOOLEAN: (bool,),
+}
+
+
+def _default_fits(node: Schema) -> bool:
+    """Whether `node`'s default, if any, is a value of the type `node` declares."""
+    default = cast(object, node.default)
+    expected = _DEFAULT_TYPES.get(node.type) if isinstance(node.type, DataType) else None
+    if default is None or expected is None:
+        return True
+    a_bool_for_a_number = isinstance(default, bool) and bool not in expected
+    return isinstance(default, expected) and not a_bool_for_a_number
 
 
 def _has_formatted_string(node: Reference | Schema, spec: OpenAPI, seen: frozenset[str]) -> bool:

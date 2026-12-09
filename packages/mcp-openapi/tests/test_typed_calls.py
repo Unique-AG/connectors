@@ -670,7 +670,7 @@ paths:
         - name: labels
           in: query
           style: spaceDelimited
-          schema: {type: array, items: {type: string}}
+          schema: {type: array, default: "urgent vip", items: {type: string}}
         - {name: ids, in: query, schema: {type: array, items: {type: integer}}}
       responses:
         "200":
@@ -739,3 +739,14 @@ def test_a_delimited_query_parameter_that_cannot_be_joined_gets_no_request_model
     assert untyped == {
         operation_id: "the query parameter status is not a list of single values sent joined"
     }
+
+
+def test_a_default_that_is_not_of_its_parameters_type_is_left_out(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["listCases"], DELIMITED_SPEC)
+    request = model(generated, "ListCasesRequest").model_validate({"query": {}})
+
+    sent = sent_by("listCases", request, DELIMITED_SPEC)
+
+    assert dict(sent.url.params) == {}
