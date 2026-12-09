@@ -29,8 +29,14 @@ function violatesCap(version, spec) {
 
 const majorData = (from, to) => (isMajorBump(from, to) ? { data: { major: true } } : {});
 
-function overrideNames(overrides) {
-  return new Set(Object.keys(overrides).map((key) => /^(@?[^@]+)/.exec(key)[1]));
+const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.+-]*)?$/;
+
+export function overrideNames(overrides) {
+  return new Set(
+    Object.entries(overrides)
+      .filter(([, value]) => value === '-' || EXACT_VERSION.test(value))
+      .map(([key]) => /^(@?[^@]+)/.exec(key.split(/>(?=[@A-Za-z_])/).at(-1))[1]),
+  );
 }
 
 export function npmCandidates({ outdated, lockChanges, overrides }) {

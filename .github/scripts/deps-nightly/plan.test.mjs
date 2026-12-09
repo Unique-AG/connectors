@@ -4,6 +4,7 @@ import {
   buildPlan,
   latestEligibleVersions,
   npmCandidates,
+  overrideNames,
   renderSummary,
   uvCandidates,
 } from './plan.mjs';
@@ -63,8 +64,43 @@ describe('npmCandidates', () => {
     );
   });
 
+  it('keeps an update that an override only bounds from below', () => {
+    const { candidates, needsPerson } = npmCandidates({
+      outdated: {},
+      lockChanges: [{ name: 'minimatch', from: ['11.0.10'], to: ['11.0.12'] }],
+      overrides: { 'minimatch@>=11 <11.0.10': '^11.0.10' },
+    });
+    assert.deepStrictEqual(
+      [candidates.map(({ name }) => name), needsPerson],
+      [['minimatch'], []],
+    );
+  });
+
   it('explains a target that is older than the current version', () => {
     assert.match(result.needsPerson[0].reason, /1\.9\.0 is older than 2\.0\.0/);
+  });
+});
+
+describe('overrideNames', () => {
+  it('names the package that an exact version pins', () => {
+    assert.deepStrictEqual(
+      [...overrideNames({ esbuild: '0.28.2', 'uuid@<11.1.1': '11.1.1', 'js-yaml@>=5 <5.4.1': '5.4.1', '@scope/pkg': '1.0.0-rc.1' })],
+      ['esbuild', 'uuid', 'js-yaml', '@scope/pkg'],
+    );
+  });
+
+  it('names the child of a parent selector, not the parent', () => {
+    assert.deepStrictEqual(
+      [...overrideNames({ 'gaxios@7>rimraf': '-', '@swc/cli>minimatch': '11.0.10', 'a@>=1>b': '2.0.0' })],
+      ['rimraf', 'minimatch', 'b'],
+    );
+  });
+
+  it('leaves out an override whose value is a range', () => {
+    assert.deepStrictEqual(
+      [...overrideNames({ 'skills>tar': '^8.1.5', 'terser@>=5 <5.51.3': '^5.51.3' })],
+      [],
+    );
   });
 });
 
