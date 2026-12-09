@@ -6,8 +6,11 @@ from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from starlette.testclient import TestClient
 
+from mcp_observability import REGISTRY
+from mcp_observability import McpCallMetricsMiddleware
 from mcp_observability import MetricNamespace
 from mcp_observability import metrics_text
+from mcp_observability import mount_ops_routes
 from mcp_observability import setup_ops
 
 
@@ -91,6 +94,28 @@ async def test_a_failed_call_is_logged_once_with_its_exception_out_of_the_messag
         (logging.WARNING, "tool 'fail' failed", True),
         (logging.WARNING, "tool 'crash' failed", True),
     ]
+
+
+async def test_setting_up_twice_mounts_and_counts_once(server: FastMCP) -> None:
+    setup_ops(server)
+    middleware = setup_ops(server)
+    mount_ops_routes(server)
+    before = _tool_calls("greet")
+
+    async with Client(server) as client:
+        await client.call_tool("greet", {"name": "Ada"})
+
+    assert _tool_calls("greet") - before == 1
+    assert sum(isinstance(added, McpCallMetricsMiddleware) for added in server.middleware) == 1
+    app = server.http_app(transport="streamable-http", middleware=[middleware])
+    assert [getattr(route, "path", None) for route in app.routes].count("/probe") == 1
+
+
+def _tool_calls(name: str) -> float:
+    value = REGISTRY.get_sample_value(
+        "mcp_calls_total", {"kind": "tool", "name": name, "status": "ok"}
+    )
+    return value or 0.0
 
 
 def test_a_metric_of_the_mcps_own_is_served_under_its_prefix() -> None:

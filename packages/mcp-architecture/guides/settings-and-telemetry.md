@@ -26,19 +26,26 @@ own.
 
 ## Telemetry
 
-`telemetry/setup.py` sets it up under the MCP's name, with `packages/mcp-observability`:
+`packages/mcp-observability` sets it up under the MCP's name. Call it directly, not through a
+function of the MCP's own that only passes the arguments on:
 
-- `init_telemetry(settings, secrets=...)` runs first in `main`, before anything logs: JSON logs in
-  the format Loki expects, with trace ids, and OpenTelemetry tracing, off unless
-  `mcp_configs.TracingSettings` finds it turned on in the environment. Every log line has `secrets`,
-  the ones the deployment configures, replaced with `[Redacted]`. `main` builds the list in
-  `_secrets`, from the upstream key, the Zitadel keys and the passwords in the database and store
-  URLs, so a new secret the MCP is configured with is added there.
-- `instrument(mcp)` mounts the `/probe`, `/health` and `/metrics` routes and returns the
-  metrics middleware that `http_middleware` lists. Every tool, resource and prompt call gets a
-  counter, a duration and a log line.
+- `configure_observability(service_name=..., own_loggers=(...), logging=..., redaction=...)`
+  runs first in `main`, before anything logs: JSON logs in the format Loki expects, with trace
+  and correlation ids, and OpenTelemetry tracing, off unless `mcp_configs.TracingSettings` finds
+  it turned on in the environment. Every log line has the secrets in
+  `SecretRedaction(secrets=...)`, the ones the deployment configures, replaced with `[Redacted]`,
+  and so is every value logged under a name such as `token` or `cookie`, and every
+  secret-shaped string such as a JWT. `main` builds the list in `_secrets`, from the upstream
+  key, the Zitadel keys and the passwords in the database and store URLs, so a new secret the
+  MCP is configured with is added there.
+- `mcp/` adds the rest from `mcp_observability`: `observability_mcp_middleware()` first in
+  `FastMCP(middleware=[...])`, `observability_http_middleware()` first in `http_middleware`, and
+  `mount_ops_routes(mcp)` for `/probe`, `/health` and `/metrics`. Every tool, resource and prompt
+  call gets a counter, a duration and a log line. Don't list their pieces one by one, and don't
+  set up logging, tracing or metrics any other way, such as with `unique_mcp` or
+  `unique_toolkit.monitoring`.
 
-A metric of the MCP's own, such as upstream calls by route, is defined here with
+A metric of the MCP's own, such as upstream calls by route, is defined in `telemetry/` with
 `mcp_observability.MetricNamespace` and exported from `telemetry/__init__.py`.
 
 ## Tracing and logging in the code
@@ -50,9 +57,8 @@ person or quotes a payload goes there in clear. `mcp_observability` has every pi
 - A tool declares the arguments worth seeing with `@trace_arguments` under its `@tool`, as
   `get_price_performance` does with `@trace_arguments("ticker", "start_date", "end_date")`. They go
   on FastMCP's `tools/call <tool>` span as `tool.argument.<name>`, and on the `Tool call started`
-  and `completed`, `failed` or `cancelled` lines of `ToolCallObservabilityMiddleware`, which
-  `create_server` installs just inside `RedactToolCallSecretsMiddleware`, the outermost, so the
-  caller's access token is redacted from those lines too. A tool logs no start or end of its own.
+  and `completed`, `failed` or `cancelled` lines that `observability_mcp_middleware()` writes,
+  with the caller's access token redacted from them. A tool logs no start or end of its own.
 - A context with a step worth its own span gets `@traced`: a child span named after the function,
   with `arguments` as `input.<name>` and what `result` computes as `result.<name>`. The demo's
   `get_price_performance` context traces its period and the number of trading days it found.
@@ -62,8 +68,8 @@ person or quotes a payload goes there in clear. `mcp_observability` has every pi
   Declare ids, dates, enums and counts, never free text, a note or a payload.
 - A value that names a person, such as a login, an email or a search term, goes in
   `identifying=` on a span, or through `identifiable_value(value)` in a log line, which hashes it.
-  Until `telemetry/setup.py` calls `configure_identifiable_values` with a secret the MCP derives
-  from a key it holds, the hash is plain SHA-256, which a list of guesses can match.
+  Until `main` calls `configure_identifiable_values` with a secret the MCP derives from a key
+  it holds, the hash is plain SHA-256, which a list of guesses can match.
 - A log line is a fixed sentence, and its values go in `extra`, so every occurrence has the same
   message to search and count: `_logger.warning("Left a position unpriced: Tiingo did not answer
   its latest close", extra={"ticker": ticker}, exc_info=True)`. Never put `str(error)` in the

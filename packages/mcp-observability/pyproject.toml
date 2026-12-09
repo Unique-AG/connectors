@@ -10,6 +10,9 @@ dependencies = [
     "mcp-types>=2.3,<3",
     "opentelemetry-api>=1.40,<2",
     "opentelemetry-exporter-otlp-proto-http>=1.40,<2",
+    # 0.65 is the first release with `HTTPX2ClientInstrumentor`.
+    "opentelemetry-instrumentation-httpx>=0.65b0,<1",
+    "opentelemetry-instrumentation-requests>=0.65b0,<1",
     # 1.40 is the first release that calls `SpanProcessor._on_ending`, which the span redaction needs.
     "opentelemetry-sdk>=1.40,<2",
     "prometheus-client>=0.24.1,<1",
