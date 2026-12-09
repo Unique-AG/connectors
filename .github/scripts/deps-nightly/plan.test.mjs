@@ -64,16 +64,13 @@ describe('npmCandidates', () => {
     );
   });
 
-  it('keeps an update that an override only bounds from below', () => {
+  it('keeps an update of a package that an override only removes elsewhere', () => {
     const { candidates, needsPerson } = npmCandidates({
-      outdated: {},
-      lockChanges: [{ name: 'minimatch', from: ['11.0.10'], to: ['11.0.12'] }],
-      overrides: { 'minimatch@>=11 <11.0.10': '^11.0.10' },
+      outdated: { rimraf: { wanted: '6.1.4', latest: '6.1.5' } },
+      lockChanges: [],
+      overrides: { 'gaxios@7>rimraf': '-' },
     });
-    assert.deepStrictEqual(
-      [candidates.map(({ name }) => name), needsPerson],
-      [['minimatch'], []],
-    );
+    assert.deepStrictEqual([candidates.map(({ name }) => name), needsPerson], [['rimraf'], []]);
   });
 
   it('explains a target that is older than the current version', () => {
@@ -91,16 +88,17 @@ describe('overrideNames', () => {
 
   it('names the child of a parent selector, not the parent', () => {
     assert.deepStrictEqual(
-      [...overrideNames({ 'gaxios@7>rimraf': '-', '@swc/cli>minimatch': '11.0.10', 'a@>=1>b': '2.0.0' })],
-      ['rimraf', 'minimatch', 'b'],
+      [...overrideNames({ '@swc/cli>minimatch': '11.0.10', 'a@>=1>b': '2.0.0' })],
+      ['minimatch', 'b'],
     );
   });
 
-  it('leaves out an override whose value is a range', () => {
-    assert.deepStrictEqual(
-      [...overrideNames({ 'skills>tar': '^8.1.5', 'terser@>=5 <5.51.3': '^5.51.3' })],
-      [],
-    );
+  it('names the package that a range value pins', () => {
+    assert.deepStrictEqual([...overrideNames({ 'skills>tar': '^8.1.5' })], ['tar']);
+  });
+
+  it('leaves out an override that removes a dependency', () => {
+    assert.deepStrictEqual([...overrideNames({ 'gaxios@7>rimraf': '-' })], []);
   });
 });
 

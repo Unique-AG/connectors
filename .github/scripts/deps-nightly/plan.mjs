@@ -29,12 +29,10 @@ function violatesCap(version, spec) {
 
 const majorData = (from, to) => (isMajorBump(from, to) ? { data: { major: true } } : {});
 
-const EXACT_VERSION = /^\d+\.\d+\.\d+(?:[-+][\w.+-]*)?$/;
-
 export function overrideNames(overrides) {
   return new Set(
     Object.entries(overrides)
-      .filter(([, value]) => value === '-' || EXACT_VERSION.test(value))
+      .filter(([, value]) => value !== '-')
       .map(([key]) => /^(@?[^@]+)/.exec(key.split(/>(?=[@A-Za-z_])/).at(-1))[1]),
   );
 }
