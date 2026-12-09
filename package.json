@@ -49,7 +49,8 @@
       "js-yaml@>=5 <5.4.1": "5.4.1",
       "skills>tar": "8.1.5",
       "gaxios@7>rimraf": "-",
-      "@swc/cli>minimatch": "11.0.10"
+      "@swc/cli>minimatch": "11.0.10",
+      "archiver-utils>glob": "14.0.7"
     }
   }
 }
