@@ -15,7 +15,7 @@ import unique_sdk
 from office_365_mcp.tools import TOOL_NAMES
 from scripts.qa import graph
 from scripts.qa.calls import DEFAULT_LOKI, LoggedCall, Loki
-from scripts.qa.chat import Approval, Identity, run_turn
+from scripts.qa.chat import Approval, Identity, bare_tool_name, run_turn
 from scripts.qa.chat import Turn as ChatTurn
 from scripts.qa.grade import Run, Score, Turn, Verdict, gate, grade, score, steps_of, tools_of
 from scripts.qa.judge import Judge, command_judge
@@ -195,6 +195,27 @@ def readiness(config: Config, loki: Loki) -> tuple[QaUser | None, list[str]]:
     return identity, []
 
 
+def offered_tools(config: Config) -> frozenset[str]:
+    status = unique_sdk.Space.get_mcp_server_status(
+        config.user_id, config.company_id, config.assistant_id
+    )
+    return frozenset(
+        bare_tool_name(name, frozenset(TOOL_NAMES))
+        for server in status["mcpServers"]
+        if server["isEnabled"]
+        for name in server["enabledToolNames"]
+    )
+
+
+def not_offered(entry: Mapping[str, object], offered: frozenset[str]) -> list[str]:
+    return sorted(
+        name
+        for step in steps_of(entry)
+        if not step.get("optional") and not tools_of(step) & offered
+        for name in tools_of(step)
+    )
+
+
 def approver(scenario: Scenario) -> Callable[[Approval], bool]:
     declined = {
         name
@@ -279,9 +300,14 @@ def run_scenario(
     loki: Loki,
     options: argparse.Namespace,
     judge: Judge,
+    offered: frozenset[str] | None = None,
 ) -> tuple[Result, list[dict[str, object]]]:
     result = Result(scenario.id, scenario.persona, "skip")
     entry = scenario.entry
+    missing = not_offered(entry, offered) if offered is not None else []
+    if missing:
+        result.reasons.append(f"the space does not offer {', '.join(missing)}")
+        return result, []
     if scenario.needs_shared and not config.shared:
         result.reasons.append("set SEED_SHARED_UPN to the shared mailbox of the dogfood tenant")
         return result, []
@@ -421,6 +447,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     if identity.persona == OTHER and not options.any_account:
         print(f"needs a person: {NOT_A_TESTER}", file=sys.stderr)
         return NEEDS_HUMAN
+    offered = offered_tools(config)
+    if absent := sorted(
+        {name for scenario in selected for name in not_offered(scenario.entry, offered)}
+    ):
+        print(f"the space does not offer: {', '.join(absent)}")
     if options.command == "check":
         return PASS
 
@@ -429,7 +460,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     results: list[Result] = []
     transcripts: list[dict[str, object]] = []
     for scenario in selected:
-        result, answers = run_scenario(config, scenario, identity, loki, options, judge)
+        result, answers = run_scenario(config, scenario, identity, loki, options, judge, offered)
         results.append(result)
         transcripts += answers
         line = f"{result.status:4}  {scenario.id}"

@@ -334,3 +334,53 @@ def test_a_read_only_scenario_declines_a_write_approval() -> None:
     approve = approver(Scenario("uc-02-99", "", entry, ()))
 
     assert approve(Approval("outlook_send_draft", "MCP_SERVER", "Send?", None)) is False
+
+
+def test_a_scenario_whose_tool_the_space_does_not_offer_is_skipped() -> None:
+    entry = {
+        "ask": "x",
+        "chain": [{"tool": "outlook_list_mail"}, {"tool": "outlook_read_mail"}],
+        "live": {},
+    }
+    options = argparse.Namespace(samples=1, keep=False)
+
+    result, _ = run.run_scenario(
+        None,
+        Scenario("uc-02-99", "", entry, ()),
+        QaUser("mia", "s"),
+        None,
+        options,
+        lambda *_: None,
+        frozenset({"outlook_list_mail"}),
+    )
+
+    assert (result.status, result.reasons) == (
+        "skip",
+        ["the space does not offer outlook_read_mail"],
+    )
+
+
+def test_an_optional_step_or_one_offered_choice_is_enough() -> None:
+    entry = {
+        "chain": [
+            {"any_of": ["outlook_search_mail", "outlook_list_mail"]},
+            {"tool": "outlook_read_mail", "optional": True},
+        ]
+    }
+
+    assert run.not_offered(entry, frozenset({"outlook_list_mail"})) == []
+
+
+def test_offered_tools_reads_the_enabled_servers_of_the_space(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    status = {
+        "mcpServers": [
+            {"isEnabled": True, "enabledToolNames": ["srv_outlook_list_mail"]},
+            {"isEnabled": False, "enabledToolNames": ["outlook_read_mail"]},
+        ]
+    }
+    monkeypatch.setattr(unique_sdk.Space, "get_mcp_server_status", lambda *_: status)
+    config = run.Config("u", "c", "a", {}, "")
+
+    assert run.offered_tools(config) == frozenset({"outlook_list_mail"})

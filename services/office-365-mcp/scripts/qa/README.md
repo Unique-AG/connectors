@@ -54,6 +54,10 @@ When the QA user is no tester, `check` stops with exit code 2. Add `--any-accoun
 tool choice of the read-only scenarios. Then the runner does not grade the `answer` texts, because
 the data is not the seed.
 
+`check` and `run` also read the tools that the space enables. `check` names each tool of a chain
+that the space does not enable. `run` skips a scenario when a step that is not optional has no tool
+that the space enables. An admin enables new tools with "Refresh Tool Settings" in the MCP hub.
+
 ## Exit codes
 
 | Code | Meaning |
