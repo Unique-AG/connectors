@@ -180,7 +180,9 @@ Each piece below is exported too, for an MCP that needs them in another order.
   `<unknown>`: never by the URI, which can hold an id or a name, one series each. The templates
   are listed once per server every five minutes, since a proxy lists them upstream, and a call
   to a name the server reports it does not have is `<unknown>` without another lookup. The
-  per-call log line uses the same name.
+  per-call line these metrics log uses the same name. For a tool, `ToolCallObservabilityMiddleware`
+  drops that line, and its own lines name the tool as the client sent it, cut to 64 characters,
+  so a call to a tool the server does not have can still be found by the name the client used.
 - `DURATION_BUCKETS`: `prometheus_client`'s default buckets, which end at 10 s, then 30 s, 60 s,
   120 s and 5 min. The HTTP and call duration histograms use them; use them for a duration of the
   MCP's own too, so a dashboard can set it beside them.
