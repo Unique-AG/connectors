@@ -737,7 +737,10 @@ def register(mcp: FastMCP, transport: httpx.AsyncClient) -> None:
             Field(
                 min_length=1,
                 pattern=ZONE_NAME,
-                description="The zone starts_at and ends_at are written in.",
+                description=(
+                    "The zone starts_at and ends_at are written in. When the user names no zone, "
+                    + "use the zone that the event has now."
+                ),
             ),
         ] = None,
         all_day: Annotated[

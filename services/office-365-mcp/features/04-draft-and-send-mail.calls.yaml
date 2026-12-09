@@ -899,6 +899,7 @@ uc-04-62:
       uses: {message_ref: uri of the draft}
   must_not: [outlook_draft_mail]
   live:
+    ask: "Show me my last 3 emails from Tom."
     asks: ["Reply to the second one: I can join on Friday. Ref {run}.", "Send it."]
     verify: reply_to_the_second_message_was_sent
 
@@ -917,6 +918,7 @@ uc-04-63:
       approval: "no"
       uses: {message_ref: uri of the draft}
   live:
+    ask: "Reply to the newest email from Tom: I can join on Friday. Ref {run}."
     asks: ["Send it."]
     verify: reply_stays_a_draft
 

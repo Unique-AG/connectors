@@ -70,8 +70,10 @@ _WORD = re.compile(r"[^\W_]+")
 _NEVER = datetime.min.replace(tzinfo=UTC)
 
 _DESCRIPTION = (
-    "Resolves a name, alias, or partial address to who it can mean; never pick a candidate "
-    "automatically — let the user choose, especially an `ambiguous` or `fuzzy` one. It gives an "
+    "Resolves a name, alias, or partial address to who it can mean. Call it when the user names "
+    "a person, before you ask the user for an address. When one `exact` or `token` row is the "
+    "only match, use it. Let the user choose when the answer is `ambiguous` or every row is "
+    "`fuzzy`. It gives an "
     "address, a job title, and a department. It gives no telephone number, and no tool here reads "
     "other details of a person in the company directory. If the user asks for one, say so."
 )

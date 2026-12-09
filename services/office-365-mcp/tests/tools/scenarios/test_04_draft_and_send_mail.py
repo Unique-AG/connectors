@@ -153,9 +153,7 @@ class TestADraftGoesToTheRealAddressOfTheRightPerson:
 
         (candidate,) = cast("list[dict[str, object]]", found["candidates"])
         assert (candidate["display_name"], candidate["match_kind"]) == (_ANNA_MEIER, "fuzzy")
-        assert "never pick a candidate automatically" in await tool_description(
-            "outlook_find_recipient"
-        )
+        assert "every row is `fuzzy`" in await tool_description("outlook_find_recipient")
         assert methods_asked(graph) == {"GET"}
 
     async def test_it_gives_the_text_of_the_automatic_reply_of_the_person(
