@@ -48,7 +48,8 @@
       "multer@<2.5.0": "2.5.0",
       "js-yaml@>=5 <5.4.1": "5.4.1",
       "skills>tar": "8.1.5",
-      "gaxios@7>rimraf": "-"
+      "gaxios@7>rimraf": "-",
+      "@swc/cli>minimatch": "11.0.10"
     }
   }
 }
