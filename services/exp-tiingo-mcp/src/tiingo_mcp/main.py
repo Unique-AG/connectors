@@ -1,14 +1,17 @@
 from typing import override
 
 from fastmcp.server.http import HostOriginGuardMiddleware
+from mcp_observability import (
+    SecretRedaction,
+    configure_observability,
+    observability_http_middleware,
+)
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import Receive, Scope, Send
-from unique_mcp.logging import configure_logging
-from unique_mcp.monitoring import setup_ops
 
 from tiingo_mcp.server import create_server
-from tiingo_mcp.settings import Settings
+from tiingo_mcp.settings import LoggingSettings, Settings
 
 OPS_PATHS = frozenset({"/probe", "/health", "/metrics"})
 
@@ -36,11 +39,15 @@ def host_origin_guard(settings: Settings, origins: list[str]) -> Middleware:
 def main() -> None:
     # BaseSettings loads these required credentials from the environment at runtime.
     settings = Settings()  # pyright: ignore[reportCallIssue]
-    configure_logging(level=settings.log_level)
+    # Before anything logs. Tracing reads its settings (OTEL_*) from the environment.
+    configure_observability(
+        service_name="tiingo-mcp",
+        own_loggers=("tiingo_mcp",),
+        logging=LoggingSettings(),
+        redaction=SecretRedaction(secrets=settings.secret_values()),
+    )
     origins = [str(url).rstrip("/") for url in settings.mcp_allowed_origins]
     mcp = create_server(settings)
-    # Mounts /probe, /health, /metrics and returns HTTP request-metrics middleware.
-    ops_middleware = setup_ops(mcp)
     mcp.run(
         transport="streamable-http",
         host=settings.host,
@@ -51,6 +58,9 @@ def main() -> None:
         # FastMCP's own guard would also cover the ops routes, so _OpsExemptGuard replaces it.
         host_origin_protection=False,
         middleware=[
+            # First: the request id, the bearer token redacted from every line, and the
+            # HTTP metrics.
+            *observability_http_middleware(),
             host_origin_guard(settings, origins),
             Middleware(
                 CORSMiddleware,
@@ -64,9 +74,9 @@ def main() -> None:
                 ],
                 expose_headers=["WWW-Authenticate", "Mcp-Session-Id"],
             ),
-            ops_middleware,
         ],
-        uvicorn_config={"access_log": False},
+        # `None`, not `{}`: uvicorn's default config puts its lines on plain-text handlers.
+        uvicorn_config={"access_log": False, "log_config": None},
     )
 
 
