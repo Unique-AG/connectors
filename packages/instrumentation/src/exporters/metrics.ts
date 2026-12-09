@@ -23,7 +23,7 @@ export function createMetricReader(config: OtelConfig): MetricReader | undefined
         return undefined;
       }
 
-      console.log(`  Metrics Endpoint: ${metricsEndpoint}`);
+      console.log('  Using OTLP metrics exporter');
       return new PeriodicExportingMetricReader({
         exporter: new OTLPMetricExporter({
           url: metricsEndpoint,
@@ -33,9 +33,7 @@ export function createMetricReader(config: OtelConfig): MetricReader | undefined
     }
 
     case 'prometheus':
-      console.log(
-        `  Prometheus Endpoint: http://${config.OTEL_EXPORTER_PROMETHEUS_HOST}:${config.OTEL_EXPORTER_PROMETHEUS_PORT}/metrics`,
-      );
+      console.log('  Using Prometheus metrics exporter');
       return new PrometheusExporter({
         port: config.OTEL_EXPORTER_PROMETHEUS_PORT,
         host: config.OTEL_EXPORTER_PROMETHEUS_HOST,
@@ -53,7 +51,7 @@ export function createMetricReader(config: OtelConfig): MetricReader | undefined
       return undefined;
 
     default:
-      console.warn(`Unknown metrics exporter: ${exporterType}. Falling back to OTLP.`);
+      console.warn('Unknown metrics exporter. Falling back to OTLP.');
       return createMetricReader({ ...config, OTEL_METRICS_EXPORTER: 'otlp' });
   }
 }

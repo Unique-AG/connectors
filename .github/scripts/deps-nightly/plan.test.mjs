@@ -4,6 +4,7 @@ import {
   buildPlan,
   latestEligibleVersions,
   npmCandidates,
+  overrideNames,
   renderSummary,
   uvCandidates,
 } from './plan.mjs';
@@ -63,8 +64,41 @@ describe('npmCandidates', () => {
     );
   });
 
+  it('keeps an update of a package that an override only removes elsewhere', () => {
+    const { candidates, needsPerson } = npmCandidates({
+      outdated: { rimraf: { wanted: '6.1.4', latest: '6.1.5' } },
+      lockChanges: [],
+      overrides: { 'gaxios@7>rimraf': '-' },
+    });
+    assert.deepStrictEqual([candidates.map(({ name }) => name), needsPerson], [['rimraf'], []]);
+  });
+
   it('explains a target that is older than the current version', () => {
     assert.match(result.needsPerson[0].reason, /1\.9\.0 is older than 2\.0\.0/);
+  });
+});
+
+describe('overrideNames', () => {
+  it('names the package that an exact version pins', () => {
+    assert.deepStrictEqual(
+      [...overrideNames({ esbuild: '0.28.2', 'uuid@<11.1.1': '11.1.1', 'js-yaml@>=5 <5.4.1': '5.4.1', '@scope/pkg': '1.0.0-rc.1' })],
+      ['esbuild', 'uuid', 'js-yaml', '@scope/pkg'],
+    );
+  });
+
+  it('names the child of a parent selector, not the parent', () => {
+    assert.deepStrictEqual(
+      [...overrideNames({ '@swc/cli>minimatch': '11.0.10', 'a@>=1>b': '2.0.0' })],
+      ['minimatch', 'b'],
+    );
+  });
+
+  it('names the package that a range value pins', () => {
+    assert.deepStrictEqual([...overrideNames({ 'skills>tar': '^8.1.5' })], ['tar']);
+  });
+
+  it('leaves out an override that removes a dependency', () => {
+    assert.deepStrictEqual([...overrideNames({ 'gaxios@7>rimraf': '-' })], []);
   });
 });
 
@@ -85,6 +119,24 @@ describe('latestEligibleVersions', () => {
 
   it('picks the newest stable release that is old enough and not yanked', async () => {
     assert.deepStrictEqual(await latestAt(NOW), [['a', '1.1.0']]);
+  });
+
+  it('takes a prerelease only for a name that a prerelease pin holds', async () => {
+    const betas = {
+      releases: {
+        '0.66b1': [file('2026-10-01T00:00:00Z')],
+        '0.67b1': [file('2026-10-20T00:00:00Z')],
+        '0.68b0': [file('2026-10-26T00:00:00Z')],
+      },
+    };
+    const { latest } = await latestEligibleVersions(
+      ['beta', 'other'],
+      async () => betas,
+      NOW,
+      3,
+      new Set(['beta']),
+    );
+    assert.deepStrictEqual([...latest], [['beta', '0.67b1']]);
   });
 
   it('leaves out a name when no release is old enough', async () => {

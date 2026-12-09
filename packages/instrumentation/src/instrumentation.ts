@@ -48,11 +48,6 @@ export function initOpenTelemetry(options: InstrumentationOptions = {}) {
   const config = { ...parseOtelConfig(), ...configOverrides };
 
   console.log('OpenTelemetry Configuration:');
-  console.log(
-    `  Service: ${config.OTEL_SERVICE_NAME || defaultServiceName} v${config.OTEL_SERVICE_VERSION || defaultServiceVersion}`,
-  );
-  console.log(`  Traces Exporter: ${config.OTEL_TRACES_EXPORTER}`);
-  console.log(`  Metrics Exporter: ${config.OTEL_METRICS_EXPORTER}`);
 
   // Create exporters based on configuration
   const metricReader = createMetricReader(config);
