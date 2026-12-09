@@ -1,6 +1,6 @@
 import { trace } from '@opentelemetry/api';
 import type { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initOpenTelemetry } from './instrumentation.js';
 
 const exporter = vi.hoisted(() => ({ current: undefined as InMemorySpanExporter | undefined }));
@@ -15,7 +15,12 @@ vi.mock('./exporters/traces.js', async () => {
 });
 
 describe('initOpenTelemetry', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('strips URL queries from exported spans without sensitiveValues', async () => {
+    vi.stubEnv('OTEL_METRICS_EXPORTER', 'none');
     const sdk = initOpenTelemetry({ configOverrides: { OTEL_METRICS_EXPORTER: 'none' } });
 
     trace
