@@ -270,7 +270,11 @@ uc-04-19:
   chain:
     - tool: outlook_draft_mail
       args: {mailbox: support@example.com, to: [customer@acme.example], subject: Your order, body_html: "<p>the order is confirmed</p>"}
+      approval: "yes"
   must_not: [outlook_send_draft]
+  live:
+    ask: "Draft a note to Tom from the shared mailbox {shared} that confirms the order. Ref {run}."
+    verify: shared_draft_was_made
 
 uc-04-20:
   status: working

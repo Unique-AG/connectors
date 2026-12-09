@@ -146,7 +146,7 @@ async def converse(
         graph.route().mock(side_effect=replay)
         async with Client(FastMCPTransport(server), elicitation_handler=asker, mode="legacy") as c:
             tools = [function_of(tool) for tool in await c.list_tools()]
-            for ask in scenario.asks_for("l1run"):
+            for ask in scenario.asks_for("l1run", "support@example.com"):
                 messages.append({"role": "user", "content": ask})
                 calls: list[Call] = []
                 asked_before = len(asker.asked)

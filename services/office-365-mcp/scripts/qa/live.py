@@ -13,9 +13,10 @@ from scripts.qa.grade import Json, asks_of, steps_of, tools_of
 SERVICE = Path(__file__).resolve().parents[2]
 FEATURES = SERVICE / "features"
 TOOLS = SERVICE / "src" / "office_365_mcp" / "tools"
-LIVE_KEYS = frozenset({"asks", "answer", "verify", "judge", "persona", "samples"})
+LIVE_KEYS = frozenset({"ask", "asks", "answer", "verify", "judge", "persona", "samples"})
 ANSWER_KEYS = frozenset({"has", "never"})
 RUN_TAG = "{run}"
+SHARED_TAG = "{shared}"
 DEFAULT_PERSONA = "mia"
 DEFAULT_SAMPLES = 3
 _TITLE = re.compile(r"^\s*Scenario(?: Outline)?:\s*(?P<title>.+)$")
@@ -55,8 +56,12 @@ class Scenario:
     def writes(self) -> bool:
         return not self.tools <= read_only_tools()
 
-    def asks_for(self, run: str) -> list[str]:
-        return [ask.replace(RUN_TAG, run) for ask in self.asks]
+    @property
+    def needs_shared(self) -> bool:
+        return any(SHARED_TAG in ask for ask in self.asks)
+
+    def asks_for(self, run: str, shared: str = "") -> list[str]:
+        return [ask.replace(RUN_TAG, run).replace(SHARED_TAG, shared) for ask in self.asks]
 
 
 @cache

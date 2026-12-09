@@ -148,6 +148,8 @@ uc-02-10:
   chain:
     - tool: outlook_list_mail
       args: {mailbox: support@example.com, unread_only: true}
+  live:
+    ask: "Show me the unread messages in the shared mailbox {shared}."
 
 uc-02-11:
   status: working

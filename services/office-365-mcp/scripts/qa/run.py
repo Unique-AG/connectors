@@ -49,6 +49,7 @@ class Config:
     assistant_id: str
     people: Mapping[str, str]
     loki_url: str
+    shared: str = ""
 
 
 @dataclass(frozen=True)
@@ -102,6 +103,7 @@ def configure(env: Mapping[str, str]) -> Config | list[str]:
         assistant_id=env.get("UNIQUE_ASSISTANT_ID", DEFAULT_ASSISTANT),
         people=dict(zip(PERSONAS, upns, strict=True)),
         loki_url=env.get("QA_LOKI_URL", DEFAULT_LOKI),
+        shared=env.get("SEED_SHARED_UPN", "").strip(),
     )
 
 
@@ -238,7 +240,7 @@ def run_sample(
     verify = scenario.live.get("verify")
     problems: list[str] = []
     try:
-        for ask in scenario.asks_for(run):
+        for ask in scenario.asks_for(run, config.shared):
             turn = run_turn(
                 who,
                 assistant_id=config.assistant_id,
@@ -256,7 +258,9 @@ def run_sample(
         turns = graded_turns(chat_turns, calls, identity.subject)
     finally:
         if isinstance(verify, str):
-            tenant = Tenant(config.people, scenario.persona, run, graph.client_for, keep)
+            tenant = Tenant(
+                config.people, scenario.persona, run, graph.client_for, keep, config.shared
+            )
             problems = VERIFIERS[verify](tenant)
     question = scenario.live.get("judge")
     judged = (
@@ -278,6 +282,9 @@ def run_scenario(
 ) -> tuple[Result, list[dict[str, object]]]:
     result = Result(scenario.id, scenario.persona, "skip")
     entry = scenario.entry
+    if scenario.needs_shared and not config.shared:
+        result.reasons.append("set SEED_SHARED_UPN to the shared mailbox of the dogfood tenant")
+        return result, []
     if identity.persona == OTHER and scenario.writes:
         result.reasons.append("the QA user is not a tester, so a write cannot be verified")
         return result, []

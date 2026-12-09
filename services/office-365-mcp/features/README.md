@@ -539,6 +539,7 @@ reads the tool calls from the office-365-mcp log on QA, and grades the run again
 
 | Key | Meaning |
 | --- | --- |
+| `ask` | The first message on a live run, in place of the `ask` of the entry. Use it when the entry names an address that is not in the dogfood tenant. |
 | `asks` | The follow-up messages of Mia, in order. The runner sends them in the same chat after `ask`. |
 | `answer` | `has` is a list of texts that the last answer must contain. `never` is a list of texts that it must not contain. Each text is in the seed corpus. |
 | `verify` | The name of a function in `scripts/qa/state.py`. It examines the tenant after the run and deletes what the run made. A scenario that writes must have it. |
@@ -551,6 +552,9 @@ default is 1. The steps of a chain go in turn order, and each ask has a step.
 
 Put `{run}` in an ask that makes an item. The runner replaces it with the run id, and the `verify`
 function finds the item by that id.
+
+Put `{shared}` in an ask that uses the shared mailbox. The runner replaces it with
+`SEED_SHARED_UPN` from `~/.config/dogfood/env`. If that value is not set, the runner skips the scenario.
 
 The grader gives a hard failure when:
 

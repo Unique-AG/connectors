@@ -63,10 +63,13 @@ def _all_values(
         response = graph.get(link)
 
 
-def find_messages(graph: httpx.Client, folder: str, tag: str) -> list[dict[str, Any]]:
+def find_messages(
+    graph: httpx.Client, folder: str, tag: str, mailbox: str = ""
+) -> list[dict[str, Any]]:
+    root = f"/users/{mailbox}" if mailbox else "/me"
     found = _values(
         graph.get(
-            f"/me/mailFolders/{folder}/messages",
+            f"{root}/mailFolders/{folder}/messages",
             params={
                 "$top": str(_PAGE),
                 "$orderby": "lastModifiedDateTime desc",

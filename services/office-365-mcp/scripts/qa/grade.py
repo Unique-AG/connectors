@@ -71,7 +71,7 @@ class Score:
 
 def asks_of(entry: Json) -> list[str]:
     live = _mapping(entry.get("live"))
-    return [str(entry["ask"]), *(str(ask) for ask in _list(live.get("asks")))]
+    return [str(live.get("ask", entry["ask"])), *(str(ask) for ask in _list(live.get("asks")))]
 
 
 def steps_of(entry: Json) -> list[Json]:

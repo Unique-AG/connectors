@@ -67,7 +67,7 @@ _APPROVAL_PHRASE = "asked to approve"
 _CORPUS = _SERVICE_ROOT / "scripts" / "dogfood" / "seed" / "corpus"
 _PERSONAS = {"mia", "anna", "tom"}
 _MAX_SAMPLES = 10
-_LIVE_AT_LEAST = 32
+_LIVE_AT_LEAST = 34
 _MAX_STEPS = 5
 _NOT_OBSERVABLE = re.compile(r"\b(?:(?:asks?|asked) Microsoft|unless)\b", re.IGNORECASE)
 _TECHNICAL_WORDS = re.compile(
@@ -413,6 +413,7 @@ def _texts(value: object) -> list[str]:
 def _live_problems(entry: Mapping[str, object]) -> list[str]:
     live = _object(entry["live"])
     asks = _texts(live.get("asks", []))
+    first = str(live.get("ask", entry["ask"]))
     answer = _object(live.get("answer", {}))
     raw_turns = [_object(step).get("turn", 1) for step in _list(entry["chain"])]
     turns = [turn if type(turn) is int else 0 for turn in raw_turns]
@@ -423,6 +424,10 @@ def _live_problems(entry: Mapping[str, object]) -> list[str]:
         (f"`answer` holds only {sorted(ANSWER_KEYS)}", set(answer) <= ANSWER_KEYS),
         ("a follow-up ask is text and names no tool", all(a.strip() for a in asks)),
         ("a follow-up ask names no tool", not [t for t in TOOL_NAMES if any(t in a for a in asks)]),
+        (
+            "a live `ask` is text and names no tool",
+            first.strip() and not [t for t in TOOL_NAMES if t in first],
+        ),
         ("a step turn is 1 up to the number of asks", all(1 <= t <= len(asks) + 1 for t in turns)),
         ("the steps of a chain go in turn order", turns == sorted(turns)),
         ("each ask has a step", set(turns) == set(range(1, len(asks) + 2))),
@@ -439,7 +444,7 @@ def _live_problems(entry: Mapping[str, object]) -> list[str]:
         ),
         (
             f"an ask with {RUN_TAG} has `verify`",
-            verify is not None or not any(RUN_TAG in a for a in [str(entry["ask"]), *asks]),
+            verify is not None or not any(RUN_TAG in a for a in [first, *asks]),
         ),
         (
             "`judge` is only on an entry with no_test of the kind assistant",

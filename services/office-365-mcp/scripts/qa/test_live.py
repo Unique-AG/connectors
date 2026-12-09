@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from scripts.qa.live import DEFAULT_PERSONA, DEFAULT_SAMPLES, read_only_tools, scenarios
+from scripts.qa.live import DEFAULT_PERSONA, DEFAULT_SAMPLES, Scenario, read_only_tools, scenarios
 
 FEATURE = """\
 Feature: Mail
@@ -82,3 +82,11 @@ def test_read_only_tools_come_from_the_tool_annotations() -> None:
 
     assert {"outlook_list_mail", "outlook_read_mail"} <= tools
     assert "outlook_send_draft" not in tools
+
+
+def test_a_live_ask_replaces_the_entry_ask_and_takes_the_shared_mailbox() -> None:
+    entry = {"ask": "Show support@example.com", "live": {"ask": "Show {shared}. Ref {run}."}}
+    scenario = Scenario("uc-02-98", "", entry, ())
+
+    assert scenario.needs_shared
+    assert scenario.asks_for("r1", "help@dogfood.test") == ["Show help@dogfood.test. Ref r1."]

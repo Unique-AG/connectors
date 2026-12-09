@@ -21,6 +21,7 @@ class Tenant:
     run: str
     client: Callable[[str], httpx.Client]
     keep: bool = False
+    shared: str = ""
 
     def graph_of(self, persona: str) -> httpx.Client:
         return self.client(self.people[persona])
@@ -149,4 +150,17 @@ def task_has_high_importance(tenant: Tenant) -> list[str]:
     if not tenant.keep:
         for list_id, task in tasks:
             graph.delete(client, f"/me/todo/lists/{list_id}/tasks/{task['id']}")
+    return problems
+
+
+@verifier
+def shared_draft_was_made(tenant: Tenant) -> list[str]:
+    client = tenant.graph_of(tenant.persona)
+    drafts = graph.find_messages(client, "drafts", tenant.run, tenant.shared)
+    sent = graph.find_messages(client, "sentitems", tenant.run, tenant.shared)
+    problems = _one(drafts, "draft with the run id in the shared mailbox")
+    problems += [f"{len(sent)} messages with the run id were sent"] if sent else []
+    if not tenant.keep:
+        for message in [*drafts, *sent]:
+            graph.delete(client, f"/users/{tenant.shared}/messages/{message['id']}")
     return problems
