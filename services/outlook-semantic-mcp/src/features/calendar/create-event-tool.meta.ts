@@ -3,6 +3,7 @@ import { CALENDAR_TOOL_FORMAT_INFORMATION } from './utils/calendar-tool-format';
 
 export const META = createMeta({
   icon: 'calendar',
+  asksConfirmation: true,
   systemPrompt: `Create an Outlook calendar event.
 
 There is no draft state. If attendees are included, invitations are sent immediately after the user confirms. startDateTime and endDateTime must include a timezone offset (Z or ±HH:MM).

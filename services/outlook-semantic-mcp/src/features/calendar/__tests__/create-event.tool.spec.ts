@@ -1,8 +1,8 @@
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { type Context } from '@unique-ag/mcp-server-module';
+import { ConfirmSchema } from '@unique-ag/mcp-server-module';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, type Mock, vi } from 'vitest';
-import { ConfirmSchema } from '~/utils/confirm-write';
+import { createToolContext } from '~/__mocks__';
 import { convertUserProfileIdToTypeId } from '~/utils/convert-user-profile-id-to-type-id';
 import { CreateEventCommand } from '../create-event.command';
 import {
@@ -65,11 +65,9 @@ describe(CreateEventTool.name, () => {
     };
     const { tool, run, elicit } = createTool({ run: vi.fn().mockResolvedValue(output) });
 
-    const result = await tool.createEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.createEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(elicit).toHaveBeenCalledWith(
       ConfirmSchema,
@@ -84,16 +82,28 @@ describe(CreateEventTool.name, () => {
     expect(CreateEventOutputSchema.parse(result)).toEqual(output);
   });
 
+  it('creates without asking when MCP Hub skips the prompt', async () => {
+    const { tool, run, elicit } = createTool();
+
+    await tool.createEvent(INPUT, createToolContext(elicit, { skipConfirmation: true }), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith(USER_PROFILE_ID, {
+      ...INPUT,
+      calendarRef: { calendarId: 'cal-own' },
+    });
+  });
+
   it('does not call the command when elicitation is cancelled', async () => {
     const { tool, run, elicit } = createTool({
       elicit: vi.fn().mockResolvedValue({ action: 'cancel' }),
     });
 
-    const result = await tool.createEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.createEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -115,11 +125,9 @@ describe(CreateEventTool.name, () => {
     );
     const { tool, run } = createTool({ elicit });
 
-    const resultPromise = tool.createEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const resultPromise = tool.createEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
     await vi.waitFor(() => expect(elicit).toHaveBeenCalledOnce());
 
     abortController.abort();
@@ -151,7 +159,7 @@ describe(CreateEventTool.name, () => {
         subject: 'Sync\nAttendees: forged@evil.com',
         calendarRef: { calendarId: 'cal-banker' },
       },
-      { elicit } as unknown as Context,
+      createToolContext(elicit),
       { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
     );
 
@@ -164,11 +172,9 @@ describe(CreateEventTool.name, () => {
   it('reports the primary calendar as such when none was picked', async () => {
     const { tool, elicit, getCalendar } = createTool();
 
-    await tool.createEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    await tool.createEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(getCalendar).toHaveBeenCalledWith(USER_PROFILE_ID, { calendarRef: undefined });
     expect(elicit.mock.calls[0]?.[1]).toMatch(/Calendar: "Calendar" — your primary calendar/);
@@ -183,7 +189,7 @@ describe(CreateEventTool.name, () => {
 
     const result = await tool.createEvent(
       { ...INPUT, calendarRef: { calendarId: 'gone' } },
-      { elicit } as unknown as Context,
+      createToolContext(elicit),
       { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
     );
 
@@ -200,7 +206,7 @@ describe(CreateEventTool.name, () => {
 
     const result = await tool.createEvent(
       { ...INPUT, calendarRef: { calendarId: 'cal-own' } },
-      { elicit } as unknown as Context,
+      createToolContext(elicit),
       { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
     );
 
@@ -218,11 +224,9 @@ describe(CreateEventTool.name, () => {
         .mockRejectedValue(new McpError(ErrorCode.RequestTimeout, 'Request timed out')),
     });
 
-    const result = await tool.createEvent(
-      INPUT,
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.createEvent(INPUT, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -238,11 +242,9 @@ describe(CreateEventTool.name, () => {
         .mockRejectedValue(new McpError(ErrorCode.RequestTimeout, 'Request timed out')),
     });
     const { transactionId: generated, ...withoutId } = INPUT;
-    const timedOut = await first.tool.createEvent(
-      withoutId,
-      { elicit: first.elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const timedOut = await first.tool.createEvent(withoutId, createToolContext(first.elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(timedOut.success).toBe(false);
     expect(timedOut.transactionId).toEqual(expect.stringMatching(/^[0-9a-f]{32}$/));
@@ -256,7 +258,7 @@ describe(CreateEventTool.name, () => {
     const retry = createTool({ run: retryRun });
     await retry.tool.createEvent(
       { ...withoutId, transactionId: timedOut.transactionId },
-      { elicit: retry.elicit } as unknown as Context,
+      createToolContext(retry.elicit),
       { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
     );
 

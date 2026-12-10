@@ -80,6 +80,51 @@ export class MyTool {
 }
 ```
 
+### Confirming a write
+
+A tool that asks the user before a write it cannot undo follows Unique's confirmation protocol:
+
+| Where | Key | Value | Sent by |
+|---|---|---|---|
+| Tool definition `_meta` (`tools/list`) | `unique.app/mcp-server/asks-confirmation` | `true` | the server, through `createMeta({ asksConfirmation: true })` |
+| `tools/call` → `params._meta` | `unique.app/mcp-server/skip-confirmation` | `true` | a client that already had the user approve the call, such as MCP Hub |
+
+`confirmWrite` asks with `context.elicit`, unless the call carries `skip-confirmation: true`. Only
+`true` skips; any other value, or no key, means it asks.
+
+```ts
+@Tool({ name: 'delete-item', _meta: createMeta({ asksConfirmation: true }) })
+async deleteItem(input: { id: string }, context: Context) {
+  const confirmation = await confirmWrite({
+    context,
+    schema: ConfirmSchema,
+    message: `Delete item ${input.id}? This cannot be undone.`,
+    logger: this.logger,
+    operation: 'delete-item',
+    userProfileId,
+  });
+  if (confirmation.status === 'unavailable') {
+    return { success: false, message: confirmation.message };
+  }
+  if (confirmation.status === 'declined') {
+    return { success: false, message: 'Nothing was deleted.' };
+  }
+  // 'accepted' or 'skipped'
+}
+```
+
+| Status | Meaning |
+|---|---|
+| `accepted` | The user accepted the prompt. `content` holds the form's fields. |
+| `skipped` | The client sent `skip-confirmation: true`. No prompt was shown, so there is no `content`. |
+| `declined` | The user declined or dismissed the prompt. |
+| `unavailable` | The prompt timed out, failed, or the client cannot show one. `message` tells the model what to say. |
+
+A form that asks more than accept or decline, such as a choice, gets no answer when the prompt is
+skipped. Take that answer as a tool parameter and check `confirmationSkipped(context)` before
+asking: when it is skipped and the parameter is missing, return the question to the model instead
+of guessing.
+
 ### URL-based elicitation (OAuth-style)
 
 Example:

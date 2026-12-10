@@ -1,18 +1,26 @@
-import { type Context } from '@unique-ag/mcp-server-module';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { Logger } from '@nestjs/common';
 import { describe, expect, it, type Mock, vi } from 'vitest';
-import { ConfirmSchema, confirmWrite } from '../confirm-write';
+import type { Context } from '../../interfaces';
+import { ConfirmSchema, confirmationSkipped, confirmWrite } from '../confirm-write';
 
-const SCHEMA = ConfirmSchema;
+const SKIP_CONFIRMATION = 'unique.app/mcp-server/skip-confirmation';
 
-function run(elicit: Mock) {
+function contextWith(elicit: Mock, meta?: Record<string, unknown>): Context {
+  return {
+    elicit,
+    mcpRequest: { method: 'tools/call', params: { name: 'create_event', _meta: meta } },
+  } as unknown as Context;
+}
+
+function run(elicit: Mock, meta?: Record<string, unknown>) {
   const warn = vi.fn();
+  const debug = vi.fn();
   const result = confirmWrite({
-    context: { elicit } as unknown as Context,
-    schema: SCHEMA,
+    context: contextWith(elicit, meta),
+    schema: ConfirmSchema,
     message: 'Confirm?',
-    logger: { warn } as unknown as Logger,
+    logger: { warn, debug } as unknown as Logger,
     operation: 'create_event',
     userProfileId: 'user_profile_1',
   });
@@ -30,6 +38,26 @@ describe(confirmWrite.name, () => {
     const { result } = run(vi.fn().mockResolvedValue({ action, content: undefined }));
 
     await expect(result).resolves.toEqual({ status: 'declined' });
+  });
+
+  it('skips the prompt when the call carries skip-confirmation: true', async () => {
+    const elicit = vi.fn();
+    const { result } = run(elicit, { [SKIP_CONFIRMATION]: true });
+
+    await expect(result).resolves.toEqual({ status: 'skipped' });
+    expect(elicit).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['false', false],
+    ['the string "true"', 'true'],
+    ['1', 1],
+  ])('asks when skip-confirmation is %s', async (_label, value) => {
+    const elicit = vi.fn().mockResolvedValue({ action: 'accept', content: {} });
+    const { result } = run(elicit, { [SKIP_CONFIRMATION]: value });
+
+    await expect(result).resolves.toEqual({ status: 'accepted', content: {} });
+    expect(elicit).toHaveBeenCalledWith(ConfirmSchema, 'Confirm?');
   });
 
   it('turns a timeout into an actionable unavailable result rather than throwing', async () => {
@@ -82,5 +110,14 @@ describe(confirmWrite.name, () => {
     });
     expect(outcome).toMatchObject({ message: expect.not.stringMatching(/timed out/i) });
     expect(warn).toHaveBeenCalled();
+  });
+});
+
+describe(confirmationSkipped.name, () => {
+  it('is true only for skip-confirmation: true', () => {
+    expect(confirmationSkipped(contextWith(vi.fn(), { [SKIP_CONFIRMATION]: true }))).toBe(true);
+    expect(confirmationSkipped(contextWith(vi.fn(), { [SKIP_CONFIRMATION]: 'true' }))).toBe(false);
+    expect(confirmationSkipped(contextWith(vi.fn(), {}))).toBe(false);
+    expect(confirmationSkipped(contextWith(vi.fn()))).toBe(false);
   });
 });
