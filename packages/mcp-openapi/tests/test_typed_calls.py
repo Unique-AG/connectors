@@ -808,6 +808,9 @@ paths:
           schema: {type: number, multipleOf: 1, minimum: 1, maximum: 1E+22}
         - {name: page, in: query, schema: {type: number, multipleOf: 5, default: 10}}
         - {name: ratio, in: query, schema: {type: number, multipleOf: 0.5}}
+        - name: ids
+          in: query
+          schema: {type: array, items: {type: number, multipleOf: 1}, default: [1.5]}
       responses:
         "200":
           description: ok

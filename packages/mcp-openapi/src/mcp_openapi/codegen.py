@@ -472,7 +472,8 @@ def generate_request_models(
 def _request_schema(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
     """`node` as a request model is generated from."""
     flat = _flattened(node, spec, for_request=True)
-    return _as_input(_writable(_whole_numbers(_without_mistyped_defaults(flat, spec))))
+    # Whole numbers first, so a default is checked against the integer it becomes.
+    return _as_input(_writable(_without_mistyped_defaults(_whole_numbers(flat), spec)))
 
 
 def _whole_numbers(node: Reference | Schema) -> Reference | Schema:
