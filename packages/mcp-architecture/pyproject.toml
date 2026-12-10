@@ -19,6 +19,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/mcp_architecture"]
 
+[project.entry-points.pytest11]
+mcp_architecture_tool_calls = "mcp_architecture.tool_coverage"
+
 [dependency-groups]
 dev = [
     "basedpyright==1.40.2",
