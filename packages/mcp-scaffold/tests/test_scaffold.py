@@ -146,6 +146,7 @@ NOT_THE_SCAFFOLDS = {
     "vendor_requests.py",
     "vendor_responses.py",
     "tool_surface.generated.json",
+    "server_surface.generated.json",
     "values.schema.json",
 }
 
@@ -189,6 +190,7 @@ def test_a_scaffolded_mcp_passes_its_own_checks(scaffolded: Scaffolded, name: st
     assert f"description: {json.dumps(PROBES[name].description)}\n" in chart
     assert f"services/{name}" in (target / "deploy" / "Dockerfile").read_text()
     assert (target / "tests" / "tool_surface.generated.json").is_file()
+    assert (target / "tests" / "server_surface.generated.json").is_file()
     agents = (target / "AGENTS.md").read_text()
     architecture = "../../packages/mcp-architecture/ARCHITECTURE.md"
     assert f"@{architecture}" in agents

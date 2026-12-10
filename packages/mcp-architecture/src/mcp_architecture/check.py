@@ -2,7 +2,6 @@
 its folder."""
 
 import asyncio
-import difflib
 import importlib.util
 import sys
 import tomllib
@@ -12,21 +11,24 @@ from typing import cast
 from fastmcp import FastMCP
 
 from mcp_architecture.settings import settings_showing_input_in_errors
+from mcp_architecture.surface import (
+    declared_version,
+    served_surface,
+    snapshot_findings,
+)
 from mcp_architecture.tools import (
     ServerFactory,
     masks_error_details,
-    tool_surface,
     tools_with_a_root_combinator,
     undescribed_tools,
 )
 
 OFFLINE_SERVER = Path("tests") / "offline_server.py"
-SNAPSHOT = Path("tests") / "tool_surface.generated.json"
 
 
 def main(*, update: bool = False) -> None:
-    """Exit with 1 when the MCP in the current folder breaks a rule. `update` writes the tool
-    surface snapshot instead of comparing with it."""
+    """Exit with 1 when the MCP in the current folder breaks a rule. `update` writes the surface
+    snapshots instead of comparing with them, once `surface-version` carries the change."""
     findings = asyncio.run(check_service(Path.cwd(), update=update))
     print("\n\n".join(findings) if findings else "Every architecture check passed.")
     sys.exit(1 if findings else 0)
@@ -42,6 +44,7 @@ async def check_service(root: Path, *, update: bool = False) -> list[str]:
         dict[str, dict[str, object]], tomllib.loads((root / "pyproject.toml").read_text())
     )
     package = str(pyproject["project"]["name"]).replace("-", "_")
+    declared = declared_version(pyproject)
     findings: list[str] = []
     factory = _offline_server(root / OFFLINE_SERVER)
     if factory is None:
@@ -52,7 +55,7 @@ async def check_service(root: Path, *, update: bool = False) -> list[str]:
     else:
         async with factory() as server:
             findings.extend(await _server_findings(server))
-            findings.extend(_snapshot_findings(root / SNAPSHOT, await tool_surface(server), update))
+            findings.extend(await _surface_findings(root, server, declared, update))
         if not await masks_error_details(factory):
             findings.append("Create the server with mask_error_details=True.")
     shown = settings_showing_input_in_errors(package)
@@ -84,22 +87,13 @@ async def _server_findings(server: FastMCP) -> list[str]:
     return findings
 
 
-def _snapshot_findings(snapshot: Path, surface: str, update: bool) -> list[str]:
-    if update:
-        snapshot.write_text(surface)
-        return []
-    if not snapshot.is_file():
-        return [f"{SNAPSHOT} is missing. Run `uv run poe surface`."]
-    recorded = snapshot.read_text()
-    if recorded == surface:
-        return []
-    diff = difflib.unified_diff(
-        recorded.splitlines(keepends=True),
-        surface.splitlines(keepends=True),
-        fromfile=str(SNAPSHOT),
-        tofile="served",
-    )
-    return [
-        f"What a client sees no longer matches {SNAPSHOT}. If you meant the change, run "
-        f"`uv run poe surface` and commit it.\n{''.join(diff)}"
-    ]
+async def _surface_findings(
+    root: Path, server: FastMCP, declared: str | None, update: bool
+) -> list[str]:
+    if declared is None:
+        return [
+            'Declare `surface-version = "1.0.0"` under [tool.mcp-architecture] in pyproject.toml. '
+            "It versions what a client reads, apart from the release version."
+        ]
+    surface = await served_surface(server, declared)
+    return snapshot_findings(root, surface, update=update)

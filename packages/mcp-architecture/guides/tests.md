@@ -21,8 +21,12 @@
   the masked errors and the settings that keep their input out of an error. It runs outside
   pytest, for the reason [`CUSTOM_CHECKS.md`](../CUSTOM_CHECKS.md) gives. The `server` fixture
   builds the same server with `build_server`.
-- One of them compares every tool the server lists, its arguments, output, annotations and
-  tags, with `tests/tool_surface.generated.json`. A change to what a client sees is a diff of
-  that file in review. Accept a change you meant with `uv run poe surface`.
+- One of them compares everything a client reads with `tests/tool_surface.generated.json`
+  (every tool, its arguments, output, annotations and tags) and `tests/server_surface.generated.json`
+  (the server instructions, and each resource, resource template and prompt, with the hash of a
+  served skill's text). A change to what a client
+  sees is a diff of that file in review, and it needs `surface-version` raised first, as
+  [`ARCHITECTURE.md`](../ARCHITECTURE.md#the-surface-version) says. Accept a change you meant
+  with `uv run poe surface`.
 - Tests import through the top level too. A tool a test defines is the exception: it imports
   from `mcp/dependencies.py`, as the MCP's own tools do.
