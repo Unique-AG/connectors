@@ -43,7 +43,7 @@ def main() -> None:
     """Record the budget of the MCP in the current folder, then exit with 1 if it breaks a
     structural rule, since recording does not tolerate one."""
     root = Path.cwd()
-    package = _package_name(root)
+    package = package_name(root)
     record_budget(root, package)
     findings = structure_findings(root, package)
     print("\n\n".join(findings) if findings else f"Recorded {BUDGET}.")
@@ -59,10 +59,10 @@ def budget_findings(root: Path, package: str) -> list[str]:
     recorded = _read(path)
     measured = measure(root, package)
     findings = [
-        f"{category} {name} is {value}, over its budget of {limit}."
+        f"{category} {name} is {value}, over its budget of {allowed}."
         for category, entries in measured.items()
         for name, value in sorted(entries.items())
-        if value > (limit := _limit(recorded, category, name))
+        if value > (allowed := limit(recorded, category, name))
     ]
     if findings:
         findings.append(
@@ -133,7 +133,7 @@ def structure_findings(root: Path, package: str) -> list[str]:
     return findings
 
 
-def _package_name(root: Path) -> str:
+def package_name(root: Path) -> str:
     pyproject = cast(
         dict[str, dict[str, object]], tomllib.loads((root / "pyproject.toml").read_text())
     )
@@ -153,7 +153,7 @@ def _tolerated(root: Path) -> dict[str, list[str]]:
     }
 
 
-def _limit(recorded: dict[str, dict[str, object]], category: str, name: str) -> int:
+def limit(recorded: dict[str, dict[str, object]], category: str, name: str) -> int:
     entry = recorded.get(category, {}).get(name)
     if isinstance(entry, int):
         return entry

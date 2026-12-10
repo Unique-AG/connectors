@@ -46,6 +46,7 @@ logger = packages/logger/**
 mcp-architecture = packages/mcp-architecture/**
 mcp-auth = packages/mcp-auth/**
 mcp-configs = packages/mcp-configs/**
+mcp-drift-report = packages/mcp-drift-report/**
 mcp-observability = packages/mcp-observability/**
 mcp-elicitation = packages/mcp-elicitation/**
 mcp-oauth = packages/mcp-oauth/**
