@@ -97,8 +97,18 @@ def route_map(exposed: dict[str, MCPType]) -> RouteMapFn:
 def set_tool_hints(
     route: HTTPRoute, component: OpenAPITool | OpenAPIResource | OpenAPIResourceTemplate
 ) -> None:
-    """Sets readOnlyHint (true for GET) and openWorldHint on a generated tool."""
+    """Sets all four hints on a generated tool from its HTTP method: read-only for a GET,
+    destructive for anything else, idempotent for the methods HTTP defines as such, and open-world.
+
+    A write tool served from a spec keeps the protocol's own defaults, the cautious ones. Override
+    them in an `mcp_component_fn` of your own for an operation they misdescribe, such as a POST
+    that only posts a query.
+    """
     if isinstance(component, OpenAPITool):
+        method = route.method.upper()
         component.annotations = ToolAnnotations(
-            read_only_hint=route.method.upper() == "GET", open_world_hint=True
+            read_only_hint=method == "GET",
+            destructive_hint=method != "GET",
+            idempotent_hint=method in {"GET", "HEAD", "PUT", "DELETE"},
+            open_world_hint=True,
         )

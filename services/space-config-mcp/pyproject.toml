@@ -86,6 +86,50 @@ mcp-configs = { path = "../../packages/mcp-configs" }
 mcp-observability = { path = "../../packages/mcp-observability" }
 mcp-openapi = { path = "../../packages/mcp-openapi" }
 
+[tool.mcp-architecture]
+# The tools that can change something upstream, which a reviewer reads.
+write-tools = [
+    "add_space_access",
+    "delete_snapshots",
+    "delete_space_access",
+    "import_space_config",
+    "revert_space",
+    "snapshot_space",
+    "update_conduct_config",
+    "update_magic_table_config",
+    "update_module_config",
+    "update_space",
+    "update_translator_config",
+]
+# Tools that leave a hint to the protocol default. Set the hints and remove the tool: the
+# check fails for a name that sets all four.
+unset-hints = [
+    "add_space_access",
+    "delete_snapshots",
+    "delete_space_access",
+    "export_space_config",
+    "get_conduct_config",
+    "get_magic_table_config",
+    "get_mcp_server_status",
+    "get_module",
+    "get_snapshot",
+    "get_space",
+    "get_space_access",
+    "get_translator_config",
+    "import_space_config",
+    "list_language_models",
+    "list_mcp_servers",
+    "list_modules",
+    "list_snapshots",
+    "revert_space",
+    "snapshot_space",
+    "update_conduct_config",
+    "update_magic_table_config",
+    "update_module_config",
+    "update_space",
+    "update_translator_config",
+]
+
 # The import contracts every MCP keeps, which packages/mcp-architecture/ARCHITECTURE.md explains.
 # Add the MCP's own below them.
 [tool.importlinter]

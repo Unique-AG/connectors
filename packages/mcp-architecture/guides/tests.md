@@ -18,7 +18,8 @@
   auth header and each retry rule, against `httpx2.MockTransport`.
 - `uv run poe architecture` runs the checks of what a client sees against the server
   `offline_server()` in `tests/offline_server.py` builds: the descriptions, the input schemas,
-  the masked errors and the settings that keep their input out of an error. It runs outside
+  the four hints and the write-tools list, the masked errors and the settings that keep their
+  input out of an error. It runs outside
   pytest, for the reason [`CUSTOM_CHECKS.md`](../CUSTOM_CHECKS.md) gives. The `server` fixture
   builds the same server with `build_server`.
 - One of them compares every tool the server lists, its arguments, output, annotations and

@@ -9,7 +9,8 @@ from mcp_architecture.check import SNAPSHOT, check_service, main
 KEPT = {
     "mask": "True",
     "tool": (
-        "    @mcp.tool\n"
+        "    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False,\n"
+        "              idempotent_hint=True, open_world_hint=True))\n"
         "    def get_product(product_id: Annotated[str, Field(description='An id.')]) -> str:\n"
         '        """Read one product."""\n'
         "        return product_id\n"
@@ -20,6 +21,7 @@ OFFLINE_SERVER = (
     "from contextlib import asynccontextmanager\n"
     "from typing import Annotated\n\n"
     "from fastmcp import FastMCP\n"
+    "from mcp_types import ToolAnnotations\n"
     "from pydantic import Field\n\n\n"
     "@asynccontextmanager\n"
     "async def offline_server() -> AsyncGenerator[FastMCP]:\n"
@@ -125,7 +127,9 @@ async def test_a_tool_whose_input_combines_schemas_at_its_root_is_a_finding(
         "        return sku\n\n"
         "    schema = {'type': 'object', 'anyOf': [{'required': ['sku']}],\n"
         "              'properties': {'sku': {'type': 'string', 'description': 'A SKU.'}}}\n"
-        "    tool = Tool.from_function(find_product)\n"
+        "    hints = ToolAnnotations(read_only_hint=True, destructive_hint=False,\n"
+        "                            idempotent_hint=True, open_world_hint=True)\n"
+        "    tool = Tool.from_function(find_product, annotations=hints)\n"
         "    mcp.add_tool(tool.model_copy(update={'parameters': schema}))\n"
     )
     service = write_service(tmp_path, server={**KEPT, "tool": either_key})
@@ -133,6 +137,15 @@ async def test_a_tool_whose_input_combines_schemas_at_its_root_is_a_finding(
     assert await check_service(service, update=True) == [
         "Some clients reject these tools, make their input a plain object: ['find_product: anyOf']"
     ]
+
+
+async def test_a_write_tool_missing_from_the_list_is_a_finding_of_the_check(tmp_path: Path) -> None:
+    write = KEPT["tool"].replace("read_only_hint=True", "read_only_hint=False")
+    service = write_service(tmp_path, server={**KEPT, "tool": write})
+
+    [finding] = await check_service(service, update=True)
+
+    assert finding.endswith("['get_product']")
 
 
 async def test_settings_that_would_print_their_input_are_a_finding(tmp_path: Path) -> None:

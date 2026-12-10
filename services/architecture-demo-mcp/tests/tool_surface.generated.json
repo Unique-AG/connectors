@@ -8,6 +8,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -132,6 +134,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -263,6 +267,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -578,6 +584,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -650,6 +658,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -734,6 +744,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -849,6 +861,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -1346,6 +1360,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -1437,6 +1453,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -1521,6 +1539,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
@@ -1814,6 +1834,8 @@
       }
     },
     "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
       "openWorldHint": true,
       "readOnlyHint": true
     },
