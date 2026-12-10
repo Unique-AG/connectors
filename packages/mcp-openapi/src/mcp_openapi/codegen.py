@@ -373,7 +373,7 @@ def generate_response_models(
     assert not unknown, f"fields name models that are not generated: {sorted(unknown)}"
     # A response that copies a component is trimmed as the component is, unless `fields` names it.
     copied = {
-        _inline_model_name(operation_id): _ref_name(node)
+        _inline_model_name(operation_id): _component_name(node, spec)
         for operation_id, node in targets.items()
         if isinstance(node, Reference) and isinstance(sources.get(operation_id), Schema)
     }
@@ -529,13 +529,15 @@ def _fits(value: object, node: Reference | Schema, spec: OpenAPI, seen: frozense
         name = _ref_name(node)
         base = _resolved_base(node, spec)
         return name in seen or _fits(value, base, spec, seen | {name})
-    if value is None:
-        return node.nullable is True or node.type is None
+    if value is None and node.nullable is True:
+        return True
     branches = [*(node.anyOf or []), *(node.oneOf or [])]
     if branches and not any(_fits(value, branch, spec, seen) for branch in branches):
         return False
     if not all(_fits(value, part, spec, seen) for part in node.allOf or []):
         return False
+    if value is None:
+        return node.type is None
     expected = _DEFAULT_TYPES.get(node.type) if isinstance(node.type, DataType) else None
     if expected is None:
         return True
@@ -737,12 +739,7 @@ def _writable(node: Reference | Schema) -> Reference | Schema:
 
 
 def _writable_schema(node: Schema) -> Schema:
-    # A field written readOnly in an inline part is not required where `node` lists it.
-    read_only = {
-        key
-        for key, prop in _properties_in_place(node).items()
-        if isinstance(prop, Schema) and prop.readOnly
-    }
+    read_only = _read_only_in_place(node)
     properties = (
         None
         if node.properties is None
@@ -751,6 +748,18 @@ def _writable_schema(node: Schema) -> Schema:
     required = [key for key in node.required or [] if key not in read_only]
     writable = node.model_copy(update={"properties": properties, "required": required or None})
     return _with_children(writable, _writable)
+
+
+def _read_only_in_place(node: Schema) -> set[str]:
+    """The fields that `node` or one of its parts written in place declares readOnly, whatever
+    another declaration of the field says, so the order of anyOf alternatives does not matter."""
+    parts = [*(node.allOf or []), *(node.oneOf or []), *(node.anyOf or [])]
+    own = {
+        key
+        for key, prop in (node.properties or {}).items()
+        if isinstance(prop, Schema) and prop.readOnly
+    }
+    return own.union(*(_read_only_in_place(part) for part in parts if isinstance(part, Schema)))
 
 
 def _schema_reference(name: str) -> Reference:
@@ -857,6 +866,13 @@ def _response_schema(operation: OpenApiOperation, spec: OpenAPI) -> Reference | 
 
 def _ref_name(ref: Reference) -> str:
     return ref.ref.rsplit("/", 1)[-1]
+
+
+def _component_name(ref: Reference, spec: OpenAPI) -> str:
+    """The name of the component schema `ref` ends at, through components that are a `$ref`."""
+    schemas = (spec.components.schemas if spec.components else None) or {}
+    target = schemas.get(_ref_name(ref))
+    return _component_name(target, spec) if isinstance(target, Reference) else _ref_name(ref)
 
 
 def _pascal(operation_id: str) -> str:

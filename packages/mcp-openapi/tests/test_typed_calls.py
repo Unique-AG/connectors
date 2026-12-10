@@ -753,6 +753,14 @@ paths:
         - {name: either, in: query, schema: {anyOf: [{type: integer}, {type: string}], default: []}}
         - {name: states, in: query, schema: {type: array, items: {type: string}, default: [open]}}
         - {name: limit, in: query, schema: {anyOf: [{type: integer}, {type: string}], default: 5}}
+        - name: ids
+          in: query
+          style: pipeDelimited
+          explode: false
+          schema:
+            type: array
+            items: {anyOf: [{type: integer}, {type: string}]}
+            default: [null]
       responses:
         "200":
           description: ok
@@ -771,6 +779,8 @@ def test_a_default_whose_items_or_branches_do_not_fit_it_is_left_out_and_one_tha
     sent = sent_by("listCases", request, DEFAULTS_SPEC)
 
     assert sent.url.params.multi_items() == [("states", "open"), ("limit", "5")]
+    without_query = model(generated, "ListCasesRequest").model_validate({})
+    assert sent_by("listCases", without_query, DEFAULTS_SPEC).url.params.multi_items() == []
 
 
 def test_a_default_that_is_not_of_its_parameters_type_is_left_out(

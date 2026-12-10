@@ -2139,6 +2139,29 @@ paths:
 """
 
 
+@pytest.mark.parametrize("read_only_first", [True, False])
+def test_a_field_one_anyof_alternative_marks_read_only_is_not_required_whatever_the_order(
+    tmp_path: Path, read_only_first: bool
+) -> None:
+    writable = "- type: object\n                  properties: {id: {type: string}}\n"
+    read_only = (
+        "- type: object\n                  properties: {id: {type: string, readOnly: true}}\n"
+    )
+    first, second = (read_only, writable) if read_only_first else (writable, read_only)
+    spec = tmp_path / "spec.yml"
+    spec.write_text(
+        READ_ONLY_PART_SPEC.replace("allOf:", "anyOf:").replace(
+            "- type: object\n                  properties: {id: {type: string, readOnly: true}}\n",
+            f"{first}                {second}",
+        )
+    )
+    generate_request_models(spec_path=spec, operation_ids=["postThing"], output=tmp_path / "r.py")
+
+    for alternative in ["PostThingBody1", "PostThingBody2"]:
+        body = generated_model(tmp_path / "r.py", alternative)
+        assert body.model_validate({"name": "a"}).model_dump(exclude_none=True) == {"name": "a"}
+
+
 def test_a_required_field_an_inline_part_marks_read_only_is_left_out_of_a_request(
     tmp_path: Path,
 ) -> None:
@@ -2204,6 +2227,19 @@ def test_a_response_that_copies_a_component_is_trimmed_as_the_component_unless_f
 
     assert "GetShelterResponse" in models
     assert ("note" in models) is keeps_note
+
+
+def test_a_response_that_copies_a_component_through_an_alias_is_trimmed_as_the_component(
+    tmp_path: Path,
+) -> None:
+    aliased = COPIED_SHELTER_SPEC.replace(
+        '$ref: "#/components/schemas/Shelter"', '$ref: "#/components/schemas/Alias"'
+    ).replace("    Holder:\n", '    Alias: {$ref: "#/components/schemas/Shelter"}\n    Holder:\n')
+
+    models = models_for(tmp_path, aliased, ["getShelter", "getHolder"], {"Shelter": ("name",)})
+
+    assert "GetShelterResponse" in models
+    assert "note" not in models
 
 
 def test_a_deep_chain_of_inline_allof_parts_is_generated(tmp_path: Path) -> None:
