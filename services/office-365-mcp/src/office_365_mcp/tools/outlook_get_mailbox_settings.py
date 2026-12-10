@@ -38,7 +38,15 @@ from office_365_mcp.shared.seam import READ_ONLY, graph_client_for_caller
 
 TOOL_NAME = "outlook_get_mailbox_settings"
 
-PRESETS: tuple[str, ...] = ("outlook-mailbox", "outlook-automate", "outlook-rules")
+PRESETS: tuple[str, ...] = (
+    "outlook-mailbox",
+    "outlook-automate",
+    "outlook-rules",
+    "outlook-calendar-write",
+    "outlook-calendar-manage",
+    "outlook-calendar-delegate",
+    "outlook-calendar-rooms",
+)
 
 STEP_SETTINGS = "mailbox_settings"
 STEP_RULES = "mail_rules"

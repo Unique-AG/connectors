@@ -123,10 +123,10 @@ Each row links to the section of that preset. The count of tools does not includ
 | Preset | Use it to | Tools | Admin consent |
 | --- | --- | --- | --- |
 | [`outlook-calendar`](#outlook-calendar) | Read calendars, events, and free time. | 12 | No |
-| [`outlook-calendar-write`](#outlook-calendar-write) | Create, change, and cancel events. Answer invitations. | 16 | No |
-| [`outlook-calendar-manage`](#outlook-calendar-manage) | `outlook-calendar-write`, plus forward, delete, and share. | 21 | No |
-| [`outlook-calendar-delegate`](#outlook-calendar-delegate) | `outlook-calendar-write`, plus events on another calendar. | 17 | No |
-| [`outlook-calendar-rooms`](#outlook-calendar-rooms) | `outlook-calendar-write`, plus finding meeting rooms. | 17 | ⚠️ Yes |
+| [`outlook-calendar-write`](#outlook-calendar-write) | Create, change, and cancel events. Answer invitations. | 17 | No |
+| [`outlook-calendar-manage`](#outlook-calendar-manage) | `outlook-calendar-write`, plus forward, delete, and share. | 22 | No |
+| [`outlook-calendar-delegate`](#outlook-calendar-delegate) | `outlook-calendar-write`, plus events on another calendar. | 18 | No |
+| [`outlook-calendar-rooms`](#outlook-calendar-rooms) | `outlook-calendar-write`, plus finding meeting rooms. | 18 | ⚠️ Yes |
 | [`outlook-group-calendar`](#outlook-group-calendar) | Read the calendar of a team. | 2 | ⚠️ Yes |
 
 **Outlook contacts.** The default Contacts folder.
@@ -853,7 +853,7 @@ Calendars, events, availability, rooms, and sharing.
 
 ### `outlook-calendar-write`
 
-**16 tools** · Admin consent: **not required** · Builds on [`outlook-calendar`](#outlook-calendar)
+**17 tools** · Admin consent: **not required** · Builds on [`outlook-calendar`](#outlook-calendar)
 
 **You can**
 
@@ -862,6 +862,7 @@ Calendars, events, availability, rooms, and sharing.
 - Change an event that you organize, or add a Teams meeting to it.
 - Cancel an event that you organize.
 - Accept, decline, or tentatively accept an invitation.
+- Read the time zone of your mailbox, to create an event in it.
 
 **Tools added by this preset**
 
@@ -871,16 +872,17 @@ Calendars, events, availability, rooms, and sharing.
 | `outlook_update_event` | 🟠 Add | 🤝 The event has attendees, or the change sets a location | Changes one event that you organize: time, all-day or timed, location, body, attendees, and more. |
 | `outlook_cancel_event` | 🔴 Change | 🤝 The event has attendees | Cancels one event that you organize. Mails a cancellation to the attendees. |
 | `outlook_respond_to_invite` | 🟠 Add | 🤝 When it sends a response | Accepts, declines, or tentatively accepts an invitation that you received. |
+| `outlook_get_mailbox_settings` | 🟢 Read | — | Reads the inbox rules, the automatic reply, the category names, the time zone, and the working hours. |
 
 **What it needs**
 
-- **Graph permissions (5):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `User.Read`
+- **Graph permissions (6):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `MailboxSettings.Read`, `User.Read`
 - **Admin consent:** Not required.
 - **User approval:** Asks 🤝 in some cases for `outlook_create_event`, `outlook_update_event`, `outlook_cancel_event`, `outlook_respond_to_invite`.
 
 ### `outlook-calendar-manage`
 
-**21 tools** · Admin consent: **not required** · Builds on [`outlook-calendar-write`](#outlook-calendar-write)
+**22 tools** · Admin consent: **not required** · Builds on [`outlook-calendar-write`](#outlook-calendar-write)
 
 **You can**
 
@@ -904,13 +906,13 @@ Calendars, events, availability, rooms, and sharing.
 
 **What it needs**
 
-- **Graph permissions (5):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `User.Read`
+- **Graph permissions (6):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `MailboxSettings.Read`, `User.Read`
 - **Admin consent:** Not required.
 - **User approval:** Asks ✋ every time for `outlook_forward_event`, `outlook_delete_event`, `outlook_share_calendar`, `outlook_unshare_calendar`, `outlook_delete_calendar`. Asks 🤝 in some cases for `outlook_create_event`, `outlook_update_event`, `outlook_cancel_event`, `outlook_respond_to_invite`.
 
 ### `outlook-calendar-delegate`
 
-**17 tools** · Admin consent: **not required** · Builds on [`outlook-calendar-write`](#outlook-calendar-write)
+**18 tools** · Admin consent: **not required** · Builds on [`outlook-calendar-write`](#outlook-calendar-write)
 
 **You can**
 
@@ -925,13 +927,13 @@ Calendars, events, availability, rooms, and sharing.
 
 **What it needs**
 
-- **Graph permissions (6):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `Calendars.ReadWrite.Shared`, `User.Read`
+- **Graph permissions (7):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `Calendars.ReadWrite.Shared`, `MailboxSettings.Read`, `User.Read`
 - **Admin consent:** Not required.
 - **User approval:** Asks ✋ every time for `outlook_create_event_on_behalf`. Asks 🤝 in some cases for `outlook_create_event`, `outlook_update_event`, `outlook_cancel_event`, `outlook_respond_to_invite`.
 
 ### `outlook-calendar-rooms`
 
-**17 tools** · Admin consent: ⚠️ **required** · Builds on [`outlook-calendar-write`](#outlook-calendar-write)
+**18 tools** · Admin consent: ⚠️ **required** · Builds on [`outlook-calendar-write`](#outlook-calendar-write)
 
 **You can**
 
@@ -946,7 +948,7 @@ Calendars, events, availability, rooms, and sharing.
 
 **What it needs**
 
-- **Graph permissions (6):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `Place.Read.All`, `User.Read`
+- **Graph permissions (7):** `Calendars.Read`, `Calendars.Read.Shared`, `Calendars.ReadBasic`, `Calendars.ReadWrite`, `MailboxSettings.Read`, `Place.Read.All`, `User.Read`
 - **Admin consent:** ⚠️ Required for `Place.Read.All`. A tenant administrator must grant consent before any user signs in.
 - **User approval:** Asks 🤝 in some cases for `outlook_create_event`, `outlook_update_event`, `outlook_cancel_event`, `outlook_respond_to_invite`.
 
