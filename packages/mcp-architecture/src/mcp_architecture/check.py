@@ -12,6 +12,7 @@ from typing import cast
 from fastmcp import FastMCP
 
 from mcp_architecture.settings import settings_showing_input_in_errors
+from mcp_architecture.settings_surface import settings_surface_findings
 from mcp_architecture.tools import (
     ServerFactory,
     masks_error_details,
@@ -58,6 +59,7 @@ async def check_service(root: Path, *, update: bool = False) -> list[str]:
     shown = settings_showing_input_in_errors(package)
     if shown:
         findings.append(f"Build the model_config of these with mcp_configs.shared_config: {shown}")
+    findings.extend(settings_surface_findings(root, package, update=update))
     return findings
 
 

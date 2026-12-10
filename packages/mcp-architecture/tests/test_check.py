@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from mcp_architecture.check import SNAPSHOT, check_service, main
+from mcp_architecture.settings_surface import SNAPSHOT as SETTINGS_SNAPSHOT
 
 KEPT = {
     "mask": "True",
@@ -75,7 +76,8 @@ async def test_update_records_what_a_client_sees(tmp_path: Path) -> None:
 
 async def test_a_missing_snapshot_is_a_finding(tmp_path: Path) -> None:
     assert await check_service(write_service(tmp_path)) == [
-        f"{SNAPSHOT} is missing. Run `uv run poe surface`."
+        f"{SNAPSHOT} is missing. Run `uv run poe surface`.",
+        f"{SETTINGS_SNAPSHOT} is missing. Run `uv run poe surface`.",
     ]
 
 

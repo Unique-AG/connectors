@@ -24,7 +24,7 @@ Before you change a layer, read its guide in `packages/mcp-architecture/guides/`
 | `shared/`, a contract between layers or a helper | [`shared.md`](guides/shared.md) |
 | settings, elicitation, logging or metrics, or what a tool or context traces and logs | [`settings-and-telemetry.md`](guides/settings-and-telemetry.md) |
 | the Dockerfile, the chart or an env variable | [`deploy.md`](guides/deploy.md) |
-| tests or `tests/tool_surface.generated.json` | [`tests.md`](guides/tests.md) |
+| tests, `tests/tool_surface.generated.json` or `tests/settings_surface.generated.json` | [`tests.md`](guides/tests.md) |
 | `[tool.ruff]`, `[tool.basedpyright]` or `[tool.importlinter]` | [`configuration.md`](guides/configuration.md) |
 
 ## What the MCP owns and what it shares
@@ -106,6 +106,7 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
 | What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
+| The env variables of the settings, each with its type, whether it is required and its default (a secret only as present), match `tests/settings_surface.generated.json`. A new required, removed, renamed or retyped variable is a breaking change, and the failure says to update the chart values, `.env.example` and the deploy guide. | `uv run poe architecture` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
 
@@ -163,7 +164,7 @@ uv run poe fix            # ruff format and ruff check --fix
 uv run poe typecheck
 uv run poe imports
 uv run poe architecture
-uv run poe surface        # records what a client sees, when you meant the change
+uv run poe surface        # records what a client sees and the env variables, when you meant the change
 uv run poe test
 uv run poe codegen        # an OpenAPI upstream: regenerate from the spec, --refresh-spec to fetch it
 # serve on http://127.0.0.1:8000/mcp, after cp .env.example .env

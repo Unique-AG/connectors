@@ -24,5 +24,12 @@
 - One of them compares every tool the server lists, its arguments, output, annotations and
   tags, with `tests/tool_surface.generated.json`. A change to what a client sees is a diff of
   that file in review. Accept a change you meant with `uv run poe surface`.
+- `uv run poe architecture` also compares the env variables of every settings class with
+  `tests/settings_surface.generated.json`: each variable (prefix and aliases), type, whether it
+  is required and its default. A secret, a `SecretStr` or a secret-named default, is recorded as
+  `<secret>`, never by value. A new required variable, a removed or renamed one, a changed type
+  or a variable that became required is breaking: update `deploy/helm-charts`, `.env.example`
+  and `guides/deploy.md`'s checklist, then `uv run poe surface`. A new optional variable or a
+  changed default is not.
 - Tests import through the top level too. A tool a test defines is the exception: it imports
   from `mcp/dependencies.py`, as the MCP's own tools do.

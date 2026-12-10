@@ -86,7 +86,8 @@ you write, not even when you copy a stamped file as a starting point, and drop i
 scaffold file you rewrite from scratch: the stamp marks what the scaffold wrote, not what you
 did.
 
-It records the first `tests/tool_surface.generated.json`. Prefer a spec URL over a downloaded
+It records the first `tests/tool_surface.generated.json` and
+`tests/settings_surface.generated.json`. Prefer a spec URL over a downloaded
 file: it becomes `spec-source`, so `uv run poe codegen --refresh-spec` can fetch the
 vendor's next version. The scaffold runs once: every file it wrote is the service's own from
 here on, `mcp/server.py`, `mcp/http.py`, `mcp/middleware.py` and `telemetry/setup.py` included.
@@ -263,6 +264,8 @@ Replace the 404-only `upstream_transport` fixture in `tests/conftest.py` with th
 - If you changed `values.additional.schema.json`, run `scripts/render-values-schema.sh`.
 - Each tool you added or served changes the tool surface. Read the diff
   `uv run poe architecture` prints, then accept it with `uv run poe surface`.
+  A new or changed env variable changes `tests/settings_surface.generated.json` too, and a
+  breaking one also needs the chart values, `.env.example` and the deploy guide.
 - Run `uv run poe ci` in `services/<name>`: every check CI runs, in its order.
 - Add `services/<name>` to the `folders` of `connectors.code-workspace`, so VS Code and Cursor
   type-check it with its own config and `.venv`.

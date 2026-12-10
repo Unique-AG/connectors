@@ -1,0 +1,433 @@
+{
+  "mcp_configs.logging.LoggingSettings": {
+    "diagnostics_data_policy": {
+      "default": "conceal",
+      "required": false,
+      "type": "DiagnosticsDataPolicy",
+      "variables": [
+        "LOGS_DIAGNOSTICS_DATA_POLICY",
+        "DIAGNOSTICS_DATA_POLICY"
+      ]
+    },
+    "error_details_policy": {
+      "default": "redact",
+      "required": false,
+      "type": "ErrorDetailsPolicy",
+      "variables": [
+        "ERROR_DETAILS_POLICY"
+      ]
+    },
+    "library_log_levels": {
+      "default": {},
+      "required": false,
+      "type": "dict[str, LogLevel]",
+      "variables": [
+        "LIBRARY_LOG_LEVELS"
+      ]
+    },
+    "log_format": {
+      "default": "json",
+      "required": false,
+      "type": "LogFormat",
+      "variables": [
+        "LOG_FORMAT"
+      ]
+    },
+    "log_level": {
+      "default": "INFO",
+      "required": false,
+      "type": "LogLevel",
+      "variables": [
+        "LOG_LEVEL"
+      ]
+    },
+    "unsafe_library_log_levels": {
+      "default": {},
+      "required": false,
+      "type": "dict[str, LogLevel]",
+      "variables": [
+        "UNSAFE_LIBRARY_LOG_LEVELS"
+      ]
+    }
+  },
+  "mcp_configs.postgres.PostgresSettings": {
+    "host": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "DB_HOST"
+      ]
+    },
+    "max_overflow": {
+      "default": 10,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "DB_MAX_OVERFLOW"
+      ]
+    },
+    "name": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "DB_NAME"
+      ]
+    },
+    "password": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "DB_PASSWORD"
+      ]
+    },
+    "pool_size": {
+      "default": 5,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "DB_POOL_SIZE"
+      ]
+    },
+    "port": {
+      "default": 5432,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "DB_PORT"
+      ]
+    },
+    "ssl_mode": {
+      "default": null,
+      "required": false,
+      "type": "Literal['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify', 'verify-full'] | None",
+      "variables": [
+        "PG_DATABASE_SSL_MODE",
+        "DB_SSL_MODE"
+      ]
+    },
+    "ssl_root_cert": {
+      "default": null,
+      "required": false,
+      "type": "Path | None",
+      "variables": [
+        "DB_SSL_ROOT_CERT"
+      ]
+    },
+    "url": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "DB_URL",
+        "DATABASE_URL"
+      ]
+    },
+    "user": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "DB_USER"
+      ]
+    }
+  },
+  "mcp_configs.rate_limit.RateLimitSettings": {
+    "tool_calls_per_window": {
+      "default": 60,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW"
+      ]
+    },
+    "window_seconds": {
+      "default": 60,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "MCP_RATE_LIMIT_WINDOW_SECONDS"
+      ]
+    }
+  },
+  "mcp_configs.retry.RetrySettings": {
+    "max_attempts": {
+      "default": 5,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "UPSTREAM_RETRY_MAX_ATTEMPTS"
+      ]
+    },
+    "max_wait_seconds": {
+      "default": 30,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "UPSTREAM_RETRY_MAX_WAIT_SECONDS"
+      ]
+    },
+    "statuses": {
+      "default": [
+        429,
+        503
+      ],
+      "required": false,
+      "type": "frozenset[int]",
+      "variables": [
+        "UPSTREAM_RETRY_STATUSES"
+      ]
+    }
+  },
+  "mcp_configs.server.ServerSettings": {
+    "host": {
+      "default": "127.0.0.1",
+      "required": false,
+      "type": "str",
+      "variables": [
+        "HOST"
+      ]
+    },
+    "mcp_allowed_origins": {
+      "default": "<computed from other fields>",
+      "required": false,
+      "type": "list[AnyHttpUrl]",
+      "variables": [
+        "MCP_ALLOWED_ORIGINS"
+      ]
+    },
+    "mcp_base_url": {
+      "default": "<computed from other fields>",
+      "required": false,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "MCP_BASE_URL"
+      ]
+    },
+    "port": {
+      "default": 8000,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "PORT"
+      ]
+    }
+  },
+  "mcp_configs.zitadel.ZitadelSettings": {
+    "base_url": {
+      "default": null,
+      "required": true,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "ZITADEL_BASE_URL"
+      ]
+    },
+    "client_id": {
+      "default": null,
+      "required": true,
+      "type": "str",
+      "variables": [
+        "ZITADEL_CLIENT_ID"
+      ]
+    },
+    "client_secret": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "ZITADEL_CLIENT_SECRET"
+      ]
+    },
+    "jwt_signing_key": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "ZITADEL_JWT_SIGNING_KEY"
+      ]
+    },
+    "org_id": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "ZITADEL_ORG_ID"
+      ]
+    }
+  },
+  "polixis_mcp.main._RateLimitSettings": {
+    "tool_calls_per_window": {
+      "default": 20,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW"
+      ]
+    },
+    "window_seconds": {
+      "default": 60,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "MCP_RATE_LIMIT_WINDOW_SECONDS"
+      ]
+    }
+  },
+  "polixis_mcp.mcp.auth.settings.AuthSettings": {
+    "mode": {
+      "default": "zitadel",
+      "required": false,
+      "type": "AuthMode",
+      "variables": [
+        "MCP_AUTH_MODE"
+      ]
+    }
+  },
+  "polixis_mcp.upstream.cache.CacheSettings": {
+    "enabled": {
+      "default": true,
+      "required": false,
+      "type": "bool",
+      "variables": [
+        "UPSTREAM_CACHE_ENABLED"
+      ]
+    },
+    "key_prefix": {
+      "default": "v1",
+      "required": false,
+      "type": "str",
+      "variables": [
+        "UPSTREAM_CACHE_KEY_PREFIX"
+      ]
+    },
+    "max_megabytes": {
+      "default": 500,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "UPSTREAM_CACHE_MAX_MEGABYTES"
+      ]
+    },
+    "ttl_seconds": {
+      "default": 900,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "UPSTREAM_CACHE_TTL_SECONDS"
+      ]
+    },
+    "ttl_uncapped": {
+      "default": false,
+      "required": false,
+      "type": "bool",
+      "variables": [
+        "UPSTREAM_CACHE_TTL_UNCAPPED"
+      ]
+    }
+  },
+  "polixis_mcp.upstream.settings.UpstreamSettings": {
+    "api_key": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "UPSTREAM_API_KEY"
+      ]
+    },
+    "api_url": {
+      "default": "https://api-polixis.polixis.com/",
+      "required": false,
+      "type": "_HttpsUrl",
+      "variables": [
+        "UPSTREAM_API_URL"
+      ]
+    },
+    "cache": {
+      "default": {
+        "enabled": true,
+        "key_prefix": "v1",
+        "max_megabytes": 500,
+        "ttl_seconds": 900,
+        "ttl_uncapped": false
+      },
+      "required": false,
+      "type": "CacheSettings",
+      "variables": [
+        "UPSTREAM_CACHE"
+      ]
+    },
+    "client_id": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "UPSTREAM_CLIENT_ID"
+      ]
+    },
+    "client_secret": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "UPSTREAM_CLIENT_SECRET"
+      ]
+    },
+    "max_concurrent_requests": {
+      "default": 4,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "UPSTREAM_MAX_CONCURRENT_REQUESTS"
+      ]
+    },
+    "quota_cooldown_seconds": {
+      "default": 900,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "UPSTREAM_QUOTA_COOLDOWN_SECONDS"
+      ]
+    },
+    "retry": {
+      "default": {
+        "max_attempts": 5,
+        "max_wait_seconds": 30.0,
+        "statuses": [
+          429,
+          503
+        ]
+      },
+      "required": false,
+      "type": "RetrySettings",
+      "variables": [
+        "UPSTREAM_RETRY"
+      ]
+    },
+    "retry_enabled": {
+      "default": true,
+      "required": false,
+      "type": "bool",
+      "variables": [
+        "UPSTREAM_RETRY_ENABLED"
+      ]
+    },
+    "timeout_seconds": {
+      "default": 30,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "UPSTREAM_TIMEOUT_SECONDS"
+      ]
+    },
+    "token_url": {
+      "default": "https://auth.polixis.com/realms/plx-prod/protocol/openid-connect/token",
+      "required": false,
+      "type": "_HttpsUrl",
+      "variables": [
+        "UPSTREAM_TOKEN_URL"
+      ]
+    }
+  }
+}
