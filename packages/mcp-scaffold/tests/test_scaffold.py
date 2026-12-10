@@ -312,6 +312,16 @@ def test_a_spec_with_extension_keys_starts_from_its_first_json_operation(
     assert VendorSpec.load("spec.json", tmp_path).operation == "getForecast"
 
 
+def test_a_spec_with_unquoted_status_codes_starts_from_its_first_json_get(
+    tmp_path: Path,
+) -> None:
+    text = re.sub(r"'(\d{3})':", r"\1:", yaml.safe_dump(WEATHER_SPEC))
+    assert "      200:" in text
+    (tmp_path / "spec.yml").write_text(text)
+
+    assert VendorSpec.load("spec.yml", tmp_path).operation == "getForecast"
+
+
 def test_a_spec_vendored_from_another_mcp_loses_its_stamp(tmp_path: Path) -> None:
     stamp = "# mcp-scaffold-commit: 3f2a9c1e5b7d, timestamp: 2026-10-21T09:30:00+00:00\n"
     (tmp_path / "spec.yml").write_text(stamp + yaml.safe_dump(WEATHER_SPEC))

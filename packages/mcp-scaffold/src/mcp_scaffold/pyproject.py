@@ -25,7 +25,6 @@ def dependencies(options: Options, repo: Path) -> Dependencies:
         shared(repo, "mcp-configs"),
         shared(repo, "mcp-observability"),
         *([shared(repo, "mcp-openapi")] if uses_mcp_openapi else []),
-        *(pinned("service-openapi") if openapi else []),
         *(dependency for store in options.stores for dependency in pinned(f"service-{store}")),
         *(pinned("service-auth") if options.credentials else []),
         *([shared(repo, "mcp-auth")] if options.zitadel else []),

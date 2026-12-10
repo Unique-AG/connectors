@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import cast
 
-import yaml
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
@@ -73,7 +72,7 @@ def main() -> None:
     commit = _head_commit(parser, repo)
     try:
         spec = load_spec(options, repo)
-    except (OSError, ValueError, yaml.YAMLError) as error:
+    except (OSError, ValueError) as error:
         parser.error(f"cannot use the spec {options.spec}: {error}")
     undo = (
         "Undo the run from the repository root:\n"

@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 from typing import cast
 
 import httpx2
-import yaml
 from openapi_pydantic.v3.v3_0 import (
     DataType,
     OpenAPI,
@@ -21,7 +20,7 @@ from openapi_pydantic.v3.v3_0 import (
 )
 from openapi_pydantic.v3.v3_0 import Operation as OpenApiOperation
 
-from mcp_openapi.openapi import mcp_name
+from mcp_openapi.openapi import load_spec, mcp_name
 
 # A schema with additionalProperties gets its own `model_config`, which datamodel-codegen does
 # not annotate, while the base model declares it a ClassVar.
@@ -112,19 +111,21 @@ def _read_spec(spec_path: Path | None, spec_url: str | None, client: httpx2.Clie
 
 def _load_spec(
     spec_path: Path | None, spec_url: str | None, client: httpx2.Client | None
-) -> dict[str, object]:
+) -> OpenAPI:
     try:
-        raw = cast(object, yaml.safe_load(_read_spec(spec_path, spec_url, client)))
-    except yaml.YAMLError as exc:
-        raise ValueError(f"the spec is not valid YAML or JSON: {exc}") from exc
-    spec = cast(dict[str, object], raw) if isinstance(raw, dict) else {}
+        return _openapi_3_0(load_spec(_read_spec(spec_path, spec_url, client)))
+    except ValueError as exc:
+        raise ValueError(f"{spec_path or spec_url}: {exc}") from exc
+
+
+def _openapi_3_0(spec: dict[str, object]) -> OpenAPI:
     # potentially extendable with an extra import of 3.1 specs
     version = str(spec.get("openapi", ""))
     if not version.startswith("3.0"):
         raise ValueError(
             f"only OpenAPI 3.0 specs are supported, got {version or 'no openapi field'}"
         )
-    return spec
+    return OpenAPI.model_validate(spec)
 
 
 def generate_response_models(
@@ -147,7 +148,7 @@ def generate_response_models(
 
     The spec is read from `spec_path` or fetched from `spec_url`, with `client` if given.
     """
-    spec = OpenAPI.model_validate(_load_spec(spec_path, spec_url, client))
+    spec = _load_spec(spec_path, spec_url, client)
     declared = (spec.components.schemas if spec.components else None) or {}
     operations = _selected_operations(spec, operation_ids)
     inline = _inline_models(operations, spec)
@@ -190,7 +191,7 @@ def generate_request_models(
     such as one with a body that is not JSON, gets no model: it is returned with the reason, and
     only `call_untyped` calls it.
     """
-    spec = OpenAPI.model_validate(_load_spec(spec_path, spec_url, client))
+    spec = _load_spec(spec_path, spec_url, client)
     # Renamed before the request models join them, so a component named like one of those, such
     # as `CreateOrderRequest` for `createOrder`, does not take its place.
     inputs = {
@@ -649,7 +650,7 @@ def generate_operations(
 
     `operation_module` is where `Operation` is imported from.
     """
-    spec = OpenAPI.model_validate(_load_spec(spec_path, spec_url, client))
+    spec = _load_spec(spec_path, spec_url, client)
     operations = _selected_operations(spec, operation_ids)
     responses = {
         operation_id: _response_model(operation_id, operation, spec)

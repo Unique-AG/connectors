@@ -938,6 +938,7 @@ dependencies = [
     { name = "jsonschema-path" },
     { name = "mcp-types" },
     { name = "pydantic" },
+    { name = "pyyaml" },
     { name = "tenacity" },
 ]
 
@@ -950,7 +951,7 @@ requires-dist = [
     { name = "mcp-types", specifier = ">=2.3,<3" },
     { name = "openapi-pydantic", marker = "extra == 'codegen'", specifier = ">=0.6,<1" },
     { name = "pydantic", specifier = ">=2.14,<3" },
-    { name = "pyyaml", marker = "extra == 'codegen'", specifier = ">=6,<7" },
+    { name = "pyyaml", specifier = ">=6,<7" },
     { name = "ruff", marker = "extra == 'codegen'", specifier = ">=0.17,<1" },
     { name = "tenacity", specifier = ">=9.1,<10" },
 ]
@@ -1008,9 +1009,6 @@ service-dev = [
     { name = "pytest-asyncio" },
     { name = "ruff" },
 ]
-service-openapi = [
-    { name = "pyyaml" },
-]
 service-postgres = [
     { name = "alembic" },
     { name = "asyncpg" },
@@ -1064,7 +1062,6 @@ service-dev = [
     { name = "pytest-asyncio", specifier = "==1.5.0" },
     { name = "ruff", specifier = "==0.17.6" },
 ]
-service-openapi = [{ name = "pyyaml", specifier = "==6.0.4" }]
 service-postgres = [
     { name = "alembic", specifier = "==1.20.1" },
     { name = "asyncpg", specifier = "==0.32.0" },

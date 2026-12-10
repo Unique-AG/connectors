@@ -12,7 +12,6 @@ from typing import cast
 import httpx2
 import pytest
 import tenacity
-import yaml
 from fastmcp import FastMCP
 from fastmcp.server.providers.openapi import MCPType
 from fastmcp.tools import Tool
@@ -22,9 +21,10 @@ from mcp_openapi.cli import main
 from mcp_openapi.codegen import generate_operations, generate_response_models
 from mcp_openapi.headers import only_headers
 from mcp_openapi.lock import LockConfig, RequestLock
-from mcp_openapi.openapi import mcp_name, route_map, set_tool_hints
+from mcp_openapi.openapi import load_spec, mcp_name, route_map, set_tool_hints
 from mcp_openapi.retry import RetryAfterPolicy, RetryPolicy
 from mcp_openapi.upstream import LockTimeoutError, Operation, OperationClient, UpstreamError
+from mcp_openapi.vendoring import refresh_spec
 
 
 class Row(BaseModel):
@@ -105,10 +105,6 @@ components:
         secret: {type: string}
         qty: {type: integer, minimum: 0, maximum: 10}
 """
-
-
-def load_spec(text: str) -> dict[str, object]:
-    return cast(dict[str, object], yaml.safe_load(text))
 
 
 POST_THING_FIELDS = "                properties: {ok: {type: boolean}, other: {type: string}}\n"
@@ -763,10 +759,14 @@ def test_exactly_one_spec_source_is_required(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("content", "message"),
     [
-        ('swagger: "2.0"\n', "got no openapi field"),
-        ("<html>not a spec</html>", "got no openapi field"),
+        (
+            'swagger: "2.0"\n',
+            "spec.yml: only OpenAPI 3.0 specs are supported, got no openapi field",
+        ),
+        ("<html>not a spec</html>", "spec.yml: the spec is not a mapping but plain text: '<html>"),
         ("key: value: other\n", "not valid YAML or JSON"),
         ("openapi: 3.1.0\n", "got 3.1.0"),
+        ("openapi: 3.0.3\npaths: {}\n", r"spec.yml: \d+ validation errors? for OpenAPI"),
     ],
 )
 def test_a_spec_the_generator_cannot_use_is_rejected(
@@ -776,6 +776,122 @@ def test_a_spec_the_generator_cannot_use_is_rejected(
     spec.write_text(content)
     with pytest.raises(ValueError, match=message):
         generate(tmp_path, spec_path=spec)
+
+
+# Status codes and a discriminator mapping written as unquoted YAML integers.
+INTEGER_KEYS_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /pets/{id}:
+    get:
+      operationId: getPet
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        200:
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Pet"}
+        404:
+          description: missing
+components:
+  schemas:
+    Pet:
+      type: object
+      properties:
+        kind: {type: integer}
+        name: {type: string}
+      discriminator:
+        propertyName: kind
+        mapping:
+          1: "#/components/schemas/Pet"
+"""
+
+
+def test_a_spec_with_integer_keys_generates_models(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(INTEGER_KEYS_SPEC)
+    output = tmp_path / "models.py"
+    generate_response_models(spec_path=spec, operation_ids=["getPet"], output=output)
+    assert "class Pet(BaseModel)" in output.read_text()
+
+
+def test_a_spec_with_integer_keys_types_an_operation_with_its_200_response(
+    tmp_path: Path,
+) -> None:
+    operations = operations_for(tmp_path, ["getPet"], INTEGER_KEYS_SPEC)
+    assert 'GET_PET = Operation[Pet]("getPet", TypeAdapter(Pet))' in operations
+
+
+def test_load_spec_keeps_every_key_as_written_and_leaves_values() -> None:
+    spec = load_spec("""
+responses:
+  200: {description: ok}
+  default: {description: error}
+mapping: {01: a, 010: b, 0x1F: c, 1:30: d}
+properties: {no: {type: string}, ~: {type: string}, 1.50: {type: number}}
+example: {2024-01-01: 1.5}
+enum: [200, true, null]
+""")
+    assert spec == {
+        "responses": {"200": {"description": "ok"}, "default": {"description": "error"}},
+        "mapping": {"01": "a", "010": "b", "0x1F": "c", "1:30": "d"},
+        "properties": {
+            "no": {"type": "string"},
+            "~": {"type": "string"},
+            "1.50": {"type": "number"},
+        },
+        "example": {"2024-01-01": 1.5},
+        "enum": [200, True, None],
+    }
+
+
+def test_load_spec_lets_a_mapping_override_the_keys_it_merges() -> None:
+    spec = load_spec("base: &base {x: 1, y: 2}\nmerged: {<<: *base, y: 3}\n")
+    assert spec["merged"] == {"x": 1, "y": 3}
+
+
+def test_load_spec_merges_an_anchor_that_itself_overrides_a_merge() -> None:
+    spec = load_spec("""
+base: &base {description: base, type: object}
+paths:
+  /things:
+    inner: &inner {<<: *base, description: inner}
+schemas:
+  outer: {<<: *inner}
+""")
+    assert spec["schemas"] == {"outer": {"description": "inner", "type": "object"}}
+
+
+def test_the_client_calls_a_spec_with_integer_keys() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, json={"name": "Rex"})),
+    )
+    client = OperationClient(load_spec(INTEGER_KEYS_SPEC), http)
+    pet = asyncio.run(client.call_untyped(Operation("getPet", OBJECT), id="p1"))
+    assert pet == {"name": "Rex"}
+
+
+@pytest.mark.parametrize(
+    ("spec_text", "message"),
+    [
+        ("", "the spec is empty"),
+        ("- openapi", "the spec is not a mapping but list"),
+        ("responses:\n  200: a\n  '200': b\n", r"the key '200' repeats\n.*line 3, column 3"),
+        ("? [a]\n: b\n", "a mapping key is not text"),
+        (
+            "a: &a {k: 1}\nb: &b {k: 2}\nc:\n  <<: *a\n  <<: *b\n",
+            r"the merge key '<<' repeats\n.*line 5, column 3",
+        ),
+        ("key: value: other\n", "not valid YAML or JSON"),
+    ],
+)
+def test_load_spec_rejects_text_that_is_not_a_spec(spec_text: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        load_spec(spec_text)
 
 
 def test_an_operation_missing_from_the_spec_is_named(tmp_path: Path) -> None:
@@ -1230,9 +1346,9 @@ def test_mcp_name_is_snake_case_for_camel_and_kebab_case_ids(
     assert mcp_name(operation_id, remove_prefix=remove_prefix) == expected
 
 
-def served_tools(exposed: dict[str, MCPType]) -> dict[str, Tool]:
+def served_tools(exposed: dict[str, MCPType], spec: str = SPEC) -> dict[str, Tool]:
     mcp = FastMCP.from_openapi(
-        openapi_spec=load_spec(SPEC),
+        openapi_spec=load_spec(spec),
         client=httpx2.AsyncClient(base_url="https://upstream.example"),
         route_map_fn=route_map(exposed),
         mcp_component_fn=set_tool_hints,
@@ -1255,6 +1371,15 @@ def test_generated_tools_are_open_world_and_read_only_only_for_get() -> None:
         if tool.annotations
     }
     assert hints == {"getThings": (True, True), "postThing": (False, True)}
+
+
+def test_fastmcp_serves_a_spec_with_integer_keys_with_its_200_response() -> None:
+    tool = served_tools({"getPet": MCPType.TOOL}, INTEGER_KEYS_SPEC)["getPet"]
+    assert tool.output_schema is not None
+    assert tool.output_schema["properties"] == {
+        "kind": {"type": "integer"},
+        "name": {"type": "string"},
+    }
 
 
 SHAPES_SPEC = """
@@ -1587,6 +1712,51 @@ def test_cli_refresh_spec_vendors_a_json_source_as_yaml_and_regenerates(
     assert not (tmp_path / "spec.yml").read_text().startswith("{")
     assert capsys.readouterr().out == "operationIds changed:\n- postThing\n"
     assert "GET_THINGS" in (tmp_path / "out/operations.py").read_text()
+
+
+def test_refresh_spec_rejects_a_source_that_is_not_a_spec_and_keeps_the_vendored_one(
+    tmp_path: Path,
+) -> None:
+    vendored = tmp_path / "spec.yml"
+    vendored.write_text(SPEC)
+    source = tmp_path / "v2.yml"
+    source.write_text("paths:\n  /a: {}\n  /a: {}\n")
+
+    with pytest.raises(ValueError, match=r"v2\.yml: the key '/a' repeats"):
+        refresh_spec(spec=vendored, source=source)
+
+    assert vendored.read_text() == SPEC
+
+
+@pytest.mark.parametrize(
+    ("source_text", "message"),
+    [
+        ('{"paths": {"/a": {}, "/a": {}}}', r"v2\.json: the key '/a' repeats"),
+        ("{openapi: 3.0.0}", r"v2\.json: the spec is not valid JSON"),
+    ],
+)
+def test_refresh_spec_rejects_a_json_source_that_is_not_a_spec_and_keeps_the_vendored_one(
+    tmp_path: Path, source_text: str, message: str
+) -> None:
+    vendored = tmp_path / "spec.yml"
+    vendored.write_text(SPEC)
+    source = tmp_path / "v2.json"
+    source.write_text(source_text)
+
+    with pytest.raises(ValueError, match=message):
+        refresh_spec(spec=vendored, source=source)
+
+    assert vendored.read_text() == SPEC
+
+
+def test_refresh_spec_repairs_an_empty_vendored_spec(tmp_path: Path) -> None:
+    vendored = tmp_path / "spec.yml"
+    vendored.write_text("")
+    source = tmp_path / "v2.yml"
+    source.write_text(SPEC)
+
+    assert "+ getThings" in refresh_spec(spec=vendored, source=source)
+    assert vendored.read_text() == SPEC
 
 
 def test_cli_refresh_spec_needs_a_spec_source(
