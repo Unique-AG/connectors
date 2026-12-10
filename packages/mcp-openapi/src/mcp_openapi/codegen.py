@@ -549,7 +549,8 @@ def _fits(value: object, node: Reference | Schema, spec: OpenAPI, seen: frozense
     every allOf part and one of the anyOf or oneOf branches, `$ref`s followed."""
     if isinstance(node, Reference):
         name = _ref_name(node)
-        base = _resolved_base(node, spec)
+        # As the request model types it, a whole number as an integer.
+        base = _whole_numbers(_resolved_base(node, spec))
         return name in seen or _fits(value, base, spec, seen | {name})
     if value is None and node.nullable is True:
         return True

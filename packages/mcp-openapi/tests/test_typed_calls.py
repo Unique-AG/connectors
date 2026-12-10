@@ -811,12 +811,18 @@ paths:
         - name: ids
           in: query
           schema: {type: array, items: {type: number, multipleOf: 1}, default: [1.5]}
+        - name: refs
+          in: query
+          schema: {type: array, items: {$ref: "#/components/schemas/Whole"}, default: [1.5]}
       responses:
         "200":
           description: ok
           content:
             application/json:
               schema: {type: object}
+components:
+  schemas:
+    Whole: {type: number, multipleOf: 1}
 """
 
 
