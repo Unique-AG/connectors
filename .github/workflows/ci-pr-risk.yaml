@@ -1,0 +1,65 @@
+# Keeps one comment on each pull request that says what to read and what is risky, and one
+# `risk:high`, `risk:medium` or `risk:low` label. .github/scripts/pr-risk computes both from the
+# diff alone.
+#
+# Fork safety. This workflow runs on `pull_request_target`, so its token can write to the pull
+# request even when a fork opened it. That is only safe because nothing from the pull request is
+# ever executed or installed:
+#   - the checkout is the default branch, so the script, its tiers and its lock file are ours;
+#   - the pull request's commits are only fetched, never checked out, and are read as text with
+#     `git diff` and `git show`, with external diff drivers and textconv off;
+#   - the pull request's title, branch name and description are not read, so there is nothing to
+#     inject, and the values the steps use are numbers, SHAs and the repository name, passed as
+#     environment variables, never interpolated into a script;
+#   - no secret but the workflow's own short-lived token exists here.
+# A pull request that edits the script is analysed by the script on the default branch, so a change
+# to it takes effect once it merges.
+name: "[CI] PR risk"
+
+on:
+  # No `branches` filter. Stacked pull requests target their parent branch, not `main`.
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: ci-pr-risk-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  comment:
+    name: Comment and label the risk
+    permissions:
+      contents: read # to check out the script from the default branch
+      pull-requests: write # to keep the comment and the risk label of the pull request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Check out the default branch, not the pull request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Fetch the commits of the pull request without checking them out
+        run: |
+          gh auth setup-git
+          git fetch --no-tags --filter=blob:none origin "$BASE_SHA" "$HEAD_SHA" "refs/pull/$PR_NUMBER/head"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.33"
+          enable-cache: false
+
+      - name: Comment and label
+        run: >-
+          uv run --locked --no-dev --project .github/scripts/pr-risk
+          pr-risk --base "$BASE_SHA" --head "$HEAD_SHA" --repo "$REPOSITORY" --pr "$PR_NUMBER"
