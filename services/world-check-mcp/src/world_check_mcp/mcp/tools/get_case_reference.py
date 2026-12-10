@@ -15,7 +15,7 @@ from world_check_mcp.upstream import Upstream
     description="Translate an external caseId into the internal caseSystemId the other tools use.",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("case_id")
+@trace_arguments(identifying=("case_id",))
 async def get_case_reference(
     case_id: ExternalCaseId, upstream: Upstream = Depends(get_upstream)
 ) -> contexts.CaseReferenceDetails:

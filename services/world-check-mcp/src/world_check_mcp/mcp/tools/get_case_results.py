@@ -38,7 +38,7 @@ Expression = Annotated[
     ),
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("case", "limit", "page_reference")
+@trace_arguments("limit", "page_reference", identifying=("case",))
 async def get_case_results(
     case: CaseArgument,
     limit: PageSize = 50,
