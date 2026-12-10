@@ -12,6 +12,7 @@ on:
       - "packages/mcp-architecture/**"
       - "packages/mcp-auth/**"
       - "packages/mcp-configs/**"
+      - "packages/mcp-drift-report/**"
       - "packages/mcp-elicitation/**"
       - "packages/mcp-observability/**"
       - "packages/mcp-openapi/**"
@@ -51,6 +52,7 @@ jobs:
     outputs:
       packages: ${{ steps.build-matrix.outputs.packages }}
       mcp-architecture-changed: ${{ steps.filter.outputs.mcp_architecture }}
+      mcp-drift-report-changed: ${{ steps.filter.outputs.mcp_drift_report }}
       mcp-auth-changed: ${{ steps.filter.outputs.mcp_auth }}
       mcp-openapi-changed: ${{ steps.filter.outputs.mcp_openapi }}
       mcp-configs-changed: ${{ steps.filter.outputs.mcp_configs }}
@@ -72,6 +74,10 @@ jobs:
             services:
               - 'services/**'
             mcp_architecture:
+              - 'packages/mcp-architecture/**'
+            # mcp-drift-report imports mcp-architecture's budget.
+            mcp_drift_report:
+              - 'packages/mcp-drift-report/**'
               - 'packages/mcp-architecture/**'
             # mcp-auth depends on mcp-configs, so a change to either runs its tests.
             mcp_auth:
@@ -306,6 +312,47 @@ jobs:
     defaults:
       run:
         working-directory: packages/mcp-architecture
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.33"
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Sync dependencies
+        run: uv sync --locked
+
+      - name: Check formatting
+        run: uv run ruff format --check .
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Typecheck
+        run: uv run basedpyright
+
+      - name: Run tests
+        run: uv run pytest
+
+  test-mcp-drift-report:
+    name: Test mcp-drift-report
+    needs: detect-changes
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      needs.detect-changes.outputs.mcp-drift-report-changed == 'true' ||
+      needs.detect-changes.outputs.workflow-changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: packages/mcp-drift-report
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

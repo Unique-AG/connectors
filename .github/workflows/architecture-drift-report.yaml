@@ -1,0 +1,62 @@
+name: "[Architecture] Drift report"
+
+on:
+  schedule:
+    - cron: "30 5 * * *" # every morning at 05:30 UTC, after the nightly dependency run
+  workflow_dispatch:
+
+permissions:
+  contents: read # to read the repository
+
+concurrency:
+  group: architecture-drift-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: Report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # to read the repository
+      pull-requests: read # to list the pull requests merged in the last day
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the scaffold lag counts commits since each stamped commit
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.33"
+
+      - name: Restore the previous numbers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drift/snapshot.json
+          key: drift-snapshot-${{ github.run_id }}
+          restore-keys: drift-snapshot-
+
+      - name: Measure and compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SNAPSHOT: ${{ runner.temp }}/drift/snapshot.json
+          REPORT: ${{ runner.temp }}/drift/report.md
+        run: |
+          uv run --locked --project packages/mcp-drift-report drift-report \
+            --previous "$SNAPSHOT" --snapshot "$SNAPSHOT" --report "$REPORT"
+
+      # The only step that knows where the report goes. A Slack message or an issue is another step
+      # that reads the same report.md.
+      - name: Write the job summary
+        env:
+          REPORT: ${{ runner.temp }}/drift/report.md
+        run: cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the numbers for tomorrow
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/drift/snapshot.json
+          key: drift-snapshot-${{ github.run_id }}
