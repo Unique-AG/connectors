@@ -1,7 +1,8 @@
 """The surface of an MCP, everything a client reads, and the snapshot that versions it.
 
-`tests/surface.generated.json` holds the tools, the server instructions, the resources, the
-resource templates and the prompts the server lists, and the `surface-version` it was recorded at.
+`tests/tool_surface.generated.json` holds the tools the server lists, and
+`tests/server_surface.generated.json` its instructions, resources, resource templates and prompts
+and the `surface-version` it was recorded at. The two together are the versioned surface.
 """
 
 import difflib
@@ -27,7 +28,8 @@ from mcp_architecture.surface_version import (
 )
 from mcp_architecture.tools import tool_surface
 
-SNAPSHOT = Path("tests") / "surface.generated.json"
+TOOLS_SNAPSHOT = Path("tests") / "tool_surface.generated.json"
+SERVER_SNAPSHOT = Path("tests") / "server_surface.generated.json"
 VERSION_KEY = "surface-version"
 _HASHED_SCHEME = "skill://"
 
@@ -54,7 +56,7 @@ async def served_surface(server: FastMCP, version: str) -> Json:
     }
 
 
-def render(surface: Json) -> str:
+def render(surface: JsonValue) -> str:
     return json.dumps(surface, indent=2, sort_keys=True) + "\n"
 
 
@@ -65,47 +67,69 @@ def declared_version(pyproject: dict[str, dict[str, object]]) -> str | None:
     return value if isinstance(value, str) else None
 
 
-def snapshot_findings(snapshot: Path, surface: Json, *, update: bool) -> list[str]:
-    """The findings of comparing the served `surface` with the `snapshot`, or of recording it.
+def snapshot_findings(root: Path, surface: Json, *, update: bool) -> list[str]:
+    """The findings of comparing the served `surface` with the snapshots in `root`, or of
+    recording them.
 
     Recording is refused until `surface-version` carries the change, which is what keeps a changed
     description from merging unnoticed.
     """
-    recorded = _read(snapshot)
+    recorded = _read(root)
     changes = classify(recorded, surface) if recorded else []
     version = parse_version(surface[VERSION_KEY])
     if version is None:
         return [_invalid_version(surface[VERSION_KEY])]
     refusal = _version_finding(recorded, version, changes) if recorded else None
+    served = _files(surface)
     if update:
         if refusal:
             return [f"Not recorded. {refusal}"]
-        snapshot.write_text(render(surface))
+        for name, text in served.items():
+            (root / name).write_text(text)
         return []
-    if not snapshot.is_file():
-        return [f"{SNAPSHOT} is missing. Run `uv run poe surface`."]
-    if recorded is not None and render(recorded) == render(surface):
+    missing = [str(name) for name in served if not (root / name).is_file()]
+    if missing:
+        return [f"{', '.join(missing)} missing. Run `uv run poe surface`."]
+    kept = {name: (root / name).read_text() for name in served}
+    if kept == served:
         return []
-    return [_mismatch(snapshot, surface, recorded, changes, refusal)]
+    return [_mismatch(kept, served, recorded, changes, refusal)]
+
+
+def _files(surface: Json) -> dict[Path, str]:
+    """The surface as the two files that hold it: the tools in a list of their own, as they were
+    before the rest was recorded, and everything else with the version."""
+    rest = {key: value for key, value in surface.items() if key != "tools"}
+    return {
+        TOOLS_SNAPSHOT: render(surface["tools"]),
+        SERVER_SNAPSHOT: render(rest),
+    }
 
 
 def _mismatch(
-    snapshot: Path, surface: Json, recorded: Json | None, changes: list[Change], refusal: str | None
+    kept: dict[Path, str],
+    served: dict[Path, str],
+    recorded: Json | None,
+    changes: list[Change],
+    refusal: str | None,
 ) -> str:
-    kept = snapshot.read_text()
     diff = "".join(
-        difflib.unified_diff(
-            kept.splitlines(keepends=True),
-            render(surface).splitlines(keepends=True),
-            fromfile=str(SNAPSHOT),
+        line
+        for name, text in served.items()
+        if kept[name] != text
+        for line in difflib.unified_diff(
+            kept[name].splitlines(keepends=True),
+            text.splitlines(keepends=True),
+            fromfile=str(name),
             tofile="served",
         )
     )
+    names = " and ".join(str(name) for name in served)
     if recorded is None:
-        return f"{SNAPSHOT} is not a surface snapshot. Run `uv run poe surface`.\n{diff}"
+        return f"{names} are not a surface snapshot. Run `uv run poe surface`.\n{diff}"
     action = refusal or "If you meant the change, run `uv run poe surface` and commit it."
     listed = f"{describe(changes)}\n" if changes else ""
-    return f"What a client sees no longer matches {SNAPSHOT}. {action}\n{listed}{diff}"
+    return f"What a client sees no longer matches {names}. {action}\n{listed}{diff}"
 
 
 def _version_finding(recorded: Json, declared: Version, changes: list[Change]) -> str | None:
@@ -139,16 +163,19 @@ def _invalid_version(value: JsonValue) -> str:
     )
 
 
-def _read(snapshot: Path) -> Json | None:
-    """The recorded surface, or None when there is none or it is not in this format."""
-    if not snapshot.is_file():
+def _read(root: Path) -> Json | None:
+    """The recorded surface, or None when either file is missing or not in this format."""
+    tools_file = root / TOOLS_SNAPSHOT
+    server_file = root / SERVER_SNAPSHOT
+    if not (tools_file.is_file() and server_file.is_file()):
         return None
     try:
-        recorded = cast(JsonValue, json.loads(snapshot.read_text()))
+        tools = cast(JsonValue, json.loads(tools_file.read_text()))
+        server = cast(JsonValue, json.loads(server_file.read_text()))
     except json.JSONDecodeError:
         return None
-    if isinstance(recorded, dict) and VERSION_KEY in recorded:
-        return recorded
+    if isinstance(tools, list) and isinstance(server, dict) and VERSION_KEY in server:
+        return {**server, "tools": tools}
     return None
 
 

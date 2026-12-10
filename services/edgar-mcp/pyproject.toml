@@ -59,7 +59,7 @@ fix = ["format", "lint-fix", "format"]
 typecheck = "basedpyright"
 imports = "lint-imports"
 architecture = { script = "mcp_architecture.check:main" }
-surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/surface.generated.json" }
+surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/tool_surface.generated.json and tests/server_surface.generated.json" }
 test = "pytest"
 eval-tools = { cmd = "python -m evals tools", help = "call each use case's tools against the server on :8000 and check the results; no model" }
 eval-agent = { cmd = "python -m evals agent", help = "ask each use case to Cursor's headless agent connected to the server on :8000, graded in code" }

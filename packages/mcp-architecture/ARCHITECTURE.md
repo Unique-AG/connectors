@@ -24,7 +24,7 @@ Before you change a layer, read its guide in `packages/mcp-architecture/guides/`
 | `shared/`, a contract between layers or a helper | [`shared.md`](guides/shared.md) |
 | settings, elicitation, logging or metrics, or what a tool or context traces and logs | [`settings-and-telemetry.md`](guides/settings-and-telemetry.md) |
 | the Dockerfile, the chart or an env variable | [`deploy.md`](guides/deploy.md) |
-| tests or `tests/surface.generated.json` | [`tests.md`](guides/tests.md) |
+| tests or `tests/tool_surface.generated.json` | [`tests.md`](guides/tests.md) |
 | `[tool.ruff]`, `[tool.basedpyright]` or `[tool.importlinter]` | [`configuration.md`](guides/configuration.md) |
 
 ## What the MCP owns and what it shares
@@ -105,7 +105,7 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | Every tool's input schema is a plain object, with no `anyOf`, `oneOf`, `allOf` or `not` at its root, which some clients reject. | `uv run poe architecture` |
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
-| What a client reads, every tool, the server instructions, every resource and prompt, matches `tests/surface.generated.json`, and a change to it raises `surface-version`. | `uv run poe architecture`, `uv run poe surface` |
+| What a client reads, every tool, the server instructions, every resource and prompt, matches `tests/tool_surface.generated.json` and `tests/server_surface.generated.json`, and a change to it raises `surface-version`. | `uv run poe architecture`, `uv run poe surface` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
 
@@ -174,8 +174,11 @@ uv run <name>
 
 An agent reads a tool description as an API contract, so the surface has a version of its own:
 `surface-version` (semver) under `[tool.mcp-architecture]` in the MCP's `pyproject.toml`, which
-every MCP starts at `1.0.0`. `tests/surface.generated.json` records what a client reads and the
-version it was recorded at.
+every MCP starts at `1.0.0`. two snapshots record what a client reads and the version it was
+recorded at: `tests/tool_surface.generated.json`, the tools, as it always was, and
+`tests/server_surface.generated.json`, the server instructions, resources, resource templates,
+prompts, the hash of each served skill's text, and `surface-version`. The surface that is versioned
+and compared is both together.
 
 To change the surface: change the code, read the level `uv run poe architecture` names, raise
 `surface-version` to the version it gives, then run `uv run poe surface`. `surface` refuses to

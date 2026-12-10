@@ -1,0 +1,7 @@
+{
+  "instructions": "Looks up organizations and people in Polixis corporate data: search, profiles with sanctions and PEP flags, related parties, ultimate beneficial owners and top-down ownership, linked companies, sanctions exposure, the path between two parties, the flagged parties near one and court decisions. Start with `search_entities` when you have a name or identifier: every other tool takes a match's `pid`. When the user gives a pid from their own records, call `resolve_permanent_id` first and use the pid it returns. Results come ranked so the first page usually answers the question: a tool whose result has a `next_cursor` holds more, which you fetch by passing it back alone as `cursor` only when the question needs what is left. A field whose description starts with 'Computed by this MCP' is not sent by Polixis: this server derives it from Polixis's data as the description says, so say so when you report it and explain how from that description when asked. Every other field is Polixis's, renamed or reformatted. Every result's `freshness` says when it was put together and, in `cached_at`, when the cached Polixis answer it used was cached: when that is set and the age matters, as for sanctions or PEP status, tell the user the data is as of then.",
+  "prompts": [],
+  "resourceTemplates": [],
+  "resources": [],
+  "surface-version": "1.0.0"
+}

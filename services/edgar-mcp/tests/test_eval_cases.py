@@ -5,8 +5,8 @@ value a case expects an agent to use exists on the server.
 import json
 from pathlib import Path
 
-from pydantic import BaseModel
 from pydantic import JsonValue
+from pydantic import TypeAdapter
 import pytest
 
 from evals.__main__ import CaseSelectionError
@@ -20,15 +20,12 @@ from evals.cases import ExpectedCall
 from evals.cases import UseCase
 from evals.tool_checks import CHECKS
 
-SURFACE = Path(__file__).parent / "surface.generated.json"
-
-
-class Surface(BaseModel):
-    tools: list[dict[str, JsonValue]]
+SURFACE = Path(__file__).parent / "tool_surface.generated.json"
+_SCHEMAS = TypeAdapter(list[dict[str, JsonValue]])
 
 
 def input_schemas() -> dict[str, dict[str, JsonValue]]:
-    tools = Surface.model_validate_json(SURFACE.read_text()).tools
+    tools = _SCHEMAS.validate_json(SURFACE.read_text())
     schemas: dict[str, dict[str, JsonValue]] = {}
     for tool in tools:
         schema = tool["inputSchema"]

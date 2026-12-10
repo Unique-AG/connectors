@@ -75,7 +75,7 @@ When the vendor changes the spec:
    and removed, and regenerates. Set `spec-source` first if the MCP has none.
 2. `uv run poe typecheck` names each context a changed response model breaks. Fix the
    mapping there, so the change stops at `contexts/`.
-3. `uv run poe architecture` fails on `tests/surface.generated.json` when a served tool's
+3. `uv run poe architecture` fails on `tests/tool_surface.generated.json` when a served tool's
    arguments or output changed. Read the diff and the level it names, raise `surface-version` by
    that level, then accept it with `uv run poe surface`.
 

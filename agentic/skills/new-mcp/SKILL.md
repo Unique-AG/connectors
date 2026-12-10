@@ -86,7 +86,7 @@ you write, not even when you copy a stamped file as a starting point, and drop i
 scaffold file you rewrite from scratch: the stamp marks what the scaffold wrote, not what you
 did.
 
-It records the first `tests/surface.generated.json`. Prefer a spec URL over a downloaded
+It records the first `tests/tool_surface.generated.json` and `tests/server_surface.generated.json`. Prefer a spec URL over a downloaded
 file: it becomes `spec-source`, so `uv run poe codegen --refresh-spec` can fetch the
 vendor's next version. The scaffold runs once: every file it wrote is the service's own from
 here on, `mcp/server.py`, `mcp/http.py`, `mcp/middleware.py` and `telemetry/setup.py` included.

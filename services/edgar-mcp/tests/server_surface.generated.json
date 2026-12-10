@@ -1,0 +1,7 @@
+{
+  "instructions": "Answers questions about US public companies from SEC EDGAR: who a company is, what it filed, its reported financials, what a filing says, and who owns it. Every record taken from a filing links to that filing on sec.gov.",
+  "prompts": [],
+  "resourceTemplates": [],
+  "resources": [],
+  "surface-version": "1.0.0"
+}

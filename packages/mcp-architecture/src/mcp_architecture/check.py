@@ -12,7 +12,6 @@ from fastmcp import FastMCP
 
 from mcp_architecture.settings import settings_showing_input_in_errors
 from mcp_architecture.surface import (
-    SNAPSHOT,
     declared_version,
     served_surface,
     snapshot_findings,
@@ -29,7 +28,7 @@ OFFLINE_SERVER = Path("tests") / "offline_server.py"
 
 def main(*, update: bool = False) -> None:
     """Exit with 1 when the MCP in the current folder breaks a rule. `update` writes the surface
-    snapshot instead of comparing with it, once `surface-version` carries the change."""
+    snapshots instead of comparing with them, once `surface-version` carries the change."""
     findings = asyncio.run(check_service(Path.cwd(), update=update))
     print("\n\n".join(findings) if findings else "Every architecture check passed.")
     sys.exit(1 if findings else 0)
@@ -97,4 +96,4 @@ async def _surface_findings(
             "It versions what a client reads, apart from the release version."
         ]
     surface = await served_surface(server, declared)
-    return snapshot_findings(root / SNAPSHOT, surface, update=update)
+    return snapshot_findings(root, surface, update=update)

@@ -46,7 +46,8 @@ upstream and the stores.
   register.
 - `mcp_architecture.check.main`, which an MCP's `architecture` poe task runs and CI with it: the
   checks no tool runs. Its `surface` task passes `update=True`, which writes
-  `tests/surface.generated.json` instead of comparing with it, once `surface-version` in
+  `tests/tool_surface.generated.json` and `tests/server_surface.generated.json` instead of
+  comparing with them, once `surface-version` in
   `[tool.mcp-architecture]` carries the change.
 
 [Where each rule is configured](guides/configuration.md) explains the configuration,

@@ -3,6 +3,5 @@
   "prompts": [],
   "resourceTemplates": [],
   "resources": [],
-  "surface-version": "1.0.0",
-  "tools": []
+  "surface-version": "1.0.0"
 }

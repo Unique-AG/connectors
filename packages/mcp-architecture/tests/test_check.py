@@ -8,7 +8,7 @@ from typing import cast
 import pytest
 
 from mcp_architecture.check import check_service, main
-from mcp_architecture.surface import SNAPSHOT
+from mcp_architecture.surface import SERVER_SNAPSHOT, TOOLS_SNAPSHOT
 
 KEPT = {
     "mask": "True",
@@ -78,12 +78,23 @@ async def test_update_records_what_a_client_sees(tmp_path: Path) -> None:
     service = write_service(tmp_path)
 
     assert await check_service(service, update=True) == []
-    assert '"name": "get_product"' in (service / SNAPSHOT).read_text()
+    assert '"name": "get_product"' in (service / TOOLS_SNAPSHOT).read_text()
+
+
+async def test_the_tools_snapshot_stays_a_list_of_tools(tmp_path: Path) -> None:
+    service = write_service(tmp_path)
+    await check_service(service, update=True)
+
+    text = (service / TOOLS_SNAPSHOT).read_text()
+    tools = cast(list[dict[str, object]], json.loads(text))
+
+    assert [tool["name"] for tool in tools] == ["get_product"]
+    assert text == json.dumps(tools, indent=2, sort_keys=True) + "\n"
 
 
 async def test_a_missing_snapshot_is_a_finding(tmp_path: Path) -> None:
     assert await check_service(write_service(tmp_path)) == [
-        f"{SNAPSHOT} is missing. Run `uv run poe surface`."
+        f"{TOOLS_SNAPSHOT}, {SERVER_SNAPSHOT} missing. Run `uv run poe surface`."
     ]
 
 
@@ -106,11 +117,13 @@ async def test_a_changed_description_is_a_finding_that_names_the_version_to_set(
 
     (finding,) = await check_service(service)
 
-    assert finding.startswith(f"What a client sees no longer matches {SNAPSHOT}.")
+    assert finding.startswith(
+        f"What a client sees no longer matches {TOOLS_SNAPSHOT} and {SERVER_SNAPSHOT}."
+    )
     assert 'Set `surface-version = "1.1.0"` or higher' in finding
     assert "- minor: tool `get_product`: description changed" in finding
-    assert '-      "description": "Read one product.",' in finding
-    assert '+      "description": "Fetch one product.",' in finding
+    assert '-    "description": "Read one product.",' in finding
+    assert '+    "description": "Fetch one product.",' in finding
 
 
 async def test_surface_refuses_to_record_a_change_until_the_version_is_raised(
@@ -123,7 +136,7 @@ async def test_surface_refuses_to_record_a_change_until_the_version_is_raised(
     (finding,) = await check_service(service, update=True)
 
     assert finding.startswith("Not recorded. The change needs a MINOR surface-version raise")
-    assert "Read one product." in (service / SNAPSHOT).read_text()
+    assert "Read one product." in (service / TOOLS_SNAPSHOT).read_text()
 
 
 async def test_surface_records_a_change_once_the_version_is_raised_enough(
@@ -136,7 +149,7 @@ async def test_surface_records_a_change_once_the_version_is_raised_enough(
 
     assert await check_service(service, update=True) == []
     assert await check_service(service) == []
-    assert '"surface-version": "1.1.0"' in (service / SNAPSHOT).read_text()
+    assert '"surface-version": "1.1.0"' in (service / SERVER_SNAPSHOT).read_text()
 
 
 async def test_a_removed_tool_needs_a_major_raise(tmp_path: Path) -> None:
@@ -174,7 +187,7 @@ async def test_a_missing_or_invalid_surface_version_is_a_finding(tmp_path: Path)
 
     assert absent.startswith("Declare `surface-version")
     assert "to a semver MAJOR.MINOR.PATCH" in malformed
-    assert not (missing / SNAPSHOT).exists()
+    assert not (missing / SERVER_SNAPSHOT).exists()
 
 
 async def test_the_surface_holds_the_instructions_resources_and_prompts(tmp_path: Path) -> None:
@@ -198,7 +211,7 @@ async def test_the_surface_holds_the_instructions_resources_and_prompts(tmp_path
     )
 
     await check_service(service, update=True)
-    recorded = cast(dict[str, object], json.loads((service / SNAPSHOT).read_text()))
+    recorded = cast(dict[str, object], json.loads((service / SERVER_SNAPSHOT).read_text()))
 
     assert recorded["instructions"] == "Sell kiosks."
     assert recorded["resources"] == [
@@ -219,15 +232,16 @@ async def test_the_surface_holds_the_instructions_resources_and_prompts(tmp_path
     ]
 
 
-async def test_a_snapshot_in_the_old_format_is_a_finding_and_is_replaced_by_surface(
+async def test_a_snapshot_in_another_format_is_a_finding_and_is_replaced_by_surface(
     tmp_path: Path,
 ) -> None:
     service = write_service(tmp_path)
-    (service / SNAPSHOT).write_text("[]\n")
+    await check_service(service, update=True)
+    (service / SERVER_SNAPSHOT).write_text("[]\n")
 
     (finding,) = await check_service(service)
 
-    assert finding.startswith(f"{SNAPSHOT} is not a surface snapshot.")
+    assert finding.startswith(f"{TOOLS_SNAPSHOT} and {SERVER_SNAPSHOT} are not a surface snapshot.")
     assert await check_service(service, update=True) == []
     assert await check_service(service) == []
 

@@ -60,7 +60,7 @@ fix = ["format", "lint-fix", "format"]
 typecheck = "basedpyright"
 imports = "lint-imports"
 architecture = { script = "mcp_architecture.check:main" }
-surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/surface.generated.json" }
+surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/tool_surface.generated.json and tests/server_surface.generated.json" }
 test = "pytest"
 codegen = "mcp-openapi-codegen"
 merge-spec = { cmd = "python spec/merge_spec.py", help = "rebuild upstream/openapi.yml from Polixis's spec in spec/, before codegen" }
