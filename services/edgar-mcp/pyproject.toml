@@ -59,11 +59,16 @@ fix = ["format", "lint-fix", "format"]
 typecheck = "basedpyright"
 imports = "lint-imports"
 architecture = { script = "mcp_architecture.check:main" }
-surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/tool_surface.generated.json" }
+surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/surface.generated.json" }
 test = "pytest"
 eval-tools = { cmd = "python -m evals tools", help = "call each use case's tools against the server on :8000 and check the results; no model" }
 eval-agent = { cmd = "python -m evals agent", help = "ask each use case to Cursor's headless agent connected to the server on :8000, graded in code" }
 ci = { cmd = "bash ../../scripts/check-python-service.sh .", help = "every check CI runs, in its order" }
+
+[tool.mcp-architecture]
+# Versions what a client reads: the tools, the instructions, the resources and the prompts. The
+# release version is separate. packages/mcp-architecture/ARCHITECTURE.md says when to raise it.
+surface-version = "1.0.0"
 
 [tool.ruff]
 # The code style every MCP keeps. Add to it here; a rule turned off here is an exception for review.

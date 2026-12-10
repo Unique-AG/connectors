@@ -82,7 +82,10 @@ class Suite(Strict):
     cases: list[Case]
 
 
-_TOOL_SURFACE = TypeAdapter(list[dict[str, object]])
+class _Surface(BaseModel):
+    tools: list[dict[str, object]]
+
+
 _SCHEMA = TypeAdapter(dict[str, object])
 _SCHEMAS = TypeAdapter(list[dict[str, object]])
 _STRINGS = TypeAdapter(list[str])
@@ -97,9 +100,9 @@ def suite() -> Suite:
 @pytest.fixture(scope="module")
 def tool_arguments() -> dict[str, dict[str, dict[str, object]]]:
     """Each tool's arguments and their JSON schemas, as a client sees them."""
-    surface = _TOOL_SURFACE.validate_json(
-        (SERVICE / "tests/tool_surface.generated.json").read_text()
-    )
+    surface = _Surface.model_validate_json(
+        (SERVICE / "tests/surface.generated.json").read_text()
+    ).tools
     return {
         str(tool["name"]): {
             name: _SCHEMA.validate_python(schema)

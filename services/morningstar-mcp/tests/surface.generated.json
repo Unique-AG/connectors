@@ -1,0 +1,8 @@
+{
+  "instructions": "Gives each user Morningstar's MCP tools, signed in with their own Morningstar account.",
+  "prompts": [],
+  "resourceTemplates": [],
+  "resources": [],
+  "surface-version": "1.0.0",
+  "tools": []
+}
