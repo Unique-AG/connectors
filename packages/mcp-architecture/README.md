@@ -44,6 +44,8 @@ upstream and the stores.
   to its `[tool.importlinter]`.
 - `FeaturePrivacyContract`: the one contract type of our own, which the rendered contracts
   register.
+- `mcp_architecture.config_guard`, which `check.main` runs: it fails an MCP whose tables loosen
+  these files or the contracts, unless `[[tool.mcp-architecture.allow]]` records the exception.
 - `mcp_architecture.check.main`, which an MCP's `architecture` poe task runs and CI with it: the
   checks no tool runs. Its `surface` task passes `update=True`, which writes
   `tests/tool_surface.generated.json` instead of comparing with it.

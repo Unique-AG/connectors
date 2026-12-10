@@ -11,6 +11,7 @@ from typing import cast
 
 from fastmcp import FastMCP
 
+from mcp_architecture.config_guard import config_findings
 from mcp_architecture.settings import settings_showing_input_in_errors
 from mcp_architecture.tools import (
     ServerFactory,
@@ -42,7 +43,7 @@ async def check_service(root: Path, *, update: bool = False) -> list[str]:
         dict[str, dict[str, object]], tomllib.loads((root / "pyproject.toml").read_text())
     )
     package = str(pyproject["project"]["name"]).replace("-", "_")
-    findings: list[str] = []
+    findings: list[str] = config_findings(root, package)
     factory = _offline_server(root / OFFLINE_SERVER)
     if factory is None:
         findings.append(
