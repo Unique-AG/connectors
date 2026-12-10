@@ -11,6 +11,7 @@ from typing import cast
 
 from fastmcp import FastMCP
 
+from mcp_architecture.budget import budget_findings
 from mcp_architecture.settings import settings_showing_input_in_errors
 from mcp_architecture.tools import (
     ServerFactory,
@@ -58,6 +59,7 @@ async def check_service(root: Path, *, update: bool = False) -> list[str]:
     shown = settings_showing_input_in_errors(package)
     if shown:
         findings.append(f"Build the model_config of these with mcp_configs.shared_config: {shown}")
+    findings.extend(budget_findings(root, package))
     return findings
 
 

@@ -1,0 +1,12 @@
+{
+  "exports": {},
+  "feature_lines": {},
+  "module_lines": {},
+  "suppressions": {
+    "ignore_imports": 0,
+    "noqa": 0,
+    "pyright_ignore": 5,
+    "type_ignore": 0
+  },
+  "tool_lines": {}
+}
