@@ -53,13 +53,35 @@ operations-output = "src/my_mcp/models/operations.py"
 fields = "my_mcp.openapi.fields:RESPONSE_FIELDS"  # optional, trims a model to these fields
 ```
 
+An API split into several specs, or called at two versions of one spec, names each spec in a `[tool.mcp-openapi.specs.<name>]` sub-table instead. Each takes the keys of the one-spec table and generates its own modules, so specs that share operationIds such as `getStatus` or schema names such as `Error` sit side by side, and so do `accounts-v1` and `accounts-v2`. Every spec needs a name, every output path and module must be unique, within a spec and across the specs, and the one-spec keys cannot sit beside `specs`.
+
+```toml
+[tool.mcp-openapi.specs.accounts-v2]
+spec = "src/my_mcp/upstream/accounts_v2/openapi.yml"
+operation-ids = ["getAccount"]
+operation-module = "mcp_openapi.upstream"
+models-module = "my_mcp.upstream.accounts_v2.vendor_responses"
+models-output = "src/my_mcp/upstream/accounts_v2/vendor_responses.py"
+operations-output = "src/my_mcp/upstream/accounts_v2/operations.py"
+
+[tool.mcp-openapi.specs.cards]
+spec = "src/my_mcp/upstream/cards/openapi.yml"
+# ... the same keys, with outputs and modules of its own
+```
+
+A response model drops the spec's enums, so a model generated from an older version accepts a value a newer version adds. A request model keeps them as a `Literal`.
+
 Two flags, never together:
 
-- `--check` regenerates the files, puts them back as they were, and exits 1 with a diff for
-  each one that changed. CI runs it in every service with a `[tool.mcp-openapi]` table, so a
-  spec or table change that was not regenerated, or a generated file edited by hand, fails.
-- `--refresh-spec` fetches `spec-source` again and writes it over the vendored `spec`, a JSON
-  spec as YAML, prints the operationIds added (`+`) and removed (`-`), then regenerates. It
+- `--check` regenerates the files of every spec, puts them back as they were, and exits 1 with
+  a diff for each one that changed. CI runs it in every service with a `[tool.mcp-openapi]`
+  table, so a spec or table change that was not regenerated, or a generated file edited by hand,
+  fails.
+- `--refresh-spec [NAME]` fetches `spec-source` again and writes it over the vendored `spec`, a
+  JSON spec as YAML, prints the operationIds added (`+`) and removed (`-`), then regenerates.
+  With several specs it refreshes the spec `NAME`, or without a name every spec that has a
+  `spec-source`, and puts the spec's name before what it reports for it, including the specs it
+  skips. Put the project folder before the flag, since a word after it is read as `NAME`. It
   refuses a source that repeats a key, JSON or YAML, and leaves the vendored spec as it was. A
   removed operationId that `operation-ids` still lists fails the generation, and a removed or
   changed served tool fails the service's tool surface snapshot.
