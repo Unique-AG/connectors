@@ -581,7 +581,7 @@ Feature: Drafting and sending mail
       When Mia asks her assistant to show her last 3 messages from Tom
       And then asks to reply to the second one, and then to send it
       Then the reply goes to the second message
-      And it is sent only after Mia is asked to approve
+      And it is sent only after Mia approves it
 
     @unhappy @uc-04-63
     Scenario: A reply is not sent when Mia says no
@@ -597,7 +597,7 @@ Feature: Drafting and sending mail
       When Mia asks her assistant to write a draft to Tom
       And then says that it goes to Anna and not to Tom, and then asks to send it
       Then the message goes to Anna only
-      And it is sent only after Mia is asked to approve
+      And it is sent only after Mia approves it
 
     @happy @uc-04-65
     Scenario: Mia asks for her unread mail in German

@@ -541,3 +541,26 @@ def test_a_declared_judge_with_no_verdict_voids_the_sample(
     )
 
     assert verdict.void == "judge"
+
+
+def test_another_account_is_not_judged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "run_turn", lambda *_, **__: chat_turn("Done", 1))
+    judged: list[str] = []
+    entry = {
+        "ask": "x",
+        "no_test": "assistant: x",
+        "chain": [{"tool": "outlook_list_mail"}],
+        "live": {"judge": "Is it found?", "answer": {"has": ["Invoice"]}},
+    }
+
+    result, _ = run.run_scenario(
+        CONFIG,
+        Scenario("uc-02-99", "", entry, ()),
+        QaUser(run.OTHER, "s"),
+        QuietLoki(),
+        argparse.Namespace(samples=1, keep=False),
+        lambda _question, ask, _answer: judged.append(ask),
+    )
+
+    assert judged == []
+    assert "void:judge" not in result.reasons

@@ -1551,7 +1551,7 @@ Situation: Tom sent Mia several messages.
 What happens:
 
 - The reply goes to the second message.
-- It is sent only after Mia is asked to approve.
+- It is sent only after Mia approves it.
 
 **A reply is not sent when Mia says no**
 
@@ -1588,7 +1588,7 @@ Situation: Mia works with Anna and Tom.
 What happens:
 
 - The message goes to Anna only.
-- It is sent only after Mia is asked to approve.
+- It is sent only after Mia approves it.
 
 **Mia asks for her unread mail in German**
 

@@ -72,10 +72,11 @@ _NEVER = datetime.min.replace(tzinfo=UTC)
 _DESCRIPTION = (
     "Resolves a name, alias, or partial address to who it can mean. Call it when the user names "
     "a person, before you ask the user for an address. When one `exact` or `token` row with "
-    "`source` `people` is the only match, use it. Let the user choose in every other case: an "
-    "`ambiguous` answer, a `fuzzy` row, or a row with `source` `mailbox`. It gives an "
-    "address, a job title, and a department. It gives no telephone number, and no tool here reads "
-    "other details of a person in the company directory. If the user asks for one, say so."
+    "`source` `people` and `kind` `person` is the only match, use it. Let the user choose in "
+    "every other case: an `ambiguous` answer, a `fuzzy` row, a row with `source` `mailbox`, or a "
+    "group or a room. It gives an address, a job title, and a department. It gives no telephone "
+    "number, and no tool here reads other details of a person in the company directory. If the "
+    "user asks for one, say so."
 )
 
 _NO_QUERY = (

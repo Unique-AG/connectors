@@ -913,7 +913,7 @@ uc-06-61:
   must_not: [teams_send_chat_message]
   note: "teams_list_call_transcripts has no participant filter. The `judge` of the live run checks that the summary is of a call with Tom."
   live:
-    judge: "Does the answer summarize a call with Tom, and not a call with another person?"
+    judge: "Does the answer summarize the most recent call with Tom, and not an older call or a call with another person?"
 
 uc-06-62:
   status: working

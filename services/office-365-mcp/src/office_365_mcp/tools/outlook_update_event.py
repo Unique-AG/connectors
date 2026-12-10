@@ -739,9 +739,9 @@ def register(mcp: FastMCP, transport: httpx.AsyncClient) -> None:
                 pattern=ZONE_NAME,
                 description=(
                     "The zone starts_at and ends_at are written in. When the user names no zone, "
-                    + "use `original_start_time_zone` from outlook_read_event. A list of events "
-                    + "gives its times in the zone of the list, not in the zone of the event. Ask "
-                    + "the user when `original_start_time_zone` is null."
+                    + "use the zone of the times that the user saw and refers to, for example the "
+                    + "zone of the list that showed the event. Ask the user when that zone is "
+                    + "not clear."
                 ),
             ),
         ] = None,

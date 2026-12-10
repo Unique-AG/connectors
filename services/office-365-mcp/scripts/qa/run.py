@@ -337,7 +337,9 @@ def run_scenario(
         result.reasons.append("the QA user is not a tester, so a write cannot be verified")
         return result, []
     if identity.persona == OTHER:
-        live = {key: value for key, value in scenario.live.items() if key != "answer"}
+        live = {
+            key: value for key, value in scenario.live.items() if key not in {"answer", "judge"}
+        }
         entry = {**scenario.entry, "live": live}
     elif scenario.persona != identity.persona:
         result.reasons.append(f"the QA user is {identity.persona}, not {scenario.persona}")
