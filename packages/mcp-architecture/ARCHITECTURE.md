@@ -106,6 +106,7 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
 | What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
+| Every tool the server lists is called by a test through a FastMCP `Client`, except a tool served from an OpenAPI spec and a tool named in `untested-tools` of `[tool.mcp-architecture]` in `pyproject.toml`, a list that only shrinks. | `uv run poe tool-coverage`, after `uv run pytest` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
 
