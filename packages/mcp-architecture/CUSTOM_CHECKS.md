@@ -14,6 +14,7 @@ file names them, the tools we looked at instead, and why we keep the code.
 | `masks_error_details` | An unexpected error reaches the client without its message | Needs to call a tool that raises on the built server |
 | `settings_showing_input_in_errors` | A settings error does not print its input | Needs every loaded settings class |
 | `tool_surface` | What a client sees matches a snapshot | MCP-specific: needs the tools the server lists |
+| `budget_findings` | No interface, module, feature, tool file or suppression count grows past `tests/architecture_budget.generated.json`; `contexts/` and tool folders do not nest; no file-level `# pyright:`, `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/` | Ruff's `PLR0915` and `C901` bound one function, not a module, a feature or an interface. No tool ratchets a number against a committed file, nor counts `ignore_imports` |
 | `mcp_architecture.check` | Runs every check above but `FeaturePrivacyContract`, which runs in `lint-imports`, as `poe architecture` | A pytest run lets a `conftest.py` skip or rewrite a check's outcome |
 
 ## Alternatives we looked at

@@ -106,12 +106,13 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
 | What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
-| `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
-| No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
+| A layer's or feature's `__all__`, a module, a feature folder and a tool file stay within the size in `tests/architecture_budget.generated.json`, and so do the suppressions (`# noqa`, `# pyright: ignore`, `# type: ignore`, `ignore_imports`). A number below its budget passes. Above it fails, and `uv run poe budget` records the new one, which a reviewer reads as a diff of that file. | `uv run poe architecture` |
+| `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | `uv run poe architecture` for the nesting, review for the rest |
+| No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | `uv run poe architecture` |
 
 Never loosen a rule to make a change pass. CI runs each tool with the MCP's own configuration, so
-nothing stops an edit to `[tool.ruff]`, `[tool.basedpyright]` or `[tool.importlinter]`, or a
-file-wide suppression comment, but review.
+nothing stops an edit to `[tool.ruff]`, `[tool.basedpyright]` or `[tool.importlinter]` but review,
+though a new suppression or `ignore_imports` entry raises a count in the budget file.
 Treat that as yours to hold. When a check fails, try everything else first: move the code to where
 it belongs, change its design, or narrow its types. Only when the line truly cannot comply, name
 the rule in a `# noqa: <rule>` or `# pyright: ignore[<rule>]` on that one line, with the reason
@@ -164,6 +165,7 @@ uv run poe typecheck
 uv run poe imports
 uv run poe architecture
 uv run poe surface        # records what a client sees, when you meant the change
+uv run poe budget         # records the architecture budget, when you meant to raise it
 uv run poe test
 uv run poe codegen        # an OpenAPI upstream: regenerate from the spec, --refresh-spec to fetch it
 # serve on http://127.0.0.1:8000/mcp, after cp .env.example .env
