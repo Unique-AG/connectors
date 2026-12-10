@@ -11,7 +11,7 @@ import unique_sdk
 from scripts.qa import chat, run
 from scripts.qa.calls import LoggedCall
 from scripts.qa.chat import Approval, ToolCall, agreeing_content, bare_tool_name, run_turn
-from scripts.qa.judge import prompt_for, verdict_of
+from scripts.qa.judge import command_judge, prompt_for, verdict_of
 from scripts.qa.live import Scenario
 from scripts.qa.run import (
     QaUser,
@@ -475,3 +475,41 @@ def test_a_void_sample_names_its_reason(monkeypatch: pytest.MonkeyPatch) -> None
     )
 
     assert (result.status, result.reasons) == ("void", ["void:platform_error"])
+
+
+def test_a_judge_with_an_empty_command_gives_no_verdict(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("QA_JUDGE_COMMAND", "")
+
+    assert command_judge()("Q?", "ask", "answer") is None
+
+
+def test_a_judge_reply_that_is_not_text_gives_no_verdict() -> None:
+    assert command_judge("printf '\\377'")("Q?", "ask", "answer") is None
+
+
+def test_the_judge_reads_the_ask_that_the_chat_got(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(run, "run_turn", lambda *_, **__: chat_turn("Done", 1))
+    judged: list[str] = []
+    entry = {
+        "ask": "x",
+        "no_test": "assistant: x",
+        "chain": [{"tool": "outlook_list_mail"}],
+        "live": {"ask": "Find Ref {run}.", "judge": "Is it found?"},
+    }
+
+    run.run_sample(
+        CONFIG,
+        Scenario("uc-02-99", "", entry, ()),
+        QaUser("mia", "s"),
+        QuietLoki(),
+        "r1",
+        lambda _question, ask, _answer: judged.append(ask),
+        False,
+    )
+
+    assert judged == ["Find Ref r1."]
+
+
+def test_an_unknown_only_id_is_named(capsys: pytest.CaptureFixture[str]) -> None:
+    assert run.main(["list", "--only", "uc-04-6", "uc-04-62"]) == run.NEEDS_HUMAN
+    assert capsys.readouterr().err == "no live scenario has the id: uc-04-6\n"

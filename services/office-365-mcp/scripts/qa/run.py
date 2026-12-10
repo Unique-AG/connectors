@@ -273,8 +273,9 @@ def run_sample(
         )
         return VERIFIERS[verify](tenant)
 
+    asks = scenario.asks_for(run, config.shared)
     try:
-        for ask in scenario.asks_for(run, config.shared):
+        for ask in asks:
             turn = run_turn(
                 who,
                 assistant_id=config.assistant_id,
@@ -298,7 +299,7 @@ def run_sample(
     void = platform_error([turn.text for turn in chat_turns])
     question = scenario.live.get("judge")
     judged = (
-        judge(str(question), scenario.asks[-1], turns[-1].text)
+        judge(str(question), asks[-1], turns[-1].text)
         if isinstance(question, str) and turns and not void
         else None
     )
@@ -437,6 +438,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     options = parser.parse_args(argv)
 
+    unknown = sorted(set(options.only) - {scenario.id for scenario in scenarios()})
+    if unknown:
+        print(f"no live scenario has the id: {', '.join(unknown)}", file=sys.stderr)
+        return NEEDS_HUMAN
     selected = chosen(options)
     if options.command == "list":
         for scenario in selected:

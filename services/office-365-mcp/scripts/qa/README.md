@@ -65,7 +65,7 @@ full list of the tools that the space does not enable. `run` skips a scenario th
 | --- | --- |
 | 0 | All scenarios that ran passed. |
 | 1 | A scenario has a hard failure. |
-| 2 | A person must do a step: a sign-in, a connection, or Tailscale. `run.sh` waits up to 30 minutes for 1Password to unlock before it stops with this code. Set `QA_OP_WAIT_SECONDS` to change the time. |
+| 2 | A person must do a step: a sign-in, a connection, or Tailscale, or correct an `--only` id that no live scenario has. `run.sh` waits up to 30 minutes for 1Password to unlock before it stops with this code. Set `QA_OP_WAIT_SECONDS` to change the time. |
 | 3 | All samples are void. The chat or the log did not answer, or the chat answered with a platform error such as "The model provider rejected the request". |
 
 ## Results

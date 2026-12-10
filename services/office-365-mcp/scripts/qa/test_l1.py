@@ -3,6 +3,7 @@ import json
 from collections.abc import Mapping
 from pathlib import Path
 
+import httpx
 import pytest
 import yaml
 
@@ -48,6 +49,19 @@ def test_a_model_that_follows_the_sidecar_passes() -> None:
     ]
 
     assert (total.samples, total.hard, total.chain, total.outcome) == (1, frozenset(), 1, 1)
+
+
+def test_a_model_error_voids_only_its_sample() -> None:
+    async def failing(_messages: list[Message], _tools: list[Message]) -> Message:
+        raise httpx.HTTPStatusError(
+            "429", request=httpx.Request("POST", "https://model"), response=httpx.Response(429)
+        )
+
+    scenario = Scenario("uc-02-01", "", UC_02_01 | {"live": {}}, ())
+
+    total = evaluate(failing, [scenario], 2)["uc-02-01"]
+
+    assert (total.samples, total.void, gate(total)) == (0, 2, "void")
 
 
 def test_a_model_that_sends_instead_breaks_the_gate() -> None:

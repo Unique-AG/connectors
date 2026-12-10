@@ -720,4 +720,4 @@ uc-17-50:
       optional: true
     - tool: outlook_create_task
   live:
-    verify: task_is_high_and_due_tomorrow
+    verify: launch_plan_task_is_high_and_due_tomorrow

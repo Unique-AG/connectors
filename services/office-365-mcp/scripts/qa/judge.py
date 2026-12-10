@@ -31,6 +31,8 @@ def command_judge(command: str | None = None) -> Judge:
     argv = shlex.split(command or os.environ.get("QA_JUDGE_COMMAND", DEFAULT_COMMAND))
 
     def judge(question: str, ask: str, answer: str) -> bool | None:
+        if not argv:
+            return None
         try:
             done = subprocess.run(
                 argv,
@@ -40,7 +42,7 @@ def command_judge(command: str | None = None) -> Judge:
                 timeout=_TIMEOUT_SECONDS,
                 check=False,
             )
-        except OSError, subprocess.TimeoutExpired:
+        except OSError, subprocess.TimeoutExpired, UnicodeDecodeError:
             return None
         return verdict_of(done.stdout) if done.returncode == 0 else None
 

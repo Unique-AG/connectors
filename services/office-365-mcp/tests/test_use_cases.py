@@ -414,8 +414,10 @@ def _texts(value: object) -> list[str]:
 
 def _live_problems(entry: Mapping[str, object]) -> list[str]:
     live = _object(entry["live"])
-    asks = _texts(live.get("asks", []))
-    first = str(live.get("ask", entry["ask"]))
+    raw_asks = _list(live.get("asks", []))
+    asks = _texts(raw_asks)
+    raw_first = live.get("ask", entry["ask"])
+    first = raw_first if isinstance(raw_first, str) else ""
     answer = _object(live.get("answer", {}))
     raw_turns = [_object(step).get("turn", 1) for step in _list(entry["chain"])]
     turns = [turn if type(turn) is int else 0 for turn in raw_turns]
@@ -424,7 +426,10 @@ def _live_problems(entry: Mapping[str, object]) -> list[str]:
     rules = [
         (f"`live` holds only {sorted(LIVE_KEYS)}", set(live) <= LIVE_KEYS),
         (f"`answer` holds only {sorted(ANSWER_KEYS)}", set(answer) <= ANSWER_KEYS),
-        ("a follow-up ask is text and names no tool", all(a.strip() for a in asks)),
+        (
+            "a follow-up ask is text and names no tool",
+            all(isinstance(a, str) and a.strip() for a in raw_asks),
+        ),
         ("a follow-up ask names no tool", not [t for t in TOOL_NAMES if any(t in a for a in asks)]),
         (
             "a live `ask` is text and names no tool",
@@ -481,6 +486,19 @@ class TestLiveEntries:
         ]
 
         assert problems == []
+
+    def test_an_ask_that_is_not_text_is_a_problem(self) -> None:
+        entry = {
+            "status": "working",
+            "ask": "Show me my mail.",
+            "chain": [{"tool": "outlook_list_mail"}, {"tool": "outlook_read_mail", "turn": 2}],
+            "live": {"ask": None, "asks": [None]},
+        }
+
+        assert {
+            "a live `ask` is text and names no tool",
+            "a follow-up ask is text and names no tool",
+        } <= set(_live_problems(entry))
 
     def test_the_number_of_live_entries_only_goes_up(self) -> None:
         assert len(_live_entries()) >= _LIVE_AT_LEAST

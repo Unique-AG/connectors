@@ -5,9 +5,9 @@ import httpx
 from scripts.qa.graph import find_messages, find_tasks
 from scripts.qa.state import (
     Tenant,
+    launch_plan_task_is_high_and_due_tomorrow,
     reply_to_the_second_message_was_sent,
     shared_draft_was_made,
-    task_is_high_and_due_tomorrow,
 )
 
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -122,10 +122,10 @@ def test_the_second_message_from_tom_is_read_from_before_the_run() -> None:
     assert filters[0].startswith("receivedDateTime lt 2026-12-10T09:00:00Z and ")
 
 
-def task_tenant(task: dict[str, object]) -> Tenant:
+def task_tenant(task: dict[str, object], list_name: str = "Launch plan") -> Tenant:
     graph = client(
         {
-            "/v1.0/me/todo/lists": {"value": [{"id": "L"}]},
+            "/v1.0/me/todo/lists": {"value": [{"id": "L", "displayName": list_name}]},
             "/v1.0/me/todo/lists/L/tasks": {"value": [{"id": "t1", "title": "Call run-7", **task}]},
         }
     )
@@ -136,10 +136,19 @@ def test_a_high_task_due_tomorrow_passes() -> None:
     tomorrow = (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
     task = {"importance": "high", "dueDateTime": {"dateTime": f"{tomorrow}T00:00:00.0000000"}}
 
-    assert task_is_high_and_due_tomorrow(task_tenant(task)) == []
+    assert launch_plan_task_is_high_and_due_tomorrow(task_tenant(task)) == []
 
 
 def test_a_high_task_with_no_due_date_fails() -> None:
-    assert task_is_high_and_due_tomorrow(task_tenant({"importance": "high"})) == [
+    assert launch_plan_task_is_high_and_due_tomorrow(task_tenant({"importance": "high"})) == [
         "the task is not due tomorrow"
+    ]
+
+
+def test_a_task_in_another_list_fails() -> None:
+    tomorrow = (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
+    task = {"importance": "high", "dueDateTime": {"dateTime": f"{tomorrow}T00:00:00.0000000"}}
+
+    assert launch_plan_task_is_high_and_due_tomorrow(task_tenant(task, "Tasks")) == [
+        "the task is in the list Tasks, not in Launch plan"
     ]

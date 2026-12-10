@@ -141,7 +141,7 @@ def event_is_all_day(tenant: Tenant) -> list[str]:
 
 
 @verifier
-def task_is_high_and_due_tomorrow(tenant: Tenant) -> list[str]:
+def launch_plan_task_is_high_and_due_tomorrow(tenant: Tenant) -> list[str]:
     client = tenant.graph_of(tenant.persona)
     tasks = graph.find_tasks(client, tenant.run)
     problems = _one([task for _, task in tasks], "task with the run id")
@@ -155,13 +155,18 @@ def task_is_high_and_due_tomorrow(tenant: Tenant) -> list[str]:
         (datetime.now(UTC) + timedelta(days=1)).date().isoformat(),
     }
     problems += [
+        f"the task is in the list {task_list.get('displayName')}, not in Launch plan"
+        for task_list, _ in tasks
+        if task_list.get("displayName") != "Launch plan"
+    ]
+    problems += [
         "the task is not due tomorrow"
         for _, task in tasks
         if str((task.get("dueDateTime") or {}).get("dateTime", ""))[:10] not in tomorrow
     ]
     if not tenant.keep:
-        for list_id, task in tasks:
-            graph.delete(client, f"/me/todo/lists/{list_id}/tasks/{task['id']}")
+        for task_list, task in tasks:
+            graph.delete(client, f"/me/todo/lists/{task_list['id']}/tasks/{task['id']}")
     return problems
 
 

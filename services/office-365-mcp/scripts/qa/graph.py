@@ -97,11 +97,11 @@ def find_events(graph: httpx.Client, tag: str, start: str, end: str) -> list[dic
     return [event for event in found if tag in str(event.get("subject", ""))]
 
 
-def find_tasks(graph: httpx.Client, tag: str) -> list[tuple[str, dict[str, Any]]]:
+def find_tasks(graph: httpx.Client, tag: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:
     found = []
     for task_list in _all_values(graph, "/me/todo/lists"):
         tasks = _all_values(graph, f"/me/todo/lists/{task_list['id']}/tasks")
-        found += [(task_list["id"], task) for task in tasks if tag in str(task.get("title", ""))]
+        found += [(task_list, task) for task in tasks if tag in str(task.get("title", ""))]
     return found
 
 

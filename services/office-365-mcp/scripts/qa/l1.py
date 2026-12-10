@@ -185,9 +185,15 @@ def evaluate(
             fixture = scenario.entry.get("fixture")
             verdicts: list[Verdict] = []
             for _ in range(samples):
-                run = asyncio.run(
-                    converse(server, scenario, model, str(fixture) if fixture else None, model_host)
-                )
+                try:
+                    run = asyncio.run(
+                        converse(
+                            server, scenario, model, str(fixture) if fixture else None, model_host
+                        )
+                    )
+                except (httpx.HTTPError, KeyError, ValueError) as error:
+                    verdicts.append(Verdict((), False, None, None, f"error:{type(error).__name__}"))
+                    continue
                 verdicts.append(grade(scenario.entry, run, resolved))
             totals[scenario.id] = score(verdicts)
     return totals
