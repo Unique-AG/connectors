@@ -87,6 +87,12 @@ env:
   FASTMCP_CHECK_FOR_UPDATES: "off"
   APP_ENV: production
   PORT: "8000"
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   # PUBLIC_BASE_URL, BACKSTOP_BASE_URL, BACKSTOP_UI_BASE_URL, the employment relationship
   # types, the redirect allowlist (AUTH_ALLOWED_REDIRECT_HOSTS, AUTH_ALLOWED_REDIRECT_SCHEMES),
   # BACKSTOP_MCP_TENANT_GUIDANCE and the logging settings (LOG_LEVEL, LIBRARY_LOG_LEVELS,
@@ -229,8 +235,13 @@ rabbitmq:
 service:
   port: 80
 
-# Who may call this service (used by base NetworkPolicy generators).
 internalServices:
+  dependencies:
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
+  # Who may call this service (used by base NetworkPolicy generators).
   dependents:
     ingressGateway:
       name: gateway

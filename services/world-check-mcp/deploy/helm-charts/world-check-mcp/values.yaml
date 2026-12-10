@@ -17,6 +17,12 @@ env:
   HOST: "0.0.0.0"
   PORT: "8000"
   LOG_LEVEL: info
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   LOGS_DIAGNOSTICS_DATA_POLICY: conceal
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
@@ -117,8 +123,13 @@ rabbitmq:
 service:
   port: 80
 
-# Who may call this service (used by base NetworkPolicy generators).
 internalServices:
+  dependencies:
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
+  # Who may call this service (used by base NetworkPolicy generators).
   dependents:
     ingressGateway:
       name: gateway
