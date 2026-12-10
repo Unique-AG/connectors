@@ -47,6 +47,9 @@ upstream and the stores.
 - `mcp_architecture.check.main`, which an MCP's `architecture` poe task runs and CI with it: the
   checks no tool runs. Its `surface` task passes `update=True`, which writes
   `tests/tool_surface.generated.json` instead of comparing with it.
+- `write_tool_findings`, run by the same check: every tool sets its four hints, and `write-tools` in
+  `[tool.mcp-architecture]` lists the tools that are not read-only. See
+  [`guides/mcp.md`](guides/mcp.md#tools-that-write).
 
 [Where each rule is configured](guides/configuration.md) explains the configuration,
 [the rules in `ARCHITECTURE.md`](ARCHITECTURE.md#the-rules) list what each command enforces, and

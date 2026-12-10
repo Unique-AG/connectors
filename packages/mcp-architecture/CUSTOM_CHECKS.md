@@ -14,6 +14,7 @@ file names them, the tools we looked at instead, and why we keep the code.
 | `masks_error_details` | An unexpected error reaches the client without its message | Needs to call a tool that raises on the built server |
 | `settings_showing_input_in_errors` | A settings error does not print its input | Needs every loaded settings class |
 | `tool_surface` | What a client sees matches a snapshot | MCP-specific: needs the tools the server lists |
+| `write_tool_findings` | Every tool sets its four hints, and `write-tools` in `pyproject.toml` lists the tools that are not read-only and nothing else | MCP-specific: needs the annotations the server lists, spec tools included |
 | `mcp_architecture.check` | Runs every check above but `FeaturePrivacyContract`, which runs in `lint-imports`, as `poe architecture` | A pytest run lets a `conftest.py` skip or rewrite a check's outcome |
 
 ## Alternatives we looked at

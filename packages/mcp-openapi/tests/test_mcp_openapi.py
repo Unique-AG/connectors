@@ -1389,14 +1389,22 @@ def test_route_map_serves_the_listed_operations_and_hides_the_rest() -> None:
     }
 
 
-def test_generated_tools_are_open_world_and_read_only_only_for_get() -> None:
+def test_generated_tools_set_every_hint_from_their_method() -> None:
     tools = served_tools({"getThings": MCPType.TOOL, "postThing": MCPType.TOOL})
     hints = {
-        name: (tool.annotations.read_only_hint, tool.annotations.open_world_hint)
+        name: (
+            tool.annotations.read_only_hint,
+            tool.annotations.destructive_hint,
+            tool.annotations.idempotent_hint,
+            tool.annotations.open_world_hint,
+        )
         for name, tool in tools.items()
         if tool.annotations
     }
-    assert hints == {"getThings": (True, True), "postThing": (False, True)}
+    assert hints == {
+        "getThings": (True, False, True, True),
+        "postThing": (False, True, False, True),
+    }
 
 
 def test_fastmcp_serves_a_spec_with_integer_keys_with_its_200_response() -> None:

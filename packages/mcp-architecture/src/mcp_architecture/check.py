@@ -19,6 +19,7 @@ from mcp_architecture.tools import (
     tools_with_a_root_combinator,
     undescribed_tools,
 )
+from mcp_architecture.write_tools import write_tool_findings
 
 OFFLINE_SERVER = Path("tests") / "offline_server.py"
 SNAPSHOT = Path("tests") / "tool_surface.generated.json"
@@ -52,6 +53,7 @@ async def check_service(root: Path, *, update: bool = False) -> list[str]:
     else:
         async with factory() as server:
             findings.extend(await _server_findings(server))
+            findings.extend(await write_tool_findings(server, pyproject))
             findings.extend(_snapshot_findings(root / SNAPSHOT, await tool_surface(server), update))
         if not await masks_error_details(factory):
             findings.append("Create the server with mask_error_details=True.")
