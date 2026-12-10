@@ -2,8 +2,8 @@ apiVersion: v2
 name: backstop-mcp
 description: Backstop CRM FastMCP server with OAuth credential bridging.
 type: application
-version: 4.1.0
-appVersion: 4.1.0
+version: 4.1.0-dev.1
+appVersion: 4.1.0-dev.1
 dependencies:
   - name: base
     repository: oci://ghcr.io/unique-ag/helm
