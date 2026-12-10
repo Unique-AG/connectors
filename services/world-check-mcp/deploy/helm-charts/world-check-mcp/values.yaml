@@ -49,7 +49,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/world-check-mcp
-  tag: 0.1.2 # x-release-please-version
+  tag: 0.1.2-dev.1 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
