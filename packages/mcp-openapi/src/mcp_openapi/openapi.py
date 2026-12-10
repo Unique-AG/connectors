@@ -13,6 +13,11 @@ from fastmcp.server.providers.openapi import (
 from fastmcp.utilities.openapi import HTTPRoute
 from mcp_types import ToolAnnotations
 
+# A query list in one of these styles that does not explode goes as one value, joined by its
+# delimiter: `status=OPEN|CLOSED`.
+DELIMITERS: dict[str, str] = {"pipeDelimited": "|", "spaceDelimited": " "}
+
+
 TOOL_HINTS = ToolAnnotations(read_only_hint=True, open_world_hint=True)
 
 

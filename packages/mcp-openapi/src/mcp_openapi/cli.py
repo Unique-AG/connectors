@@ -213,10 +213,13 @@ def _generate_all(root: Path, project: CodegenProject) -> None:
 
 def _generate(root: Path, config: CodegenConfig, label: str) -> None:
     spec_path = root / config.spec if config.spec else None
-    generate_response_models(
+    response_models = generate_response_models(
         spec_path=spec_path,
         spec_url=config.spec_url,
-        operation_ids=config.response_operation_ids or config.operation_ids,
+        # Each Operation constant imports its operation's response model.
+        operation_ids=list(
+            dict.fromkeys([*(config.response_operation_ids or []), *config.operation_ids])
+        ),
         fields=config.fields,
         allow_extra_fields=config.allow_extra_fields,
         snake_case_fields=config.snake_case_fields,
@@ -238,6 +241,7 @@ def _generate(root: Path, config: CodegenConfig, label: str) -> None:
         operation_ids=config.operation_ids,
         operation_module=config.operation_module,
         models_module=config.models_module,
+        response_models=response_models,
         requests_module=config.requests_module,
         output=root / config.operations_output,
     )
