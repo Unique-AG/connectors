@@ -8,6 +8,7 @@ on:
       - "scripts/check-confluence-page-ids.py"
       - ".github/workflows/_template-docs-confluence.yaml"
       - ".github/workflows/ci-docs-confluence.yaml"
+      - ".github/workflows/docs-confluence.yaml"
 
 permissions:
   contents: read # to read the repository
@@ -58,3 +59,22 @@ jobs:
     with:
       docs-path: ${{ matrix.docs-path }}
       publish: false
+
+  dispatch-options:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read # to read the repository
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the publish workflow offers every docs folder
+        run: |
+          expected=$(printf '%s\n' services/*/docs docs/recordings-and-transcripts | sort)
+          offered=$(grep -oE '^ +- (services/[^/ ]+/docs|docs/[a-z-]+)$' .github/workflows/docs-confluence.yaml | sed -E 's/^ +- //' | sort)
+          if ! diff <(echo "$expected") <(echo "$offered"); then
+            echo "::error::The docs-path options of docs-confluence.yaml do not match the docs folders. Lines with < are missing from the options. Lines with > have no docs folder."
+            exit 1
+          fi
