@@ -513,3 +513,31 @@ def test_the_judge_reads_the_ask_that_the_chat_got(monkeypatch: pytest.MonkeyPat
 def test_an_unknown_only_id_is_named(capsys: pytest.CaptureFixture[str]) -> None:
     assert run.main(["list", "--only", "uc-04-6", "uc-04-62"]) == run.NEEDS_HUMAN
     assert capsys.readouterr().err == "no live scenario has the id: uc-04-6\n"
+
+
+def test_a_subject_that_ends_with_a_period_names_its_persona() -> None:
+    assert persona_of("Sprint complete.", {"mia": ["Sprint complete."], "tom": ["Other"]}) == "mia"
+
+
+def test_a_declared_judge_with_no_verdict_voids_the_sample(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(run, "run_turn", lambda *_, **__: chat_turn("Done", 1))
+    entry = {
+        "ask": "x",
+        "no_test": "assistant: x",
+        "chain": [{"tool": "outlook_list_mail"}],
+        "live": {"judge": "Is it found?"},
+    }
+
+    verdict, _ = run.run_sample(
+        CONFIG,
+        Scenario("uc-02-99", "", entry, ()),
+        QaUser("mia", "s"),
+        QuietLoki(),
+        "r1",
+        lambda *_: None,
+        False,
+    )
+
+    assert verdict.void == "judge"

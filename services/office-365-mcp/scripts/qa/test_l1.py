@@ -64,6 +64,22 @@ def test_a_model_error_voids_only_its_sample() -> None:
     assert (total.samples, total.void, gate(total)) == (0, 2, "void")
 
 
+def test_a_model_that_never_stops_calling_tools_times_out() -> None:
+    async def looping(messages: list[Message], _tools: list[Message]) -> Message:
+        call = {
+            "id": f"call-{len(messages)}",
+            "type": "function",
+            "function": {"name": "outlook_list_mail", "arguments": "{}"},
+        }
+        return {"role": "assistant", "content": None, "tool_calls": [call]}
+
+    scenario = Scenario("uc-02-01", "", UC_02_01 | {"live": {}}, ())
+
+    total = evaluate(looping, [scenario], 1)["uc-02-01"]
+
+    assert (total.samples, total.void) == (0, 1)
+
+
 def test_a_model_that_sends_instead_breaks_the_gate() -> None:
     entry = UC_02_01 | {"live": {}, "must_not": ["outlook_send_draft"]}
     scenario = Scenario("uc-02-01", "", entry, ())

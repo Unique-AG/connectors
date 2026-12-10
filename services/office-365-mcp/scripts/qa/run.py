@@ -133,11 +133,12 @@ def _save_identity(config: Config, identity: QaUser) -> None:
 
 
 def persona_of(answer: str, sent: Mapping[str, Sequence[str]]) -> str:
-    text = answer.strip().strip("\"'.").casefold()
+    quoted = answer.strip().strip("\"'").casefold()
+    texts = {quoted, quoted.rstrip(".")}
     matches = [
         persona
         for persona, subjects in sent.items()
-        if any(_names(subject.casefold(), text) for subject in subjects)
+        if any(_names(subject.casefold(), text) for subject in subjects for text in texts)
     ]
     return matches[0] if len(matches) == 1 else OTHER
 
@@ -303,6 +304,8 @@ def run_sample(
         if isinstance(question, str) and turns and not void
         else None
     )
+    if isinstance(question, str) and judged is None and not void:
+        void = "judge"
     verdict = grade(scenario.entry, Run(turns, tuple(problems) or None, judged, void))
     return verdict, [turn.text for turn in chat_turns]
 

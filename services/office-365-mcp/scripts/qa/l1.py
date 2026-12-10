@@ -150,13 +150,13 @@ async def converse(
                 messages.append({"role": "user", "content": ask})
                 calls: list[Call] = []
                 asked_before = len(asker.asked)
-                text = ""
+                text, answered = "", False
                 for _ in range(MAX_ROUNDS):
                     reply = await model(messages, tools)
                     messages.append({key: value for key, value in reply.items() if value})
                     wanted = reply.get("tool_calls") or []
                     if not isinstance(wanted, list) or not wanted:
-                        text = str(reply.get("content") or "")
+                        text, answered = str(reply.get("content") or ""), True
                         break
                     for request in wanted:
                         function = request["function"]
@@ -170,7 +170,7 @@ async def converse(
                             }
                         )
                 approvals = tuple(asker.asked[asked_before:])
-                turns.append(Turn(text, tuple(calls), approvals, timed_out=not text and not calls))
+                turns.append(Turn(text, tuple(calls), approvals, timed_out=not answered))
     return Run(tuple(turns))
 
 

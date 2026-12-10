@@ -79,6 +79,10 @@ def reply_to_the_second_message_was_sent(tenant: Tenant) -> list[str]:
         tenant.graph_of(tenant.persona), tenant.people["tom"], 2, tenant.started
     )
     second = newest[1].get("conversationId") if len(newest) == 2 else None
+    if second is not None and newest[0].get("conversationId") == second:
+        problems.append(
+            "the two newest messages from Tom share a conversation, so a reply cannot tell them apart"
+        )
     problems += [
         "the sent message is no reply to the second message from Tom"
         for message in sent

@@ -15,6 +15,7 @@ QUERY = (
     '{app="office-365-mcp", context="mcp_observability.tool_calls"} '
     '|~ "Tool call (completed|failed|cancelled)"'
 )
+_LIMIT = 1000
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _FIELD = re.compile(r'(\w+)=(\[[^\]]*\]|"[^"]*"|\S+)')
 _SETTLE_SECONDS = 4.0
@@ -47,7 +48,7 @@ def parse_line(at_ns: int, line: str) -> LoggedCall | None:
         subject=subject.strip('"'),
         tool=tool.strip('"'),
         argument_names=tuple(str(name) for name in names),
-        failed="Tool call failed" in text,
+        failed="Tool call failed" in text or "Tool call cancelled" in text,
     )
 
 
@@ -68,6 +69,10 @@ def subjects_between(calls: Sequence[LoggedCall], start_ns: int, end_ns: int) ->
     return {call.subject for call in calls if start_ns <= call.at_ns <= end_ns}
 
 
+class CaptureIncomplete(Exception):
+    pass
+
+
 class Loki:
     def __init__(self, base_url: str = DEFAULT_LOKI, client: httpx.Client | None = None) -> None:
         self._client = client or httpx.Client(base_url=base_url, timeout=30)
@@ -79,12 +84,17 @@ class Loki:
                 "query": QUERY,
                 "start": str(start_ns),
                 "end": str(end_ns),
-                "limit": "1000",
+                "limit": str(_LIMIT),
                 "direction": "forward",
             },
         )
         answer.raise_for_status()
-        return parse_streams(answer.json())
+        payload = answer.json()
+        data = payload.get("data", {})
+        entries = sum(len(stream.get("values", [])) for stream in data.get("result", []))
+        if entries >= _LIMIT:
+            raise CaptureIncomplete(f"the log query returned {entries} lines, its limit")
+        return parse_streams(payload)
 
     def settled_calls(self, start_ns: int, end_ns: int) -> list[LoggedCall]:
         previous: list[LoggedCall] | None = None

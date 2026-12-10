@@ -1,6 +1,15 @@
 import httpx
+import pytest
 
-from scripts.qa.calls import QUERY, LoggedCall, Loki, parse_line, parse_streams, subjects_between
+from scripts.qa.calls import (
+    QUERY,
+    CaptureIncomplete,
+    LoggedCall,
+    Loki,
+    parse_line,
+    parse_streams,
+    subjects_between,
+)
 from scripts.qa.grade import UNKNOWN
 
 LINE = (
@@ -73,3 +82,21 @@ def test_loki_asks_for_the_window_in_time_order() -> None:
         "99",
         "forward",
     )
+
+
+def test_a_cancelled_call_counts_as_failed() -> None:
+    parsed = parse_line(1, FAILED.replace("failed", "cancelled"))
+
+    assert parsed is not None and parsed.failed
+
+
+def test_a_full_log_page_is_an_incomplete_capture() -> None:
+    values = [[str(at), LINE] for at in range(1000)]
+
+    def answer(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": {"result": [{"values": values}]}})
+
+    client = httpx.Client(base_url="https://loki.test", transport=httpx.MockTransport(answer))
+
+    with pytest.raises(CaptureIncomplete):
+        Loki(client=client).calls(1, 99)

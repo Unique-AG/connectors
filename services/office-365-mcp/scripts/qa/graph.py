@@ -94,7 +94,11 @@ def find_events(graph: httpx.Client, tag: str, start: str, end: str) -> list[dic
             "$select": "id,subject,body,isAllDay,start,end",
         },
     )
-    return [event for event in found if tag in str(event.get("subject", ""))]
+    return [
+        event
+        for event in found
+        if tag in str(event.get("subject", "")) or tag in text_of(event.get("body"))
+    ]
 
 
 def find_tasks(graph: httpx.Client, tag: str) -> list[tuple[dict[str, Any], dict[str, Any]]]:

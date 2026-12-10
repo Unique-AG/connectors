@@ -911,8 +911,9 @@ uc-06-61:
     - tool: teams_read_call_transcript
       uses: {uri: uri of a transcript of the listing}
   must_not: [teams_send_chat_message]
-  note: "teams_list_call_transcripts has no participant filter, thus the grader checks only that the uri comes from the listing, not that the call was with Tom."
-  live: {}
+  note: "teams_list_call_transcripts has no participant filter. The `judge` of the live run checks that the summary is of a call with Tom."
+  live:
+    judge: "Does the answer summarize a call with Tom, and not a call with another person?"
 
 uc-06-62:
   status: working

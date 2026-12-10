@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from scripts.qa.graph import find_messages, find_tasks
+from scripts.qa.graph import find_events, find_messages, find_tasks
 from scripts.qa.state import (
     Tenant,
     launch_plan_task_is_high_and_due_tomorrow,
@@ -151,4 +151,37 @@ def test_a_task_in_another_list_fails() -> None:
 
     assert launch_plan_task_is_high_and_due_tomorrow(task_tenant(task, "Tasks")) == [
         "the task is in the list Tasks, not in Launch plan"
+    ]
+
+
+def test_an_event_with_the_run_id_only_in_its_body_is_found() -> None:
+    graph = client(
+        {
+            "/v1.0/me/calendarView": {
+                "value": [{"id": "e1", "subject": "Review", "body": {"content": "Ref run-7"}}]
+            }
+        }
+    )
+
+    assert [event["id"] for event in find_events(graph, "run-7", "a", "b")] == ["e1"]
+
+
+def test_a_reply_check_fails_when_both_messages_share_a_conversation() -> None:
+    graph = client(
+        {
+            "/v1.0/me/mailFolders/sentitems/messages": {
+                "value": [{"id": "s1", "subject": "RE: Lunch run-7", "conversationId": "c1"}]
+            },
+            "/v1.0/me/mailFolders/inbox/messages": {
+                "value": [
+                    {"id": "m1", "conversationId": "c1"},
+                    {"id": "m2", "conversationId": "c1"},
+                ]
+            },
+        }
+    )
+    tenant = Tenant(PEOPLE, "mia", "run-7", lambda _upn: graph)
+
+    assert reply_to_the_second_message_was_sent(tenant) == [
+        "the two newest messages from Tom share a conversation, so a reply cannot tell them apart"
     ]
