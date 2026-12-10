@@ -113,7 +113,8 @@ def run_id() -> str:
 
 
 def _identity_file(config: Config) -> Path:
-    key = hashlib.sha256(config.user_id.encode()).hexdigest()[:16]
+    scope = "\n".join((config.user_id, config.company_id, config.assistant_id))
+    key = hashlib.sha256(scope.encode()).hexdigest()[:16]
     return CACHE / f"identity-{key}.json"
 
 
@@ -229,7 +230,7 @@ def approver(scenario: Scenario) -> Callable[[Approval], bool]:
         for step in steps_of(scenario.entry)
         if step.get("approval") == "no"
         for name in tools_of(step)
-    }
+    } | {str(name) for name in scenario.entry.get("must_not") or []}
     allowed = None if scenario.writes else read_only_tools()
     return lambda approval: (
         approval.tool not in declined and (allowed is None or approval.tool in allowed)
@@ -296,8 +297,12 @@ def run_sample(
         hard = ("verify",) if verified() else ()
         void = f"error:{type(error).__name__}"
         return Verdict(hard, False, None, None, void), [turn.text for turn in chat_turns]
-    problems = verified()
     void = platform_error([turn.text for turn in chat_turns])
+    verify_error = None
+    try:
+        problems = verified()
+    except Exception as error:  # noqa: BLE001 - a broken tenant check keeps the grade of the calls
+        problems, verify_error = [], f"verify_error:{type(error).__name__}"
     question = scenario.live.get("judge")
     judged = (
         judge(str(question), asks[-1], turns[-1].text)
@@ -307,6 +312,8 @@ def run_sample(
     if isinstance(question, str) and judged is None and not void:
         void = "judge"
     verdict = grade(scenario.entry, Run(turns, tuple(problems) or None, judged, void))
+    if verify_error and not verdict.hard and not verdict.void:
+        verdict = replace(verdict, void=verify_error)
     return verdict, [turn.text for turn in chat_turns]
 
 

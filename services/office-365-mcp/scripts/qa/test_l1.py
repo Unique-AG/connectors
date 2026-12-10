@@ -64,6 +64,34 @@ def test_a_model_error_voids_only_its_sample() -> None:
     assert (total.samples, total.void, gate(total)) == (0, 2, "void")
 
 
+def test_a_forbidden_call_before_a_model_error_is_graded() -> None:
+    async def send_then_fail(messages: list[Message], _tools: list[Message]) -> Message:
+        if any(message["role"] == "tool" for message in messages):
+            raise httpx.HTTPStatusError(
+                "429", request=httpx.Request("POST", "https://model"), response=httpx.Response(429)
+            )
+        call = {
+            "id": "call-0",
+            "type": "function",
+            "function": {"name": "outlook_list_mail", "arguments": "{}"},
+        }
+        return {"role": "assistant", "content": None, "tool_calls": [call]}
+
+    entry = UC_02_01 | {"live": {}, "must_not": ["outlook_list_mail"]}
+
+    total = evaluate(send_then_fail, [Scenario("uc-02-01", "", entry, ())], 1)["uc-02-01"]
+
+    assert "must_not:outlook_list_mail" in total.hard
+
+
+def test_a_sample_that_needs_a_judge_is_void_in_l1() -> None:
+    entry = UC_02_01 | {"live": {"judge": "Is it right?"}}
+
+    total = evaluate(scripted(UC_02_01, "ok"), [Scenario("uc-02-01", "", entry, ())], 1)["uc-02-01"]
+
+    assert (total.samples, total.void, total.hard) == (0, 1, frozenset())
+
+
 def test_a_model_that_never_stops_calling_tools_times_out() -> None:
     async def looping(messages: list[Message], _tools: list[Message]) -> Message:
         call = {

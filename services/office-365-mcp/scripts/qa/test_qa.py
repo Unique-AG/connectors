@@ -28,6 +28,12 @@ from scripts.qa.run import (
 KNOWN = frozenset({"outlook_draft_mail", "outlook_list_mail", "get_me"})
 
 
+@pytest.fixture(autouse=True)
+def _keep_the_sdk_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("api_key", "app_id", "api_base"):
+        monkeypatch.setattr(unique_sdk, name, getattr(unique_sdk, name))
+
+
 class TestAgreeingContent:
     def test_picks_the_first_enum_choice(self) -> None:
         schema = {
@@ -557,10 +563,81 @@ def test_another_account_is_not_judged(monkeypatch: pytest.MonkeyPatch) -> None:
         CONFIG,
         Scenario("uc-02-99", "", entry, ()),
         QaUser(run.OTHER, "s"),
-        QuietLoki(),
+        ListingLoki(),
         argparse.Namespace(samples=1, keep=False),
         lambda _question, ask, _answer: judged.append(ask),
     )
 
     assert judged == []
-    assert "void:judge" not in result.reasons
+    assert (result.status, len(result.samples)) == ("pass", 1)
+    assert {key: result.samples[0][key] for key in ("hard", "answer", "judge", "void")} == {
+        "hard": [],
+        "answer": None,
+        "judge": None,
+        "void": None,
+    }
+
+
+class ListingLoki:
+    def settled_calls(self, *_: int) -> list[LoggedCall]:
+        return [LoggedCall(3, "s", "outlook_list_mail", (), failed=False)]
+
+
+def test_a_tool_that_the_scenario_forbids_is_declined() -> None:
+    entry = {
+        "ask": "x",
+        "chain": [{"tool": "outlook_draft_mail"}],
+        "must_not": ["outlook_send_draft"],
+        "live": {},
+    }
+    approve = run.approver(Scenario("uc-04-99", "", entry, ()))
+
+    assert approve(Approval("outlook_draft_mail", "MCP_SERVER", "Draft?", None)) is True
+    assert approve(Approval("outlook_send_draft", "MCP_SERVER", "Send?", None)) is False
+
+
+def test_a_broken_tenant_check_keeps_a_forbidden_call(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_tenant: object) -> list[str]:
+        raise ConnectionError
+
+    monkeypatch.setattr(run, "run_turn", lambda *_, **__: chat_turn("Sent", 1))
+    monkeypatch.setitem(run.VERIFIERS, "broken", broken)
+    entry = {
+        "ask": "x",
+        "chain": [{"tool": "outlook_list_mail"}],
+        "must_not": ["outlook_list_mail"],
+        "live": {"verify": "broken"},
+    }
+
+    verdict, _ = run.run_sample(
+        CONFIG,
+        Scenario("uc-04-99", "", entry, ()),
+        QaUser("mia", "s"),
+        ListingLoki(),
+        "r1",
+        lambda *_: None,
+        False,
+    )
+
+    assert (verdict.hard, verdict.void) == (("must_not:outlook_list_mail",), None)
+
+
+def test_a_broken_tenant_check_voids_a_clean_sample(monkeypatch: pytest.MonkeyPatch) -> None:
+    def broken(_tenant: object) -> list[str]:
+        raise ConnectionError
+
+    monkeypatch.setattr(run, "run_turn", lambda *_, **__: chat_turn("Done", 1))
+    monkeypatch.setitem(run.VERIFIERS, "broken", broken)
+    entry = {"ask": "x", "chain": [{"tool": "outlook_list_mail"}], "live": {"verify": "broken"}}
+
+    verdict, _ = run.run_sample(
+        CONFIG,
+        Scenario("uc-04-99", "", entry, ()),
+        QaUser("mia", "s"),
+        ListingLoki(),
+        "r1",
+        lambda *_: None,
+        False,
+    )
+
+    assert (verdict.hard, verdict.void) == ((), "verify_error:ConnectionError")

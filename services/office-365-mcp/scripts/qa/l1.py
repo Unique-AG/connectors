@@ -8,7 +8,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -68,7 +68,10 @@ class Asker:
 def openai_model(base_url: str, model: str, api_key: str) -> Model:
     async def complete(messages: list[Message], tools: list[Message]) -> Message:
         async with httpx.AsyncClient(
-            base_url=base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=120
+            base_url=base_url,
+            headers={"Authorization": f"Bearer {api_key}"},
+            timeout=120,
+            trust_env=False,
         ) as client:
             answer = await client.post(
                 "/chat/completions", json={"model": model, "messages": messages, "tools": tools}
@@ -152,7 +155,13 @@ async def converse(
                 asked_before = len(asker.asked)
                 text, answered = "", False
                 for _ in range(MAX_ROUNDS):
-                    reply = await model(messages, tools)
+                    try:
+                        reply = await model(messages, tools)
+                    except httpx.HTTPError, KeyError, ValueError:
+                        if not calls and not any(turn.calls for turn in turns):
+                            raise
+                        turns.append(Turn(text, tuple(calls), (), timed_out=True))
+                        return Run(tuple(turns))
                     messages.append({key: value for key, value in reply.items() if value})
                     wanted = reply.get("tool_calls") or []
                     if not isinstance(wanted, list) or not wanted:
@@ -194,7 +203,10 @@ def evaluate(
                 except (httpx.HTTPError, KeyError, ValueError) as error:
                     verdicts.append(Verdict((), False, None, None, f"error:{type(error).__name__}"))
                     continue
-                verdicts.append(grade(scenario.entry, run, resolved))
+                verdict = grade(scenario.entry, run, resolved)
+                if isinstance(scenario.live.get("judge"), str) and not verdict.hard:
+                    verdict = replace(verdict, void=verdict.void or "judge")
+                verdicts.append(verdict)
             totals[scenario.id] = score(verdicts)
     return totals
 

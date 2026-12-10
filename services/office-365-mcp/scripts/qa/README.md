@@ -66,7 +66,7 @@ full list of the tools that the space does not enable. `run` skips a scenario th
 | 0 | All scenarios that ran passed. |
 | 1 | A scenario has a hard failure. |
 | 2 | A person must do a step: a sign-in, a connection, or Tailscale, or correct an `--only` id that no live scenario has. `run.sh` waits up to 30 minutes for 1Password to unlock before it stops with this code. Set `QA_OP_WAIT_SECONDS` to change the time. |
-| 3 | All samples are void. The chat or the log did not answer, or the chat answered with a platform error such as "The model provider rejected the request". |
+| 3 | All samples are void. The chat or the log did not answer, the chat answered with a platform error such as "The model provider rejected the request", the judge gave no verdict, or the tenant check failed on a sample that has no hard failure. |
 
 ## Results
 
@@ -99,7 +99,8 @@ correct).
 The QA chat API returns no tool calls for the space "Office 365". The runner reads the
 office-365-mcp log in QA Loki instead. A log line has the tool name, the argument names, and the
 user hash, but no argument values. The runner keeps the lines of the QA user, in the time of each
-turn.
+turn. A log line does not name the chat. Thus run one live run at a time for each QA user. Another
+chat of the same user at the same time adds its tool calls to the turns of this run.
 
 ## In-process eval
 
