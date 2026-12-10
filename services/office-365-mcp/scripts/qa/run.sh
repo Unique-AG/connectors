@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+if [ "${1:-}" = "list" ]; then
+  exec .venv/bin/python -m scripts.qa.run "$@"
+fi
 set -a
 . "$HOME/.config/dogfood/env"
 if [ -f "$HOME/.config/dogfood/qa.env" ]; then . "$HOME/.config/dogfood/qa.env"; fi

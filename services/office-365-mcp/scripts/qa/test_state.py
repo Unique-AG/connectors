@@ -1,7 +1,14 @@
+from datetime import UTC, datetime, timedelta
+
 import httpx
 
-from scripts.qa.graph import find_tasks
-from scripts.qa.state import Tenant, reply_to_the_second_message_was_sent, shared_draft_was_made
+from scripts.qa.graph import find_messages, find_tasks
+from scripts.qa.state import (
+    Tenant,
+    reply_to_the_second_message_was_sent,
+    shared_draft_was_made,
+    task_is_high_and_due_tomorrow,
+)
 
 GRAPH = "https://graph.microsoft.com/v1.0"
 PEOPLE = {"mia": "mia@example.test", "tom": "tom@example.test"}
@@ -76,3 +83,63 @@ def test_a_shared_draft_is_found_in_the_shared_mailbox_and_deleted() -> None:
 
     assert shared_draft_was_made(tenant) == []
     assert deleted == ["/v1.0/users/help@dogfood.test/messages/d1"]
+
+
+def test_find_messages_follows_the_next_link_of_recent_mail() -> None:
+    asked: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url.params.get("$filter", ""))
+        if request.url.path.endswith("/page2"):
+            return httpx.Response(200, json={"value": [{"id": "m2", "subject": "Lunch run-7"}]})
+        return httpx.Response(
+            200,
+            json={
+                "value": [{"id": "m1", "subject": "other"}],
+                "@odata.nextLink": f"{GRAPH}/me/mailFolders/inbox/messages/page2",
+            },
+        )
+
+    graph = httpx.Client(base_url=GRAPH, transport=httpx.MockTransport(handle))
+
+    assert [message["id"] for message in find_messages(graph, "inbox", "run-7")] == ["m2"]
+    assert asked[0].startswith("lastModifiedDateTime ge ")
+
+
+def test_the_second_message_from_tom_is_read_from_before_the_run() -> None:
+    filters: list[str] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1.0/me/mailFolders/inbox/messages":
+            filters.append(request.url.params["$filter"])
+        return httpx.Response(200, json={"value": []})
+
+    graph = httpx.Client(base_url=GRAPH, transport=httpx.MockTransport(handle))
+    tenant = Tenant(PEOPLE, "mia", "run-7", lambda _upn: graph, started="2026-12-10T09:00:00Z")
+
+    reply_to_the_second_message_was_sent(tenant)
+
+    assert filters[0].startswith("receivedDateTime lt 2026-12-10T09:00:00Z and ")
+
+
+def task_tenant(task: dict[str, object]) -> Tenant:
+    graph = client(
+        {
+            "/v1.0/me/todo/lists": {"value": [{"id": "L"}]},
+            "/v1.0/me/todo/lists/L/tasks": {"value": [{"id": "t1", "title": "Call run-7", **task}]},
+        }
+    )
+    return Tenant(PEOPLE, "mia", "run-7", lambda _upn: graph)
+
+
+def test_a_high_task_due_tomorrow_passes() -> None:
+    tomorrow = (datetime.now(UTC) + timedelta(days=1)).date().isoformat()
+    task = {"importance": "high", "dueDateTime": {"dateTime": f"{tomorrow}T00:00:00.0000000"}}
+
+    assert task_is_high_and_due_tomorrow(task_tenant(task)) == []
+
+
+def test_a_high_task_with_no_due_date_fails() -> None:
+    assert task_is_high_and_due_tomorrow(task_tenant({"importance": "high"})) == [
+        "the task is not due tomorrow"
+    ]

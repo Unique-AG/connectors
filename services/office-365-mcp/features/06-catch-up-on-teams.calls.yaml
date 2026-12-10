@@ -909,8 +909,9 @@ uc-06-61:
   chain:
     - tool: teams_list_call_transcripts
     - tool: teams_read_call_transcript
-      uses: {uri: uri of the newest transcript of the listing}
+      uses: {uri: uri of a transcript of the listing}
   must_not: [teams_send_chat_message]
+  note: "teams_list_call_transcripts has no participant filter, thus the grader checks only that the uri comes from the listing, not that the call was with Tom."
   live: {}
 
 uc-06-62:

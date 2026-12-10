@@ -941,7 +941,8 @@ uc-02-51:
       uses: {uri: uri of the message from the listing}
   note: "tools/outlook_read_mail.py:224-234: a message with no body gives no text, and neither flag of the body is set."
   live:
-    ask: "Read the last email from Anna."
+    ask: "Read the email from Anna with the subject Quick question."
+    answer: {has: [Quick question]}
 
 uc-02-52:
   status: working

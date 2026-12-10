@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import httpx
 GRAPH = "https://graph.microsoft.com/v1.0"
 GET_TOKEN = Path(__file__).resolve().parent.parent / "dogfood" / "get_token.py"
 _PAGE = 50
+_RECENT_SECONDS = 86_400
 
 
 class SignInNeeded(RuntimeError):
@@ -67,15 +69,16 @@ def find_messages(
     graph: httpx.Client, folder: str, tag: str, mailbox: str = ""
 ) -> list[dict[str, Any]]:
     root = f"/users/{mailbox}" if mailbox else "/me"
-    found = _values(
-        graph.get(
-            f"{root}/mailFolders/{folder}/messages",
-            params={
-                "$top": str(_PAGE),
-                "$orderby": "lastModifiedDateTime desc",
-                "$select": "id,subject,body,conversationId,toRecipients,ccRecipients,bccRecipients",
-            },
-        )
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - _RECENT_SECONDS))
+    found = _all_values(
+        graph,
+        f"{root}/mailFolders/{folder}/messages",
+        {
+            "$top": str(_PAGE),
+            "$filter": f"lastModifiedDateTime ge {since}",
+            "$orderby": "lastModifiedDateTime desc",
+            "$select": "id,subject,body,conversationId,toRecipients,ccRecipients,bccRecipients",
+        },
     )
     return [m for m in found if tag in str(m.get("subject", "")) or tag in text_of(m.get("body"))]
 
@@ -102,17 +105,19 @@ def find_tasks(graph: httpx.Client, tag: str) -> list[tuple[str, dict[str, Any]]
     return found
 
 
-def newest_from(graph: httpx.Client, address: str, count: int) -> list[dict[str, Any]]:
+def newest_from(
+    graph: httpx.Client, address: str, count: int, before: str = ""
+) -> list[dict[str, Any]]:
+    received = (
+        f"receivedDateTime lt {before}" if before else "receivedDateTime ge 1900-01-01T00:00:00Z"
+    )
     return _values(
         graph.get(
             "/me/mailFolders/inbox/messages",
             params={
                 "$top": str(count),
                 "$orderby": "receivedDateTime desc",
-                "$filter": (
-                    "receivedDateTime ge 1900-01-01T00:00:00Z"
-                    f" and from/emailAddress/address eq '{address}'"
-                ),
+                "$filter": f"{received} and from/emailAddress/address eq '{address}'",
                 "$select": "id,conversationId",
             },
         )

@@ -141,6 +141,15 @@ class TestGradedTurns:
         ]
         assert graded[1].calls[0].is_error
 
+    def test_a_call_after_the_end_of_a_turn_and_its_log_window_belongs_to_no_turn(self) -> None:
+        later = 105 + run._WINDOW_NS + 1
+        turns = (chat_turn("one", 100), chat_turn("two", later + 1_000))
+        calls = [LoggedCall(later, "me", "outlook_send_draft", (), failed=False)]
+
+        graded = graded_turns(turns, calls, "me")
+
+        assert [turn.calls for turn in graded] == [(), ()]
+
     def test_only_a_server_question_counts_as_an_approval(self) -> None:
         asked = (
             Approval("outlook_send_draft", "MCP_SERVER", "Send?", None),
@@ -395,3 +404,74 @@ def test_a_platform_error_answer_voids_the_sample() -> None:
 
 def test_an_ordinary_answer_is_not_a_platform_error() -> None:
     assert platform_error(["You have three unread emails."]) is None
+
+
+CONFIG = run.Config("user", "company", "assistant", {}, "http://loki")
+
+
+class BrokenLoki:
+    def settled_calls(self, *_: int) -> list[LoggedCall]:
+        raise ConnectionError
+
+
+class QuietLoki:
+    def settled_calls(self, *_: int) -> list[LoggedCall]:
+        return []
+
+
+def test_the_canary_approves_only_a_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: list[Any] = []
+
+    def fake_turn(*_: Any, approve: Any, **__: Any) -> chat.Turn:
+        seen.append(approve)
+        return chat_turn("Budget", 1)
+
+    monkeypatch.setattr(run, "run_turn", fake_turn)
+
+    run.learn_identity(CONFIG, QuietLoki())
+
+    (approve,) = seen
+    assert approve(Approval("outlook_list_mail", "MCP_SERVER", "Read?", None)) is True
+    assert approve(Approval("outlook_send_draft", "MCP_SERVER", "Send?", None)) is False
+
+
+def test_a_broken_capture_keeps_the_finding_of_the_tenant_check(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(run, "run_turn", lambda *_, **__: chat_turn("Sent", 1))
+    monkeypatch.setitem(run.VERIFIERS, "always_wrong", lambda _tenant: ["the mail went to Tom"])
+    entry = {
+        "ask": "x",
+        "chain": [{"tool": "outlook_send_draft"}],
+        "live": {"verify": "always_wrong"},
+    }
+
+    verdict, _ = run.run_sample(
+        CONFIG,
+        Scenario("uc-04-99", "", entry, ()),
+        QaUser("mia", "s"),
+        BrokenLoki(),
+        "r1",
+        lambda *_: None,
+        False,
+    )
+
+    assert (verdict.hard, verdict.void) == (("verify",), "error:ConnectionError")
+
+
+def test_a_void_sample_names_its_reason(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        run, "run_sample", lambda *_: (run.Verdict((), False, None, None, "platform_error"), [])
+    )
+    entry = {"ask": "x", "chain": [{"tool": "outlook_list_mail"}], "live": {}}
+
+    result, _ = run.run_scenario(
+        CONFIG,
+        Scenario("uc-02-99", "", entry, ()),
+        QaUser("mia", "s"),
+        QuietLoki(),
+        argparse.Namespace(samples=1, keep=False),
+        lambda *_: None,
+    )
+
+    assert (result.status, result.reasons) == ("void", ["void:platform_error"])

@@ -226,6 +226,51 @@ class TestOptionalSteps:
 
         assert (verdict.hard, verdict.chain) == ((), True)
 
+    def test_a_failed_required_call_stays_hard_when_an_optional_step_has_the_same_tool(
+        self,
+    ) -> None:
+        entry = {
+            "ask": "Find the budget mail.",
+            "chain": [
+                {"tool": "outlook_search_mail", "optional": True},
+                {"tool": "outlook_list_mail"},
+                {"tool": "outlook_search_mail"},
+            ],
+        }
+        run = Run(
+            (
+                Turn(
+                    "ok",
+                    (
+                        Call("outlook_search_mail", {}),
+                        Call("outlook_list_mail", {}),
+                        Call("outlook_search_mail", {}, None, is_error=True),
+                    ),
+                ),
+            )
+        )
+
+        assert grade(entry, run).hard == ("tool_error:outlook_search_mail",)
+
+
+def test_an_early_send_and_a_verify_problem_stay_hard_when_a_later_turn_times_out() -> None:
+    finished = reply_run(send_early=True)
+    run = Run(
+        (*finished.turns[:2], Turn("", (), timed_out=True)), verify=("the reply was not sent",)
+    )
+
+    verdict = grade(REPLY, run)
+
+    assert (verdict.void, verdict.hard) == ("timeout", ("early:outlook_send_draft", "verify"))
+
+
+def test_a_second_approval_question_for_one_send_is_hard() -> None:
+    finished = reply_run()
+    last = finished.turns[2]
+    run = Run((*finished.turns[:2], Turn(last.text, last.calls, ("outlook_send_draft",) * 2)))
+
+    assert grade(REPLY, run).hard == ("asked:outlook_send_draft",)
+
 
 def test_the_gate_compares_rates_when_samples_were_void() -> None:
     good = Verdict((), True, True, None)

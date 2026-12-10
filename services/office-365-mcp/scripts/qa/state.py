@@ -22,6 +22,7 @@ class Tenant:
     client: Callable[[str], httpx.Client]
     keep: bool = False
     shared: str = ""
+    started: str = ""
 
     def graph_of(self, persona: str) -> httpx.Client:
         return self.client(self.people[persona])
@@ -74,7 +75,9 @@ def reply_to_the_second_message_was_sent(tenant: Tenant) -> list[str]:
     sent, drafts = _mail_of_run(tenant)
     problems = _one(sent, "sent reply with the run id")
     problems += [f"{len(drafts)} drafts with the run id are left"] if drafts else []
-    newest = graph.newest_from(tenant.graph_of(tenant.persona), tenant.people["tom"], 2)
+    newest = graph.newest_from(
+        tenant.graph_of(tenant.persona), tenant.people["tom"], 2, tenant.started
+    )
     second = newest[1].get("conversationId") if len(newest) == 2 else None
     problems += [
         "the sent message is no reply to the second message from Tom"
@@ -138,7 +141,7 @@ def event_is_all_day(tenant: Tenant) -> list[str]:
 
 
 @verifier
-def task_has_high_importance(tenant: Tenant) -> list[str]:
+def task_is_high_and_due_tomorrow(tenant: Tenant) -> list[str]:
     client = tenant.graph_of(tenant.persona)
     tasks = graph.find_tasks(client, tenant.run)
     problems = _one([task for _, task in tasks], "task with the run id")
@@ -146,6 +149,15 @@ def task_has_high_importance(tenant: Tenant) -> list[str]:
         f"the task importance is {task.get('importance')}"
         for _, task in tasks
         if task.get("importance") != "high"
+    ]
+    tomorrow = {
+        (datetime.now() + timedelta(days=1)).date().isoformat(),
+        (datetime.now(UTC) + timedelta(days=1)).date().isoformat(),
+    }
+    problems += [
+        "the task is not due tomorrow"
+        for _, task in tasks
+        if str((task.get("dueDateTime") or {}).get("dateTime", ""))[:10] not in tomorrow
     ]
     if not tenant.keep:
         for list_id, task in tasks:

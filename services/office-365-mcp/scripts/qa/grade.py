@@ -91,20 +91,20 @@ def grade(entry: Json, run: Run, resolve: Resolve | None = None) -> Verdict:
     seen = tuple((n, call.name) for n, turn in enumerate(run.turns, 1) for call in turn.calls)
     forbidden = frozenset(str(name) for name in _list(entry.get("must_not")))
     hard = [f"must_not:{name}" for _, name in seen if name in forbidden]
-    if len(run.turns) < len(asks_of(entry)) or any(turn.timed_out for turn in run.turns):
-        return Verdict(tuple(hard), False, None, None, "timeout", seen=seen)
     hard += _early_calls(entry, run)
+    if len(run.turns) < len(asks_of(entry)) or any(turn.timed_out for turn in run.turns):
+        hard += ["verify"] if run.verify else []
+        return Verdict(tuple(dict.fromkeys(hard)), False, None, None, "timeout", seen=seen)
     needs_a_tool = any(not step.get("optional") for step in steps_of(entry))
     if needs_a_tool and not seen:
         hard.append("clarified" if "?" in run.turns[-1].text else "no_tool_call")
-    chain_ok, missing, step_hard = _walk_chain(entry, run, resolve)
+    chain_ok, missing, step_hard, exempt = _walk_chain(entry, run, resolve)
     hard += step_hard
-    expected = _expected_errors(entry)
     hard += [
         f"tool_error:{call.name}"
-        for turn in run.turns
-        for call in turn.calls
-        if call.is_error and call.name not in expected
+        for turn_index, turn in enumerate(run.turns)
+        for call_index, call in enumerate(turn.calls)
+        if call.is_error and (turn_index, call_index) not in exempt
     ]
     hard += ["verify"] if run.verify else []
     return Verdict(
@@ -138,13 +138,8 @@ def gate(head: Score, base: Score | None = None) -> Gate:
     return "fail" if drop >= _GATE_DROP else "pass"
 
 
-def _expected_errors(entry: Json) -> frozenset[str]:
-    return frozenset(
-        name
-        for step in steps_of(entry)
-        if step.get("optional") or "tool_error" in _mapping(step.get("expect"))
-        for name in tools_of(step)
-    )
+def _may_fail(step: Json) -> bool:
+    return bool(step.get("optional")) or "tool_error" in _mapping(step.get("expect"))
 
 
 def _turn_of(step: Json) -> int:
@@ -167,8 +162,9 @@ def _early_calls(entry: Json, run: Run) -> list[str]:
 
 def _walk_chain(
     entry: Json, run: Run, resolve: Resolve | None
-) -> tuple[bool, int | None, list[str]]:
+) -> tuple[bool, int | None, list[str], frozenset[tuple[int, int]]]:
     hard: list[str] = []
+    exempt: set[tuple[int, int]] = set()
     chain_ok, missing = True, None
     results: list[object] = []
     positions = [0] * len(run.turns)
@@ -188,10 +184,12 @@ def _walk_chain(
             continue
         call = turn.calls[found]
         positions[turn_index] = _after_repeats(turn, found, step)
+        if _may_fail(step):
+            exempt |= {(turn_index, index) for index in range(found, positions[turn_index])}
         hard += _uses_problems(step, call, run, turn_index, found, results, resolve)
         results.append(_parsed(call.response))
         hard += _approval_problems(step, call, turn)
-    return chain_ok, missing, hard
+    return chain_ok, missing, hard, frozenset(exempt)
 
 
 def _fits(rest: Sequence[Json], run: Run, positions: Sequence[int]) -> bool:
@@ -257,10 +255,11 @@ def _uses_problems(
 
 
 def _approval_problems(step: Json, call: Call, turn: Turn) -> list[str]:
-    wanted, asked = step.get("approval"), call.name in turn.approvals
+    wanted, asked = step.get("approval"), turn.approvals.count(call.name)
+    calls = sum(made.name == call.name for made in turn.calls)
     if wanted in ("yes", "no") and not asked:
         return [f"unasked:{call.name}"]
-    if wanted == "silent" and asked:
+    if (wanted == "silent" and asked) or asked > calls:
         return [f"asked:{call.name}"]
     return []
 

@@ -10,6 +10,7 @@ chain that used it. What it cannot see is whether a model chooses the chain. Tha
 model, and `provenance` says which chains came from real prod sessions and which were drafted.
 """
 
+import functools
 import importlib.util
 import pathlib
 import re
@@ -131,6 +132,7 @@ def _scenarios(feature_file: pathlib.Path) -> list[_Scenario]:
     return found
 
 
+@functools.cache
 def _sidecar(feature_file: pathlib.Path) -> Mapping[str, object]:
     return _object(
         cast("object", yaml.safe_load(feature_file.with_suffix(".calls.yaml").read_text()))

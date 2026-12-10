@@ -157,7 +157,8 @@ def learn_identity(config: Config, loki: Loki) -> QaUser | list[str]:
         assistant_id=config.assistant_id,
         title=f"QA {run_id()} canary",
         prompt=CANARY,
-        known_tools=frozenset(),
+        known_tools=frozenset(TOOL_NAMES),
+        approve=lambda approval: approval.tool in read_only_tools(),
     )
     persona = persona_of(turn.text, sent)
     calls = loki.settled_calls(turn.started_ns - _WINDOW_NS, turn.ended_ns + _WINDOW_NS)
@@ -240,12 +241,10 @@ def graded_turns(
     mine = [call for call in calls if call.subject == subject]
     turns = []
     for number, chat_turn in enumerate(chat_turns):
-        end = chat_turns[number + 1].started_ns if number + 1 < len(chat_turns) else None
-        inside = [
-            call.as_call()
-            for call in mine
-            if call.at_ns >= chat_turn.started_ns and (end is None or call.at_ns < end)
-        ]
+        end = chat_turn.ended_ns + _WINDOW_NS
+        if number + 1 < len(chat_turns):
+            end = min(end, chat_turns[number + 1].started_ns)
+        inside = [call.as_call() for call in mine if chat_turn.started_ns <= call.at_ns < end]
         asked = tuple(a.tool for a in chat_turn.approvals if a.source != "INTERNAL_TOOL")
         turns.append(Turn(chat_turn.text, tuple(inside), asked, chat_turn.timed_out))
     return tuple(turns)
@@ -264,7 +263,16 @@ def run_sample(
     chat_turns: list[ChatTurn] = []
     chat_id = None
     verify = scenario.live.get("verify")
-    problems: list[str] = []
+    started = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+    def verified() -> list[str]:
+        if not isinstance(verify, str):
+            return []
+        tenant = Tenant(
+            config.people, scenario.persona, run, graph.client_for, keep, config.shared, started
+        )
+        return VERIFIERS[verify](tenant)
+
     try:
         for ask in scenario.asks_for(run, config.shared):
             turn = run_turn(
@@ -282,12 +290,11 @@ def run_sample(
                 break
         calls = loki.settled_calls(chat_turns[0].started_ns, chat_turns[-1].ended_ns + _WINDOW_NS)
         turns = graded_turns(chat_turns, calls, identity.subject)
-    finally:
-        if isinstance(verify, str):
-            tenant = Tenant(
-                config.people, scenario.persona, run, graph.client_for, keep, config.shared
-            )
-            problems = VERIFIERS[verify](tenant)
+    except Exception as error:  # noqa: BLE001 - a broken capture keeps the finding of the tenant check
+        hard = ("verify",) if verified() else ()
+        void = f"error:{type(error).__name__}"
+        return Verdict(hard, False, None, None, void), [turn.text for turn in chat_turns]
+    problems = verified()
     void = platform_error([turn.text for turn in chat_turns])
     question = scenario.live.get("judge")
     judged = (
@@ -358,7 +365,9 @@ def run_scenario(
     result.gate = gate(total)
     result.score = _score_dict(total)
     result.status = {"pass": "pass", "fail": "fail", "void": "void"}[result.gate]
-    result.reasons = sorted(total.hard)
+    result.reasons = sorted(total.hard) + sorted(
+        {f"void:{verdict.void}" for verdict in verdicts if verdict.void}
+    )
     return result, transcripts
 
 
