@@ -19,9 +19,7 @@
               "pattern": "^(https://([^/?#@\\s{]|\\{\\{[^}]*\\}\\})+/?|\\{\\{.*\\}\\})$"
             }
           },
-          "required": [
-            "publicBaseUrl"
-          ],
+          "required": ["publicBaseUrl"],
           "additionalProperties": false
         },
         "zitadel": {
@@ -41,9 +39,7 @@
               "description": "ZITADEL_ORG_ID: optional, restricts sign-in to one organisation."
             }
           },
-          "required": [
-            "baseUrl"
-          ],
+          "required": ["baseUrl"],
           "additionalProperties": false
         },
         "rateLimit": {
@@ -64,10 +60,7 @@
           "additionalProperties": false
         }
       },
-      "required": [
-        "app",
-        "zitadel"
-      ],
+      "required": ["app", "zitadel"],
       "additionalProperties": false
     }
   }

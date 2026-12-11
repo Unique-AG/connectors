@@ -55,11 +55,8 @@ async def list_company_publications(
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.PublicationList:
     """List a company's notices in the Swiss Official Gazette of Commerce (SHAB/SOGC), newest
-    first, one page at a time: date, number, kind and title, without the text.
-
-    Call `get_company_publication` with a row's `publication_id` to read a notice. A change in
-    the commercial register (HR02) is always titled "Change <name>, <seat>": what changed, such
-    as the board or the capital, is only in the notice's text.
+    first, a page at a time: date, number, kind and title. `get_company_publication` reads the text.
+    An HR02 notice is titled "Change <name>, <seat>": only its text says what changed.
     """
     if (page + 1) * page_size > SHAB_MAX_ROWS:
         raise ToolError(

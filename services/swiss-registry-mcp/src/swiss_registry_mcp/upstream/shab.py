@@ -116,8 +116,7 @@ def _journal_date(text: str | None) -> date | None:
 
 def _leaves(content: Element) -> list[tuple[str, str]]:
     """Each element below `content` that holds text, as its path and text, in document order.
-    Real notices nest about 9 levels, so a deeper one, or one whose paths and texts add up to
-    more than `_MAX_FIELDS_CHARS`, is refused: path strings grow with depth times leaf count.
+    Refuses a notice past `_MAX_NOTICE_DEPTH` or `_MAX_FIELDS_CHARS`: paths grow as depth x leaves.
     """
     leaves: list[tuple[str, str]] = []
     tags: list[str] = []

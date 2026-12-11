@@ -375,8 +375,16 @@ async def test_a_branch_zefix_fails_to_give_keeps_the_page_without_its_address(
         if record.name == "swiss_registry_mcp.contexts.companies.get_company_structure"
         and record.levelno == logging.WARNING
     ]
-    assert len(structure_warnings) == 1
-    assert getattr(structure_warnings[0], "failed", None) == 1
+    branch_failure, summary = structure_warnings
+    assert (branch_failure.getMessage(), branch_failure.exc_info) == (
+        "Zefix gave no detail for a branch",
+        None,
+    )
+    assert (getattr(branch_failure, "ehraid", None), getattr(branch_failure, "error", None)) == (
+        101,
+        "UpstreamError",
+    )
+    assert getattr(summary, "failed", None) == 1
 
 
 async def test_structure_stops_reading_branches_past_the_overall_deadline(
@@ -405,8 +413,11 @@ async def test_structure_stops_reading_branches_past_the_overall_deadline(
         if record.name == "swiss_registry_mcp.contexts.companies.get_company_structure"
         and record.levelno == logging.WARNING
     ]
-    assert len(structure_warnings) == 1
-    assert getattr(structure_warnings[0], "failed", None) == 6
+    timeout, summary = structure_warnings
+    assert timeout.getMessage() == "Zefix branch details timed out"
+    assert timeout.exc_info is not None
+    assert timeout.exc_info[0] is TimeoutError
+    assert getattr(summary, "failed", None) == 6
 
 
 async def test_an_unexpected_failure_cancels_the_other_branch_reads() -> None:

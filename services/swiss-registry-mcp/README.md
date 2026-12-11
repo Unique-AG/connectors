@@ -84,6 +84,8 @@ Open terms questions, such as passing on the portal operator's quality remarks, 
 | `SHAB_TOTAL_TIMEOUT_SECONDS` | `45` | One request with all its retries |
 | `SHAB_RETRY_*` | shared defaults; the chart sets 3 attempts and 10 s | Retries on 429 and 503 |
 | `MCP_AUTH_MODE` | `zitadel` (chart), `none` (`.env.example`) | `none` serves on loopback only. See `.env.example` for the `ZITADEL_*` variables |
+| `ZITADEL_JWT_SIGNING_KEY` | | Signs the tokens the MCP issues, at least 32 characters: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `ZITADEL_ORG_ID` | | Restricts sign-in to one organisation. The id token must then carry `urn:zitadel:iam:user:resourceowner:id` |
 | `MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW` | `60` | Per-user tool calls allowed per sliding window when auth is enabled |
 | `MCP_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding window length in seconds for per-user rate limiting when auth is enabled |
 

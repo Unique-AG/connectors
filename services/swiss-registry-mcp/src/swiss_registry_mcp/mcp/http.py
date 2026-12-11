@@ -11,10 +11,8 @@ from swiss_registry_mcp.mcp.middleware import http_middleware
 
 
 def run_server(mcp: FastMCP, settings: ServerSettings) -> None:
-    """Serves `mcp` over streamable HTTP at `/mcp`, behind `http_middleware`.
-
-    A server without an auth provider only binds to loopback: every tool would otherwise answer
-    anyone who reaches the pod, with the MCP's own upstream credentials and storage.
+    """Serves `mcp` over streamable HTTP at `/mcp`, behind `http_middleware`. Without an auth
+    provider it binds to loopback only, or every tool would answer anyone who reaches the pod.
     """
     if mcp.auth is None and not settings.binds_to_loopback:
         raise RuntimeError(

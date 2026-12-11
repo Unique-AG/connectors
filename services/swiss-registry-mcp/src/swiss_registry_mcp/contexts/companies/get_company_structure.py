@@ -60,7 +60,12 @@ async def _details(upstream: Upstream, branches: list[FirmRef]) -> list[Firm | N
         async with gate:
             try:
                 results[index] = await upstream.zefix.get_firm(ehraid)
-            except UpstreamError:
+            except UpstreamError as error:
+                # Without the trace: a chained ValidationError quotes the body, names included.
+                _LOGGER.warning(
+                    "Zefix gave no detail for a branch",
+                    extra={"ehraid": ehraid, "error": type(error).__name__},
+                )
                 return
             completed[index] = True
 
@@ -69,7 +74,7 @@ async def _details(upstream: Upstream, branches: list[FirmRef]) -> list[Firm | N
             for index, branch in enumerate(branches):
                 group.create_task(detail(index, branch.ehraid))
     except TimeoutError:
-        pass
+        _LOGGER.warning("Zefix branch details timed out", exc_info=True)
     failed = completed.count(False)
     if failed:
         _LOGGER.warning(

@@ -17,9 +17,6 @@ OPS_PATHS = frozenset({"/probe", "/health", "/metrics"})
 def http_middleware(settings: ServerSettings) -> list[Middleware]:
     """The request id, the bearer token redacted from every line and the HTTP metrics, then the
     host and origin guard, then CORS.
-
-    Add the MCP's own HTTP middleware at the end. MCP-level middleware, which sees tool calls
-    rather than HTTP requests, goes in the server's `FastMCP(middleware=[...])`.
     """
     return [
         *observability_http_middleware(),
