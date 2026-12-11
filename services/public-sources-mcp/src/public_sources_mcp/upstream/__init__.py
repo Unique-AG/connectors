@@ -1,7 +1,7 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
-"""unique-api, called inside the cluster as the configured user of one company, through the
-client `uv run poe codegen` generates from `openapi.yml`.
+"""unique-api, called inside the cluster or through Unique's API gateway as the configured user
+of one company, through the client `uv run poe codegen` generates from `openapi.yml`.
 """
 
 from mcp_openapi.upstream import UpstreamError

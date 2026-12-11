@@ -11,9 +11,7 @@ class ReportSettings(BaseSettings):
 
     # The space (its assistant id) that runs the prompt, with web search turned on.
     space_id: str = Field(min_length=1)
-    # Reports kept in memory, running ones included. A full store of running reports refuses more.
-    # A large report (60 KB of text, 60 sources) takes about 110 KB, so 1000 take about 110 MB,
-    # which the chart's memory limit holds beside the server itself.
+    # Reports kept in memory, running ones included; the README sizes the memory limit for it.
     max_entries: int = Field(default=1000, ge=1)
     # How long one tool call waits for a report before it answers that it is still running. The
     # MCP Hub ends a tool call after 30 seconds.

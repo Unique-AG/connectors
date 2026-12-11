@@ -58,6 +58,7 @@ async def test_runs_the_prompt_in_a_hidden_chat_of_the_configured_space(
     assert message["assistantId"] == SPACE_ID
     assert message["chatId"] == "chat_1"
     assert message["autoApproveElicitation"] is True
+    assert message["disableUserMemory"] is True
     prompt = str(message["text"])
     assert "Full legal name: Ada Example." in prompt
     assert "Location: Exampleville." in prompt

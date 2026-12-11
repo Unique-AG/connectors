@@ -18,6 +18,7 @@ from public_sources_mcp.upstream import UpstreamSettings
 
 def main() -> None:
     server_settings = ServerSettings()
+    upstream = from_environment(UpstreamSettings)
     # Read only in client mode, so a server on loopback starts without its variables.
     client = (
         from_environment(ClientAuthSettings) if AuthSettings().mode is AuthMode.CLIENT else None
@@ -27,24 +28,26 @@ def main() -> None:
         service_name="public-sources-mcp",
         own_loggers=("public_sources_mcp",),
         logging=LoggingSettings(),
-        redaction=SecretRedaction(secrets=_secrets(client)),
+        redaction=SecretRedaction(secrets=_secrets(client, upstream)),
     )
     auth = (
         StaticClientAuthProvider(base_url=server_settings.base_url, settings=client)
         if client is not None
         else None
     )
-    server = create_server(
-        from_environment(UpstreamSettings), from_environment(ReportSettings), auth=auth
-    )
+    server = create_server(upstream, from_environment(ReportSettings), auth=auth)
     run_server(server, server_settings)
 
 
-def _secrets(client: ClientAuthSettings | None) -> tuple[str, ...]:
+def _secrets(client: ClientAuthSettings | None, upstream: UpstreamSettings) -> tuple[str, ...]:
     """Every secret the deployment configures. Add each new one here."""
-    if client is None:
-        return ()
-    return (client.client_secret.get_secret_value(), client.token_signing_key.get_secret_value())
+    secrets = [] if upstream.api_key is None else [upstream.api_key.get_secret_value()]
+    if client is not None:
+        secrets += [
+            client.client_secret.get_secret_value(),
+            client.token_signing_key.get_secret_value(),
+        ]
+    return tuple(secrets)
 
 
 if __name__ == "__main__":

@@ -11,9 +11,8 @@ selectorComponentLabel: server
 podLabels:
   logging.unique.app/format: pino-json
 
-# Per-deployment, non-secret settings, mapped to environment variables on the app container. A
-# field renders only when set, so an empty or null one keeps the app default. Set here, a
-# variable wins over the same one under env. Secrets stay in envVars.
+# Non-secret settings as env vars of the app; an empty or null field keeps the app default and a
+# set one wins over env. Secrets stay in envVars or extraEnvSecrets, as the README lists.
 mcpConfig:
   enabled: true
   server:
@@ -43,9 +42,11 @@ mcpConfig:
       # default: 30.
       refreshTokenDays: null
   unique:
-    # UPSTREAM_API_URL, unique-api. Chart default: the in-cluster URL of
-    # internalServices.dependencies.uniqueApi.
+    # UPSTREAM_API_URL. Chart default: unique-api inside the cluster. Through the API gateway:
+    # https://<api host>/public/chat, with appId and the secret UPSTREAM_API_KEY.
     apiUrl: ""
+    # UPSTREAM_APP_ID, the app whose key UPSTREAM_API_KEY is. Only through the API gateway.
+    appId: ""
     # UPSTREAM_COMPANY_ID, the company the space belongs to. Required.
     companyId: ""
     # UPSTREAM_USER_ID, the user the space runs as. It needs USE access to the space and the
@@ -63,10 +64,8 @@ mcpConfig:
     # REPORTS_SPACE_ID, the space (its assistant id) that runs the prompt, with web search on.
     # Required.
     spaceId: ""
-    # REPORTS_MAX_ENTRIES. Reports kept in memory, running ones included; a store full of running
-    # reports answers that the server is busy. A large report takes about 110 KB, so the app
-    # default of 1000 takes about 110 MB. Keep resources.limits.memory above that plus about
-    # 150 MiB for the server. App default: 1000.
+    # REPORTS_MAX_ENTRIES. Reports kept in memory, running ones included; size the memory limit as
+    # the README says. App default: 1000.
     maxEntries: null
     # REPORTS_WAIT_SECONDS. How long one tool call waits for a report, at most 25: the Unique MCP
     # Hub ends a tool call after 30 seconds. App default: 20.
@@ -82,9 +81,8 @@ mcpConfig:
   logging:
     # LOG_LEVEL, the level of public-sources-mcp's own loggers.
     level: info
-    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, e.g. {fastmcp: WARNING}. A library
-    # not named logs at INFO. Loggers that write payloads or URLs, such as httpx and sse_starlette,
-    # stay at WARNING or higher.
+    # LIBRARY_LOG_LEVELS, as JSON: logger name to level, e.g. {fastmcp: WARNING}. Others log at
+    # INFO; payload loggers such as httpx stay at WARNING or higher.
     libraryLevels: {}
     # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become hmac-sha256:<hex>.
     # disclose: the original, for debugging.
@@ -107,19 +105,8 @@ env:
   # unique-api inside the cluster, which trusts x-company-id and x-user-id.
   UPSTREAM_API_URL: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.uniqueApi) }}'
 
-# The secrets, set per deployment. A Unique cluster puts them in extraEnvSecrets (external
-# secrets); elsewhere, use envVars and secretKeyRef:
-# - MCP_AUTH_CLIENT_SECRET: what the caller enters in its MCP client, with mcpConfig's clientId.
-# - MCP_AUTH_TOKEN_SIGNING_KEY: signs the tokens. Only this server uses it; a new value makes the
-#   caller connect again.
-# The Terraform module deploy/terraform/azure/public-sources-mcp-secrets generates both and
-# renews them together when its rotation is raised.
-#   envVars:
-#     - name: MCP_AUTH_CLIENT_SECRET
-#       valueFrom:
-#         secretKeyRef:
-#           name: public-sources-mcp
-#           key: client-secret
+# MCP_AUTH_CLIENT_SECRET, MCP_AUTH_TOKEN_SIGNING_KEY and, through the API gateway,
+# UPSTREAM_API_KEY: in extraEnvSecrets or as secretKeyRef entries here. See the README.
 envVars: []
 
 # The reports are kept in this pod's memory, so a second replica would not know the job ids the
@@ -135,7 +122,7 @@ image:
 ports:
   application: 8000
 
-# Sized for reports.maxEntries: see its comment.
+# Sized for mcpConfig.reports.maxEntries, as the README says.
 resources:
   limits:
     memory: 512Mi

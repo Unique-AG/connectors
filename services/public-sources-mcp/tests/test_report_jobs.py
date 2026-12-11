@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncIterator
 import logging
 
@@ -10,6 +11,7 @@ from public_sources_mcp.contexts import ReportJobs
 from public_sources_mcp.contexts import ReportsBusyError
 from public_sources_mcp.contexts import ReportSettings
 from public_sources_mcp.contexts import Subject
+from public_sources_mcp.contexts.reports.run_report import _delete_chat
 from public_sources_mcp.upstream import open_upstream
 from public_sources_mcp.upstream import UpstreamSettings
 from tests.offline_server import FakeSpace
@@ -184,3 +186,47 @@ async def test_stops_counting_the_running_time_once_the_report_is_in(
 
     assert done.status == "done"
     assert done.running_seconds == 0
+
+
+async def test_deletes_the_chat_at_once_when_cancelled_while_waiting_to_retry(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    space = FakeSpace()
+    space.delete_errors = [422]
+    async with open_upstream(upstream_settings, space.transport()) as upstream:
+        task = asyncio.create_task(
+            _delete_chat(log_fields={}, upstream=upstream, chat_id="chat_1", retry_after_seconds=60)
+        )
+        while not space.requests:
+            await asyncio.sleep(0.001)
+        await asyncio.sleep(0.01)
+        _ = task.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    assert space.deleted == ["chat_1"]
+
+
+async def test_retries_the_delete_at_once_when_the_report_is_already_being_cancelled(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    space = FakeSpace()
+    space.delete_errors = [422]
+
+    async def cancelled_report() -> None:
+        try:
+            await asyncio.sleep(60)
+        finally:
+            async with open_upstream(upstream_settings, space.transport()) as upstream:
+                await _delete_chat(
+                    log_fields={}, upstream=upstream, chat_id="chat_1", retry_after_seconds=60
+                )
+
+    task = asyncio.create_task(cancelled_report())
+    await asyncio.sleep(0.01)
+    _ = task.cancel()
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(task, timeout=5)
+    assert space.deleted == ["chat_1"]

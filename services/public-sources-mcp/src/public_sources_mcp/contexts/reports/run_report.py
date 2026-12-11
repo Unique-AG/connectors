@@ -104,6 +104,8 @@ async def _ask(
                 chat_id=chat_id,
                 text=build_prompt(subject),
                 auto_approve_elicitation=True,
+                # Each report stands alone: the run user's memory is neither read nor written.
+                disable_user_memory=True,
             )
         ),
     )
@@ -120,7 +122,7 @@ async def _ask(
             failed_polls += 1
             if failed_polls >= _MAX_FAILED_POLLS:
                 raise
-            _LOGGER.warning("A poll for a report failed", extra=log_fields)
+            _LOGGER.warning("A poll for a report failed", extra=log_fields, exc_info=True)
             continue
         failed_polls = 0
         turn = [message for message in page.messages if _answers(message, question.id)]
@@ -201,20 +203,33 @@ async def _delete_chat(
     """Deletes the chat, which the API only marks deleted until its retention job removes it.
 
     A chat left behind keeps the prompt, so a failed delete is tried once more after
-    `retry_after_seconds`, whatever the failure: unique-api answers 422 while node-chat is
-    unreachable, which the client does not retry. A failure is logged rather than raised, so it
-    does not hide the run's own result or error.
+    `retry_after_seconds`, or at once while the report is being cancelled, as at shutdown. A
+    failure is logged rather than raised, so it does not hide the run's own result or error.
     """
     request = SpaceControllerDeleteChatRequest(path=SpaceControllerDeleteChatPath(chat_id=chat_id))
     try:
-        try:
-            await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
-        except UpstreamError:
-            _LOGGER.warning("A report's chat was not deleted, trying again", extra=log_fields)
-            await asyncio.sleep(retry_after_seconds)
-            await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
+        _ = await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
+        return
+    except UpstreamError:
+        _LOGGER.warning(
+            "A report's chat was not deleted, trying again", extra=log_fields, exc_info=True
+        )
     except Exception:
         _LOGGER.warning("Could not delete a report's chat", extra=log_fields, exc_info=True)
+        return
+    cancelled: asyncio.CancelledError | None = None
+    task = asyncio.current_task()
+    if task is None or task.cancelling() == 0:
+        try:
+            await asyncio.sleep(retry_after_seconds)
+        except asyncio.CancelledError as error:
+            cancelled = error
+    try:
+        _ = await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
+    except Exception:
+        _LOGGER.warning("Could not delete a report's chat", extra=log_fields, exc_info=True)
+    if cancelled is not None:
+        raise cancelled
 
 
 class Source(BaseModel):

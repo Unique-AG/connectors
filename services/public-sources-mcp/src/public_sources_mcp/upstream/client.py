@@ -32,16 +32,21 @@ async def open_upstream(
         max_wait_seconds=retry.max_wait_seconds,
         statuses=retry.statuses,
     )
+    # Trusted inside the cluster; the gateway also checks the app key. Never `x-service-id`: the
+    # space routes refuse it.
+    headers = {
+        "x-company-id": settings.company_id,
+        "x-user-id": settings.user_id,
+        "x-api-version": _API_VERSION,
+        "Accept": "application/json",
+    }
+    if settings.api_key is not None and settings.app_id is not None:
+        headers["Authorization"] = f"Bearer {settings.api_key.get_secret_value()}"
+        headers["x-app-id"] = settings.app_id
     async with httpx2.AsyncClient(
         base_url=str(settings.api_url).rstrip("/"),
         timeout=settings.timeout_seconds,
         transport=transport,
-        # Trusted inside the cluster. Never `x-service-id`: the space routes refuse it.
-        headers={
-            "x-company-id": settings.company_id,
-            "x-user-id": settings.user_id,
-            "x-api-version": _API_VERSION,
-            "Accept": "application/json",
-        },
+        headers=headers,
     ) as http:
         yield Upstream(SPEC, http, retry_policy=policy)

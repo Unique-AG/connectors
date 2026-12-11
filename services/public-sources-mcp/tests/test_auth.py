@@ -17,6 +17,7 @@ from public_sources_mcp.contexts import ReportSettings
 from public_sources_mcp.mcp import ClientAuthSettings
 from public_sources_mcp.mcp import http_app
 from public_sources_mcp.mcp import StaticClientAuthProvider
+from public_sources_mcp.mcp.auth import provider as auth_provider
 from public_sources_mcp.upstream import UpstreamSettings
 from tests.offline_server import build_server
 from tests.offline_server import FakeSpace
@@ -174,14 +175,21 @@ def test_refuses_another_client_id(
     assert tokens["error"] == "invalid_client"
 
 
-def test_drops_the_oldest_waiting_code_once_too_many_wait(http: TestClient) -> None:
+def test_refuses_new_sign_ins_but_keeps_waiting_codes_once_too_many_wait(
+    http: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(auth_provider, "_MAX_PENDING_CODES", 3)
     oldest = code_grant(http)
-    for _ in range(99):
+    for _ in range(2):
         _ = authorize(http)
-    newest = code_grant(http)
 
-    assert token(http, oldest)["error"] == "invalid_grant"
-    assert token(http, newest)["status"] == 200
+    refused = httpx2.URL(authorize(http))
+
+    assert str(refused).startswith(f"{CALLBACK}?")
+    assert refused.params["error"] == "temporarily_unavailable"
+    assert "code" not in refused.params
+    assert token(http, oldest)["status"] == 200
+    assert "code" in httpx2.URL(authorize(http)).params
 
 
 def test_exchanges_the_code_for_tokens_that_open_the_mcp_endpoint(http: TestClient) -> None:

@@ -76,12 +76,12 @@
         },
         "unique": {
           "type": "object",
-          "description": "The Unique company and user the space runs as, reached inside the cluster.",
+          "description": "The Unique company and user the space runs as, reached inside the cluster or through the API gateway.",
           "properties": {
             "apiUrl": {
               "type": "string",
               "pattern": "^(https?://\\S+)?$",
-              "description": "UPSTREAM_API_URL. unique-api. Empty keeps the chart default: the in-cluster URL of internalServices.dependencies.uniqueApi."
+              "description": "UPSTREAM_API_URL. Empty keeps the chart default: unique-api inside the cluster. Through the API gateway: https://<api host>/public/chat, with appId and the secret UPSTREAM_API_KEY."
             },
             "companyId": {
               "type": "string",
@@ -92,6 +92,11 @@
               "type": "string",
               "pattern": "^[^\\s]*$",
               "description": "UPSTREAM_USER_ID. The user the space runs as. It needs USE access to the space and the chat.chat.basic role."
+            },
+            "appId": {
+              "type": "string",
+              "pattern": "^[^\\s]*$",
+              "description": "UPSTREAM_APP_ID. The app whose key UPSTREAM_API_KEY is. Only through the API gateway."
             },
             "timeoutSeconds": {
               "type": ["number", "null"],
@@ -260,16 +265,20 @@
         },
         {
           "if": {
-            "required": ["auth"],
             "properties": {
               "enabled": {
                 "const": true
-              },
-              "auth": {
-                "required": ["mode"],
-                "properties": {
-                  "mode": {
-                    "const": "client"
+              }
+            },
+            "not": {
+              "required": ["auth"],
+              "properties": {
+                "auth": {
+                  "required": ["mode"],
+                  "properties": {
+                    "mode": {
+                      "const": "none"
+                    }
                   }
                 }
               }
@@ -293,10 +302,17 @@
                   }
                 }
               }
-            }
+            },
+            "required": ["auth"]
           }
         }
       ]
+    },
+    "replicaCount": {
+      "type": "integer",
+      "description": "Number of replicas, at most 1: reports live in the pod's memory, so another replica would not know their job ids.",
+      "minimum": 0,
+      "maximum": 1
     }
   }
 }
