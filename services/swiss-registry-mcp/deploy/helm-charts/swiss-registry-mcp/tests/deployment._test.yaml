@@ -163,6 +163,12 @@ tests:
                 name: swiss-registry-mcp-ci-dummy
                 key: database-url
       - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: PG_DATABASE_SSL_MODE, value: verify }
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: DB_SSL_ROOT_CERT, value: /etc/postgresql-ca/ca.crt }
+      - contains:
           path: spec.template.spec.containers[0].volumeMounts
           content: { name: pg-cluster-ca, mountPath: /etc/postgresql-ca, readOnly: true }
 
@@ -176,6 +182,27 @@ tests:
     documentSelector:
       path: spec.endpointSelector.matchLabels["app.kubernetes.io/component"]
       value: server
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: pg.example.com
+            toPorts:
+              - ports:
+                  - port: "5432"
+                    protocol: TCP
+
+  - it: allows the migration hook Postgres egress too
+    set:
+      networkPolicy:
+        enabled: true
+      postgresql:
+        connection:
+          host: pg.example.com
+    documentSelector:
+      path: spec.endpointSelector.matchLabels["app.kubernetes.io/component"]
+      value: hook
     asserts:
       - contains:
           path: spec.egress

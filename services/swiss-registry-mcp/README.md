@@ -106,7 +106,7 @@ fails without them. `ZITADEL_JWT_SIGNING_KEY` comes from a Secret through `extra
 The Zitadel sign-ins are kept in Postgres, in the `kv_store` table, so a restart or a second
 replica keeps everyone signed in. The MCP stores nothing else there. The chart's migration hook
 runs `alembic upgrade head` before each release, which creates the table. The app itself never
-creates a table.
+creates a table. While it runs, the server deletes the expired sign-ins once an hour.
 
 In the chart, `postgresql.connection` supplies the database: the base chart sets `DATABASE_URL`
 and `PG_DATABASE_SSL_MODE` from it, in the pod and in the migration job. With
