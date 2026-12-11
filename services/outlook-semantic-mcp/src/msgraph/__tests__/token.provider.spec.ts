@@ -1,50 +1,88 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: Test mock */
 import assert from 'node:assert';
 import { createLoggerOptions, runWithLogSecrets } from '@unique-ag/logger';
-import { UpstreamCredentialRevokedError } from '@unique-ag/mcp-oauth';
+import {
+  UpstreamCredentialRevokedError,
+  type UpstreamOAuthService,
+  type UpstreamTokenRefresh,
+} from '@unique-ag/mcp-oauth';
 import { and, eq } from 'drizzle-orm';
 import pino from 'pino';
-import type { Dispatcher } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockDrizzleDatabase, MockEncryptionService } from '../../__mocks__';
 import { userProfiles } from '../../db/schema';
-
-vi.mock('undici', () => ({
-  fetch: vi.fn(),
-}));
-
-import { fetch } from 'undici';
 import { TokenProvider, TokenRefreshCoolingDownError } from '../token.provider';
 
-const mockFetch = vi.mocked(fetch);
-const mockDispatcher = { kind: 'proxy-dispatcher' } as unknown as Dispatcher;
+const mockRefresh = vi.fn<UpstreamOAuthService['refreshTokens']>();
 
-const AADSTS7000215_BODY = {
-  error: 'invalid_client',
-  error_description:
+const refreshed = (accessToken: string, refreshToken?: string): UpstreamTokenRefresh => ({
+  outcome: 'refreshed',
+  accessToken,
+  refreshToken,
+});
+
+const rejected = (
+  status: number,
+  error: string,
+  details: { errorDescription?: string; errorCodes?: number[]; retryAfter?: string } = {},
+): UpstreamTokenRefresh => ({
+  outcome: 'rejected',
+  status,
+  error,
+  ...details,
+  retryAfter: details.retryAfter ?? null,
+});
+
+const failed = ({
+  status,
+  retryAfter = null,
+  error = { name: 'ClientError', message: 'unexpected HTTP response status code' },
+}: Partial<Extract<UpstreamTokenRefresh, { outcome: 'failed' }>> = {}): UpstreamTokenRefresh => ({
+  outcome: 'failed',
+  status,
+  retryAfter,
+  error,
+});
+
+const connectTimeout = () =>
+  failed({
+    error: {
+      name: 'TypeError',
+      message: 'fetch failed',
+      cause: {
+        name: 'ConnectTimeoutError',
+        message: 'Connect Timeout Error',
+        code: 'UND_ERR_CONNECT_TIMEOUT',
+      },
+    },
+  });
+
+function assertFailed(refresh: UpstreamTokenRefresh) {
+  assert.ok(refresh.outcome === 'failed');
+  return refresh;
+}
+
+const AADSTS7000215 = rejected(401, 'invalid_client', {
+  errorDescription:
     "AADSTS7000215: Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID, for a secret added to app 'ba326974-edcf-49ef-bf7a-74b3e0ea450a'.",
-  error_codes: [7000215],
-};
+  errorCodes: [7000215],
+});
 
 describe('TokenProvider', () => {
   const mockConfig = {
     userProfileId: 'user-profile-123',
-    clientId: 'test-client-id',
-    clientSecret: 'test-client-secret',
-    signInTenantId: 'common',
     allowedTenantIds: [],
-    scopes: ['https://graph.microsoft.com/.default'],
   };
 
   const mockDependencies = {
     drizzle: new MockDrizzleDatabase(),
     encryptionService: new MockEncryptionService(),
-    dispatcher: mockDispatcher,
+    upstreamOAuth: { refreshTokens: mockRefresh },
   };
 
   beforeEach(() => {
     vi.clearAllMocks();
-    mockFetch.mockReset();
+    mockRefresh.mockReset();
     // The revoke only clears a row that still holds the grant it refreshed
     mockDependencies.drizzle.__nextUpdateReturningRows = [{ id: 'user-profile-123' }];
   });
@@ -106,65 +144,17 @@ describe('TokenProvider', () => {
 
       mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
 
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue(mockTokenResponse),
-      } as never);
+      mockRefresh.mockResolvedValue(
+        refreshed(mockTokenResponse.access_token, mockTokenResponse.refresh_token),
+      );
 
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       const result = await unit.refreshAccessToken('user-profile-123');
 
       expect(result).toBe('new-access-token');
-      expect(mockFetch).toHaveBeenCalledWith(
-        'https://login.microsoftonline.com/common/oauth2/v2.0/token',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: new URLSearchParams({
-            grant_type: 'refresh_token',
-            refresh_token: 'encrypted-refresh-token',
-            client_id: 'test-client-id',
-            client_secret: 'test-client-secret',
-            scope: 'https://graph.microsoft.com/.default',
-          }),
-          dispatcher: mockDispatcher,
-        },
-      );
-
+      expect(mockRefresh).toHaveBeenCalledWith('encrypted-refresh-token');
       expect(mockDependencies.drizzle.update).toHaveBeenCalled();
-    });
-
-    it('refreshes tokens against a pinned tenant endpoint', async () => {
-      const mockUserProfile = {
-        id: 'user-profile-123',
-        refreshToken: 'ZW5jcnlwdGVkLXJlZnJlc2gtdG9rZW4=',
-      };
-
-      mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
-
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({
-          access_token: 'new-access-token',
-          refresh_token: 'new-refresh-token',
-        }),
-      } as never);
-
-      const pinnedTenantId = 'f66cc3e7-9a7f-42ae-a0fa-adb72979b371';
-      const unit = new TokenProvider(
-        { ...mockConfig, signInTenantId: pinnedTenantId },
-        mockDependencies as any,
-      );
-
-      await unit.refreshAccessToken('user-profile-123');
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        `https://login.microsoftonline.com/${pinnedTenantId}/oauth2/v2.0/token`,
-        expect.objectContaining({ method: 'POST', dispatcher: mockDispatcher }),
-      );
     });
 
     it('uses existing refresh token when new one not provided', async () => {
@@ -180,10 +170,7 @@ describe('TokenProvider', () => {
 
       mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
 
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue(mockTokenResponse),
-      } as never);
+      mockRefresh.mockResolvedValue(refreshed(mockTokenResponse.access_token));
 
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
@@ -214,7 +201,7 @@ describe('TokenProvider', () => {
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toBeInstanceOf(
         UpstreamCredentialRevokedError,
       );
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
     });
 
     it('clears Graph tokens, revokes the MCP session, and throws on invalid_grant', async () => {
@@ -225,17 +212,11 @@ describe('TokenProvider', () => {
       const onPermanentAuthFailure = vi.fn().mockResolvedValue(undefined);
 
       mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 400,
-        statusText: 'Bad Request',
-        text: vi.fn().mockResolvedValue(
-          JSON.stringify({
-            error: 'invalid_grant',
-            error_description: 'AADSTS50173: The provided grant has expired',
-          }),
-        ),
-      } as never);
+      mockRefresh.mockResolvedValue(
+        rejected(400, 'invalid_grant', {
+          errorDescription: 'AADSTS50173: The provided grant has expired',
+        }),
+      );
 
       const unit = new TokenProvider(mockConfig, {
         ...mockDependencies,
@@ -257,13 +238,7 @@ describe('TokenProvider', () => {
         id: 'user-profile-123',
         refreshToken: 'ZW5jcnlwdGVkLXJlZnJlc2gtdG9rZW4=',
       };
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 400,
-        statusText: 'Bad Request',
-        headers: new Headers(),
-        text: vi.fn().mockResolvedValue(JSON.stringify({ error: 'invalid_grant' })),
-      } as never);
+      mockRefresh.mockResolvedValue(rejected(400, 'invalid_grant'));
 
       const unit = new TokenProvider(mockConfig, {
         ...mockDependencies,
@@ -283,13 +258,7 @@ describe('TokenProvider', () => {
         refreshToken: 'ZW5jcnlwdGVkLXJlZnJlc2gtdG9rZW4=',
       };
       mockDependencies.drizzle.__nextUpdateReturningRows = [];
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 400,
-        statusText: 'Bad Request',
-        headers: new Headers(),
-        text: vi.fn().mockResolvedValue(JSON.stringify({ error: 'invalid_grant' })),
-      } as never);
+      mockRefresh.mockResolvedValue(rejected(400, 'invalid_grant'));
 
       const unit = new TokenProvider(mockConfig, {
         ...mockDependencies,
@@ -310,12 +279,7 @@ describe('TokenProvider', () => {
       const onPermanentAuthFailure = vi.fn().mockResolvedValue(undefined);
 
       mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 401,
-        statusText: 'Unauthorized',
-        text: vi.fn().mockResolvedValue(JSON.stringify(AADSTS7000215_BODY)),
-      } as never);
+      mockRefresh.mockResolvedValue(AADSTS7000215);
 
       const unit = new TokenProvider(mockConfig, {
         ...mockDependencies,
@@ -323,7 +287,7 @@ describe('TokenProvider', () => {
       } as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        AADSTS7000215_BODY.error_description,
+        'AADSTS7000215: Invalid client secret provided.',
       );
       expect(mockDependencies.drizzle.update).toHaveBeenCalled();
       expect(onPermanentAuthFailure).toHaveBeenCalledWith('user-profile-123');
@@ -338,18 +302,12 @@ describe('TokenProvider', () => {
 
       mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
 
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 400,
-        statusText: 'Bad Request',
-        headers: new Headers(),
-        text: vi.fn().mockResolvedValue('Invalid refresh token'),
-      } as never);
+      mockRefresh.mockResolvedValue(failed({ status: 400 }));
 
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'Token refresh failed: Bad Request',
+        'Token refresh failed: http_400',
       );
     });
 
@@ -361,12 +319,14 @@ describe('TokenProvider', () => {
       };
 
       mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
-      mockFetch.mockRejectedValue(new Error('Network error'));
+      mockRefresh.mockResolvedValue(
+        failed({ error: { name: 'TypeError', message: 'fetch failed' } }),
+      );
 
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'Token refresh failed: Network error',
+        'Token refresh failed: network_unknown',
       );
     });
   });
@@ -382,10 +342,7 @@ describe('TokenProvider', () => {
 
     beforeEach(() => {
       mockDependencies.drizzle.__nextQueryUserProfile = storedProfile;
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: 'new-access-token' }),
-      } as never);
+      mockRefresh.mockResolvedValue(refreshed('new-access-token'));
     });
 
     it('calls Microsoft once for concurrent refreshes of the same user', async () => {
@@ -399,7 +356,7 @@ describe('TokenProvider', () => {
       ]);
 
       expect(results).toEqual(['new-access-token', 'new-access-token']);
-      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
     it('calls Microsoft again once the shared refresh has settled', async () => {
@@ -408,7 +365,7 @@ describe('TokenProvider', () => {
       await unit.refreshAccessToken('user-profile-123');
       await unit.refreshAccessToken('user-profile-123');
 
-      expect(mockFetch).toHaveBeenCalledTimes(2);
+      expect(mockRefresh).toHaveBeenCalledTimes(2);
     });
 
     it('reuses the stored access token when Graph rejected an older one', async () => {
@@ -417,7 +374,7 @@ describe('TokenProvider', () => {
       await expect(unit.refreshAccessToken('user-profile-123', 'older-access-token')).resolves.toBe(
         'stored-access-token',
       );
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
     });
 
     it('refreshes for a request whose token is the stored one while another reuses it', async () => {
@@ -433,7 +390,7 @@ describe('TokenProvider', () => {
       ]);
 
       expect(results).toEqual(['stored-access-token', 'new-access-token']);
-      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
     it('shares one refresh between requests that both rejected the stored token', async () => {
@@ -449,7 +406,7 @@ describe('TokenProvider', () => {
       ]);
 
       expect(results).toEqual(['new-access-token', 'new-access-token']);
-      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
 
     it('refreshes when Graph rejected the stored access token', async () => {
@@ -458,7 +415,7 @@ describe('TokenProvider', () => {
       await expect(
         unit.refreshAccessToken('user-profile-123', 'stored-access-token'),
       ).resolves.toBe('new-access-token');
-      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(mockRefresh).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -481,20 +438,6 @@ describe('TokenProvider', () => {
       tokenRefreshRetryAt,
     });
 
-    const failedResponse = (status: number, body: unknown, headers: HeadersInit = {}) =>
-      ({
-        ok: false,
-        status,
-        statusText: 'Failed',
-        headers: new Headers(headers),
-        text: vi.fn().mockResolvedValue(JSON.stringify(body)),
-      }) as never;
-
-    const connectTimeout = () =>
-      Object.assign(new TypeError('fetch failed'), {
-        cause: { code: 'UND_ERR_CONNECT_TIMEOUT' },
-      });
-
     beforeEach(() => {
       vi.useFakeTimers({ now, toFake: ['Date'] });
     });
@@ -510,15 +453,12 @@ describe('TokenProvider', () => {
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toBeInstanceOf(
         TokenRefreshCoolingDownError,
       );
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
     });
 
     it('calls Microsoft once the backoff has passed', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(1, minutesFromNow(-1));
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: 'new-access-token' }),
-      } as never);
+      mockRefresh.mockResolvedValue(refreshed('new-access-token'));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).resolves.toBe('new-access-token');
@@ -534,11 +474,11 @@ describe('TokenProvider', () => {
 
     it('backs off one minute after a first network failure', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockRejectedValue(connectTimeout());
+      mockRefresh.mockResolvedValue(connectTimeout());
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'Token refresh failed: fetch failed',
+        'Token refresh failed: network_UND_ERR_CONNECT_TIMEOUT',
       );
       expect(savedUpdates()).toEqual([
         {
@@ -552,11 +492,11 @@ describe('TokenProvider', () => {
 
     it('doubles the backoff with each consecutive failure', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(3);
-      mockFetch.mockResolvedValue(failedResponse(503, { error: 'temporarily_unavailable' }));
+      mockRefresh.mockResolvedValue(rejected(503, 'temporarily_unavailable'));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'Token refresh failed: Failed',
+        'Token refresh failed: http_503_temporarily_unavailable',
       );
       expect(savedUpdates()).toEqual([
         expect.objectContaining({
@@ -569,7 +509,7 @@ describe('TokenProvider', () => {
 
     it('caps the backoff at 30 minutes', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(9);
-      mockFetch.mockResolvedValue(failedResponse(500, {}));
+      mockRefresh.mockResolvedValue(failed({ status: 500 }));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow();
@@ -583,7 +523,7 @@ describe('TokenProvider', () => {
 
     it('waits as long as the Retry-After header asks', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue(failedResponse(429, {}, { 'Retry-After': '300' }));
+      mockRefresh.mockResolvedValue(failed({ status: 429, retryAfter: '300' }));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow();
@@ -597,8 +537,8 @@ describe('TokenProvider', () => {
 
     it('waits until a Retry-After given as an HTTP date', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue(
-        failedResponse(503, {}, { 'Retry-After': minutesFromNow(5).toUTCString() }),
+      mockRefresh.mockResolvedValue(
+        failed({ status: 503, retryAfter: minutesFromNow(5).toUTCString() }),
       );
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
@@ -610,7 +550,7 @@ describe('TokenProvider', () => {
 
     it('waits a Retry-After longer than 30 minutes in full', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue(failedResponse(503, {}, { 'Retry-After': '3600' }));
+      mockRefresh.mockResolvedValue(failed({ status: 503, retryAfter: '3600' }));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow();
@@ -619,51 +559,50 @@ describe('TokenProvider', () => {
       ]);
     });
 
-    it('backs off when the error body cannot be read, keeping its Retry-After', async () => {
+    it('backs off when the token response cannot be used', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue({
-        ok: false,
-        status: 429,
-        statusText: 'Too Many Requests',
-        headers: new Headers({ 'Retry-After': '300' }),
-        text: vi.fn().mockRejectedValue(new TypeError('terminated')),
-      } as never);
+      mockRefresh.mockResolvedValue(
+        failed({
+          error: {
+            name: 'ClientError',
+            message: 'parsing error occured',
+            code: 'OAUTH_PARSE_ERROR',
+          },
+        }),
+      );
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'Token refresh failed: Too Many Requests',
+        'Token refresh failed: oauth_parse_error',
       );
       expect(savedUpdates()).toEqual([
         expect.objectContaining({
-          tokenRefreshFailureCode: 'http_429_unreadable_body',
-          tokenRefreshRetryAt: minutesFromNow(5),
-        }),
-      ]);
-    });
-
-    it('backs off when the token body cannot be read', async () => {
-      mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue({
-        ok: true,
-        status: 200,
-        statusText: 'OK',
-        headers: new Headers(),
-        json: vi.fn().mockRejectedValue(new TypeError('terminated')),
-      } as never);
-      const unit = new TokenProvider(mockConfig, mockDependencies as any);
-
-      await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow();
-      expect(savedUpdates()).toEqual([
-        expect.objectContaining({
-          tokenRefreshFailureCode: 'http_200_unreadable_body',
+          tokenRefreshFailureCode: 'oauth_parse_error',
           tokenRefreshRetryAt: minutesFromNow(1),
         }),
       ]);
     });
 
+    it('logs what mcp-oauth reported about a failed refresh', async () => {
+      mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
+      const refresh = connectTimeout();
+      mockRefresh.mockResolvedValue(refresh);
+      const unit = new TokenProvider(mockConfig, mockDependencies as any);
+
+      await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow();
+
+      // Private logger: the global test setup mocks Nest's Logger per instance.
+      expect((unit as any).logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          failureCode: 'network_UND_ERR_CONNECT_TIMEOUT',
+          error: assertFailed(refresh).error,
+        }),
+      );
+    });
+
     it('records the failure only on the grant it tried to refresh', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockRejectedValue(connectTimeout());
+      mockRefresh.mockResolvedValue(connectTimeout());
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow();
@@ -678,10 +617,7 @@ describe('TokenProvider', () => {
 
     it('stores refreshed tokens only on the grant it refreshed', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: 'new-access-token' }),
-      } as never);
+      mockRefresh.mockResolvedValue(refreshed('new-access-token'));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
       await expect(unit.refreshAccessToken('user-profile-123')).resolves.toBe('new-access-token');
@@ -694,15 +630,12 @@ describe('TokenProvider', () => {
       );
     });
 
-    it("logs Microsoft's error code but not its description or trace ids", async () => {
+    it("logs Microsoft's error code but not its description", async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockResolvedValue(
-        failedResponse(400, {
-          error: 'invalid_scope',
-          error_description: 'AADSTS70011: scope is invalid for app 11111111-2222',
-          error_codes: [70011],
-          trace_id: 'trace-id-value',
-          correlation_id: 'correlation-id-value',
+      mockRefresh.mockResolvedValue(
+        rejected(400, 'invalid_scope', {
+          errorDescription: 'AADSTS70011: scope is invalid for app 11111111-2222',
+          errorCodes: [70011],
         }),
       );
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
@@ -716,14 +649,12 @@ describe('TokenProvider', () => {
         expect.objectContaining({ failureCode: 'http_400_invalid_scope', aadstsCodes: [70011] }),
       );
       expect(logged).not.toContain('AADSTS70011:');
-      expect(logged).not.toContain('trace-id-value');
-      expect(logged).not.toContain('correlation-id-value');
     });
 
     it('keeps the tokens and the MCP session on a transient failure', async () => {
       const onPermanentAuthFailure = vi.fn();
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
-      mockFetch.mockRejectedValue(connectTimeout());
+      mockRefresh.mockResolvedValue(connectTimeout());
       const unit = new TokenProvider(mockConfig, {
         ...mockDependencies,
         onPermanentAuthFailure,
@@ -756,10 +687,7 @@ describe('TokenProvider', () => {
 
     it('stores the refreshed token of a listed tenant', async () => {
       const accessToken = entraAccessToken(LISTED_TENANT);
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: accessToken }),
-      } as never);
+      mockRefresh.mockResolvedValue(refreshed(accessToken));
 
       const unit = new TokenProvider(
         { ...mockConfig, allowedTenantIds: [LISTED_TENANT] },
@@ -772,10 +700,7 @@ describe('TokenProvider', () => {
 
     it('clears the Graph tokens and revokes the MCP session of a tenant no longer listed', async () => {
       const onPermanentAuthFailure = vi.fn().mockResolvedValue(undefined);
-      mockFetch.mockResolvedValue({
-        ok: true,
-        json: vi.fn().mockResolvedValue({ access_token: entraAccessToken(OTHER_TENANT) }),
-      } as never);
+      mockRefresh.mockResolvedValue(refreshed(entraAccessToken(OTHER_TENANT)));
 
       const unit = new TokenProvider({ ...mockConfig, allowedTenantIds: [LISTED_TENANT] }, {
         ...mockDependencies,
@@ -825,13 +750,7 @@ describe('TokenProvider', () => {
         id: 'user-profile-123',
         refreshToken: 'ZW5jcnlwdGVkLXJlZnJlc2gtdG9rZW4=',
       };
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          access_token: 'new-access-token',
-          refresh_token: 'new-refresh-token',
-        }),
-      } as any);
+      mockRefresh.mockResolvedValueOnce(refreshed('new-access-token', 'new-refresh-token'));
       const unit = new TokenProvider(mockConfig, mockDependencies as any);
       const { logger, lines } = createCapturingLogger();
 

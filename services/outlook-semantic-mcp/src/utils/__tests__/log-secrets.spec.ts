@@ -1,9 +1,12 @@
 import assert from 'node:assert';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { addLogSecrets, createLoggerOptions } from '@unique-ag/logger';
 import { ProxyConfigSchema } from '@unique-ag/proxy';
 import { RABBIT_HANDLER, RabbitSubscribe } from '@golevelup/nestjs-rabbitmq';
 import pino from 'pino';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type {
   AMQPConfig,
   AuthConfig,
@@ -25,6 +28,7 @@ const mockConfigs = {
   } as DatabaseConfig,
   encryption: { key: new Redacted(mockEncryptionKey) } as EncryptionConfig,
   microsoft: {
+    authMode: 'client_secret',
     clientSecret: new Redacted('microsoft-client-secret'),
     webhookSecret: new Redacted('w'.repeat(128)),
   } as MicrosoftConfig,
@@ -44,6 +48,67 @@ describe('deploymentSecrets', () => {
       'db/password-1',
       'amqp-password-1',
     ]);
+  });
+
+  describe('in certificate mode', () => {
+    let directory: string;
+
+    beforeEach(() => {
+      directory = mkdtempSync(join(tmpdir(), 'log-secrets-'));
+    });
+
+    afterEach(() => {
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    const certificateConfig = (keyFile: string, password?: string): MicrosoftConfig => {
+      const certificatePrivateKeyPath = join(directory, 'key.pem');
+      writeFileSync(certificatePrivateKeyPath, keyFile);
+      return {
+        ...mockConfigs.microsoft,
+        authMode: 'certificate',
+        certificatePrivateKeyPath,
+        certificatePrivateKeyPassword: password ? new Redacted(password) : undefined,
+        certificateThumbprint: { algorithm: 'sha1', hex: 'a'.repeat(40) },
+      } as MicrosoftConfig;
+    };
+
+    it('lists the private key and its password instead of a client secret', () => {
+      const microsoft = certificateConfig(
+        '-----BEGIN PRIVATE KEY-----\nkey-body\n-----END PRIVATE KEY-----\n',
+        'key-password',
+      );
+
+      const secrets = deploymentSecrets({ ...mockConfigs, microsoft });
+
+      expect(secrets).toEqual(
+        expect.arrayContaining([
+          '-----BEGIN PRIVATE KEY-----\nkey-body\n-----END PRIVATE KEY-----',
+          'key-password',
+        ]),
+      );
+      expect(secrets).not.toContain('microsoft-client-secret');
+    });
+
+    it('lists the private key body of a certificate bundle without its line breaks', () => {
+      const microsoft = certificateConfig(
+        [
+          '-----BEGIN ENCRYPTED PRIVATE KEY-----',
+          'key-line-1',
+          'key-line-2',
+          '-----END ENCRYPTED PRIVATE KEY-----',
+          '-----BEGIN CERTIFICATE-----',
+          'certificate-body',
+          '-----END CERTIFICATE-----',
+          '',
+        ].join('\n'),
+      );
+
+      const secrets = deploymentSecrets({ ...mockConfigs, microsoft });
+
+      expect(secrets).toContain('key-line-1key-line-2');
+      expect(secrets).not.toContain('certificate-body');
+    });
   });
 
   it('adds the Zitadel client secret in external mode', () => {

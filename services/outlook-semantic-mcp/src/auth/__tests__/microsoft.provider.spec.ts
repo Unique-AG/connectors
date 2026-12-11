@@ -1,16 +1,25 @@
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { type McpOAuthModuleOptions, UpstreamOAuthService } from '@unique-ag/mcp-oauth';
 import { MockAgent } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { MicrosoftConfig } from '~/config';
+import { Redacted } from '~/utils/redacted';
 import {
   authorizeTenant,
   createMicrosoftOAuthProvider,
   getScopes,
-  microsoftOAuthTokenUrl,
+  microsoftClientAuthentication,
 } from '../microsoft.provider';
 
 function makeJwt(claims: Record<string, unknown>): string {
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
   return `eyJhbGciOiJSUzI1NiJ9.${payload}.fake-sig`;
 }
+
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
 
 const MAIL_ONLY_SCOPE_STRING =
   'openid profile email offline_access User.Read User.Read.All MailboxSettings.Read Mail.ReadWrite Mail.ReadWrite.Shared People.Read';
@@ -89,14 +98,143 @@ describe('createMicrosoftOAuthProvider', () => {
   });
 });
 
-describe(microsoftOAuthTokenUrl.name, () => {
-  it('builds the v2 token URL for the given tenant', () => {
-    expect(microsoftOAuthTokenUrl('common')).toBe(
-      'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+describe('UpstreamOAuthService through the proxy dispatcher', () => {
+  const ENTRA = 'https://login.microsoftonline.com';
+  let dispatcher: MockAgent;
+
+  beforeEach(() => {
+    dispatcher = new MockAgent();
+    dispatcher.disableNetConnect();
+  });
+
+  afterEach(async () => {
+    await dispatcher.close();
+  });
+
+  const createService = () =>
+    new UpstreamOAuthService({
+      provider: createMicrosoftOAuthProvider(dispatcher),
+      clientId: 'client-id',
+      clientAuthentication: { method: 'client_secret_post', clientSecret: 'client-secret' },
+      serverUrl: 'https://mcp.example.com',
+    } as McpOAuthModuleOptions);
+
+  const discovery = () =>
+    dispatcher.get(ENTRA).intercept({
+      path: '/common/v2.0/.well-known/openid-configuration',
+      method: 'GET',
+    });
+
+  const entraMetadata = {
+    issuer: `${ENTRA}/{tenantid}/v2.0`,
+    authorization_endpoint: `${ENTRA}/common/oauth2/v2.0/authorize`,
+    token_endpoint: `${ENTRA}/common/oauth2/v2.0/token`,
+  };
+
+  it('keeps the status and Retry-After of an error page Entra answers a refresh with', async () => {
+    discovery().reply(200, entraMetadata);
+    dispatcher
+      .get(ENTRA)
+      .intercept({ path: '/common/oauth2/v2.0/token', method: 'POST' })
+      .reply(503, '<html>Service Unavailable</html>', {
+        headers: { 'content-type': 'text/html', 'retry-after': '30' },
+      });
+
+    await expect(createService().refreshTokens('refresh-token')).resolves.toMatchObject({
+      outcome: 'failed',
+      status: 503,
+      retryAfter: '30',
+    });
+  });
+
+  it('retries discovery at boot when Entra answers with an error page', async () => {
+    discovery().reply(503, '<html>Service Unavailable</html>', {
+      headers: { 'content-type': 'text/html' },
+    });
+    discovery().reply(200, entraMetadata);
+
+    await expect(createService().onApplicationBootstrap()).resolves.toBeUndefined();
+  });
+
+  it('stops the server at boot when Entra does not know the tenant', async () => {
+    discovery().reply(400, { error: 'invalid_tenant' });
+
+    await expect(createService().onApplicationBootstrap()).rejects.toThrow(
+      'rejected OpenID Connect discovery',
     );
-    expect(microsoftOAuthTokenUrl('f66cc3e7-9a7f-42ae-a0fa-adb72979b371')).toBe(
-      'https://login.microsoftonline.com/f66cc3e7-9a7f-42ae-a0fa-adb72979b371/oauth2/v2.0/token',
+  });
+});
+
+describe(microsoftClientAuthentication.name, () => {
+  const thumbprint = { algorithm: 'sha256' as const, hex: 'b'.repeat(64) };
+  let directory: string;
+
+  beforeEach(() => {
+    directory = mkdtempSync(join(tmpdir(), 'microsoft-certificate-'));
+  });
+
+  afterEach(() => {
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const certificateConfig = (keyFile: string, password?: string) => {
+    const certificatePrivateKeyPath = join(directory, 'key.pem');
+    writeFileSync(certificatePrivateKeyPath, keyFile);
+    return {
+      authMode: 'certificate',
+      certificatePrivateKeyPath,
+      certificatePrivateKeyPassword: password ? new Redacted(password) : undefined,
+      certificateThumbprint: thumbprint,
+    } as MicrosoftConfig;
+  };
+
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+  it('sends the client secret in client_secret mode', () => {
+    expect(
+      microsoftClientAuthentication({
+        authMode: 'client_secret',
+        clientSecret: new Redacted('client-secret'),
+      } as MicrosoftConfig),
+    ).toEqual({ method: 'client_secret_post', clientSecret: 'client-secret' });
+  });
+
+  it('loads the certificate key and thumbprint in certificate mode', () => {
+    const keyFile = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+
+    const authentication = microsoftClientAuthentication(certificateConfig(keyFile));
+
+    expect(authentication).toMatchObject({
+      method: 'private_key_jwt',
+      certificateThumbprint: thumbprint,
+    });
+    expect(
+      authentication.method === 'private_key_jwt' && authentication.privateKey.equals(privateKey),
+    ).toBe(true);
+  });
+
+  it('decrypts an encrypted key with its password', () => {
+    const keyFile = privateKey
+      .export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: 'key-password' })
+      .toString();
+
+    const authentication = microsoftClientAuthentication(
+      certificateConfig(keyFile, 'key-password'),
     );
+
+    expect(
+      authentication.method === 'private_key_jwt' && authentication.privateKey.equals(privateKey),
+    ).toBe(true);
+  });
+
+  it('fails when the password does not decrypt the key', () => {
+    const keyFile = privateKey
+      .export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: 'key-password' })
+      .toString();
+
+    expect(() =>
+      microsoftClientAuthentication(certificateConfig(keyFile, 'wrong-password')),
+    ).toThrow();
   });
 });
 

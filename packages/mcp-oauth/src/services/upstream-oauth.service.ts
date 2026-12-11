@@ -11,6 +11,7 @@ import * as client from 'openid-client';
 import { OAUTH_ENDPOINTS } from '../constants/oauth.constants';
 import { OAuthUserProfile } from '../interfaces/oauth-provider.interface';
 import {
+  type ClientAuthentication,
   MCP_OAUTH_MODULE_OPTIONS_RESOLVED_TOKEN,
   type McpOAuthModuleOptions,
 } from '../mcp-oauth.module-definition';
@@ -40,6 +41,24 @@ export interface UpstreamUser {
   provider: string;
 }
 
+/**
+ * What came of redeeming a refresh token. `rejected` is an OAuth error the provider answered with;
+ * `failed` is anything else, such as no connection, a timeout, or a response that is not OAuth.
+ */
+export type UpstreamTokenRefresh =
+  | { outcome: 'refreshed'; accessToken: string; refreshToken?: string }
+  | {
+      outcome: 'rejected';
+      status: number;
+      error: string;
+      /** For the MCP client only: it can name the user's organization, so never log it. */
+      errorDescription?: string;
+      /** Microsoft Entra's AADSTS error numbers. */
+      errorCodes?: number[];
+      retryAfter: string | null;
+    }
+  | { outcome: 'failed'; status?: number; retryAfter: string | null; error: ErrorSummary };
+
 /** The first discovery at boot and up to three retries. */
 const BOOT_DISCOVERY_ATTEMPTS = 4;
 const BOOT_DISCOVERY_TIMEOUT_SECONDS = 10;
@@ -51,11 +70,14 @@ const PROVIDER_REQUEST_TIMEOUT_SECONDS = 30;
 export class UpstreamOAuthService implements OnApplicationBootstrap {
   private readonly logger = new Logger(this.constructor.name);
   private configuration?: Promise<client.Configuration>;
+  private readonly clientAuth: client.ClientAuth;
 
   public constructor(
     @Inject(MCP_OAUTH_MODULE_OPTIONS_RESOLVED_TOKEN)
     private readonly options: McpOAuthModuleOptions,
-  ) {}
+  ) {
+    this.clientAuth = toClientAuth(options.clientAuthentication);
+  }
 
   /**
    * Discovers the provider before the server takes requests. A provider that rejects the request
@@ -174,6 +196,38 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
     }
   }
 
+  /** Redeems a refresh token for new tokens. Never throws: the outcome says what happened. */
+  public async refreshTokens(refreshToken: string): Promise<UpstreamTokenRefresh> {
+    try {
+      const tokens = await client.refreshTokenGrant(await this.discover(), refreshToken, {
+        scope: this.options.provider.scopes.join(' '),
+      });
+      return {
+        outcome: 'refreshed',
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token,
+      };
+    } catch (error) {
+      if (error instanceof client.ResponseBodyError) {
+        return {
+          outcome: 'rejected',
+          status: error.status,
+          error: error.error,
+          errorDescription: error.error_description,
+          errorCodes: entraErrorNumbers(error.cause.error_codes),
+          retryAfter: error.response.headers.get('retry-after'),
+        };
+      }
+      const response = error instanceof Error ? errorResponse(error.cause) : undefined;
+      return {
+        outcome: 'failed',
+        status: response?.status,
+        retryAfter: response?.retryAfter ?? null,
+        error: describeError(error),
+      };
+    }
+  }
+
   private async redeemCode(callbackUrl: URL, state: string): Promise<client.TokenEndpointResponse> {
     try {
       return await client.authorizationCodeGrant(await this.discover(), callbackUrl, {
@@ -196,18 +250,12 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
   private discover(
     timeoutSeconds = PROVIDER_REQUEST_TIMEOUT_SECONDS,
   ): Promise<client.Configuration> {
-    const { provider, clientId, clientSecret } = this.options;
+    const { provider, clientId } = this.options;
     this.configuration ??= client
-      .discovery(
-        new URL(provider.issuer),
-        clientId,
-        undefined,
-        client.ClientSecretPost(clientSecret),
-        {
-          timeout: timeoutSeconds,
-          ...(provider.fetch ? { [client.customFetch]: provider.fetch } : {}),
-        },
-      )
+      .discovery(new URL(provider.issuer), clientId, undefined, this.clientAuth, {
+        timeout: timeoutSeconds,
+        ...(provider.fetch ? { [client.customFetch]: provider.fetch } : {}),
+      })
       .then((configuration) => {
         // The discovery timeout would otherwise also apply to the token requests.
         configuration.timeout = PROVIDER_REQUEST_TIMEOUT_SECONDS;
@@ -219,6 +267,35 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
       });
     return this.configuration;
   }
+}
+
+function toClientAuth(authentication: ClientAuthentication): client.ClientAuth {
+  if (authentication.method === 'client_secret_post') {
+    return client.ClientSecretPost(authentication.clientSecret);
+  }
+
+  const { algorithm, hex } = authentication.certificateThumbprint;
+  // Microsoft Entra pairs an x5t#S256 header with PS256 and the SHA-1 x5t with RS256.
+  const signature =
+    algorithm === 'sha256'
+      ? { name: 'RSA-PSS', hash: 'SHA-256' }
+      : { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+  // @types/node's CryptoKey allows key usages the DOM library's does not; it is the same object.
+  const key = authentication.privateKey.toCryptoKey(signature, false, [
+    'sign',
+  ]) as unknown as CryptoKey;
+  const thumbprintHeader = algorithm === 'sha256' ? 'x5t#S256' : 'x5t';
+  const thumbprint = Buffer.from(hex, 'hex').toString('base64url');
+
+  return (server, ...rest) =>
+    client.PrivateKeyJwt(key, {
+      // openid-client hands over the assertion to amend in place. Its audience defaults to the
+      // issuer, which Microsoft Entra rejects; RFC 7523 allows the token endpoint.
+      [client.modifyAssertion]: (header, payload) => {
+        header[thumbprintHeader] = thumbprint;
+        payload.aud = server.token_endpoint;
+      },
+    })(server, ...rest);
 }
 
 function describeError(error: unknown): ErrorSummary {
@@ -280,13 +357,36 @@ function isTransientDiscoveryError(error: unknown): boolean {
   return isTransientDiscoveryError(error.cause);
 }
 
-/** The HTTP status of a Response, which openid-client attaches as the cause of a status error. */
+/**
+ * The Response openid-client attaches as the cause of an error status. It comes from the provider's
+ * fetch, which can be undici's, whose Response and Headers are not the global classes, so neither
+ * is checked with instanceof.
+ */
+function errorResponse(value: unknown): { status: number; retryAfter: string | null } | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined;
+  }
+  if (!('status' in value) || typeof value.status !== 'number') {
+    return undefined;
+  }
+  const headers = 'headers' in value ? value.headers : undefined;
+  const retryAfter =
+    typeof headers === 'object' &&
+    headers !== null &&
+    'get' in headers &&
+    typeof headers.get === 'function'
+      ? headers.get('retry-after')
+      : null;
+  return { status: value.status, retryAfter: typeof retryAfter === 'string' ? retryAfter : null };
+}
+
 function responseStatus(value: unknown): number | undefined {
-  return typeof value === 'object' &&
-    value !== null &&
-    'status' in value &&
-    typeof value.status === 'number'
-    ? value.status
+  return errorResponse(value)?.status;
+}
+
+function entraErrorNumbers(value: unknown): number[] | undefined {
+  return Array.isArray(value) && value.every((code) => typeof code === 'number')
+    ? value
     : undefined;
 }
 

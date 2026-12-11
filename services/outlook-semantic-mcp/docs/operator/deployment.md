@@ -61,7 +61,7 @@ deploy/terraform/azure/outlook-semantic-mcp-secrets/
 This module:
 
 - **Auto-generates** cryptographic secrets (`AUTH_HMAC_SECRET`, `ENCRYPTION_KEY`, `MICROSOFT_WEBHOOK_SECRET`) using secure random bytes and stores them in Azure Key Vault.
-- **Creates placeholders** for manually managed secrets (`DATABASE_URL`, `AMQP_URL`, `MICROSOFT_CLIENT_SECRET`, `UNIQUE_ZITADEL_CLIENT_SECRET`) that must be set directly in Azure Key Vault after provisioning.
+- **Creates placeholders** for manually managed secrets (`DATABASE_URL`, `AMQP_URL`, `MICROSOFT_CLIENT_SECRET` in `client_secret` auth mode, `UNIQUE_ZITADEL_CLIENT_SECRET`) that must be set directly in Azure Key Vault after provisioning.
 - Supports **secret rotation** via a `rotation_counter` variable.
 
 Once secrets are in Azure Key Vault, sync them to Kubernetes using the [External Secrets Operator](https://external-secrets.io/) (ESO). Create an `ExternalSecret` resource that references each Key Vault entry and produces the corresponding Kubernetes secret.
