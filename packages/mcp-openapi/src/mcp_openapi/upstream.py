@@ -1,9 +1,10 @@
 import asyncio
+import logging
 import re
 from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
-from typing import ClassVar, Generic, TypeVar, cast
+from typing import ClassVar, Generic, Protocol, TypeVar, cast, runtime_checkable
 from urllib.parse import quote
 
 import httpx2
@@ -11,11 +12,13 @@ from fastmcp.exceptions import ToolError
 from fastmcp.utilities.openapi import HTTPRoute, parse_openapi_to_http_routes
 from fastmcp.utilities.openapi.director import RequestDirector
 from jsonschema_path import SchemaPath
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from mcp_openapi.lock import LockConfig
 from mcp_openapi.openapi import DELIMITERS
 from mcp_openapi.retry import RetryPolicy
+
+_logger = logging.getLogger(__name__)
 
 
 class UpstreamError(ToolError):
@@ -31,6 +34,122 @@ class UpstreamError(ToolError):
 
 class LockTimeoutError(UpstreamError):
     """The lock of the `LockConfig` was not acquired within its timeout."""
+
+
+class RefusedError(UpstreamError):
+    """The upstream refused an operation to the caller. Its message is the service's own, from
+    `RefusalMessages`, and holds nothing of the request or the response."""
+
+    status: ClassVar[int]
+
+    def __init__(self, message: str, *, operation_id: str) -> None:
+        super().__init__(message, status_code=self.status)
+        self.operation_id: str = operation_id
+
+
+class NotSignedInError(RefusedError):
+    """401: the upstream did not accept the caller's sign-in. Calling again does not help."""
+
+    status: ClassVar[int] = 401
+
+
+class NotAllowedError(RefusedError):
+    """403: the caller lacks the right for the operation, or may not see what it names."""
+
+    status: ClassVar[int] = 403
+
+
+class NotFoundOrHiddenError(RefusedError):
+    """404: the upstream has nothing to give. Some upstreams answer the same for what the
+    caller may not see, so the two cannot be told apart."""
+
+    status: ClassVar[int] = 404
+
+
+@runtime_checkable
+class RefusalMessages(Protocol):
+    """What the caller is told when the upstream refuses an operation, by its operationId. A
+    message names what was not read and what the caller can do, and no value of the request or
+    the response, which may hold keys or the data of someone the caller may not see."""
+
+    def not_signed_in(self, operation_id: str, /) -> str: ...
+
+    def not_allowed(self, operation_id: str, /) -> str: ...
+
+    def not_found(self, operation_id: str, /) -> str: ...
+
+
+class ReadRefusalMessages(BaseModel):
+    """`RefusalMessages` from the upstream's name and what each operation reads, by operationId,
+    such as `{"getOrders": "order history"}`. An operation it does not list is "this call"."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    upstream: str
+    reads: Mapping[str, str] = Field(default_factory=dict)
+
+    def not_signed_in(self, _operation_id: str, /) -> str:
+        return (
+            f"{self.upstream} did not accept your sign-in. Sign in again: until then, every call "
+            f"to {self.upstream} fails the same way."
+        )
+
+    def not_allowed(self, operation_id: str, /) -> str:
+        what = self.reads.get(operation_id)
+        action = f"read the {what}" if what else "make this call"
+        return (
+            f"{self.upstream} did not let you {action}: your {self.upstream} user lacks the right "
+            f"for it. An administrator of {self.upstream} grants it."
+        )
+
+    def not_found(self, operation_id: str, /) -> str:
+        what = self.reads.get(operation_id) or "answer to this call"
+        return f"{self.upstream} has no {what}, or your {self.upstream} user may not see it."
+
+
+class Refusals(BaseModel):
+    """Turns a 401, 403 or 404 to an operation into its `RefusedError`, with the text of
+    `messages`, and logs one warning that names `service`, the operationId and the status."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, arbitrary_types_allowed=True)
+
+    service: str
+    messages: RefusalMessages
+
+
+type ErrorDetail = Callable[[httpx2.Response], str | None]
+"""Reads a short message from a field the upstream documents for its error responses, or None
+when the response has none."""
+
+
+class RedactedErrors(BaseModel):
+    """An `UpstreamError` that names the operation's path template rather than the path it was
+    called with, and nothing of the body sent or received. `detail` adds a short message read
+    from the error response, cut at 200 characters."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    detail: ErrorDetail | None = None
+
+
+def error_field(*paths: str) -> ErrorDetail:
+    """An `ErrorDetail` that reads the first of `paths` that holds text in a JSON error body. A
+    nested field is dotted: `error_field("detail", "error.message")`."""
+
+    def detail(response: httpx2.Response) -> str | None:
+        try:
+            body = cast(object, response.json())
+        except ValueError:
+            return None
+        for path in paths:
+            value = body
+            for key in path.split("."):
+                value = cast(dict[str, object], value).get(key) if isinstance(value, dict) else None
+            if isinstance(value, str) and value.strip():
+                return value
+        return None
+
+    return detail
 
 
 type ResponseCheck = Callable[[object], None]
@@ -68,6 +187,10 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
+    `refusals` turns a 401, 403 or 404 to an operation into a `RefusedError`. None leaves them
+    `UpstreamError`s like any other status.
+    `redacted_errors` keeps the URL the operation was called with and every body out of an
+    `UpstreamError`. None names the URL without its query and the start of the error body.
     """
 
     def __init__(
@@ -78,9 +201,13 @@ class OperationClient:
         retry_policy: RetryPolicy | None = None,
         lock_config: LockConfig | None = None,
         response_check: ResponseCheck | None = None,
+        refusals: Refusals | None = None,
+        redacted_errors: RedactedErrors | None = None,
     ) -> None:
         self._http: httpx2.AsyncClient = http
         self._response_check: ResponseCheck | None = response_check
+        self._refusals: Refusals | None = refusals
+        self._redacted_errors: RedactedErrors | None = redacted_errors
         self._retry_policy: RetryPolicy | None = retry_policy
         self._lock_config: LockConfig | None = lock_config
         self._routes: dict[str, HTTPRoute] = {
@@ -130,7 +257,8 @@ class OperationClient:
             json=cast(dict[str, object], body).get("body"),
             headers=headers,
         )
-        return self._checked(self._parse(operation.adapter, await self._send(built)))
+        sent = await self._send(built, template=route.path, operation_id=operation.operation_id)
+        return self._checked(self._parse(operation.adapter, sent))
 
     async def call_untyped[T, R](self, operation: Operation[T, R], **arguments: object) -> T:
         """Call an operation with its arguments as the spec names them, checked against the spec
@@ -166,7 +294,8 @@ class OperationClient:
             headers=headers,
             content=content,
         )
-        return self._checked(self._parse(operation.adapter, await self._send(request)))
+        sent = await self._send(request, template=route.path, operation_id=operation.operation_id)
+        return self._checked(self._parse(operation.adapter, sent))
 
     async def call_raw[T](
         self,
@@ -200,39 +329,97 @@ class OperationClient:
         assert route is not None, f"operationId {operation.operation_id} is not in the spec"
         return route
 
-    async def _send(self, request: httpx2.Request) -> bytes:
+    async def _send(
+        self,
+        request: httpx2.Request,
+        *,
+        template: str | None = None,
+        operation_id: str | None = None,
+    ) -> bytes:
         try:
             if self._retry_policy is None:
-                return await self._attempt(request)
-            return await self._retry_policy.retrying()(self._attempt, request)
+                return await self._attempt(request, template)
+            return await self._retry_policy.retrying()(self._attempt, request, template)
         except httpx2.HTTPStatusError as exc:
-            url = exc.request.url.copy_with(query=None)
-            status = f"{exc.response.status_code} {exc.response.reason_phrase}"
-            message = f"{status} for {exc.request.method} {url}"
-            body = exc.response.text[:200]
+            response = exc.response
+            refused = self._refused(response.status_code, operation_id)
+            if refused is not None:
+                # Without the error it replaces, whose message and cause carry the URL and body.
+                raise refused from None
+            status = f"{response.status_code} {response.reason_phrase}"
+            message = f"{status} for {self._named(exc.request, template)}"
+            detail = self._detail(response)
             raise UpstreamError(
-                f"{message}: {body}" if body else message, status_code=exc.response.status_code
+                f"{message}: {detail}" if detail else message, status_code=response.status_code
             ) from exc
         except httpx2.PoolTimeout as exc:
             # The client's connection limit caps the requests in flight; this one waited too long.
-            url = request.url.copy_with(query=None)
             message = (
-                f"No free connection to the upstream for {request.method} {url}: every "
+                f"No free connection to the upstream for {self._named(request, template)}: every "
                 "connection the client allows stayed busy past its timeout. Try again shortly."
             )
             raise UpstreamError(message) from exc
         except httpx2.HTTPError as exc:
+            if self._redacted_errors is not None:
+                message = f"{type(exc).__name__} for {self._named(request, template)}"
+                raise UpstreamError(message) from exc
             raise UpstreamError(str(exc) or type(exc).__name__) from exc
 
-    async def _attempt(self, request: httpx2.Request) -> bytes:
+    def _named(self, request: httpx2.Request, template: str | None) -> str:
+        """The request as an error names it: its method and URL without the query, or with
+        `redacted_errors` its method and path template, which hold no value of the call."""
+        if self._redacted_errors is None:
+            return f"{request.method} {request.url.copy_with(query=None)}"
+        return f"{request.method} {template}" if template else request.method
+
+    def _detail(self, response: httpx2.Response) -> str:
+        if self._redacted_errors is None:
+            return response.text[:200]
+        read = self._redacted_errors.detail
+        text = read(response) if read is not None else None
+        return " ".join(text.split())[:200] if text else ""
+
+    def _refused(self, status: int, operation_id: str | None) -> RefusedError | None:
+        if self._refusals is None or operation_id is None:
+            return None
+        messages = self._refusals.messages
+        refused: RefusedError
+        match status:
+            case NotSignedInError.status:
+                refused = NotSignedInError(
+                    messages.not_signed_in(operation_id), operation_id=operation_id
+                )
+            case NotAllowedError.status:
+                refused = NotAllowedError(
+                    messages.not_allowed(operation_id), operation_id=operation_id
+                )
+            case NotFoundOrHiddenError.status:
+                refused = NotFoundOrHiddenError(
+                    messages.not_found(operation_id), operation_id=operation_id
+                )
+            case _:
+                return None
+        _logger.warning(
+            "The upstream refused an operation to the caller",
+            extra={
+                "service": self._refusals.service,
+                "operation_id": operation_id,
+                "status": status,
+            },
+        )
+        return refused
+
+    async def _attempt(self, request: httpx2.Request, template: str | None) -> bytes:
         async with AsyncExitStack() as held:
             if self._lock_config is not None:
-                await self._acquire(request, held)
+                await self._acquire(request, template, held)
             response = await self._http.send(request)
         response.raise_for_status()
         return response.content
 
-    async def _acquire(self, request: httpx2.Request, held: AsyncExitStack) -> None:
+    async def _acquire(
+        self, request: httpx2.Request, template: str | None, held: AsyncExitStack
+    ) -> None:
         """Only entering the lock is timed, so a slow response does not count against it."""
         config = self._lock_config
         assert config is not None, "_acquire needs a lock config"
@@ -245,8 +432,7 @@ class OperationClient:
             # A TimeoutError of the lock's own, such as a socket timeout, is not ours to rename.
             if not deadline.expired():
                 raise
-            url = request.url.copy_with(query=None)
-            message = f"No lock acquired within {timeout}s for {request.method} {url}"
+            message = f"No lock acquired within {timeout}s for {self._named(request, template)}"
             raise LockTimeoutError(message) from None
 
     def _parse[T](self, adapter: TypeAdapter[T], content: bytes) -> T:

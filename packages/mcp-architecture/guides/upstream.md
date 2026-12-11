@@ -31,10 +31,15 @@ while every key is text. An operation becomes a tool in one of two ways:
   its request models from `upstream/__init__.py`, then write a context that calls it and a tool
   over it. `Upstream` is mcp-openapi's `OperationClient`, which parses each response into its
   generated model. On an error status it raises `UpstreamError` with the status, method and URL,
-  followed by the first 200 characters of the error body, which reach the client. When the
-  vendor reports some failures with a success status, such as a 200 whose body is an error,
-  pass `open_upstream`'s `Upstream(..., response_check=...)` a function that raises an
-  `UpstreamError` for them, rather than checking each response in the contexts.
+  followed by the first 200 characters of the error body, which reach the client. When a path
+  holds an id or a body may hold someone's data, build it with `redacted_errors=`: an error then
+  names the operation's path template and status, and at most a short message from an error
+  field the vendor documents. When the vendor answers as the signed-in user, add `refusals=`, so
+  a 401, 403 or 404 fails with a message of the MCP's own that names what was not read and what
+  the user can do. mcp-openapi's README describes both. When the vendor reports some failures
+  with a success status, such as a 200 whose body is an error, pass `open_upstream`'s
+  `Upstream(..., response_check=...)` a function that raises an `UpstreamError` for them,
+  rather than checking each response in the contexts.
 
   When the upstream limits concurrent requests, give the client `upstream_http` builds
   `limits=httpx2.Limits(max_connections=...)` rather than a `LockConfig`: the tools served from
