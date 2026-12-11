@@ -71,5 +71,7 @@ class PublicationRow(BaseModel):
 class PublicationList(BaseModel):
     publications: list[PublicationRow] = Field(description="One page, newest first.")
     total: int = Field(description="How many notices match, over every page.")
-    has_more: bool = Field(description="Whether a later page holds more.")
+    has_more: bool = Field(
+        description="True when older notices follow on `page + 1`; the last row is not the oldest."
+    )
     source: Source

@@ -1936,7 +1936,7 @@
     "outputSchema": {
       "properties": {
         "has_more": {
-          "description": "Whether a later page holds more.",
+          "description": "True when older notices follow on `page + 1`; the last row is not the oldest.",
           "type": "boolean"
         },
         "publications": {
