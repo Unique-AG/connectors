@@ -173,6 +173,14 @@ async def test_a_uid_with_two_seats_names_the_other(call_tool: CallTool) -> None
     ]
 
 
+async def test_a_company_by_chid_names_the_seats_its_uid_lists(call_tool: CallTool) -> None:
+    company = company_of(await call_tool("get_company_by_chid", {"chid": HEAD_CHID}))
+
+    assert [(seat.name, seat.legal_seat) for seat in company.further_head_offices.items] == [
+        ("Example SA", "Example Town")
+    ]
+
+
 async def test_find_firm_ignores_unrelated_and_uidless_rows() -> None:
     unrelated = row(200, "CHE-000.000.019", "Unrelated AG")
     without_uid = {**row(201, HEAD_UID, "No UID AG"), "uid": None, "uidFormatted": None}
@@ -459,6 +467,23 @@ async def test_structure_from_a_branch_starts_at_its_head_office(call_tool: Call
 
     structure = structure_of(result)
     assert (structure.head_office.uid, structure.has_more) == (HEAD_UID, True)
+
+
+async def test_structure_from_a_branch_whose_head_office_zefix_lacks_is_an_error() -> None:
+    def without_head(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/firm/1/withoutShabPub.json"):
+            return httpx2.Response(404)
+        return fake_zefix(request)
+
+    async with Client(
+        build_server(upstream_transport=httpx2.MockTransport(without_head))
+    ) as client:
+        result = await client.call_tool(
+            "get_company_structure", {"uid": BRANCH_UIDS[3]}, raise_on_error=False
+        )
+
+    assert result.is_error
+    assert f"head office of {BRANCH_UIDS[3]}" in str(result.content)
 
 
 async def test_lists_the_legal_forms_in_the_language_asked(call_tool: CallTool) -> None:

@@ -6,7 +6,6 @@ import pytest
 
 from swiss_registry_mcp import contexts
 from swiss_registry_mcp.mcp.tools.list_company_publications import MAX_PAGE
-from swiss_registry_mcp.mcp.tools.list_company_publications import MAX_PAGE_SIZE
 from swiss_registry_mcp.upstream import Language
 from swiss_registry_mcp.upstream import open_upstream
 from tests.conftest import CallTool
@@ -110,9 +109,22 @@ async def test_the_last_page_has_no_more(call_tool: CallTool) -> None:
     assert found.has_more is False
 
 
-async def test_the_last_allowed_page_has_no_more_past_shab_window() -> None:
+@pytest.mark.parametrize(
+    ("page", "page_size", "total", "has_more"),
+    [
+        (399, 25, 15_000, False),
+        (399, 1, 401, True),
+        (9_998, 1, 15_000, True),
+        (9_999, 1, 15_000, False),
+        (3_331, 3, 15_000, True),
+        (3_332, 3, 15_000, False),
+    ],
+)
+async def test_has_more_stops_at_the_last_page_shab_serves(
+    *, page: int, page_size: int, total: int, has_more: bool
+) -> None:
     def answer(_: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(200, json={"content": [publication(1)], "total": 15_000})
+        return httpx2.Response(200, json={"content": [publication(1)], "total": total})
 
     async with open_upstream(fake_upstream_settings(), httpx2.MockTransport(answer)) as upstream:
         found = await contexts.list_company_publications(
@@ -121,12 +133,35 @@ async def test_the_last_allowed_page_has_no_more_past_shab_window() -> None:
             date_from=None,
             date_to=None,
             sub_rubric=None,
-            page=MAX_PAGE,
-            page_size=MAX_PAGE_SIZE,
+            page=page,
+            page_size=page_size,
             language="en",
         )
 
-    assert found.has_more is False
+    assert found.has_more is has_more
+
+
+async def test_refuses_a_page_past_shab_window_before_calling_shab() -> None:
+    sent: list[httpx2.Request] = []
+
+    def recording(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        return fake_shab(request)
+
+    async with Client(build_server(upstream_transport=httpx2.MockTransport(recording))) as client:
+        refused = await client.call_tool(
+            "list_company_publications",
+            {"uid": HEAD_UID, "page": 3_333, "page_size": 3},
+            raise_on_error=False,
+        )
+        last = await client.call_tool(
+            "list_company_publications", {"uid": HEAD_UID, "page": MAX_PAGE, "page_size": 1}
+        )
+
+    assert refused.is_error
+    assert "at most 3332" in str(refused.content)
+    assert not last.is_error
+    assert len(sent) == 1
 
 
 @pytest.mark.parametrize(

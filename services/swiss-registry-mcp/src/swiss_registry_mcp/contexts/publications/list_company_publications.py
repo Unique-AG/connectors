@@ -9,10 +9,8 @@ from swiss_registry_mcp.contexts.sources import shab_pdf_url
 from swiss_registry_mcp.contexts.sources import SHAB_SOURCE
 from swiss_registry_mcp.contexts.sources import Source
 from swiss_registry_mcp.upstream import Language
+from swiss_registry_mcp.upstream import SHAB_MAX_ROWS
 from swiss_registry_mcp.upstream import Upstream
-
-# SHAB serves the first 10,000 notices only; with max page_size 25, page 399 is the last.
-_MAX_PAGE = 399
 
 
 async def list_company_publications(
@@ -48,9 +46,14 @@ async def list_company_publications(
     return PublicationList(
         publications=rows,
         total=found.total,
-        has_more=page < _MAX_PAGE and (page + 1) * page_size < found.total,
+        has_more=(page + 1) * page_size < min(found.total, _reachable_rows(page_size)),
         source=SHAB_SOURCE,
     )
+
+
+def _reachable_rows(page_size: int) -> int:
+    """The rows on the pages of `page_size` that end within SHAB's first 10,000."""
+    return SHAB_MAX_ROWS // page_size * page_size
 
 
 class PublicationRow(BaseModel):

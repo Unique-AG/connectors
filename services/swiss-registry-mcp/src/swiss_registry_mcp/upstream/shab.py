@@ -18,6 +18,8 @@ from swiss_registry_mcp.upstream.http import UpstreamNotFoundError
 from swiss_registry_mcp.upstream.shab_models import Notice
 from swiss_registry_mcp.upstream.shab_models import PublicationPage
 
+# SHAB answers 400 to a page that reaches past its first 10,000 rows.
+SHAB_MAX_ROWS = 10_000
 _PAGE = TypeAdapter(PublicationPage)
 _NEWEST_FIRST = "column:PUBLICATION_DATE|direction:DESC"
 _MAX_NOTICE_DEPTH = 32

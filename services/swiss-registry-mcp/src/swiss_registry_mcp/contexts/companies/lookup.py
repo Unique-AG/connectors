@@ -18,8 +18,23 @@ async def find_firm(
     *, upstream: Upstream, identifier: str, field: Identifier
 ) -> tuple[Firm, list[FirmRef]]:
     """The detail of the first firm whose `field` (uid or chid) is `identifier`, which the
-    caller has validated and formatted, and the other search rows with it: its other seats.
+    caller has validated and formatted, and the search rows of its other seats.
     """
+    matches = await _rows_with(upstream, identifier, field)
+    firm = await upstream.zefix.get_firm(matches[0].ehraid) if matches else None
+    if firm is None:
+        raise CompanyNotFoundError(
+            f"No company in Zefix has the {_LABELS[field]} {identifier}. "
+            "Try search_companies by name."
+        )
+    # The other seats share the UID but not the CH-ID.
+    uid = firm.uid_formatted or firm.uid
+    if field == "chid" and uid and not firm.further_main_offices:
+        matches = await _rows_with(upstream, uid, "uid")
+    return firm, [row for row in matches if row.ehraid != firm.ehraid]
+
+
+async def _rows_with(upstream: Upstream, identifier: str, field: Identifier) -> list[FirmRef]:
     page = await upstream.zefix.search_firms(
         SearchQuery(
             name=identifier,
@@ -31,14 +46,7 @@ async def find_firm(
         )
     )
     wanted = _bare(identifier)
-    matches = [row for row in page.firms if _bare(_value(row, field)) == wanted]
-    firm = await upstream.zefix.get_firm(matches[0].ehraid) if matches else None
-    if firm is None:
-        raise CompanyNotFoundError(
-            f"No company in Zefix has the {_LABELS[field]} {identifier}. "
-            "Try search_companies by name."
-        )
-    return firm, matches[1:]
+    return [row for row in page.firms if _bare(_value(row, field)) == wanted]
 
 
 def _value(row: FirmRef, field: Identifier) -> str:

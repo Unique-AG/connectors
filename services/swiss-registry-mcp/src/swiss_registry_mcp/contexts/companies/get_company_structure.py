@@ -28,7 +28,9 @@ async def get_company_structure(
     firm, _ = await find_firm(upstream=upstream, identifier=uid, field="uid")
     head = firm
     if firm.main_offices:
-        head = await upstream.zefix.get_firm(firm.main_offices[0].ehraid) or firm
+        head = await upstream.zefix.get_firm(firm.main_offices[0].ehraid)
+        if head is None:
+            raise UpstreamError(f"Zefix names the head office of {uid} but has no entry for it")
     branches = [
         branch
         for branch in head.branch_offices or []

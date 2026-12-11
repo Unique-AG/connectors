@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated
 
 from fastmcp.dependencies import Depends
+from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
 from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
@@ -11,12 +12,11 @@ from swiss_registry_mcp import contexts
 from swiss_registry_mcp.mcp.dependencies import get_upstream
 from swiss_registry_mcp.mcp.inputs.identifiers import Uid
 from swiss_registry_mcp.upstream import Language
+from swiss_registry_mcp.upstream import SHAB_MAX_ROWS
 from swiss_registry_mcp.upstream import Upstream
 
 MAX_PAGE_SIZE = 25
-# SHAB refuses to page past its first 10,000 rows, and answers page 0 to a page far beyond.
-_SHAB_ROWS = 10_000
-MAX_PAGE = _SHAB_ROWS // MAX_PAGE_SIZE - 1
+MAX_PAGE = SHAB_MAX_ROWS - 1
 
 
 @tool(
@@ -44,8 +44,8 @@ async def list_company_publications(
     page: Annotated[
         int,
         Field(
-            description="The page to return, from 0. SHAB serves the first 10,000 notices only "
-            f"(page at most {MAX_PAGE}).",
+            description="The page to return, from 0. SHAB serves the first 10,000 notices only, "
+            "so `(page + 1) * page_size` is at most 10,000.",
             ge=0,
             le=MAX_PAGE,
         ),
@@ -61,6 +61,11 @@ async def list_company_publications(
     the commercial register (HR02) is always titled "Change <name>, <seat>": what changed, such
     as the board or the capital, is only in the notice's text.
     """
+    if (page + 1) * page_size > SHAB_MAX_ROWS:
+        raise ToolError(
+            "SHAB serves the first 10,000 notices only: with page_size "
+            f"{page_size}, page is at most {SHAB_MAX_ROWS // page_size - 1}."
+        )
     return await contexts.list_company_publications(
         upstream=upstream,
         uid=uid,

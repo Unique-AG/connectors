@@ -50,8 +50,10 @@ The MCP does not call it.
 `https://amtsblattportal.ch/api/v1` takes no credentials. The MCP calls two routes:
 `GET /publications`, always with `publicationStates=PUBLISHED` (without it the API answers 401)
 and `tenant=shab`, filtered by `uids`, and `GET /publications/{id}/xml`, whose path is built from
-a UUID only. The notice body is XML, parsed with `defusedxml`. Only commercial register notices
-carry a prose text; any other notice reads as its values, one `path: value` per line.
+a UUID only. It answers 400 to a page that reaches past its first 10,000 rows, so the MCP
+refuses a `page` where `(page + 1) * page_size` passes 10,000. The notice body is XML, parsed
+with `defusedxml`. Only commercial register notices carry a prose text; any other notice reads as
+its values, one `path: value` per line.
 
 Both tools are bounded because a company's whole history is large: a client refuses the 1.76 MB
 that a company with a long history comes to in one result, and one notice runs to 124,000

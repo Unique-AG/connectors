@@ -9,6 +9,7 @@ from swiss_registry_mcp.upstream.http import USER_AGENT
 from swiss_registry_mcp.upstream.settings import ShabSettings
 from swiss_registry_mcp.upstream.settings import UpstreamSettings
 from swiss_registry_mcp.upstream.settings import ZefixSettings
+from swiss_registry_mcp.upstream.shab import SHAB_MAX_ROWS
 from swiss_registry_mcp.upstream.shab_models import Notice
 from swiss_registry_mcp.upstream.shab_models import PublicationPage
 from swiss_registry_mcp.upstream.zefix_models import Address
@@ -25,6 +26,7 @@ __all__ = [
     "Notice",
     "PublicationPage",
     "SearchQuery",
+    "SHAB_MAX_ROWS",
     "ShabSettings",
     "Upstream",
     "UpstreamError",
