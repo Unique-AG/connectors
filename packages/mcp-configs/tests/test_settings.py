@@ -323,6 +323,18 @@ def test_server_settings_know_a_loopback_host(host: str) -> None:
     assert ServerSettings(host=host).binds_to_loopback
 
 
+def test_server_settings_are_not_loopback_behind_a_tunnel_on_a_remote_base_url() -> None:
+    settings = ServerSettings(host="127.0.0.1", mcp_base_url=AnyHttpUrl("https://tunnel.example"))
+
+    assert not settings.binds_to_loopback
+
+
+def test_server_settings_stay_loopback_on_a_loopback_base_url_with_a_port() -> None:
+    settings = ServerSettings(host="127.0.0.1", mcp_base_url=AnyHttpUrl("http://127.0.0.1:9000"))
+
+    assert settings.binds_to_loopback
+
+
 @pytest.mark.parametrize(
     ("url", "message"),
     [
