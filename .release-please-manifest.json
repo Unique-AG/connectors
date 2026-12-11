@@ -5,7 +5,7 @@
   "services/outlook-semantic-mcp": "6.0.1",
   "services/kb-mcp": "0.1.10",
   "services/backstop-mcp": "4.1.0",
-  "services/office-365-mcp": "0.5.2",
+  "services/office-365-mcp": "0.5.3",
   "services/world-check-mcp": "0.1.2",
   "services/polixis-mcp": "0.0.3",
   "services/space-config-mcp": "0.0.0",
