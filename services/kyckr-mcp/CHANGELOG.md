@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.3](https://github.com/Unique-AG/connectors/compare/kyckr-mcp@0.1.2...kyckr-mcp@0.1.3) (2026-12-11)
+
+
+### Features
+
+* **main:** add LOG_FORMAT=pretty for readable, coloured local console logs (UN-30885) ([#2165](https://github.com/Unique-AG/connectors/issues/2165)) ([f8fe5f3](https://github.com/Unique-AG/connectors/commit/f8fe5f3451c53285ec33994b66ebf1e538798672))
+
+
+### Bug Fixes
+
+* **ci,deps,packages:** fix the deps nightly and close open scan findings (UN-31353) ([#2185](https://github.com/Unique-AG/connectors/issues/2185)) ([918fa28](https://github.com/Unique-AG/connectors/commit/918fa283e32151b07c9f8aeb7dd9c93d301188c5))
+* **main:** hold payload loggers at WARNING in mcp_observability, child loggers included (UN-30889) ([#2138](https://github.com/Unique-AG/connectors/issues/2138)) ([682812f](https://github.com/Unique-AG/connectors/commit/682812f999bd999c9f9efa9cdd10462d70cea7bd))
+* **main:** redact log values by field name, and secret shapes by default (UN-30887) ([#2140](https://github.com/Unique-AG/connectors/issues/2140)) ([215a329](https://github.com/Unique-AG/connectors/commit/215a329508f67cb07ab1882956dcc8f262192451))
+* **packages,deps:** read OpenAPI specs whose YAML keys are numbers (UN-31311) ([#2172](https://github.com/Unique-AG/connectors/issues/2172)) ([35ee014](https://github.com/Unique-AG/connectors/commit/35ee014c51a412bd7ee19e6003f09cf0dae6abab))
+* **services,mcp-scaffold:** turn off the FastMCP update check in every MCP chart ([#2168](https://github.com/Unique-AG/connectors/issues/2168)) ([aa802bf](https://github.com/Unique-AG/connectors/commit/aa802bf65d39a9b5e8348198d8babf855b6bf7df))
+
 ## [0.1.2](https://github.com/Unique-AG/connectors/compare/kyckr-mcp@0.1.1...kyckr-mcp@0.1.2) (2026-12-08)
 
 
