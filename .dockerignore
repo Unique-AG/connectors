@@ -16,6 +16,9 @@
 !packages/**
 !services/**
 
+# a local .env in a service never reaches the builder stage or its cache
+**/.env
+
 # keep the whole content of these always ignored no matter where they are
 **/node_modules/
 **/dist/
