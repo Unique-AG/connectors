@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.11](https://github.com/Unique-AG/connectors/compare/kb-mcp@0.1.10...kb-mcp@0.1.11) (2026-12-11)
+
+
+### Features
+
+* **main:** add LOG_FORMAT=pretty for readable, coloured local console logs (UN-30885) ([#2165](https://github.com/Unique-AG/connectors/issues/2165)) ([f8fe5f3](https://github.com/Unique-AG/connectors/commit/f8fe5f3451c53285ec33994b66ebf1e538798672))
+
+
+### Bug Fixes
+
+* **ci,deps,packages:** fix the deps nightly and close open scan findings (UN-31353) ([#2185](https://github.com/Unique-AG/connectors/issues/2185)) ([918fa28](https://github.com/Unique-AG/connectors/commit/918fa283e32151b07c9f8aeb7dd9c93d301188c5))
+
 ## [0.1.10](https://github.com/Unique-AG/connectors/compare/kb-mcp@0.1.9...kb-mcp@0.1.10) (2026-12-08)
 
 
