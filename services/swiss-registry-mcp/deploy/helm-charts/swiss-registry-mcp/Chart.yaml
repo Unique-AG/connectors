@@ -3,8 +3,8 @@ apiVersion: v2
 name: swiss-registry-mcp
 description: "Searches and reads the Swiss commercial register (Zefix) and its gazette notices (SHAB)"
 type: application
-version: 0.0.0
-appVersion: 0.0.0
+version: 0.0.0-dev.0
+appVersion: 0.0.0-dev.0
 dependencies:
   - name: base
     repository: oci://ghcr.io/unique-ag/helm
