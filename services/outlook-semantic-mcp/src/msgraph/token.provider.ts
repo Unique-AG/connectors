@@ -4,6 +4,8 @@ import { addLogSecrets } from '@unique-ag/logger';
 import {
   isPermanentUpstreamOAuthError,
   UpstreamCredentialRevokedError,
+  type UpstreamOAuthService,
+  type UpstreamTokenRefresh,
 } from '@unique-ag/mcp-oauth';
 import {
   AuthenticationProvider,
@@ -11,70 +13,40 @@ import {
 } from '@microsoft/microsoft-graph-client';
 import { Logger } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
-import { isObjectType } from 'remeda';
-import { type Dispatcher, fetch, type Response } from 'undici';
-import { z } from 'zod';
-import { authorizeTenant, microsoftOAuthTokenUrl } from '../auth/microsoft.provider';
+import { authorizeTenant } from '../auth/microsoft.provider';
 import { DrizzleDatabase } from '../db/drizzle.module';
 import { CLEARED_TOKEN_REFRESH_BACKOFF, userProfiles } from '../db/schema';
 import { parseRetryAfterMs } from '../utils/parse-retry-after-ms';
 import { isAppLevelOAuthError } from './is-app-level-oauth-error';
 
-const TokenRefreshResponseSchema = z.object({
-  access_token: z.string().min(1),
-  refresh_token: z.string().min(1).optional(),
-});
-
 export class TokenProvider implements AuthenticationProvider {
   private readonly logger = new Logger(TokenProvider.name);
   private readonly userProfileId: string;
-  private readonly clientId: string;
-  private readonly clientSecret: string;
-  private readonly signInTenantId: string;
   private readonly allowedTenantIds: string[];
-  private readonly scopes: string[];
   private readonly drizzle: DrizzleDatabase;
   private readonly encryptionService: AesGcmEncryptionService;
-  private readonly dispatcher: Dispatcher;
+  private readonly upstreamOAuth: Pick<UpstreamOAuthService, 'refreshTokens'>;
   private readonly onPermanentAuthFailure?: (userProfileId: string) => Promise<void>;
 
   public constructor(
-    {
-      userProfileId,
-      clientId,
-      clientSecret,
-      signInTenantId,
-      allowedTenantIds,
-      scopes,
-    }: {
-      userProfileId: string;
-      clientId: string;
-      clientSecret: string;
-      signInTenantId: string;
-      allowedTenantIds: string[];
-      scopes: string[];
-    },
+    { userProfileId, allowedTenantIds }: { userProfileId: string; allowedTenantIds: string[] },
     {
       drizzle,
       encryptionService,
-      dispatcher,
+      upstreamOAuth,
       onPermanentAuthFailure,
     }: {
       drizzle: DrizzleDatabase;
       encryptionService: AesGcmEncryptionService;
-      dispatcher: Dispatcher;
+      upstreamOAuth: Pick<UpstreamOAuthService, 'refreshTokens'>;
       onPermanentAuthFailure?: (userProfileId: string) => Promise<void>;
     },
   ) {
     this.userProfileId = userProfileId;
-    this.clientId = clientId;
-    this.clientSecret = clientSecret;
-    this.signInTenantId = signInTenantId;
     this.allowedTenantIds = allowedTenantIds;
-    this.scopes = scopes;
     this.drizzle = drizzle;
     this.encryptionService = encryptionService;
-    this.dispatcher = dispatcher;
+    this.upstreamOAuth = upstreamOAuth;
     this.onPermanentAuthFailure = onPermanentAuthFailure;
   }
 
@@ -186,85 +158,40 @@ export class TokenProvider implements AuthenticationProvider {
       .toString('utf-8');
     addLogSecrets([refreshToken]);
 
-    let response: Response;
-    try {
-      response = await fetch(microsoftOAuthTokenUrl(this.signInTenantId), {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          grant_type: 'refresh_token',
-          refresh_token: refreshToken,
-          client_id: this.clientId,
-          client_secret: this.clientSecret,
-          scope: this.scopes.join(' '),
-        }),
-        dispatcher: this.dispatcher,
-      });
-    } catch (err) {
+    const refreshed = await this.upstreamOAuth.refreshTokens(refreshToken);
+
+    if (refreshed.outcome === 'failed') {
       return await this.recordTransientFailure(userProfile, {
-        failureCode: networkFailureCode(err),
-        retryAfterMs: null,
-        message: `Token refresh failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
-        cause: err,
+        failureCode: failedRefreshCode(refreshed),
+        retryAfterMs: parseRetryAfterMs(refreshed.retryAfter),
+        error: refreshed.error,
       });
     }
 
-    // The connection can drop after the status and headers arrived, so a body that cannot be read
-    // backs off like any other transient failure, keeping the status and Retry-After.
-    const retryAfterMs = () => parseRetryAfterMs(response.headers.get('retry-after'));
-    const unreadableBody = (cause: unknown) =>
-      this.recordTransientFailure(userProfile, {
-        failureCode: `http_${response.status}_unreadable_body`,
-        retryAfterMs: retryAfterMs(),
-        message: `Token refresh failed: ${response.statusText}`,
-        cause,
-      });
-
-    if (!response.ok) {
-      let body: string;
-      try {
-        body = await response.text();
-      } catch (err) {
-        return await unreadableBody(err);
-      }
-      const oauthError = parseOAuthError(body);
-
+    if (refreshed.outcome === 'rejected') {
+      const failureCode = `http_${refreshed.status}_${refreshed.error}`;
       // Neither a dead grant nor a broken app registration succeeds on retry, so the tokens go.
-      if (
-        isPermanentUpstreamOAuthError(oauthError.error) ||
-        isAppLevelOAuthError(oauthError.error)
-      ) {
+      if (isPermanentUpstreamOAuthError(refreshed.error) || isAppLevelOAuthError(refreshed.error)) {
         return await this.revokeUpstreamCredential(userProfile, {
-          reason: oauthError.error_description,
-          failureCode: `http_${response.status}_${oauthError.error}`,
-          aadstsCodes: oauthError.error_codes,
+          reason: refreshed.errorDescription,
+          failureCode,
+          aadstsCodes: refreshed.errorCodes,
         });
       }
 
       return await this.recordTransientFailure(userProfile, {
-        failureCode: oauthError.error
-          ? `http_${response.status}_${oauthError.error}`
-          : `http_${response.status}`,
-        aadstsCodes: oauthError.error_codes,
-        retryAfterMs: retryAfterMs(),
-        message: `Token refresh failed: ${response.statusText}`,
+        failureCode,
+        aadstsCodes: refreshed.errorCodes,
+        retryAfterMs: parseRetryAfterMs(refreshed.retryAfter),
       });
     }
 
-    let tokenData: z.infer<typeof TokenRefreshResponseSchema>;
-    try {
-      tokenData = TokenRefreshResponseSchema.parse(await response.json());
-    } catch (err) {
-      return await unreadableBody(err);
-    }
     addLogSecrets([
-      tokenData.access_token,
-      ...(tokenData.refresh_token ? [tokenData.refresh_token] : []),
+      refreshed.accessToken,
+      ...(refreshed.refreshToken ? [refreshed.refreshToken] : []),
     ]);
 
-    const tenant = authorizeTenant(tokenData.access_token, this.allowedTenantIds);
+    const tenant = authorizeTenant(refreshed.accessToken, this.allowedTenantIds);
     if (!tenant.allowed) {
       return await this.revokeUpstreamCredential(userProfile, {
         reason: tenant.reason,
@@ -272,10 +199,10 @@ export class TokenProvider implements AuthenticationProvider {
       });
     }
 
-    const encryptedAccessToken = this.encryptionService.encryptToString(tokenData.access_token);
+    const encryptedAccessToken = this.encryptionService.encryptToString(refreshed.accessToken);
     // Keep old refresh token if new one not provided
-    const encryptedRefreshToken = tokenData.refresh_token
-      ? this.encryptionService.encryptToString(tokenData.refresh_token)
+    const encryptedRefreshToken = refreshed.refreshToken
+      ? this.encryptionService.encryptToString(refreshed.refreshToken)
       : userProfile.refreshToken;
 
     await this.drizzle
@@ -294,7 +221,7 @@ export class TokenProvider implements AuthenticationProvider {
       tokenRefreshSuccess: true,
       action: 'token_refresh_completed',
     });
-    return tokenData.access_token;
+    return refreshed.accessToken;
   }
 
   /** Backs off by Retry-After, else 1, 2, 4… minutes capped at 30, on the grant it tried only. */
@@ -304,14 +231,13 @@ export class TokenProvider implements AuthenticationProvider {
       failureCode,
       aadstsCodes,
       retryAfterMs,
-      message,
-      cause,
+      error,
     }: {
       failureCode: string;
       aadstsCodes?: number[];
       retryAfterMs: number | null;
-      message: string;
-      cause?: unknown;
+      /** Already stripped of tokens and of the provider's text by mcp-oauth. */
+      error?: Extract<UpstreamTokenRefresh, { outcome: 'failed' }>['error'];
     },
   ): Promise<never> {
     const failureCount = userProfile.tokenRefreshFailureCount + 1;
@@ -340,9 +266,9 @@ export class TokenProvider implements AuthenticationProvider {
       aadstsCodes,
       failureCount,
       retryAt: retryAt.toISOString(),
-      err: cause,
+      error,
     });
-    throw new Error(message, { cause });
+    throw new Error(`Token refresh failed: ${failureCode}`);
   }
 
   private async revokeUpstreamCredential(
@@ -420,24 +346,19 @@ export class TokenRefreshCoolingDownError extends Error {
   }
 }
 
-// Microsoft's error body also carries trace and correlation ids, timestamps and, for
-// invalid_client, the app id; only the fields below are read so none of those reach the logs.
-const OAuthErrorSchema = z.object({
-  error: z.string().optional().catch(undefined),
-  error_description: z.string().optional().catch(undefined),
-  error_codes: z.array(z.number()).optional().catch(undefined),
-});
-
-const parseOAuthError = (body: string): z.infer<typeof OAuthErrorSchema> => {
-  try {
-    return OAuthErrorSchema.parse(JSON.parse(body));
-  } catch {
-    return {};
+/**
+ * A refresh that got no OAuth answer: an error status, no connection (network_ plus Node's error
+ * code), or a response openid-client could not use, such as one without an access token.
+ */
+const failedRefreshCode = ({
+  status,
+  error,
+}: Extract<UpstreamTokenRefresh, { outcome: 'failed' }>): string => {
+  if (status !== undefined) {
+    return `http_${status}`;
   }
-};
-
-const networkFailureCode = (error: unknown): string => {
-  const cause = isObjectType(error) && 'cause' in error ? error.cause : undefined;
-  const code = isObjectType(cause) && 'code' in cause ? cause.code : undefined;
-  return `network_${typeof code === 'string' ? code : 'unknown'}`;
+  if (error.name === 'TypeError' && error.code === undefined) {
+    return `network_${error.cause?.code ?? 'unknown'}`;
+  }
+  return (error.code ?? 'unknown').toLowerCase();
 };

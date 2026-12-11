@@ -357,6 +357,7 @@ For the full secrets reference (format, generation, and description), see [Confi
 | `ENCRYPTION_KEY`           | All users must reconnect            |
 | `AUTH_HMAC_SECRET`         | Only mid-OAuth-flow sessions invalidated |
 | `MICROSOFT_CLIENT_SECRET`  | Update + restart only (zero-downtime) |
+| Certificate private key (`MICROSOFT_AUTH_MODE=certificate`) | Update + restart only (zero-downtime) |
 | `MICROSOFT_WEBHOOK_SECRET` | All subscriptions must be recreated |
 
 ### Rotation Procedures

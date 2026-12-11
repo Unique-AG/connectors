@@ -2,6 +2,21 @@
 {{- with .Values.mcpConfig.microsoft }}
 - name: MICROSOFT_CLIENT_ID
   value: {{ tpl .clientId $ | quote }}
+- name: MICROSOFT_AUTH_MODE
+  value: {{ .authMode | quote }}
+{{- if eq .authMode "certificate" }}
+{{- $certificate := .certificate | default dict }}
+{{- if not $certificate.privateKeyPath }}
+{{- fail "mcpConfig.microsoft.authMode certificate needs mcpConfig.microsoft.certificate.privateKeyPath." }}
+{{- end }}
+{{- if not $certificate.thumbprint }}
+{{- fail "mcpConfig.microsoft.authMode certificate needs mcpConfig.microsoft.certificate.thumbprint." }}
+{{- end }}
+- name: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH
+  value: {{ $certificate.privateKeyPath | quote }}
+- name: MICROSOFT_CERTIFICATE_THUMBPRINT
+  value: {{ $certificate.thumbprint | quote }}
+{{- end }}
 {{- if .signInTenantId }}
 - name: MICROSOFT_SIGN_IN_TENANT_ID
   value: {{ .signInTenantId | quote }}

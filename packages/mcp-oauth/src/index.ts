@@ -33,6 +33,7 @@ export type {
 } from './interfaces/oauth-provider.interface';
 export * from './mcp-oauth.module';
 export {
+  type ClientAuthentication,
   ENCRYPTION_SERVICE_TOKEN,
   MCP_OAUTH_MODULE_OPTIONS_RESOLVED_TOKEN,
   MCP_OAUTH_MODULE_OPTIONS_TOKEN,
@@ -45,4 +46,8 @@ export { loadMicrosoftGraphProfile, microsoftEntraIssuer } from './providers/mic
 export * from './services/client.service';
 export * from './services/mcp-oauth.service';
 export * from './services/opaque-token.service';
-export type { UpstreamUser } from './services/upstream-oauth.service';
+export {
+  UpstreamOAuthService,
+  type UpstreamTokenRefresh,
+  type UpstreamUser,
+} from './services/upstream-oauth.service';

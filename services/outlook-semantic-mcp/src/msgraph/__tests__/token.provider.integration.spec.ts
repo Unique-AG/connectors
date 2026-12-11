@@ -1,7 +1,11 @@
-/** biome-ignore-all lint/suspicious/noExplicitAny: Dispatcher and fetch response stand-ins */
+/** biome-ignore-all lint/suspicious/noExplicitAny: Encryption service stand-in */
 import assert from 'node:assert';
 import path from 'node:path';
-import { UpstreamCredentialRevokedError } from '@unique-ag/mcp-oauth';
+import {
+  UpstreamCredentialRevokedError,
+  type UpstreamOAuthService,
+  type UpstreamTokenRefresh,
+} from '@unique-ag/mcp-oauth';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
@@ -12,36 +16,38 @@ import { MockEncryptionService } from '../../__mocks__';
 import { createPostgresPool, stopPostgres } from '../../__mocks__/stop-postgres';
 import type { DrizzleDatabase } from '../../db/drizzle.module';
 import * as schema from '../../db/schema';
-
-vi.mock('undici', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('undici')>()),
-  fetch: vi.fn(),
-}));
-
-import { fetch } from 'undici';
 import { TokenProvider, TokenRefreshCoolingDownError } from '../token.provider';
 
 const CONTAINER_STARTUP_TIMEOUT_MS = 120_000;
-const mockFetch = vi.mocked(fetch);
+const mockRefresh = vi.fn<UpstreamOAuthService['refreshTokens']>();
 const encryption = new MockEncryptionService();
 
-const tokensResponse = (accessToken: string, refreshToken?: string) =>
-  ({
-    ok: true,
-    json: async () => ({ access_token: accessToken, refresh_token: refreshToken }),
-  }) as any;
+const tokensResponse = (accessToken: string, refreshToken?: string): UpstreamTokenRefresh => ({
+  outcome: 'refreshed',
+  accessToken,
+  refreshToken,
+});
 
-const oauthErrorResponse = (status: number, error: string) =>
-  ({
-    ok: false,
-    status,
-    statusText: 'Failed',
-    headers: new Headers(),
-    text: async () => JSON.stringify({ error }),
-  }) as any;
+const oauthErrorResponse = (status: number, error: string): UpstreamTokenRefresh => ({
+  outcome: 'rejected',
+  status,
+  error,
+  retryAfter: null,
+});
 
-const connectTimeout = () =>
-  Object.assign(new TypeError('fetch failed'), { cause: { code: 'UND_ERR_CONNECT_TIMEOUT' } });
+const connectTimeout = (): UpstreamTokenRefresh => ({
+  outcome: 'failed',
+  retryAfter: null,
+  error: {
+    name: 'TypeError',
+    message: 'fetch failed',
+    cause: {
+      name: 'ConnectTimeoutError',
+      message: 'Connect Timeout Error',
+      code: 'UND_ERR_CONNECT_TIMEOUT',
+    },
+  },
+});
 
 describe('TokenProvider against Postgres', () => {
   let container: StartedPostgreSqlContainer;
@@ -62,7 +68,7 @@ describe('TokenProvider against Postgres', () => {
   });
 
   beforeEach(async () => {
-    mockFetch.mockReset();
+    mockRefresh.mockReset();
     onPermanentAuthFailure = vi.fn<(userProfileId: string) => Promise<void>>().mockResolvedValue();
     await db.delete(schema.userProfiles);
     const [user] = await db
@@ -83,18 +89,11 @@ describe('TokenProvider against Postgres', () => {
   // Each instance stands for a Graph client, possibly on another pod; they share only the database.
   const createProvider = () =>
     new TokenProvider(
-      {
-        userProfileId,
-        clientId: 'client-id',
-        clientSecret: 'client-secret',
-        signInTenantId: 'common',
-        allowedTenantIds: [],
-        scopes: ['https://graph.microsoft.com/.default'],
-      },
+      { userProfileId, allowedTenantIds: [] },
       {
         drizzle: db,
         encryptionService: encryption as any,
-        dispatcher: {} as any,
+        upstreamOAuth: { refreshTokens: mockRefresh },
         onPermanentAuthFailure,
       },
     );
@@ -134,7 +133,7 @@ describe('TokenProvider against Postgres', () => {
         tokenRefreshRetryAt: new Date(Date.now() - 60_000),
       })
       .where(eq(schema.userProfiles.id, userProfileId));
-    mockFetch.mockResolvedValue(tokensResponse('fresh-access-token', 'fresh-refresh-token'));
+    mockRefresh.mockResolvedValue(tokensResponse('fresh-access-token', 'fresh-refresh-token'));
 
     await expect(createProvider().refreshAccessToken(userProfileId)).resolves.toBe(
       'fresh-access-token',
@@ -151,7 +150,7 @@ describe('TokenProvider against Postgres', () => {
   });
 
   it('backs off on every pod after a transient failure', async () => {
-    mockFetch.mockRejectedValue(connectTimeout());
+    mockRefresh.mockResolvedValue(connectTimeout());
 
     await expect(createProvider().refreshAccessToken(userProfileId)).rejects.toThrow(
       'Token refresh failed',
@@ -172,18 +171,18 @@ describe('TokenProvider against Postgres', () => {
     await expect(createProvider().refreshAccessToken(userProfileId)).rejects.toBeInstanceOf(
       TokenRefreshCoolingDownError,
     );
-    expect(mockFetch).toHaveBeenCalledOnce();
+    expect(mockRefresh).toHaveBeenCalledOnce();
   });
 
   it('reuses the token another pod already stored', async () => {
     await expect(
       createProvider().refreshAccessToken(userProfileId, 'expired-access-token'),
     ).resolves.toBe('old-access-token');
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockRefresh).not.toHaveBeenCalled();
   });
 
   it('clears the tokens and revokes the MCP session when Entra ID rejects the grant', async () => {
-    mockFetch.mockResolvedValue(oauthErrorResponse(400, 'invalid_grant'));
+    mockRefresh.mockResolvedValue(oauthErrorResponse(400, 'invalid_grant'));
 
     await expect(createProvider().refreshAccessToken(userProfileId)).rejects.toBeInstanceOf(
       UpstreamCredentialRevokedError,
@@ -210,7 +209,7 @@ describe('TokenProvider against Postgres', () => {
         UpstreamCredentialRevokedError,
       );
 
-      expect(mockFetch).not.toHaveBeenCalled();
+      expect(mockRefresh).not.toHaveBeenCalled();
       expect(await storedProfile()).toMatchObject({ accessToken: null, refreshToken: null });
       expect(onPermanentAuthFailure).toHaveBeenCalledWith(userProfileId);
     });
@@ -267,7 +266,7 @@ describe('TokenProvider against Postgres', () => {
   });
 
   it('keeps a new sign-in when Entra ID rejects the grant it replaced', async () => {
-    mockFetch.mockImplementation(async () => {
+    mockRefresh.mockImplementation(async () => {
       await signInDuringRefresh();
       return oauthErrorResponse(400, 'invalid_grant');
     });
@@ -284,7 +283,7 @@ describe('TokenProvider against Postgres', () => {
   });
 
   it('keeps a new sign-in when the refresh of the grant it replaced succeeds late', async () => {
-    mockFetch.mockImplementation(async () => {
+    mockRefresh.mockImplementation(async () => {
       await signInDuringRefresh();
       return tokensResponse('late-access-token', 'late-refresh-token');
     });
@@ -299,9 +298,9 @@ describe('TokenProvider against Postgres', () => {
   });
 
   it('does not put a new sign-in into backoff for the grant it replaced', async () => {
-    mockFetch.mockImplementation(async () => {
+    mockRefresh.mockImplementation(async () => {
       await signInDuringRefresh();
-      throw connectTimeout();
+      return connectTimeout();
     });
 
     await expect(createProvider().refreshAccessToken(userProfileId)).rejects.toThrow();

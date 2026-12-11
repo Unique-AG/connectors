@@ -1,19 +1,33 @@
 import assert from 'node:assert';
+import { createPrivateKey } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import {
+  type ClientAuthentication,
   loadMicrosoftGraphProfile,
   microsoftEntraIssuer,
   type OAuthProviderConfig,
   type UpstreamFetch,
 } from '@unique-ag/mcp-oauth';
 import { type Dispatcher, fetch as undiciFetch } from 'undici';
-import { loadFeaturesConfig, resolveScopes } from '~/config';
+import { loadFeaturesConfig, type MicrosoftConfig, resolveScopes } from '~/config';
 
 export function getScopes(): string[] {
   return resolveScopes(loadFeaturesConfig());
 }
 
-export function microsoftOAuthTokenUrl(signInTenantId: string): string {
-  return `https://login.microsoftonline.com/${signInTenantId}/oauth2/v2.0/token`;
+/** How the server proves to Microsoft Entra that it is the App Registration. Reads the key file. */
+export function microsoftClientAuthentication(microsoft: MicrosoftConfig): ClientAuthentication {
+  if (microsoft.authMode === 'client_secret') {
+    return { method: 'client_secret_post', clientSecret: microsoft.clientSecret.value };
+  }
+  return {
+    method: 'private_key_jwt',
+    privateKey: createPrivateKey({
+      key: readFileSync(microsoft.certificatePrivateKeyPath),
+      passphrase: microsoft.certificatePrivateKeyPassword?.value,
+    }),
+    certificateThumbprint: microsoft.certificateThumbprint,
+  };
 }
 
 function extractTid(accessToken: string): string {

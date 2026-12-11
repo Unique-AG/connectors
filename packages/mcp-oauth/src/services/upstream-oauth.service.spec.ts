@@ -1,3 +1,4 @@
+import { constants, createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
 import { serializeError } from 'serialize-error-cjs';
@@ -12,19 +13,27 @@ import {
   mockProviderProfile,
 } from '../__mocks__';
 import type { OAuthProviderConfig } from '../interfaces/oauth-provider.interface';
-import { mcpOAuthModuleOptionsSchema, type UpstreamFetch } from '../mcp-oauth.module-definition';
+import {
+  type McpOAuthModuleOptions,
+  mcpOAuthModuleOptionsSchema,
+  type UpstreamFetch,
+} from '../mcp-oauth.module-definition';
 import { UpstreamOAuthService } from './upstream-oauth.service';
 
 vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn(async () => undefined) }));
 
 const CALLBACK_URL = 'http://localhost:3000/auth/callback';
 
-function createService(provider: Partial<OAuthProviderConfig> = {}) {
+function createService(
+  provider: Partial<OAuthProviderConfig> = {},
+  overrides: Partial<McpOAuthModuleOptions> = {},
+) {
   const idp = createFakeIdentityProvider();
   const fetch = vi.fn(idp.fetch);
   const options = mcpOAuthModuleOptionsSchema.parse({
     ...createMockModuleConfig(),
     provider: createMockOAuthProvider({ fetch, ...provider }),
+    ...overrides,
   });
   return { service: new UpstreamOAuthService(options), fetch, idp };
 }
@@ -47,6 +56,39 @@ function logged(service: UpstreamOAuthService, level: 'log' | 'warn' | 'error'):
 
 function discoveryResponse(status: number): Response {
   return new Response(null, { status });
+}
+
+const { privateKey: certificateKey, publicKey: certificatePublicKey } = generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+});
+const SHA256_THUMBPRINT = createHash('sha256').update('certificate').digest('hex');
+const SHA1_THUMBPRINT = createHash('sha1').update('certificate').digest('hex');
+
+function decodeJwt(jwt: string) {
+  const [header = '', payload = '', signature = ''] = jwt.split('.');
+  const decode = (part: string) => JSON.parse(Buffer.from(part, 'base64url').toString('utf-8'));
+  return {
+    header: decode(header),
+    payload: decode(payload),
+    signedBy: (key: typeof certificatePublicKey, padding = constants.RSA_PKCS1_PSS_PADDING) =>
+      verify(
+        'sha256',
+        Buffer.from(`${header}.${payload}`),
+        { key, padding, saltLength: constants.RSA_PSS_SALTLEN_DIGEST },
+        Buffer.from(signature, 'base64url'),
+      ),
+  };
+}
+
+/** Answers the token request with `response` and passes everything else to the fake provider. */
+function answerTokenRequest(
+  fetch: Mock<UpstreamFetch>,
+  idpFetch: UpstreamFetch,
+  response: () => Response | Promise<Response>,
+) {
+  fetch.mockImplementation(async (url, options) =>
+    url === FAKE_TOKEN_ENDPOINT ? response() : idpFetch(url, options),
+  );
 }
 
 function unauthorized(message: string) {
@@ -482,6 +524,236 @@ describe('UpstreamOAuthService', () => {
           'provider-state',
         ),
       ).rejects.toThrow('Access token has no tid claim');
+    });
+  });
+
+  describe('client authentication', () => {
+    const signInCallback = callback({ code: 'provider-code', state: 'provider-state' });
+
+    it('sends the client secret in the token request body', async () => {
+      const { service, idp } = createService();
+
+      await service.signIn(signInCallback, 'provider-state');
+
+      const body = Object.fromEntries(idp.tokenRequests[0]?.body ?? []);
+      expect(body).toMatchObject({
+        client_id: 'test-server-client',
+        client_secret: 'test-server-secret',
+      });
+      expect(body).not.toHaveProperty('client_assertion');
+    });
+
+    it('signs an assertion for the token endpoint with the certificate key', async () => {
+      const { service, idp } = createService(
+        {},
+        {
+          clientAuthentication: {
+            method: 'private_key_jwt',
+            privateKey: certificateKey,
+            certificateThumbprint: { algorithm: 'sha256', hex: SHA256_THUMBPRINT },
+          },
+        },
+      );
+
+      await service.signIn(signInCallback, 'provider-state');
+
+      const body = Object.fromEntries(idp.tokenRequests[0]?.body ?? []);
+      expect(body).not.toHaveProperty('client_secret');
+      expect(body).toMatchObject({
+        client_id: 'test-server-client',
+        client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+      });
+      const assertion = decodeJwt(body.client_assertion ?? '');
+      expect(assertion.header).toEqual({
+        alg: 'PS256',
+        'x5t#S256': Buffer.from(SHA256_THUMBPRINT, 'hex').toString('base64url'),
+      });
+      expect(assertion.payload).toMatchObject({
+        aud: FAKE_TOKEN_ENDPOINT,
+        iss: 'test-server-client',
+        sub: 'test-server-client',
+        jti: expect.any(String),
+      });
+      expect(assertion.payload.exp - assertion.payload.iat).toBe(60);
+      expect(assertion.signedBy(certificatePublicKey)).toBe(true);
+    });
+
+    it('names the certificate by its SHA-1 thumbprint when given one', async () => {
+      const { service, idp } = createService(
+        {},
+        {
+          clientAuthentication: {
+            method: 'private_key_jwt',
+            privateKey: certificateKey,
+            certificateThumbprint: { algorithm: 'sha1', hex: SHA1_THUMBPRINT },
+          },
+        },
+      );
+
+      await service.signIn(signInCallback, 'provider-state');
+
+      const assertion = decodeJwt(idp.tokenRequests[0]?.body.get('client_assertion') ?? '');
+      expect(assertion.header).toEqual({
+        alg: 'RS256',
+        x5t: Buffer.from(SHA1_THUMBPRINT, 'hex').toString('base64url'),
+      });
+      expect(assertion.signedBy(certificatePublicKey, constants.RSA_PKCS1_PADDING)).toBe(true);
+    });
+
+    it.each([
+      ['a public key', createPublicKey(certificateKey)],
+      ['an EC key', generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey],
+    ])('refuses %s as the certificate key', (_name, privateKey) => {
+      expect(() =>
+        createService(
+          {},
+          {
+            clientAuthentication: {
+              method: 'private_key_jwt',
+              privateKey,
+              certificateThumbprint: { algorithm: 'sha256', hex: SHA256_THUMBPRINT },
+            },
+          },
+        ),
+      ).toThrow('must be an RSA private key');
+    });
+
+    it('refuses a thumbprint whose length does not match its algorithm', () => {
+      expect(() =>
+        createService(
+          {},
+          {
+            clientAuthentication: {
+              method: 'private_key_jwt',
+              privateKey: certificateKey,
+              certificateThumbprint: { algorithm: 'sha256', hex: SHA1_THUMBPRINT },
+            },
+          },
+        ),
+      ).toThrow();
+    });
+  });
+
+  describe('refreshTokens', () => {
+    it('redeems the refresh token for the configured scopes and returns the new tokens', async () => {
+      const { service, idp } = createService();
+
+      const result = await service.refreshTokens('stored-refresh-token');
+
+      expect(result).toEqual({
+        outcome: 'refreshed',
+        accessToken: 'mock-access-token',
+        refreshToken: 'mock-refresh-token',
+      });
+      expect(Object.fromEntries(idp.tokenRequests[0]?.body ?? [])).toEqual({
+        grant_type: 'refresh_token',
+        refresh_token: 'stored-refresh-token',
+        scope: 'openid offline_access',
+        client_id: 'test-server-client',
+        client_secret: 'test-server-secret',
+      });
+    });
+
+    it('returns no refresh token when the provider issued none', async () => {
+      const { service, fetch, idp } = createService();
+      answerTokenRequest(fetch, idp.fetch, () =>
+        Response.json({ access_token: 'new-access-token', token_type: 'Bearer' }),
+      );
+
+      await expect(service.refreshTokens('stored-refresh-token')).resolves.toEqual({
+        outcome: 'refreshed',
+        accessToken: 'new-access-token',
+        refreshToken: undefined,
+      });
+    });
+
+    it('returns the OAuth error the provider rejected the refresh token with', async () => {
+      const { service, fetch, idp } = createService();
+      answerTokenRequest(fetch, idp.fetch, () =>
+        Response.json(
+          {
+            error: 'invalid_grant',
+            error_description: 'AADSTS70043: The refresh token has expired.',
+            error_codes: [70043],
+            trace_id: 'trace-id',
+          },
+          { status: 400, headers: { 'retry-after': '120' } },
+        ),
+      );
+
+      await expect(service.refreshTokens('stored-refresh-token')).resolves.toEqual({
+        outcome: 'rejected',
+        status: 400,
+        error: 'invalid_grant',
+        errorDescription: 'AADSTS70043: The refresh token has expired.',
+        errorCodes: [70043],
+        retryAfter: '120',
+      });
+    });
+
+    it('reports a provider that cannot be reached as failed without a status', async () => {
+      const { service, fetch, idp } = createService();
+      await service.authorizationUrl('discover-first');
+      answerTokenRequest(fetch, idp.fetch, () => {
+        throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+      });
+
+      await expect(service.refreshTokens('stored-refresh-token')).resolves.toEqual({
+        outcome: 'failed',
+        retryAfter: null,
+        error: { name: 'TypeError', message: 'fetch failed' },
+        status: undefined,
+      });
+    });
+
+    it('reports an error status without an OAuth error as failed with its status and Retry-After', async () => {
+      const { service, fetch, idp } = createService();
+      answerTokenRequest(
+        fetch,
+        idp.fetch,
+        () =>
+          new Response('<html>Service Unavailable</html>', {
+            status: 503,
+            headers: { 'retry-after': '30' },
+          }),
+      );
+
+      await expect(service.refreshTokens('stored-refresh-token')).resolves.toMatchObject({
+        outcome: 'failed',
+        status: 503,
+        retryAfter: '30',
+      });
+    });
+
+    it('keeps the tokens of a malformed token response out of the result', async () => {
+      const { service, fetch, idp } = createService();
+      answerTokenRequest(fetch, idp.fetch, () =>
+        Response.json({ refresh_token: 'leaked-refresh-token', token_type: 'Bearer' }),
+      );
+
+      const result = await service.refreshTokens('stored-refresh-token');
+
+      expect(result).toMatchObject({ outcome: 'failed' });
+      expect(JSON.stringify(result)).not.toContain('leaked-refresh-token');
+    });
+
+    it('authenticates the refresh with the certificate', async () => {
+      const { service, idp } = createService(
+        {},
+        {
+          clientAuthentication: {
+            method: 'private_key_jwt',
+            privateKey: certificateKey,
+            certificateThumbprint: { algorithm: 'sha256', hex: SHA256_THUMBPRINT },
+          },
+        },
+      );
+
+      await service.refreshTokens('stored-refresh-token');
+
+      const assertion = decodeJwt(idp.tokenRequests[0]?.body.get('client_assertion') ?? '');
+      expect(assertion.payload.aud).toBe(FAKE_TOKEN_ENDPOINT);
+      expect(assertion.signedBy(certificatePublicKey)).toBe(true);
     });
   });
 

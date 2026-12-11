@@ -40,7 +40,8 @@ These must be provided via Kubernetes secrets:
 |----------|--------|-------------|-------------|
 | `DATABASE_URL` | `postgresql://user:pass@host:5432/db` | PostgreSQL connection string | Both modes |
 | `AMQP_URL` | `amqp://user:pass@host:5672/vhost` | RabbitMQ connection string (or use individual `AMQP_*` fields — see below) | Both modes |
-| `MICROSOFT_CLIENT_SECRET` | String from Azure portal | Entra app client secret | Both modes |
+| `MICROSOFT_CLIENT_SECRET` | String from Azure portal | Entra app client secret | `MICROSOFT_AUTH_MODE=client_secret` (default) |
+| `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` | String | Password of an encrypted certificate private key | `MICROSOFT_AUTH_MODE=certificate` with an encrypted key only |
 | `MICROSOFT_WEBHOOK_SECRET` | 128-character hex string | Webhook validation secret | Both modes |
 | `AUTH_HMAC_SECRET` | 64-character hex string | HMAC-SHA256 session state signing key | Both modes |
 | `ENCRYPTION_KEY` | 64-character hex string | AES-256-GCM token encryption key | Both modes |
@@ -77,7 +78,10 @@ Set via `mcpConfig.microsoft` in Helm values:
 | Variable | Helm key | Default | Description |
 |----------|----------|---------|-------------|
 | `MICROSOFT_CLIENT_ID` | `clientId` | (required) | Entra app client ID |
-| `MICROSOFT_SIGN_IN_TENANT_ID` | `signInTenantId` | `common` | Sign-in tenant ID the OAuth login should open. Set a GUID when sign-in must use the Enterprise Application (service principal) in a foreign tenant. Leave as `common` when users choose their directory at login. Independent of `clientId`/`clientSecret`; not the tenant that owns the app registration |
+| `MICROSOFT_AUTH_MODE` | `authMode` | `client_secret` | How the server proves to Entra that it is the app registration: `client_secret` or `certificate` — see [Certificate instead of a client secret](./authentication.md#Certificate-instead-of-a-client-secret) |
+| `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | `certificate.privateKeyPath` | (required for `certificate`) | Path of the certificate's PEM private key in the container. Must be an RSA key |
+| `MICROSOFT_CERTIFICATE_THUMBPRINT` | `certificate.thumbprint` | (required for `certificate`) | SHA-1 thumbprint of the certificate as the app registration lists it (40 hex characters), or its SHA-256 thumbprint (64) |
+| `MICROSOFT_SIGN_IN_TENANT_ID` | `signInTenantId` | `common` | Sign-in tenant ID the OAuth login should open. Set a GUID when sign-in must use the Enterprise Application (service principal) in a foreign tenant. Leave as `common` when users choose their directory at login. Independent of how the server authenticates; not the tenant that owns the app registration |
 | `MICROSOFT_ADMIN_CONSENT_REDIRECT_URI` | `adminConsentRedirectUri` | `https://www.unique.ai/setup/consent-completed/entra-id` | Where Microsoft Entra sends a tenant admin after they grant admin consent through `/admin/consent`. Must be registered as a redirect URI on the app registration |
 | `MICROSOFT_PUBLIC_WEBHOOK_URL` | `publicWebhookUrl` | defaults to `SELF_URL` | Base URL for Microsoft Graph webhook callbacks — see [MICROSOFT_PUBLIC_WEBHOOK_URL](#MICROSOFT_PUBLIC_WEBHOOK_URL) |
 | `MICROSOFT_SUBSCRIPTION_EXPIRATION_TIME_HOURS_UTC` | `subscriptionExpirationTimeHoursUTC` | `3` | UTC hour (0–23) when daily subscription renewals run |

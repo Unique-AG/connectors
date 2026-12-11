@@ -205,11 +205,11 @@ https://login.microsoftonline.com/<tenant>/v2.0/adminconsent?client_id=<MICROSOF
 Share this link with tenant admins instead of assembling the Microsoft URL by hand.
 ### Secret Management
 
-The service requires four secrets for authentication and data protection. All must be stored in Kubernetes Secrets (not ConfigMaps).
+The service requires four secrets for authentication and data protection. All must be stored in Kubernetes Secrets (not ConfigMaps). With `MICROSOFT_AUTH_MODE=certificate`, a certificate private key takes the place of `MICROSOFT_CLIENT_SECRET` — see [Certificate instead of a client secret](#Certificate-instead-of-a-client-secret).
 
 | Variable | Format | Generation | Purpose |
 |----------|--------|------------|---------|
-| `MICROSOFT_CLIENT_SECRET` | Azure-generated string | Created in Entra ID app registration | Authenticates the server to Microsoft Entra ID during OAuth flows |
+| `MICROSOFT_CLIENT_SECRET` | Azure-generated string | Created in Entra ID app registration | Authenticates the server to Microsoft Entra ID during OAuth flows (`MICROSOFT_AUTH_MODE=client_secret`, the default) |
 | `MICROSOFT_WEBHOOK_SECRET` | 128-char hex string | `openssl rand -hex 64` | Validates that incoming webhook notifications come from Microsoft Graph |
 | `AUTH_HMAC_SECRET` | 64-char hex string | `openssl rand -hex 32` | Signs OAuth session state during the MCP client authentication flow (HMAC-SHA256) |
 | `ENCRYPTION_KEY` | 64-char hex string | `openssl rand -hex 32` | Encrypts Microsoft OAuth tokens (access + refresh) at rest in PostgreSQL using AES-256-GCM |
@@ -229,6 +229,31 @@ The service requires four secrets for authentication and data protection. All mu
 Zero-downtime rotation is supported because Microsoft allows multiple active client secrets simultaneously.
 
 **Best practices:** Set an appropriate expiration; rotate before expiration; store in Key Vault (the Terraform module does this automatically); set up Azure alerts for upcoming expiration.
+
+#### Certificate instead of a client secret
+
+Set `MICROSOFT_AUTH_MODE=certificate` (Helm `mcpConfig.microsoft.authMode: certificate`) when the app registration must not have a client secret. The server then signs a short-lived client assertion with the certificate's private key each time it calls the Entra token endpoint, both when it exchanges a sign-in code and when it refreshes a user's token, and sends no client secret.
+
+The certificate only changes how the server proves it is the app registration. Users still sign in themselves, the server still requests delegated permissions, and it can only reach the mailboxes of users who signed in. The app registration needs no application permissions.
+
+**Set up:**
+
+1. Create an RSA certificate, for example in Azure Key Vault, and upload its public part (`.cer` or `.pem`) to the app registration under **Certificates & secrets** → **Certificates**.
+2. Store the private key as a PEM file in a Kubernetes Secret and mount it into the container with `volumes` and `volumeMounts` (`values.yaml` has an example).
+3. Set:
+
+   | Variable | Helm key | Value |
+   |----------|----------|-------|
+   | `MICROSOFT_AUTH_MODE` | `mcpConfig.microsoft.authMode` | `certificate` |
+   | `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | `mcpConfig.microsoft.certificate.privateKeyPath` | Path of the mounted PEM key |
+   | `MICROSOFT_CERTIFICATE_THUMBPRINT` | `mcpConfig.microsoft.certificate.thumbprint` | The SHA-1 thumbprint the app registration lists for the certificate, or its SHA-256 thumbprint (`openssl x509 -in cert.pem -noout -fingerprint -sha256`) |
+   | `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` | `envVars`, from a Secret | Only when the key is encrypted |
+
+4. Restart the pods, connect a test user, and then remove the client secret from the app registration. If the Terraform module manages the app registration, remove the server's entry from `confidential_clients` instead: the module creates a client secret for every entry, so a secret deleted by hand comes back on the next apply. The module does not upload certificates, so add the certificate by hand or with your own Terraform.
+
+The server reads the key at startup and does not start if the key is missing, cannot be decrypted, or is not RSA. Each assertion names the certificate by its thumbprint and is addressed to the Entra token endpoint.
+
+**How to rotate:** Upload the new certificate next to the old one, switch the mounted key and the thumbprint, restart the pods, and delete the old certificate once a test user connects. Entra accepts every certificate on the app registration, so rotation has no downtime.
 
 #### `MICROSOFT_WEBHOOK_SECRET`
 
