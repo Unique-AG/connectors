@@ -1,0 +1,144 @@
+[
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Research a person in public web sources and get a due-diligence report: identity and\nroles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public\nprofiles, each finding with its source.\n\nUse it whenever the user asks to research, check, screen or vet a named person, e.g.\n\"Research Jane Smith from Zurich, Switzerland\". Split the name into first_name and last_name\nand pass the place as location.\n\nA report takes several minutes, and each call waits up to about 20 seconds for it. While\nstatus is `running`, call again straight away with the job_id and the same first_name,\nlast_name and location, and keep calling until status is `done`; then show the report. Never\nstop polling early and never ask the user whether to keep going: the user wants the finished\nreport, so only answer them once you have it or the tool returns an error. If the result says\n`restarted`, the earlier job was lost and started again under the same job_id.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "first_name": {
+          "description": "The person's first name, with any middle names, e.g. `Jane`.",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+          "type": "string"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Leave it out to start a report. While a report is running, pass the job_id it returned, with the same three fields, to get it."
+        },
+        "last_name": {
+          "description": "The person's last name, e.g. `Smith`.",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+          "type": "string"
+        },
+        "location": {
+          "description": "Where the person lives or works, as the user gave it: a city, a region or a country, e.g. `Zurich, Switzerland`.",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "first_name",
+        "last_name",
+        "location"
+      ],
+      "type": "object"
+    },
+    "name": "research_person",
+    "outputSchema": {
+      "description": "Where a report stands. Call again with `job_id` while it is running.",
+      "properties": {
+        "job_id": {
+          "description": "Pass it back, with the same person, to get the report.",
+          "type": "string"
+        },
+        "next_step": {
+          "description": "What to do with this result.",
+          "type": "string"
+        },
+        "report": {
+          "anyOf": [
+            {
+              "description": "What the space answered.",
+              "properties": {
+                "sources": {
+                  "description": "The sources the space cited with a link, by number. A source without a link, such as an uploaded file, is left out, so numbers may be missing.",
+                  "items": {
+                    "description": "A public source the report cites.",
+                    "properties": {
+                      "number": {
+                        "description": "The number the report cites the source by.",
+                        "type": "integer"
+                      },
+                      "title": {
+                        "description": "The source's title, as the space cited it.",
+                        "type": "string"
+                      },
+                      "url": {
+                        "description": "Where the source can be opened.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "number",
+                      "title",
+                      "url"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "text": {
+                  "description": "The report in Markdown, with its own source annex and search query log.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "text",
+                "sources"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The report once status is done, otherwise null."
+        },
+        "restarted": {
+          "description": "True when the job id given was no longer known, for example after a restart, so the report was started again under the same job id.",
+          "type": "boolean"
+        },
+        "running_seconds": {
+          "description": "Seconds the report has run, or took once it is done.",
+          "type": "integer"
+        },
+        "status": {
+          "description": "`running`: call again with job_id and the same person. `done`: see report.",
+          "enum": [
+            "running",
+            "done"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "job_id",
+        "restarted",
+        "running_seconds",
+        "report",
+        "next_step"
+      ],
+      "type": "object"
+    },
+    "title": "Research Person in Public Sources"
+  }
+]

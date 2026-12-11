@@ -1,0 +1,328 @@
+{
+  "$comment": "mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00",
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Public Sources MCP Values",
+  "description": "Values for the Public Sources MCP Helm chart. A Python FastMCP server on the base chart. Exposure uses base chart Gateway API routes (no custom Ingress).",
+  "type": "object",
+  "properties": {
+    "mcpConfig": {
+      "type": "object",
+      "description": "Per-deployment, non-secret settings mapped to environment variables on the app container. A field renders only when set, so an empty or null one keeps the app default. Takes precedence over the same variable under env. Secrets stay in envVars. With mcpConfig enabled, server.baseUrl, unique.companyId, unique.userId and reports.spaceId are required, and auth.client.clientId and auth.client.redirectUris when auth.mode is client.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "If disabled, none of the fields below are mapped to environment variables."
+        },
+        "server": {
+          "type": "object",
+          "description": "Where clients reach this server.",
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "pattern": "^(https://[^/?#@\\s]+/?)?$",
+              "description": "MCP_BASE_URL. The public https origin, without the MCP path. Must match routes.hostname."
+            }
+          },
+          "additionalProperties": false
+        },
+        "auth": {
+          "type": "object",
+          "description": "How the caller signs in.",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": ["client", "none"],
+              "default": "client",
+              "description": "MCP_AUTH_MODE. client lets the one registered OAuth client connect. none serves without sign-in, which the app allows on loopback only: never for a deployment."
+            },
+            "client": {
+              "type": "object",
+              "description": "The one OAuth client, read when mode is client. MCP_AUTH_CLIENT_SECRET and MCP_AUTH_TOKEN_SIGNING_KEY stay in envVars.",
+              "properties": {
+                "clientId": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._~-]*$",
+                  "description": "MCP_AUTH_CLIENT_ID. The id the caller enters in its MCP client, with the secret. Not a secret. Letters, digits and . _ ~ - only, which HTTP Basic auth sends unchanged."
+                },
+                "redirectUris": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^https?://\\S+$"
+                  },
+                  "description": "MCP_AUTH_REDIRECT_URIS, rendered as JSON. The caller's OAuth callback URLs."
+                },
+                "tokenEndpointAuthMethod": {
+                  "type": "string",
+                  "enum": ["client_secret_basic", "client_secret_post", ""],
+                  "description": "MCP_AUTH_TOKEN_ENDPOINT_AUTH_METHOD. How the client sends its secret to /token. App default: client_secret_basic, what the Unique MCP Hub does."
+                },
+                "accessTokenMinutes": {
+                  "type": ["integer", "null"],
+                  "description": "MCP_AUTH_ACCESS_TOKEN_MINUTES. App default: 60.",
+                  "minimum": 1
+                },
+                "refreshTokenDays": {
+                  "type": ["integer", "null"],
+                  "description": "MCP_AUTH_REFRESH_TOKEN_DAYS. App default: 30.",
+                  "minimum": 1
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "unique": {
+          "type": "object",
+          "description": "The Unique company and user the space runs as, reached inside the cluster or through the API gateway.",
+          "properties": {
+            "apiUrl": {
+              "type": "string",
+              "pattern": "^(https?://\\S+)?$",
+              "description": "UPSTREAM_API_URL. Empty keeps the chart default: unique-api inside the cluster. Through the API gateway: https://<api host>/public/chat, with appId and the secret UPSTREAM_API_KEY."
+            },
+            "companyId": {
+              "type": "string",
+              "pattern": "^[^\\s]*$",
+              "description": "UPSTREAM_COMPANY_ID. The company the space belongs to."
+            },
+            "userId": {
+              "type": "string",
+              "pattern": "^[^\\s]*$",
+              "description": "UPSTREAM_USER_ID. The user the space runs as. It needs USE access to the space and the chat.chat.basic role."
+            },
+            "appId": {
+              "type": "string",
+              "pattern": "^[^\\s]*$",
+              "description": "UPSTREAM_APP_ID. The app whose key UPSTREAM_API_KEY is. Only through the API gateway."
+            },
+            "timeoutSeconds": {
+              "type": ["number", "null"],
+              "description": "UPSTREAM_TIMEOUT_SECONDS, per request, at most 120. App default: 30.",
+              "exclusiveMinimum": 0,
+              "maximum": 120
+            },
+            "retry": {
+              "type": "object",
+              "description": "Retries of throttled or unavailable requests.",
+              "properties": {
+                "maxAttempts": {
+                  "type": ["integer", "null"],
+                  "description": "UPSTREAM_RETRY_MAX_ATTEMPTS, the first attempt included. App default: 5.",
+                  "minimum": 1
+                },
+                "maxWaitSeconds": {
+                  "type": ["number", "null"],
+                  "description": "UPSTREAM_RETRY_MAX_WAIT_SECONDS. App default: 30.",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "reports": {
+          "type": "object",
+          "description": "The space that runs the prompt, and the in-memory report store.",
+          "properties": {
+            "spaceId": {
+              "type": "string",
+              "pattern": "^[^\\s]*$",
+              "description": "REPORTS_SPACE_ID. The space (its assistant id) that runs the prompt, with web search on."
+            },
+            "maxEntries": {
+              "type": ["integer", "null"],
+              "description": "REPORTS_MAX_ENTRIES. Reports kept in memory, running ones included. A large report takes about 110 KB; keep resources.limits.memory above that times this, plus about 150 MiB. App default: 1000.",
+              "minimum": 1
+            },
+            "waitSeconds": {
+              "type": ["number", "null"],
+              "description": "REPORTS_WAIT_SECONDS. How long one tool call waits for a report, at most 25. App default: 20.",
+              "exclusiveMinimum": 0,
+              "maximum": 25
+            },
+            "pollIntervalSeconds": {
+              "type": ["number", "null"],
+              "description": "REPORTS_POLL_INTERVAL_SECONDS. App default: 2.",
+              "exclusiveMinimum": 0
+            },
+            "maxRunSeconds": {
+              "type": ["number", "null"],
+              "description": "REPORTS_MAX_RUN_SECONDS. A report running longer fails. App default: 900.",
+              "exclusiveMinimum": 0
+            },
+            "unreadWarnSeconds": {
+              "type": ["number", "null"],
+              "description": "REPORTS_UNREAD_WARN_SECONDS. Evicting an unread report finished less than this long ago logs a warning. App default: 300.",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false
+        },
+        "logging": {
+          "type": "object",
+          "description": "Logging and error-detail settings. An empty value leaves its variable unset, which keeps the app default.",
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "CRITICAL",
+                "debug",
+                "info",
+                "warning",
+                "error",
+                "critical",
+                ""
+              ],
+              "default": "info",
+              "description": "LOG_LEVEL. The level of public-sources-mcp's own loggers. Chart default: info."
+            },
+            "libraryLevels": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR",
+                  "CRITICAL",
+                  "debug",
+                  "info",
+                  "warning",
+                  "error",
+                  "critical"
+                ]
+              },
+              "default": {},
+              "description": "LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, merged over the app's defaults."
+            },
+            "diagnosticsDataPolicy": {
+              "type": "string",
+              "enum": ["conceal", "disclose", ""],
+              "default": "conceal",
+              "description": "LOGS_DIAGNOSTICS_DATA_POLICY. conceal writes identifying values as hmac-sha256:<hex>; disclose writes the original, for debugging."
+            },
+            "errorDetailsPolicy": {
+              "type": "string",
+              "enum": ["redact", "disclose", ""],
+              "default": "redact",
+              "description": "ERROR_DETAILS_POLICY. redact keeps exception messages and stack text out of logs and spans; disclose keeps them, for debugging."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["server", "unique", "reports"],
+            "properties": {
+              "server": {
+                "required": ["baseUrl"],
+                "properties": {
+                  "baseUrl": {
+                    "minLength": 1
+                  }
+                }
+              },
+              "unique": {
+                "required": ["companyId", "userId"],
+                "properties": {
+                  "companyId": {
+                    "minLength": 1
+                  },
+                  "userId": {
+                    "minLength": 1
+                  }
+                }
+              },
+              "reports": {
+                "required": ["spaceId"],
+                "properties": {
+                  "spaceId": {
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            },
+            "not": {
+              "required": ["auth"],
+              "properties": {
+                "auth": {
+                  "required": ["mode"],
+                  "properties": {
+                    "mode": {
+                      "const": "none"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "auth": {
+                "required": ["client"],
+                "properties": {
+                  "client": {
+                    "required": ["clientId", "redirectUris"],
+                    "properties": {
+                      "clientId": {
+                        "minLength": 1
+                      },
+                      "redirectUris": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "required": ["auth"]
+          }
+        }
+      ]
+    },
+    "replicaCount": {
+      "type": "integer",
+      "description": "Number of replicas, at most 1: reports live in the pod's memory, so another replica would not know their job ids.",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "strategy": {
+      "type": "object",
+      "description": "Recreate only: a rolling update would run reports on two pods at once.",
+      "properties": {
+        "type": {
+          "const": "Recreate"
+        }
+      },
+      "required": ["type"]
+    }
+  }
+}

@@ -16,6 +16,7 @@ on:
           - office-365-mcp
           - outlook-semantic-mcp
           - polixis-mcp
+          - public-sources-mcp
           - sharepoint-connector
           - teams-mcp
           - world-check-mcp
