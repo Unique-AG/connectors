@@ -144,12 +144,12 @@ def _answers(message: MessageDto, question_id: str) -> bool:
 
 
 def _settled_answer(turn: list[MessageDto]) -> MessageDto | None:
-    """The message holding the answer once the whole turn has settled, else None.
+    """The message holding the answer once the turn has a settled answer, else None.
 
-    It follows node-chat's own rule (`isAssistantTurnReadyForSync` and
-    `selectPrimaryAssistantSegment`). `stoppedStreamingAt` alone is not the end: it is stamped
-    after every streamed step. A segment with a negative index is written ahead of the answer and
-    never part of it.
+    A turn split into segments only counts once it has an answer segment: a turn that stops at
+    an approval or a search step keeps the report running until it answers or runs out of time.
+    `stoppedStreamingAt` alone is not the end: it is stamped after every streamed step. A segment
+    with a negative index is written ahead of the answer and never part of it.
     """
     segments = [m for m in turn if m.segment_index is None or m.segment_index >= 0]
     if not segments or not _turn_settled(segments):
@@ -174,16 +174,7 @@ def _turn_settled(segments: list[MessageDto]) -> bool:
             _index(m) > last_index and m.completed_at is None and m.stopped_streaming_at is None
             for m in segments
         )
-    if len(segments) == 1:
-        return segments[0].completed_at is not None
-    elicitation = next((m for m in segments if m.segment_kind == "ELICITATION"), None)
-    if elicitation is None or elicitation.completed_at is None:
-        return False
-    return all(
-        m.completed_at is not None or m.stopped_streaming_at is not None
-        for m in segments
-        if m.segment_kind != "ELICITATION"
-    )
+    return False
 
 
 def _index(message: MessageDto) -> int:

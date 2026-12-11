@@ -18,12 +18,13 @@ Hub stops waiting after 30 seconds). So the tool works in rounds:
 Each report runs in a new hidden chat of the space (`visible: false`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
 deleted when the report is in, when it fails, and when the server stops; a failed delete is tried
-once more. The report is in once the whole answer has settled, by the same rule the chat itself
-uses: an answer split into segments is done when its last answer segment is complete and no
-segment after it is still open, so an interim answer between searches is never returned. Unique's
-API only marks a deleted chat and its messages as deleted. They are removed for
-good by the company's data-retention job, so set its retention to match what you promise about
-keeping data.
+once more. The report is in once the space has written a complete answer: an answer split into
+segments is done when its last answer segment is complete and no segment after it is still open,
+so an interim answer between searches is never returned. A turn that pauses at an approval or a
+search step with no answer segment keeps the report running until an answer arrives or
+`REPORTS_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
+deleted. They are removed for good by the company's data-retention job, so set its retention to
+match what you promise about keeping data.
 
 Reports are kept only in memory, at most `REPORTS_MAX_ENTRIES` of them (1000 by default),
 running ones included. A large report (60 KB of text, 60 sources) takes about 110 KB, so a full
