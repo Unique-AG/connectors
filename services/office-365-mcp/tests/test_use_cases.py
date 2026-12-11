@@ -10,6 +10,7 @@ chain that used it. What it cannot see is whether a model chooses the chain. Tha
 model, and `provenance` says which chains came from real prod sessions and which were drafted.
 """
 
+import functools
 import importlib.util
 import pathlib
 import re
@@ -24,6 +25,8 @@ from fastmcp.client.transports import FastMCPTransport
 from gherkin.parser import Parser
 
 from office_365_mcp.tools import TOOL_NAMES
+from scripts.qa.live import ANSWER_KEYS, LIVE_KEYS, RUN_TAG, read_only_tools
+from scripts.qa.state import VERIFIERS
 
 _SERVICE_ROOT = pathlib.Path(__file__).resolve().parents[1]
 _FEATURES = _SERVICE_ROOT / "features"
@@ -52,15 +55,20 @@ _ENTRY_KEYS = {
     "tests",
     "no_test",
     "deferred",
+    "live",
 }
 _RUNNER_STEP_KEYS = {"args", "pick", "fault", "expect", "approval", "bind"}
-_STEP_KEYS = {"tool", "any_of", "optional", "repeat", "args", "uses", *_RUNNER_STEP_KEYS}
+_STEP_KEYS = {"tool", "any_of", "optional", "repeat", "args", "uses", "turn", *_RUNNER_STEP_KEYS}
 _APPROVALS = {"yes", "no", "silent", "unanswered"}
 _FAULTS = {"graph", "transport", "input"}
 _EXPECT_KEYS = {"tool_error", "result", "graph_calls", "retry_sleeps"}
 _GRAPH_CALL = re.compile(r"(GET|POST|PUT|PATCH|DELETE) /\S+")
 _E2E = _SERVICE_ROOT / "tests" / "e2e"
 _APPROVAL_PHRASE = "asked to approve"
+_CORPUS = _SERVICE_ROOT / "scripts" / "dogfood" / "seed" / "corpus"
+_PERSONAS = {"mia", "anna", "tom"}
+_MAX_SAMPLES = 10
+_LIVE_AT_LEAST = 34
 _MAX_STEPS = 5
 _NOT_OBSERVABLE = re.compile(r"\b(?:(?:asks?|asked) Microsoft|unless)\b", re.IGNORECASE)
 _TECHNICAL_WORDS = re.compile(
@@ -124,6 +132,7 @@ def _scenarios(feature_file: pathlib.Path) -> list[_Scenario]:
     return found
 
 
+@functools.cache
 def _sidecar(feature_file: pathlib.Path) -> Mapping[str, object]:
     return _object(
         cast("object", yaml.safe_load(feature_file.with_suffix(".calls.yaml").read_text()))
@@ -389,6 +398,110 @@ class TestSidecars:
                         )
 
         assert problems == []
+
+
+def _live_entries() -> list[tuple[str, str]]:
+    return [
+        (stem, scenario_id)
+        for stem, scenario_id in _entries()
+        if "live" in _object(_sidecar(_feature_named(stem))[scenario_id])
+    ]
+
+
+def _texts(value: object) -> list[str]:
+    return [str(item) for item in _list(value)]
+
+
+def _live_problems(entry: Mapping[str, object]) -> list[str]:
+    live = _object(entry["live"])
+    raw_asks = _list(live.get("asks", []))
+    asks = _texts(raw_asks)
+    raw_first = live.get("ask", entry["ask"])
+    first = raw_first if isinstance(raw_first, str) else ""
+    answer = _object(live.get("answer", {}))
+    raw_turns = [_object(step).get("turn", 1) for step in _list(entry["chain"])]
+    turns = [turn if type(turn) is int else 0 for turn in raw_turns]
+    tools = {name for step in _list(entry["chain"]) for name in _step_tools(_object(step))}
+    verify = live.get("verify")
+    rules = [
+        (f"`live` holds only {sorted(LIVE_KEYS)}", set(live) <= LIVE_KEYS),
+        (f"`answer` holds only {sorted(ANSWER_KEYS)}", set(answer) <= ANSWER_KEYS),
+        (
+            "a follow-up ask is text and names no tool",
+            all(isinstance(a, str) and a.strip() for a in raw_asks),
+        ),
+        ("a follow-up ask names no tool", not [t for t in TOOL_NAMES if any(t in a for a in asks)]),
+        (
+            "a live `ask` is text and names no tool",
+            first.strip() and not [t for t in TOOL_NAMES if t in first],
+        ),
+        ("a step turn is 1 up to the number of asks", all(1 <= t <= len(asks) + 1 for t in turns)),
+        ("the steps of a chain go in turn order", turns == sorted(turns)),
+        ("each ask has a step", set(turns) == set(range(1, len(asks) + 2))),
+        (f"`persona` is one of {sorted(_PERSONAS)}", live.get("persona", "mia") in _PERSONAS),
+        (
+            f"`samples` is 1 up to {_MAX_SAMPLES}",
+            type(live.get("samples", 1)) is int
+            and cast("int", live.get("samples", 1)) in range(1, _MAX_SAMPLES + 1),
+        ),
+        ("`verify` names a function of scripts/qa/state.py", verify in (None, *VERIFIERS)),
+        (
+            "a scenario that writes has `verify`, which deletes what it made",
+            tools <= read_only_tools() or verify is not None,
+        ),
+        (
+            f"an ask with {RUN_TAG} has `verify`",
+            verify is not None or not any(RUN_TAG in a for a in [first, *asks]),
+        ),
+        (
+            "`judge` is only on an entry with no_test of the kind assistant",
+            "judge" not in live or str(entry.get("no_test", "")).startswith("assistant"),
+        ),
+        ("a live entry is not a gap", entry["status"] != "gap"),
+    ]
+    return [rule for rule, holds in rules if not holds]
+
+
+class TestLiveEntries:
+    @pytest.mark.parametrize(("stem", "scenario_id"), _live_entries())
+    def test_a_live_entry_has_the_documented_shape(self, stem: str, scenario_id: str) -> None:
+        assert _live_problems(_object(_sidecar(_feature_named(stem))[scenario_id])) == []
+
+    @pytest.mark.parametrize(("stem", "scenario_id"), _live_entries())
+    def test_an_answer_text_is_in_the_seed(self, stem: str, scenario_id: str) -> None:
+        corpus = "".join(path.read_text() for path in _CORPUS.glob("*.yaml")).casefold()
+        answer = _object(
+            _object(_object(_sidecar(_feature_named(stem))[scenario_id])["live"]).get("answer", {})
+        )
+        texts = [*_texts(answer.get("has", [])), *_texts(answer.get("never", []))]
+
+        assert [text for text in texts if text.casefold() not in corpus] == []
+
+    def test_only_a_live_entry_has_a_step_turn(self) -> None:
+        problems = [
+            scenario_id
+            for stem, scenario_id in _entries()
+            if "live" not in (entry := _object(_sidecar(_feature_named(stem))[scenario_id]))
+            and any("turn" in _object(step) for step in _list(entry["chain"]))
+        ]
+
+        assert problems == []
+
+    def test_an_ask_that_is_not_text_is_a_problem(self) -> None:
+        entry = {
+            "status": "working",
+            "ask": "Show me my mail.",
+            "chain": [{"tool": "outlook_list_mail"}, {"tool": "outlook_read_mail", "turn": 2}],
+            "live": {"ask": None, "asks": [None]},
+        }
+
+        assert {
+            "a live `ask` is text and names no tool",
+            "a follow-up ask is text and names no tool",
+        } <= set(_live_problems(entry))
+
+    def test_the_number_of_live_entries_only_goes_up(self) -> None:
+        assert len(_live_entries()) >= _LIVE_AT_LEAST
 
 
 class TestTheScenarioRuns:

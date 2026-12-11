@@ -28,7 +28,8 @@ _DESCRIPTION = """\
 Lists the Microsoft To Do task lists of the signed-in user: the built-in Tasks list, the list of \
 flagged messages, the lists that the user made, and the lists that other people shared with the \
 user. Outlook shows the same tasks. To see the tasks in one list, give the `uri` of its row to \
-outlook_list_tasks.
+outlook_list_tasks. Use this tool when the user asks about their tasks, to-dos or task lists. \
+This server has no Planner tools.
 
 Notes:
 - This tool reads the user's own To Do only. It cannot read the tasks of another person or of a \

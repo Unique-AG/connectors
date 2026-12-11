@@ -308,3 +308,11 @@ Feature: Reading the calendar
       When Mia asks her assistant to open the meeting
       Then the assistant shows the start as Microsoft wrote it
       But it does not give a converted time
+
+  Rule: A prompt in German gets the same tools
+
+    @happy @uc-03-36
+    Scenario: Mia asks for her meetings of tomorrow in German
+      Given Mia has meetings tomorrow
+      When Mia asks her assistant in German what is on her calendar tomorrow
+      Then the assistant lists the meetings of tomorrow

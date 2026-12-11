@@ -81,7 +81,8 @@ UnmatchedReason = Literal["other_organization", "not_ready", "not_transcribed", 
 _DESCRIPTION = """\
 Lists transcripts of Teams calls (1:1 and group calls, not meetings) that the signed-in user was \
 on, newest first, inside a creation window that defaults to the last 7 days. Pass a row's `uri` \
-to teams_read_call_transcript to get the words.
+to teams_read_call_transcript to get the words. Use this tool when the user asks what was said \
+in a call, such as "summarize my last call with Tom".
 
 Notes:
 - A transcript is readable only when someone in the signed-in user's organization started the \

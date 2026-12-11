@@ -199,6 +199,7 @@ uc-07-13:
   chain:
     - tool: outlook_list_events
       args: {starts_on: today, ends_on: in 4 weeks, owner_response: notResponded}
+  live: {}
 
 uc-07-14:
   status: working
@@ -873,3 +874,29 @@ uc-07-62:
     - tool: outlook_find_rooms
       args: {room_list: Building 9}
   note: "expected behaviour from tools/outlook_find_rooms.py:196-198 (_NOT_ONE_ADDRESS): the name of a room list is not its address, so the tool reads nothing and says that it takes one address."
+
+uc-07-63:
+  status: working
+  ask: "Create an event in my calendar tomorrow from 16:00 to 16:30 with the subject Review {run}, with no attendees and no Teams meeting. The description has the word Agenda in bold and a link to https://www.unique.ai named Unique."
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant selects these tools for the prompt. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: outlook_create_event
+  must_not: [outlook_send_draft]
+  live:
+    verify: event_has_an_html_body
+
+uc-07-64:
+  status: working
+  ask: "Create an event tomorrow from 9:00 to 9:30 with the subject Hold {run}, with no attendees and no Teams meeting."
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant keeps to the order of the messages. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: outlook_create_event
+    - tool: outlook_update_event
+      turn: 2
+  live:
+    asks: ["Make it an all-day event on the same day."]
+    verify: event_is_all_day
