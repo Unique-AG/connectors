@@ -186,7 +186,7 @@ import { deploymentSecrets } from './utils/log-secrets';
         proxyService: ProxyService,
       ) => ({
         provider: createMicrosoftOAuthProvider(
-          proxyService.getHttpAgent({ mode: 'always' }),
+          proxyService.getDispatcher({ mode: 'always' }),
           configService.get('microsoft.signInTenantId', { infer: true }),
           configService.get('microsoft.allowedTenantIds', { infer: true }),
         ),

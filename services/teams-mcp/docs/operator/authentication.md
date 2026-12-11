@@ -155,9 +155,14 @@ See [Authentication Architecture - Single App Registration Architecture](../tech
 Teams MCP talks to Microsoft identity on:
 
 ```
+https://login.microsoftonline.com/<tenant>/v2.0/.well-known/openid-configuration
 https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize
 https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token
 ```
+
+Each pod reads the `.well-known/openid-configuration` document at its first sign-in and takes the
+`authorize` and `token` URLs from it. For `common` and `organizations` they keep that name. For a
+domain such as `contoso.onmicrosoft.com` they use the tenant ID the domain belongs to.
 
 `<tenant>` comes from `MICROSOFT_SIGN_IN_TENANT_ID` (Helm `mcpConfig.microsoft.signInTenantId`). This is the directory the **login window should open** — the foreign tenant that holds the Enterprise Application (service principal). It is independent of `clientId`/`clientSecret` and is **not** the tenant that owns Unique's app registration.
 

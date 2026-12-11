@@ -24,8 +24,8 @@ import { ClientService } from './services/client.service';
 import { FlowBindingService } from './services/flow-binding.service';
 import { McpOAuthService } from './services/mcp-oauth.service';
 import { MetricService } from './services/metric.service';
-import { OAuthStrategyService } from './services/oauth-strategy.service';
 import { OpaqueTokenService } from './services/opaque-token.service';
+import { UpstreamOAuthService } from './services/upstream-oauth.service';
 
 /**
  * NestJS module that implements the OAuth 2.1 Authorization Code + PKCE flow for MCP servers.
@@ -83,7 +83,7 @@ export class McpOAuthModule extends ConfigurableModuleClass {
       ClientService,
       FlowBindingService,
       OpaqueTokenService,
-      OAuthStrategyService,
+      UpstreamOAuthService,
       MetricService,
       McpAuthJwtGuard,
       {

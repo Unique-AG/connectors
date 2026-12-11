@@ -8,19 +8,16 @@ import {
   HttpStatus,
   Inject,
   Logger,
-  Next,
   Post,
   Query,
   Req,
   Res,
-  UnauthorizedException,
   UseGuards,
   UsePipes,
 } from '@nestjs/common';
 import { seconds, Throttle } from '@nestjs/throttler';
-import { type NextFunction, type Request, type Response } from 'express';
+import { type Request, type Response } from 'express';
 import { ZodValidationPipe } from 'nestjs-zod';
-import passport from 'passport';
 import { serializeError } from 'serialize-error-cjs';
 import { OAUTH_ENDPOINTS, OAUTH_FALLBACK_ENDPOINTS } from '../constants/oauth.constants';
 import { ConsentDecisionDto } from '../dtos/consent-decision.dto';
@@ -35,7 +32,7 @@ import { ClientService } from '../services/client.service';
 import { FlowBindingService } from '../services/flow-binding.service';
 import { McpOAuthService } from '../services/mcp-oauth.service';
 import { MetricService } from '../services/metric.service';
-import { PassportUser, STRATEGY_NAME } from '../services/oauth-strategy.service';
+import { UpstreamOAuthService, type UpstreamUser } from '../services/upstream-oauth.service';
 import { CONSENT_PAGE_HEADERS, renderConsentPage } from '../utils/consent-page';
 import { normalizeError } from '../utils/normalize-error';
 import { decodeProviderState } from '../utils/provider-state';
@@ -56,6 +53,7 @@ export class OAuthController {
     @Inject(OAUTH_STORE_TOKEN) private readonly store: IOAuthStore,
     private readonly metricService: MetricService,
     private readonly flowBinding: FlowBindingService,
+    private readonly upstream: UpstreamOAuthService,
   ) {}
 
   @Get([OAUTH_ENDPOINTS.authorize, OAUTH_FALLBACK_ENDPOINTS.authorize])
@@ -183,7 +181,6 @@ export class OAuthController {
     @Body() { session_id: sessionId, csrf_token: csrfToken, decision }: ConsentDecisionDto,
     @Req() request: Request,
     @Res() response: Response,
-    @Next() next: NextFunction,
   ) {
     const cookieValue = this.flowBinding.readBinding(request.headers.cookie, sessionId);
     if (!cookieValue || !this.flowBinding.isValidCsrfToken(sessionId, cookieValue, csrfToken)) {
@@ -206,8 +203,7 @@ export class OAuthController {
     const providerState = await this.authService.approveConsent(session);
     this.logger.debug({ msg: 'User approved the client. Redirecting to the provider.', sessionId });
 
-    const authMiddleware = passport.authenticate(STRATEGY_NAME, { state: providerState });
-    authMiddleware(request, response, next);
+    return response.redirect((await this.upstream.authorizationUrl(providerState)).toString());
   }
 
   @Get(OAUTH_ENDPOINTS.callback)
@@ -216,7 +212,6 @@ export class OAuthController {
     @Query('state') state: string,
     @Req() request: Request,
     @Res() response: Response,
-    @Next() next: NextFunction,
   ) {
     const providerState = decodeProviderState(state);
     if (
@@ -233,73 +228,50 @@ export class OAuthController {
     const { name, options } = this.flowBinding.clearedCookie(providerState.sessionId);
     response.clearCookie(name, options);
 
-    const authMiddleware = passport.authenticate(
-      STRATEGY_NAME,
-      { session: false },
-      // biome-ignore lint/suspicious/noExplicitAny: Any is the official type for the info parameter.
-      async (error: unknown, user: PassportUser, info: any) => {
-        try {
-          if (error) {
-            this.logger.error({
-              msg: 'Failed to authenticate user',
-              error: serializeError(normalizeError(error)),
-            });
-            const errorMessage =
-              typeof error === 'object' && error !== null && 'message' in error
-                ? (error as { message: string }).message
-                : 'Authentication failed';
-            throw new UnauthorizedException(errorMessage);
-          }
+    let user: UpstreamUser;
+    try {
+      const callbackUrl = new URL(this.upstream.callbackUrl);
+      callbackUrl.search = new URL(request.originalUrl, callbackUrl).search;
+      user = await this.upstream.signIn(callbackUrl, state);
+    } catch (error) {
+      // UpstreamOAuthService has logged why. The message can quote the provider, which may name
+      // the user's organization, so it goes only to the MCP client.
+      return this.redirectWithError(error, state, response);
+    }
+    this.logger.debug({ msg: 'User authenticated.' });
 
-          if (!user) {
-            // When strategy calls fail(), the error info is passed in the info parameter
-            const failureMessage = info?.message || 'Authentication failed';
-            throw new UnauthorizedException(failureMessage);
-          }
+    try {
+      const { redirectUrl } = await this.authService.processAuthenticationSuccess({
+        user,
+        ...providerState,
+      });
+      this.logger.debug({
+        msg: 'User JWT created and oauth session cleared. Redirecting the user back to the MCP client.',
+      });
+      return response.redirect(redirectUrl);
+    } catch (error) {
+      this.logger.error({
+        msg: 'Failed to authenticate user',
+        error: serializeError(normalizeError(error)),
+      });
+      return this.redirectWithError(error, state, response);
+    }
+  }
 
-          this.logger.debug({ msg: 'User authenticated.' });
+  private async redirectWithError(error: unknown, state: string, response: Response) {
+    const { redirectUrl, errorMessage } = await this.authService.processAuthenticationError({
+      error,
+      state,
+    });
 
-          request.user = user;
-          const { redirectUrl } = await this.authService.processAuthenticationSuccess({
-            user,
-            ...providerState,
-          });
+    if (redirectUrl) {
+      this.logger.debug({ msg: 'Redirecting user to client with error parameters' });
+      return response.redirect(redirectUrl);
+    }
 
-          this.logger.debug({
-            msg: 'User JWT created and oauth session cleared. Redirecting the user back to the MCP client.',
-            redirectUrl,
-          });
-
-          return response.redirect(redirectUrl);
-        } catch (error) {
-          this.logger.error({
-            msg: 'Failed to authenticate user',
-            error: serializeError(normalizeError(error)),
-          });
-
-          const { redirectUrl, errorMessage } = await this.authService.processAuthenticationError({
-            error,
-            state,
-          });
-
-          if (redirectUrl) {
-            this.logger.debug({
-              msg: 'Redirecting user to client with error parameters',
-              redirectUrl,
-            });
-
-            return response.redirect(redirectUrl);
-          }
-
-          // Fallback to JSON response if we can't redirect
-          return response.status(HttpStatus.UNAUTHORIZED).json({
-            error: 'Authentication failed',
-            error_description: errorMessage,
-          });
-        }
-      },
-    );
-
-    authMiddleware(request, response, next);
+    return response.status(HttpStatus.UNAUTHORIZED).json({
+      error: 'Authentication failed',
+      error_description: errorMessage,
+    });
   }
 }

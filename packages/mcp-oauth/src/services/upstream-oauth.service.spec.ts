@@ -1,0 +1,575 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { serializeError } from 'serialize-error-cjs';
+import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import {
+  createFakeIdentityProvider,
+  createMockModuleConfig,
+  createMockOAuthProvider,
+  FAKE_AUTHORIZATION_ENDPOINT,
+  FAKE_ISSUER,
+  FAKE_TOKEN_ENDPOINT,
+  mockProviderProfile,
+} from '../__mocks__';
+import type { OAuthProviderConfig } from '../interfaces/oauth-provider.interface';
+import { mcpOAuthModuleOptionsSchema, type UpstreamFetch } from '../mcp-oauth.module-definition';
+import { UpstreamOAuthService } from './upstream-oauth.service';
+
+vi.mock('node:timers/promises', () => ({ setTimeout: vi.fn(async () => undefined) }));
+
+const CALLBACK_URL = 'http://localhost:3000/auth/callback';
+
+function createService(provider: Partial<OAuthProviderConfig> = {}) {
+  const idp = createFakeIdentityProvider();
+  const fetch = vi.fn(idp.fetch);
+  const options = mcpOAuthModuleOptionsSchema.parse({
+    ...createMockModuleConfig(),
+    provider: createMockOAuthProvider({ fetch, ...provider }),
+  });
+  return { service: new UpstreamOAuthService(options), fetch, idp };
+}
+
+/** Everything the service logged and threw, as the log pipeline would serialize it. */
+function loggedAndThrown(service: UpstreamOAuthService, thrown: unknown): string {
+  // biome-ignore lint/suspicious/noExplicitAny: Read the mocked logger the service logs to
+  const logger = (service as any).logger as Record<'error' | 'warn', Mock>;
+  return JSON.stringify([
+    logger.error.mock.calls,
+    logger.warn.mock.calls,
+    serializeError(thrown as Error),
+  ]);
+}
+
+function logged(service: UpstreamOAuthService, level: 'log' | 'warn' | 'error'): unknown[] {
+  // biome-ignore lint/suspicious/noExplicitAny: Read the mocked logger the service logs to
+  return ((service as any).logger[level] as Mock).mock.calls.map(([entry]) => entry);
+}
+
+function discoveryResponse(status: number): Response {
+  return new Response(null, { status });
+}
+
+function unauthorized(message: string) {
+  return { constructor: UnauthorizedException, message };
+}
+
+function callback(query: Record<string, string>): URL {
+  const url = new URL(CALLBACK_URL);
+  url.search = new URLSearchParams(query).toString();
+  return url;
+}
+
+describe('UpstreamOAuthService', () => {
+  describe('onApplicationBootstrap', () => {
+    beforeEach(() => {
+      vi.mocked(sleep).mockClear();
+    });
+
+    it('discovers the provider once and keeps the result for sign-in', async () => {
+      const { service, fetch } = createService();
+
+      await service.onApplicationBootstrap();
+      await service.authorizationUrl('first');
+
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch).toHaveBeenCalledWith(
+        `${FAKE_ISSUER}/.well-known/openid-configuration`,
+        expect.anything(),
+      );
+      expect(logged(service, 'log')).toEqual([
+        { msg: 'Discovered the sign-in provider', host: 'idp.example', attempt: 1 },
+      ]);
+    });
+
+    it.each([400, 404])('stops the server when discovery answers %i', async (status) => {
+      const { service, fetch } = createService();
+      fetch.mockResolvedValue(discoveryResponse(status));
+
+      await expect(service.onApplicationBootstrap()).rejects.toThrow(
+        'The sign-in provider at idp.example rejected OpenID Connect discovery',
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(sleep).not.toHaveBeenCalled();
+      expect(logged(service, 'error')).toEqual([
+        expect.objectContaining({
+          msg: expect.stringContaining('Stopping the server'),
+          host: 'idp.example',
+          attempt: 1,
+          error: expect.objectContaining({ code: 'OAUTH_RESPONSE_IS_NOT_CONFORM', status }),
+        }),
+      ]);
+    });
+
+    it('stops the server when the discovery document names another issuer', async () => {
+      const { service, fetch } = createService();
+      fetch.mockResolvedValue(
+        Response.json({
+          issuer: 'https://other.example',
+          token_endpoint: 'https://other.example/t',
+        }),
+      );
+
+      await expect(service.onApplicationBootstrap()).rejects.toThrow(
+        'rejected OpenID Connect discovery',
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops the server when the discovery document is not JSON', async () => {
+      const { service, fetch } = createService();
+      fetch.mockResolvedValue(new Response('<html>sign in</html>', { status: 200 }));
+
+      await expect(service.onApplicationBootstrap()).rejects.toThrow(
+        'rejected OpenID Connect discovery',
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries three times with backoff and starts anyway when the provider stays unreachable', async () => {
+      const { service, fetch } = createService();
+      fetch.mockRejectedValue(new TypeError('fetch failed'));
+
+      await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
+
+      expect(fetch).toHaveBeenCalledTimes(4);
+      expect(vi.mocked(sleep).mock.calls.map(([delay]) => delay)).toEqual([2_000, 4_000, 8_000]);
+      expect(logged(service, 'warn')).toEqual(
+        [1, 2, 3].map((attempt) =>
+          expect.objectContaining({
+            msg: 'Could not reach the sign-in provider at boot. Retrying.',
+            attempt,
+            maxAttempts: 4,
+          }),
+        ),
+      );
+      expect(logged(service, 'error')).toEqual([
+        expect.objectContaining({
+          msg: expect.stringContaining('Starting anyway'),
+          attempt: 4,
+          error: expect.objectContaining({ name: 'TypeError', message: 'fetch failed' }),
+        }),
+      ]);
+    });
+
+    it('stops the server without logging the body when the discovery document is broken JSON', async () => {
+      const { service, fetch } = createService();
+      fetch.mockResolvedValue(
+        new Response('{"issuer": secret-body-text}', {
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+      await expect(service.onApplicationBootstrap()).rejects.toThrow(
+        'rejected OpenID Connect discovery',
+      );
+      expect(JSON.stringify(logged(service, 'error'))).not.toContain('secret');
+    });
+
+    it('retries when the connection drops while the discovery document downloads', async () => {
+      const { service, fetch, idp } = createService();
+      fetch.mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('{"issuer":'));
+              controller.error(new TypeError('terminated'));
+            },
+          }),
+          { headers: { 'content-type': 'application/json' } },
+        ),
+      );
+      fetch.mockImplementation(idp.fetch);
+
+      await service.onApplicationBootstrap();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(logged(service, 'warn')).toEqual([
+        expect.objectContaining({ error: expect.objectContaining({ code: 'OAUTH_PARSE_ERROR' }) }),
+      ]);
+    });
+
+    it.each([500, 503, 429])('retries when discovery answers %i', async (status) => {
+      const { service, fetch, idp } = createService();
+      fetch.mockResolvedValueOnce(discoveryResponse(status));
+      fetch.mockImplementation(idp.fetch);
+
+      await service.onApplicationBootstrap();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(logged(service, 'log')).toEqual([
+        expect.objectContaining({ msg: 'Discovered the sign-in provider', attempt: 2 }),
+      ]);
+    });
+
+    it('retries when discovery times out', async () => {
+      const { service, fetch, idp } = createService();
+      fetch.mockRejectedValueOnce(new DOMException('The operation timed out', 'TimeoutError'));
+      fetch.mockImplementation(idp.fetch);
+
+      await service.onApplicationBootstrap();
+
+      expect(fetch).toHaveBeenCalledTimes(2);
+      expect(logged(service, 'warn')).toEqual([
+        expect.objectContaining({ error: expect.objectContaining({ code: 'OAUTH_TIMEOUT' }) }),
+      ]);
+    });
+
+    it('discovers again at sign-in when the provider was unreachable at boot', async () => {
+      const { service, fetch, idp } = createService();
+      fetch.mockRejectedValue(new TypeError('fetch failed'));
+      await service.onApplicationBootstrap();
+      fetch.mockImplementation(idp.fetch);
+
+      await expect(service.authorizationUrl('first')).resolves.toBeInstanceOf(URL);
+      expect(fetch).toHaveBeenCalledTimes(5);
+    });
+
+    it('gives the token requests the regular timeout rather than the boot discovery timeout', async () => {
+      const { service } = createService();
+
+      await service.onApplicationBootstrap();
+
+      // biome-ignore lint/suspicious/noExplicitAny: Read the cached configuration
+      const configuration = await (service as any).configuration;
+      expect(configuration.timeout).toBe(30);
+    });
+  });
+
+  describe('authorizationUrl', () => {
+    it('points at the discovered authorization endpoint with the sign-in parameters', async () => {
+      const { service } = createService();
+
+      const url = await service.authorizationUrl('provider-state');
+
+      expect(`${url.origin}${url.pathname}`).toBe(FAKE_AUTHORIZATION_ENDPOINT);
+      expect(Object.fromEntries(url.searchParams)).toEqual({
+        client_id: 'test-server-client',
+        response_type: 'code',
+        redirect_uri: CALLBACK_URL,
+        scope: 'openid offline_access',
+        state: 'provider-state',
+      });
+    });
+
+    it('discovers the provider once', async () => {
+      const { service, fetch } = createService();
+
+      await service.authorizationUrl('first');
+      await service.authorizationUrl('second');
+
+      const discoveryCalls = fetch.mock.calls.filter(([url]) => url.includes('/.well-known/'));
+      expect(discoveryCalls).toHaveLength(1);
+      expect(discoveryCalls[0]?.[0]).toBe(`${FAKE_ISSUER}/.well-known/openid-configuration`);
+    });
+
+    it('discovers again after a failed discovery', async () => {
+      const { service, fetch, idp } = createService();
+      fetch.mockRejectedValueOnce(new Error('network down'));
+
+      await expect(service.authorizationUrl('first')).rejects.toThrow(ServiceUnavailableException);
+      fetch.mockImplementation(idp.fetch);
+      await expect(service.authorizationUrl('second')).resolves.toBeInstanceOf(URL);
+    });
+  });
+
+  describe('signIn', () => {
+    it('redeems the code with the client secret and returns the user', async () => {
+      const { service, idp } = createService();
+
+      const user = await service.signIn(
+        callback({ code: 'provider-code', state: 'provider-state' }),
+        'provider-state',
+      );
+
+      expect(user).toEqual({
+        profile: {
+          id: 'user-123',
+          username: 'testuser',
+          displayName: 'Test User',
+          email: 'test@example.com',
+          raw: mockProviderProfile,
+        },
+        accessToken: 'mock-access-token',
+        refreshToken: 'mock-refresh-token',
+        provider: 'test-provider',
+      });
+      expect(idp.tokenRequests).toHaveLength(1);
+      expect(idp.tokenRequests[0]?.url).toBe(FAKE_TOKEN_ENDPOINT);
+      expect(Object.fromEntries(idp.tokenRequests[0]?.body ?? [])).toEqual({
+        grant_type: 'authorization_code',
+        code: 'provider-code',
+        redirect_uri: CALLBACK_URL,
+        client_id: 'test-server-client',
+        client_secret: 'test-server-secret',
+      });
+    });
+
+    it('returns no refresh token when the provider issued none', async () => {
+      const idp = createFakeIdentityProvider({
+        tokenResponse: { access_token: 'mock-access-token', token_type: 'Bearer' },
+      });
+      const { service } = createService({ fetch: idp.fetch });
+
+      const user = await service.signIn(
+        callback({ code: 'provider-code', state: 'provider-state' }),
+        'provider-state',
+      );
+
+      expect(user.refreshToken).toBeUndefined();
+    });
+
+    it('loads the profile with the access token', async () => {
+      const loadProfile = vi.fn().mockResolvedValue(mockProviderProfile);
+      const { service } = createService({ loadProfile });
+
+      await service.signIn(
+        callback({ code: 'provider-code', state: 'provider-state' }),
+        'provider-state',
+      );
+
+      expect(loadProfile).toHaveBeenCalledWith('mock-access-token');
+    });
+
+    it('fails with the description of an error the provider redirected back with', async () => {
+      const { service, idp } = createService();
+
+      await expect(
+        service.signIn(
+          callback({
+            error: 'access_denied',
+            error_description: 'The user declined',
+            state: 'provider-state',
+          }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('The user declined'));
+      expect(idp.tokenRequests).toHaveLength(0);
+    });
+
+    it('fails with a generic message when the provider error has no description', async () => {
+      const { service } = createService();
+
+      await expect(
+        service.signIn(
+          callback({ error: 'server_error', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('Authentication failed'));
+    });
+
+    it('fails with the description of a token endpoint error', async () => {
+      const idp = createFakeIdentityProvider({
+        tokenStatus: 400,
+        tokenResponse: { error: 'invalid_grant', error_description: 'The code has expired' },
+      });
+      const { service } = createService({ fetch: idp.fetch });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('The code has expired'));
+    });
+
+    it('fails when the token response has no access token', async () => {
+      const idp = createFakeIdentityProvider({ tokenResponse: { token_type: 'Bearer' } });
+      const { service } = createService({ fetch: idp.fetch });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('Failed to obtain access token'));
+    });
+
+    it('fails when the profile cannot be loaded', async () => {
+      const { service } = createService({
+        loadProfile: vi.fn().mockRejectedValue(new Error('Graph is down')),
+      });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('Failed to fetch user profile'));
+    });
+
+    it('fails with the reason authorizeSignIn rejected the user for', async () => {
+      const authorizeSignIn = vi
+        .fn()
+        .mockReturnValue({ allowed: false, reason: 'Tenant is not on the allowlist' });
+      const { service } = createService({ authorizeSignIn });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('Tenant is not on the allowlist'));
+      expect(authorizeSignIn).toHaveBeenCalledWith({
+        accessToken: 'mock-access-token',
+        profile: mockProviderProfile,
+      });
+    });
+
+    it('fails when the callback has neither a code nor an error', async () => {
+      const { service, idp } = createService();
+
+      await expect(
+        service.signIn(callback({ state: 'provider-state' }), 'provider-state'),
+      ).rejects.toMatchObject(unauthorized('Failed to obtain access token'));
+      expect(idp.tokenRequests).toHaveLength(0);
+    });
+
+    it('fails when the provider cannot be discovered', async () => {
+      const { service } = createService({
+        fetch: vi.fn().mockRejectedValue(new Error('network down')),
+      });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toMatchObject(unauthorized('Failed to obtain access token'));
+    });
+
+    it('keeps the tokens of a malformed token response out of logs and errors', async () => {
+      const idp = createFakeIdentityProvider({
+        tokenResponse: {
+          access_token: 'secret-access-token',
+          refresh_token: 'secret-refresh-token',
+        },
+      });
+      const { service } = createService({ fetch: idp.fetch });
+
+      const thrown = await service
+        .signIn(callback({ code: 'provider-code', state: 'provider-state' }), 'provider-state')
+        .catch((error: unknown) => error);
+
+      expect(thrown).toMatchObject(unauthorized('Failed to obtain access token'));
+      expect(loggedAndThrown(service, thrown)).not.toContain('secret-');
+    });
+
+    it('passes on an error profileMapper throws', async () => {
+      const { service } = createService({
+        profileMapper: () => {
+          throw new Error('Profile has no username');
+        },
+      });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toThrow('Profile has no username');
+    });
+
+    it('passes on an error authorizeSignIn throws', async () => {
+      const { service } = createService({
+        authorizeSignIn: () => {
+          throw new Error('Access token has no tid claim');
+        },
+      });
+
+      await expect(
+        service.signIn(
+          callback({ code: 'provider-code', state: 'provider-state' }),
+          'provider-state',
+        ),
+      ).rejects.toThrow('Access token has no tid claim');
+    });
+  });
+
+  describe('Microsoft Entra', () => {
+    const ENTRA = 'https://login.microsoftonline.com';
+    const USER_TENANT = '3f1c6a2e-0000-4000-8000-00000000c0de';
+
+    function unsignedJwt(claims: Record<string, unknown>): string {
+      const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+      return `${encode({ alg: 'RS256', typ: 'JWT' })}.${encode(claims)}.signature`;
+    }
+
+    /** Answers like Entra: discovery for `signInTenant` names `issuer`, tokens come from the user's tenant. */
+    function entraFetch({
+      signInTenant,
+      issuer,
+      idTokenIssuer = `${ENTRA}/${USER_TENANT}/v2.0`,
+    }: {
+      signInTenant: string;
+      issuer: string;
+      idTokenIssuer?: string;
+    }): UpstreamFetch {
+      return async (url) => {
+        if (url === `${ENTRA}/${signInTenant}/v2.0/.well-known/openid-configuration`) {
+          const endpointTenant = issuer.includes('{tenantid}') ? signInTenant : USER_TENANT;
+          return Response.json({
+            issuer,
+            authorization_endpoint: `${ENTRA}/${endpointTenant}/oauth2/v2.0/authorize`,
+            token_endpoint: `${ENTRA}/${endpointTenant}/oauth2/v2.0/token`,
+          });
+        }
+        const now = Math.floor(Date.now() / 1000);
+        return Response.json({
+          access_token: 'graph-access-token',
+          refresh_token: 'graph-refresh-token',
+          token_type: 'Bearer',
+          id_token: unsignedJwt({
+            iss: idTokenIssuer,
+            aud: 'test-server-client',
+            sub: 'subject',
+            tid: USER_TENANT,
+            preferred_username: 'ada@contoso.example',
+            iat: now,
+            exp: now + 3600,
+          }),
+        });
+      };
+    }
+
+    function signIn(service: UpstreamOAuthService) {
+      return service.signIn(
+        callback({ code: 'provider-code', state: 'provider-state' }),
+        'provider-state',
+      );
+    }
+
+    it.each([
+      ['common', `${ENTRA}/{tenantid}/v2.0`],
+      ['organizations', `${ENTRA}/{tenantid}/v2.0`],
+      ['contoso.example', `${ENTRA}/${USER_TENANT}/v2.0`],
+      [USER_TENANT.toUpperCase(), `${ENTRA}/${USER_TENANT}/v2.0`],
+    ])(
+      'accepts an ID token from the user tenant when signing in through %s',
+      async (signInTenant, issuer) => {
+        const { service } = createService({
+          issuer: `${ENTRA}/${signInTenant}/v2.0`,
+          fetch: entraFetch({ signInTenant, issuer }),
+        });
+
+        await expect(signIn(service)).resolves.toMatchObject({ accessToken: 'graph-access-token' });
+      },
+    );
+
+    it('rejects an ID token whose issuer is not the tenant it names', async () => {
+      const { service } = createService({
+        issuer: `${ENTRA}/common/v2.0`,
+        fetch: entraFetch({
+          signInTenant: 'common',
+          issuer: `${ENTRA}/{tenantid}/v2.0`,
+          idTokenIssuer: `${ENTRA}/another-tenant/v2.0`,
+        }),
+      });
+
+      const thrown = await signIn(service).catch((error: unknown) => error);
+
+      expect(thrown).toMatchObject(unauthorized('Failed to obtain access token'));
+      expect(loggedAndThrown(service, thrown)).not.toContain('ada@contoso.example');
+      expect(loggedAndThrown(service, thrown)).not.toContain('graph-access-token');
+    });
+  });
+});

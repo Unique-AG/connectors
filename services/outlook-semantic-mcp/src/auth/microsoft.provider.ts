@@ -1,7 +1,11 @@
 import assert from 'node:assert';
-import type * as http from 'node:http';
-import { type OAuthProviderConfig } from '@unique-ag/mcp-oauth';
-import { Strategy as MicrosoftStrategy } from 'passport-microsoft';
+import {
+  loadMicrosoftGraphProfile,
+  microsoftEntraIssuer,
+  type OAuthProviderConfig,
+  type UpstreamFetch,
+} from '@unique-ag/mcp-oauth';
+import { type Dispatcher, fetch as undiciFetch } from 'undici';
 import { loadFeaturesConfig, resolveScopes } from '~/config';
 
 export function getScopes(): string[] {
@@ -38,35 +42,25 @@ export function authorizeTenant(
     : { allowed: false, reason: `Entra tenant ${tid} is not on the allowlist` };
 }
 
-interface OAuth2WithSetAgent {
-  setAgent: (agent: http.Agent) => void;
+function fetchThrough(dispatcher: Dispatcher): UpstreamFetch {
+  return (url, options) =>
+    // The undici fetch plus dispatcher openid-client's customFetch docs show for proxies.
+    undiciFetch(url, { ...options, dispatcher }) as unknown as Promise<Response>;
 }
 
 export function createMicrosoftOAuthProvider(
-  agent?: http.Agent,
+  dispatcher: Dispatcher,
   signInTenantId = 'common',
   allowedTenantIds: string[] = [],
 ): OAuthProviderConfig {
-  class MicrosoftStrategyWithProxy extends MicrosoftStrategy {
-    public constructor(...args: ConstructorParameters<typeof MicrosoftStrategy>) {
-      super(...args);
-      if (agent) {
-        // _oauth2 is assigned in passport-oauth2 constructor; setAgent covers token + profile
-        (this as unknown as { _oauth2: OAuth2WithSetAgent })._oauth2.setAgent(agent);
-      }
-    }
-  }
+  const fetch = fetchThrough(dispatcher);
 
   return {
     name: 'microsoft',
-    strategy: MicrosoftStrategyWithProxy,
-    strategyOptions: ({ serverUrl, clientId, clientSecret, callbackPath }) => ({
-      clientID: clientId,
-      clientSecret,
-      callbackURL: serverUrl + callbackPath,
-      scope: getScopes(),
-      tenant: signInTenantId,
-    }),
+    issuer: microsoftEntraIssuer(signInTenantId),
+    scopes: getScopes(),
+    fetch,
+    loadProfile: (accessToken) => loadMicrosoftGraphProfile(accessToken, fetch),
     profileMapper: (profile) => ({
       id: profile.id,
       username: profile.userPrincipalName,
