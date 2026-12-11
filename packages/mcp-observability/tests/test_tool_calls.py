@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from collections.abc import Iterator
 from typing import cast
 
+import httpx
 import mcp_types as mt
 import pytest
 from fastmcp import Client
@@ -17,7 +18,9 @@ from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools import ToolResult
 from mcp.server.auth.middleware.auth_context import auth_context_var
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
+from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LoggingSettings
+from mcp_configs import LogLevel
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
@@ -45,12 +48,18 @@ def instrument(server: FastMCP) -> Middleware:
 
 
 @pytest.fixture
-def pino() -> Iterator[io.StringIO]:
+def settings() -> LoggingSettings:
+    return LoggingSettings()
+
+
+@pytest.fixture
+def pino(settings: LoggingSettings) -> Iterator[io.StringIO]:
     """What the output handler writes, read back line by line."""
     root = logging.getLogger()
     handlers, level = list(root.handlers), root.level
+    own_level = logging.getLogger("mcp_observability").level
     root.handlers = []
-    configure_logging(LoggingSettings(), own_loggers=("tests",))
+    configure_logging(settings, own_loggers=("tests",))
     written = io.StringIO()
     (output,) = [
         cast("logging.StreamHandler[io.TextIOBase]", handler)
@@ -60,6 +69,13 @@ def pino() -> Iterator[io.StringIO]:
     output.setStream(written)
     yield written
     root.handlers, root.level = handlers, level
+    logging.getLogger("mcp_observability").setLevel(own_level)
+
+
+class _RefusedError(ToolError):
+    def __init__(self, message: str, *, status_code: int) -> None:
+        super().__init__(message)
+        self.status_code: int = status_code
 
 
 @pytest.fixture
@@ -81,12 +97,28 @@ async def client() -> AsyncIterator[Client[FastMCPTransport]]:
     async def crash() -> str:
         raise KeyError(_CANARY)
 
+    @server.tool
+    async def refused() -> str:
+        raise _RefusedError(f"Till {_CANARY} is locked", status_code=403)
+
+    @server.tool
+    async def throttled() -> str:
+        request = httpx.Request("GET", f"https://till.example/{_CANARY}")
+        response = httpx.Response(429, request=request)
+        raise httpx.HTTPStatusError(
+            f"Too many requests for {_CANARY}", request=request, response=response
+        )
+
     async with Client(server) as connected:
         yield connected
 
 
+def _any_lines(pino: io.StringIO) -> list[dict[str, object]]:
+    return [cast("dict[str, object]", json.loads(line)) for line in pino.getvalue().splitlines()]
+
+
 def _lines(pino: io.StringIO) -> list[dict[str, object]]:
-    lines = [json.loads(line) for line in pino.getvalue().splitlines()]
+    lines = _any_lines(pino)
     assert _CANARY not in json.dumps(lines)
     return lines
 
@@ -133,6 +165,53 @@ async def test_a_bug_is_an_error_with_frames_and_types_but_no_message(
     err = cast("dict[str, str]", failed["err"])
     assert "KeyError" in err["stack"]
     assert "message" not in err
+
+
+@pytest.mark.parametrize(("tool", "status_code"), [("refused", 403), ("throttled", 429)])
+async def test_a_failure_names_the_status_code_it_or_its_cause_carries(
+    client: Client[FastMCPTransport], pino: io.StringIO, tool: str, status_code: int
+) -> None:
+    await client.call_tool(tool, {}, raise_on_error=False)
+
+    _, failed = _tool_lines(pino)
+    assert failed["status_code"] == status_code
+    assert "err" not in failed or "message" not in cast("dict[str, str]", failed["err"])
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [LoggingSettings(log_level=LogLevel.DEBUG, error_details_policy=ErrorDetailsPolicy.DISCLOSE)],
+)
+async def test_the_error_text_goes_only_on_a_debug_line_when_disclosed(
+    client: Client[FastMCPTransport], pino: io.StringIO
+) -> None:
+    await client.call_tool("crash", {}, raise_on_error=False)
+
+    lines = _any_lines(pino)
+    _, failed, details = [line for line in lines if str(line["msg"]).startswith("Tool call")]
+    assert failed["log_level"] == "error"
+    assert failed["error_type"] == "ToolError"
+    assert _CANARY not in json.dumps(failed)
+    assert details["msg"] == "Tool call error details"
+    assert details["log_level"] == "debug"
+    assert details["tool"] == "crash"
+    assert _CANARY in cast("dict[str, str]", details["err"])["message"]
+    assert not [
+        line for line in lines if line["log_level"] != "debug" and _CANARY in json.dumps(line)
+    ]
+
+
+@pytest.mark.parametrize("settings", [LoggingSettings(log_level=LogLevel.DEBUG)])
+async def test_the_error_text_stays_out_of_the_debug_line_unless_disclosed(
+    client: Client[FastMCPTransport], pino: io.StringIO
+) -> None:
+    await client.call_tool("crash", {}, raise_on_error=False)
+
+    lines = _any_lines(pino)
+    (details,) = [line for line in lines if line["msg"] == "Tool call error details"]
+    assert details["error_type"] == "ToolError"
+    assert "err" not in details
+    assert _CANARY not in json.dumps(details)
 
 
 async def test_an_invalid_argument_is_named_but_not_quoted(

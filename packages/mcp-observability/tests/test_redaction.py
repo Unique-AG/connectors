@@ -8,6 +8,7 @@ from typing import cast
 import pytest
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LoggingSettings
+from mcp_configs import LogLevel
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
@@ -63,7 +64,9 @@ class TestKnownSecrets:
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         configure_logging(
-            LoggingSettings(error_details_policy=ErrorDetailsPolicy.DISCLOSE),
+            LoggingSettings(
+                log_level=LogLevel.DEBUG, error_details_policy=ErrorDetailsPolicy.DISCLOSE
+            ),
             own_loggers=("tests",),
             redaction=SecretRedaction(secrets=(_API_KEY,)),
         )
@@ -71,7 +74,7 @@ class TestKnownSecrets:
         try:
             raise ValueError(f"Invalid key {_API_KEY}")
         except ValueError:
-            _log.exception("request failed")
+            _log.debug("request failed", exc_info=True)
 
         (line,) = logged(capsys)
         err = cast("dict[str, str]", line["err"])

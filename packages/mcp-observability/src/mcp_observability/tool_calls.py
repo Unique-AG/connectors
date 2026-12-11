@@ -5,6 +5,7 @@ import logging
 import time
 from typing import override
 
+import httpx
 import mcp_types as mt
 from fastmcp.server import telemetry
 from fastmcp.server.dependencies import get_access_token
@@ -35,7 +36,8 @@ def _auth_span_attributes() -> dict[str, str]:
 
 class ToolCallObservabilityMiddleware(Middleware):
     """Logs one `started` and one `completed`, `failed` or `cancelled` line per tool call, a failure
-    at its `failure_level`. Make it the outermost FastMCP middleware, after only
+    at its `failure_level` with its type and status code, and its text only on a DEBUG line after
+    it. Make it the outermost FastMCP middleware, after only
     `RedactToolCallSecretsMiddleware`: it drops FastMCP's own per-call lines, which repeat these
     and can quote the input."""
 
@@ -73,8 +75,14 @@ class ToolCallObservabilityMiddleware(Middleware):
                     failure_level(error),
                     "Tool call failed",
                     exc_info=error,
-                    extra={**base, **declared, "duration_ms": _ms(started)},
+                    extra={
+                        **base,
+                        **declared,
+                        **_status_code(error),
+                        "duration_ms": _ms(started),
+                    },
                 )
+                _log.debug("Tool call error details", exc_info=error, extra={"tool": tool})
                 raise
             _log.info(
                 "Tool call completed", extra={**base, **declared, "duration_ms": _ms(started)}
@@ -105,6 +113,23 @@ def _subject() -> str | None:
     except RuntimeError:
         return None
     return token.subject if token is not None else None
+
+
+def _status_code(error: BaseException) -> dict[str, int]:
+    """The HTTP status of `error` or of an error it was raised from, as FastMCP wraps one."""
+    seen: set[int] = set()
+    current: BaseException | None = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        status = (
+            current.response.status_code
+            if isinstance(current, httpx.HTTPStatusError)
+            else getattr(current, "status_code", None)
+        )
+        if type(status) is int:
+            return {"status_code": status}
+        current = current.__cause__
+    return {}
 
 
 def _ms(started: float) -> float:

@@ -473,7 +473,7 @@ class TestErrorDetailsPolicy:
     @respx.mock
     @pytest.mark.usefixtures("stderr_restored")
     @pytest.mark.parametrize(("policy", "present"), [("redact", False), ("disclose", True)])
-    async def test_a_bugs_exception_text_is_logged_only_when_disclosed(
+    async def test_a_bugs_exception_text_is_logged_at_debug_only_when_disclosed(
         self,
         db: DatabaseFixture,
         postgres_container: PostgresContainer,
@@ -482,6 +482,7 @@ class TestErrorDetailsPolicy:
         policy: str,
         present: bool,
     ) -> None:
+        monkeypatch.setenv("LOG_LEVEL", "debug")
         monkeypatch.setenv("ERROR_DETAILS_POLICY", policy)
         respx.get(url__regex=rf"{_API}/organizations/org-1").mock(
             return_value=httpx.Response(200, json=_ORGANIZATION)
@@ -499,8 +500,10 @@ class TestErrorDetailsPolicy:
             failed = session.tool_call("Tool call failed")
             assert failed["log_level"] == "error"
             assert "RuntimeError" in json.dumps(failed["err"])
-            assert (_CANARY in json.dumps(failed["err"])) is present
-            assert (_CANARY in json.dumps(session.lines())) is present
+            above_debug = [line for line in session.lines() if line["log_level"] != "debug"]
+            assert _CANARY not in json.dumps(above_debug)
+            details = session.tool_call("Tool call error details")
+            assert (_CANARY in json.dumps(details)) is present
             if not present:
                 _assert_absent(session, exporter)
 
@@ -516,6 +519,7 @@ class TestSecretsStayOutOfLogs:
     ) -> None:
         api_token = "backstop-api-token-0123"
         access_token = _HEADERS["authorization"].removeprefix("Bearer ")
+        monkeypatch.setenv("LOG_LEVEL", "debug")
         monkeypatch.setenv("ERROR_DETAILS_POLICY", "disclose")
         respx.get(url__regex=rf"{_API}/organizations/org-1").mock(
             return_value=httpx.Response(200, json=_ORGANIZATION)
@@ -531,8 +535,8 @@ class TestSecretsStayOutOfLogs:
                 expect_error=True,
             )
 
-            failed = session.tool_call("Tool call failed")
-            assert "rejected [Redacted] for [Redacted]" in json.dumps(failed["err"])
+            details = session.tool_call("Tool call error details")
+            assert "rejected [Redacted] for [Redacted]" in json.dumps(details["err"])
             logged = json.dumps(session.lines())
             assert api_token not in logged
             assert access_token not in logged

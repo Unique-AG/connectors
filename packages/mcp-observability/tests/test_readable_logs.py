@@ -9,6 +9,7 @@ import pytest
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LogFormat
 from mcp_configs import LoggingSettings
+from mcp_configs import LogLevel
 
 from mcp_observability import SecretRedaction
 from mcp_observability import configure_logging
@@ -132,14 +133,16 @@ class TestReadableLine:
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         settings = LoggingSettings(
-            log_format=LogFormat.PRETTY, error_details_policy=ErrorDetailsPolicy.DISCLOSE
+            log_level=LogLevel.DEBUG,
+            log_format=LogFormat.PRETTY,
+            error_details_policy=ErrorDetailsPolicy.DISCLOSE,
         )
         terminal = _configure_on_terminal(monkeypatch, settings)
 
         try:
             raise ValueError("bad input")
         except ValueError:
-            _log.exception("Sale failed")
+            _log.debug("Sale failed", exc_info=True)
 
         assert terminal.getvalue().splitlines()[-1] == "ValueError: bad input"
 

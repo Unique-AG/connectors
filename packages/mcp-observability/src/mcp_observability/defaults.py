@@ -5,7 +5,9 @@ from collections.abc import Sequence
 from importlib.metadata import version
 
 from fastmcp.server.middleware import Middleware as McpMiddleware
+from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LoggingSettings
+from mcp_configs import LogLevel
 from mcp_configs import TracingSettings
 from starlette.middleware import Middleware
 
@@ -37,7 +39,10 @@ def configure_observability(
         tracing or TracingSettings(),
         service_name=service_name,
         service_version=service_version or version(service_name),
-        error_details_policy=logging.error_details_policy,
+        # A span has no level, so its error text goes out only when the log lines' would.
+        error_details_policy=logging.error_details_policy
+        if logging.log_level is LogLevel.DEBUG
+        else ErrorDetailsPolicy.REDACT,
     )
     configure_logging(logging, own_loggers=own_loggers, redaction=redaction)
 

@@ -79,8 +79,9 @@ Each piece below is exported too, for an MCP that needs them in another order.
     type, got input type)` per error, such as `data.3.title (string_type, got int)`, never the
     input itself. A tuple input is written `tuple(str, int)`, another container by the types it
     holds. At most ten are listed, and `failed_field_count` gives the total, since one broken
-    field fails once per record. `ERROR_DETAILS_POLICY=disclose` keeps the message and full stack at
-    ERROR.
+    field fails once per record. No line above DEBUG holds an exception's message, which can name
+    a client: `ERROR_DETAILS_POLICY=disclose` keeps the message and full stack on a DEBUG line
+    only, so it takes `LOG_LEVEL=debug` too.
   - `redaction=SecretRedaction(secrets=(...), patterns=(...))` replaces each secret, such as an
     API key from the settings, with `[Redacted]` in every JSON string of the line: the message,
     the error's message and stack, and nested `extra`. Empty and blank secrets are
@@ -155,7 +156,8 @@ Each piece below is exported too, for an MCP that needs them in another order.
   on, and carries `traceparent`. Every exported span, on a provider installed before this too,
   whatever the policy, loses the query, fragment and header attributes of its URL. An outbound
   call's span keeps only the URL's scheme and host, since its path can name a user or a file, and
-  its error text loses any query it quotes. Unless `ERROR_DETAILS_POLICY=disclose`, every
+  its error text loses any query it quotes. Unless `ERROR_DETAILS_POLICY=disclose`, which
+  `configure_observability` passes on only with `LOG_LEVEL=debug`, every
   exported span also loses its exception messages and its status description: an `exception`
   event keeps `exception.type` and a stack of frames and exception types. FastMCP records every
   exception a tool raises on its span, message included.
@@ -170,7 +172,9 @@ Each piece below is exported too, for an MCP that needs them in another order.
 - `ToolCallObservabilityMiddleware(packages=(...))`: the outermost FastMCP middleware. Logs
   `Tool call started` and one of `Tool call completed`, `failed` or `cancelled` per call, with the
   values `@trace_arguments` declared, a failure at its level (an exception class can declare one
-  with `DeclaresFailureLevel`) and an invalid argument as `failed_fields`. It drops FastMCP's and
+  with `DeclaresFailureLevel`) with its `error_type` and, when it or its cause carries one, its
+  HTTP `status_code`, and an invalid argument as `failed_fields`. A failure's message goes only on
+  the `Tool call error details` DEBUG line after it, under `ERROR_DETAILS_POLICY=disclose`. It drops FastMCP's and
   `McpCallMetricsMiddleware`'s per-call lines for a tool, which repeat it and can quote the input. Creating it
   also makes FastMCP's `enduser.id` span attribute the token's `subject`, the value of the log
   line's `subject`, where FastMCP sets the OAuth client id.

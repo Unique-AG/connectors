@@ -91,9 +91,9 @@ def configure_logging(
     redaction: SecretRedaction | None = None,
 ) -> None:
     """Send every log record to stderr as Pino JSON, with the trace and span of the call, and
-    without exception text unless `ERROR_DETAILS_POLICY=disclose`. `LOG_FORMAT=pretty` writes the
-    line readably instead when stderr is a terminal, without `correlation_id` and with an
-    exception's stack on the lines below. Safe to call more than
+    without exception text but on a DEBUG line with `ERROR_DETAILS_POLICY=disclose`.
+    `LOG_FORMAT=pretty` writes the line readably instead when stderr is a terminal, without
+    `correlation_id` and with an exception's stack on the lines below. Safe to call more than
     once: the last call's `redaction` replaces the earlier one.
 
     The secrets and patterns of `redaction` are replaced with `[Redacted]` in every line.
@@ -256,8 +256,9 @@ def _on_terminal(handler: logging.Handler) -> bool:
 
 
 class _ErrorDetails(logging.Filter):
-    """Names the error on a record and, unless disclosed, drops its stack below ERROR and its
-    messages at ERROR. Returns a copy, so another handler still sees the record as logged."""
+    """Names the error on a record and drops its stack below ERROR and its messages at ERROR. Only
+    a DEBUG record keeps both, and only when disclosed: an upstream's error text can name a client.
+    Returns a copy, so another handler still sees the record as logged."""
 
     def __init__(self, policy: ErrorDetailsPolicy) -> None:
         super().__init__()
@@ -273,10 +274,12 @@ class _ErrorDetails(logging.Filter):
         if not hasattr(record, "failed_fields") and (fields := failed_fields([error])):
             cleaned.failed_fields = fields[:FAILED_FIELDS_SHOWN]
             cleaned.failed_field_count = len(fields)
+        if record.levelno <= logging.DEBUG and self._policy is ErrorDetailsPolicy.DISCLOSE:
+            return cleaned
         if record.levelno < logging.ERROR:
             cleaned.exc_info = None
             cleaned.exc_text = None
-        elif self._policy is ErrorDetailsPolicy.REDACT and not hasattr(record, "err"):
+        elif not hasattr(record, "err"):
             # The formatter writes its own `err`, message included, only when there is none.
             cleaned.err = {
                 "name": type(error).__name__,

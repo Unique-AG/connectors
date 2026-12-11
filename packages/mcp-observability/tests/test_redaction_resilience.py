@@ -14,6 +14,7 @@ from typing import override
 import pytest
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LoggingSettings
+from mcp_configs import LogLevel
 from opentelemetry import trace
 from opentelemetry.trace import NonRecordingSpan
 from opentelemetry.trace import SpanContext
@@ -254,7 +255,7 @@ def _log_with_mismatched_arguments() -> None:
 
 
 def _log_an_unprintable_exception() -> None:
-    _log.error("failed", exc_info=_UnprintableError())
+    _log.debug("failed", exc_info=_UnprintableError())
 
 
 def test_an_unprintable_extra_is_written_as_a_placeholder_in_its_line(
@@ -286,7 +287,7 @@ def test_a_formatting_failure_writes_a_line_instead_of_printing_the_record(
     original_msg: str,
 ) -> None:
     configure_logging(
-        LoggingSettings(error_details_policy=ErrorDetailsPolicy.DISCLOSE),
+        LoggingSettings(log_level=LogLevel.DEBUG, error_details_policy=ErrorDetailsPolicy.DISCLOSE),
         own_loggers=("tests",),
         redaction=SecretRedaction(secrets=(_SECRET,)),
     )

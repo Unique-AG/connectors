@@ -9,6 +9,7 @@ from typing import override
 import pytest
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LoggingSettings
+from mcp_configs import LogLevel
 
 from mcp_observability import SecretRedaction
 from mcp_observability import configure_logging
@@ -32,9 +33,10 @@ def root_handlers() -> Iterator[None]:
 def _configure(
     redaction: SecretRedaction = _NAMES_ONLY,
     error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT,
+    log_level: LogLevel = LogLevel.INFO,
 ) -> None:
     configure_logging(
-        LoggingSettings(error_details_policy=error_details_policy),
+        LoggingSettings(log_level=log_level, error_details_policy=error_details_policy),
         own_loggers=("tests",),
         redaction=redaction,
     )
@@ -307,12 +309,12 @@ class TestInText:
     def test_a_sensitive_key_in_the_disclosed_error_is_redacted(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        _configure(error_details_policy=ErrorDetailsPolicy.DISCLOSE)
+        _configure(error_details_policy=ErrorDetailsPolicy.DISCLOSE, log_level=LogLevel.DEBUG)
 
         try:
             raise ValueError(f'rejected {{"client_secret": "{_HONEYTOKEN}"}}')
         except ValueError:
-            _log.exception("Upstream refused the sign-in")
+            _log.debug("Upstream refused the sign-in", exc_info=True)
 
         error = _logged(capsys)["err"]
         assert isinstance(error, dict)

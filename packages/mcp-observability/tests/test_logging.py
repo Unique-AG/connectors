@@ -448,17 +448,36 @@ class TestErrorDetails:
         (line,) = logged(capsys)
         assert line["err"] == {"name": "Ours"}
 
-    def test_disclose_keeps_the_message_and_stack_at_error(
-        self, capsys: pytest.CaptureFixture[str]
-    ) -> None:
-        _configure(error_details_policy=ErrorDetailsPolicy.DISCLOSE)
+    def test_disclose_keeps_no_message_at_error(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _configure(LogLevel.DEBUG, error_details_policy=ErrorDetailsPolicy.DISCLOSE)
 
         line = _logged_with(capsys, logging.ERROR, KeyError(_CANARY))
+
+        err = cast("dict[str, str]", line["err"])
+        assert "message" not in err
+        assert "KeyError" in err["stack"]
+        assert _CANARY not in json.dumps(line)
+
+    def test_disclose_keeps_the_message_and_stack_at_debug(
+        self, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        _configure(LogLevel.DEBUG, error_details_policy=ErrorDetailsPolicy.DISCLOSE)
+
+        line = _logged_with(capsys, logging.DEBUG, KeyError(_CANARY))
 
         err = cast("dict[str, str]", line["err"])
         assert _CANARY in err["message"]
         assert _CANARY in err["stack"]
         assert line["error_type"] == "KeyError"
+
+    def test_redact_drops_the_error_at_debug(self, capsys: pytest.CaptureFixture[str]) -> None:
+        _configure(LogLevel.DEBUG)
+
+        line = _logged_with(capsys, logging.DEBUG, KeyError(_CANARY))
+
+        assert line["error_type"] == "KeyError"
+        assert "err" not in line
+        assert _CANARY not in json.dumps(line)
 
     def test_disclose_still_drops_the_stack_below_error(
         self, capsys: pytest.CaptureFixture[str]
