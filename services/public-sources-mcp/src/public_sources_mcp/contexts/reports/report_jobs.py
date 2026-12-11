@@ -33,7 +33,8 @@ class ReportJobs:
     asks after one by its id, and waits up to `wait_seconds` for it. The jobs are kept in the
     order they started, at most `max_entries` of them. Making room evicts a report the client
     has read first, then the oldest unread one, and never a running one. A job id this store no
-    longer knows, because it was evicted or the server restarted, starts the report again.
+    longer knows, because it was evicted or the server restarted, starts the report again under
+    that same id, so a client that repeats it finds the new run rather than starting another.
     """
 
     def __init__(
@@ -56,7 +57,7 @@ class ReportJobs:
             )
         restarted = job is None and job_id is not None
         if job is None:
-            job = self._start(subject)
+            job = self._start(subject, job_id or str(uuid.uuid4()))
         _ = await asyncio.wait({job.task}, timeout=self._settings.wait_seconds)
         ended_at = self._clock() if job.finished_at is None else job.finished_at
         running_seconds = int(ended_at - job.started_at)
@@ -95,10 +96,9 @@ class ReportJobs:
         _ = await asyncio.gather(*running, return_exceptions=True)
         self._jobs.clear()
 
-    def _start(self, subject: Subject) -> _Job:
+    def _start(self, subject: Subject, job_id: str) -> _Job:
         if len(self._jobs) >= self._settings.max_entries:
             self._evict_one()
-        job_id = str(uuid.uuid4())
         caller = trace.get_current_span().get_span_context()
         # In the tool call's context, so this line joins the call's id to the job's: the report's
         # own lines carry the job id and their own trace, if tracing is on.
@@ -211,7 +211,7 @@ class ReportStatus(BaseModel):
     restarted: bool = Field(
         description=(
             "True when the job id given was no longer known, for example after a restart, so "
-            "the report was started again under a new job id."
+            "the report was started again under the same job id."
         )
     )
     running_seconds: int = Field(description="Seconds the report has run, or took once it is done.")

@@ -1,8 +1,8 @@
 # Public Sources MCP
 
 Researches a person in public web sources for an MCP client that cannot run web searches itself.
-Its one tool, `research_person`, takes a first name, a last name and a location, and nothing
-else. It runs a fixed due-diligence prompt in a preconfigured Unique space, which has web search
+Its one tool, `research_person`, takes a first name, a last name and a location, plus the
+optional `job_id` of a running report. It runs a fixed due-diligence prompt in a preconfigured Unique space, which has web search
 turned on, and returns the space's report in Markdown with the sources it cited.
 
 ## How a report runs
@@ -40,11 +40,13 @@ When a new report needs room, the store evicts:
    error.
 
 A `job_id` the store no longer knows, because it was evicted or the server restarted, starts the
-report again and returns a new `job_id` with `restarted: true`. That is why the client sends the
+report again under that same `job_id`, with `restarted: true`, so a client that repeats the id
+finds the new run instead of starting another. That is why the client sends the
 three fields on every call. A report that runs longer than `REPORTS_MAX_RUN_SECONDS` fails, and
 so does one whose status could not be read three times in a row.
 Because the store is in memory, the chart runs one replica: its schema caps `replicaCount` at 1,
-and `autoscaling` and `keda` must stay off.
+`autoscaling` and `keda` must stay off, and `strategy` is `Recreate`, so a rollout stops the old
+pod before the new one takes calls rather than running reports on both.
 
 Each report runs in a trace of its own, a `report` span carrying its `job_id`, linked to the tool
 call that started it: the call ends in seconds, the report runs for minutes. The report's log
@@ -78,8 +80,12 @@ It needs unique-api 2026.44.0 or later: earlier releases refuse the chat's `visi
 
 It calls API version `2026-03-01` through a client generated from
 `src/public_sources_mcp/upstream/openapi.yml`, unique-api's spec trimmed to the four space
-operations a report uses. unique-api builds its spec at runtime, so the file is refreshed from a
-built unique-api folder that also has the local env the uq stack writes (`.env.cache`), since
+operations a report uses. Besides the trimming, the operations' `security` is dropped (inside the
+cluster the API trusts `x-company-id` and `x-user-id`), `CreateSpaceMessageRequestDto` loses
+`modelChoice` and `scopeRules`, free-form fields this MCP never sends, `MessageDto` loses
+`assessment`, which it never reads, and `take` and `skip` are integers, as unique-api validates
+them. unique-api builds its spec at runtime, so the file is refreshed from a built unique-api
+folder that also has the local env the uq stack writes (`.env.cache`, then `.env.local`), since
 unique-api checks its config as it boots:
 
 ```bash
@@ -135,7 +141,8 @@ one: raise the module's `rotation` to cut the caller off. Client registration
 
 ## Configuration
 
-`.env.example` lists every variable with its default. The Helm chart maps every setting that is
+`.env.example` lists every variable. A commented-out line shows the default; a set line, such as
+`MCP_AUTH_MODE=none`, is a value for running locally. The Helm chart maps every setting that is
 not a secret from `mcpConfig` in its `values.yaml`, and its schema refuses to render until a
 deployment sets:
 

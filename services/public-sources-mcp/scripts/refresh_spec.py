@@ -3,8 +3,8 @@
 unique-api only builds its spec at runtime, so this boots its compiled `AppModule` with Node, as
 its `main.ts` does but without listening, and trims the spec to the operations this MCP calls.
 
-It reads unique-api's local env from the `.env.cache` the uq stack writes, since unique-api checks
-its config as it boots.
+It reads unique-api's local env from the `.env.cache` the uq stack writes and a `.env.local` over
+it, since unique-api checks its config as it boots.
 
     cd <monorepo>/next/services/unique-api && pnpm build
     uv run poe refresh-spec <monorepo>/next/services/unique-api
@@ -30,13 +30,8 @@ _KEEP = {
 }
 _SCHEMA_REF = "#/components/schemas/"
 _HEADER = """\
-# unique-api's spec, trimmed to the operations this MCP calls and the schemas they use. Written by
-# `uv run poe refresh-spec`; never edit it by hand. Besides the trimming:
-# - the operations' `security` is dropped: inside the cluster the API trusts x-company-id and
-#   x-user-id instead;
-# - CreateSpaceMessageRequestDto loses modelChoice and scopeRules, free-form fields this MCP never
-#   sends, and MessageDto loses assessment, which it never reads;
-# - take and skip are integers, as unique-api validates them, so they are sent without a fraction.
+# unique-api's spec, trimmed for this MCP (see the README). Written by `uv run poe refresh-spec`;
+# never edit it by hand.
 """
 
 _DUMP = """

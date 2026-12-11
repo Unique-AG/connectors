@@ -966,7 +966,7 @@
     },
     "strategy": {
       "type": "object",
-      "description": "Deployment update strategy (Recreate or RollingUpdate)",
+      "description": "Recreate only: a rolling update would run reports on two pods at once.",
       "properties": {
         "type": {
           "type": "string",
@@ -976,9 +976,13 @@
           ],
           "examples": [
             "Recreate"
-          ]
+          ],
+          "const": "Recreate"
         }
-      }
+      },
+      "required": [
+        "type"
+      ]
     },
     "rollingUpdate": {
       "type": "object",

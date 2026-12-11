@@ -46,11 +46,9 @@ def create_server(
         name="Public Sources MCP",
         version=version("public-sources-mcp"),
         instructions=INSTRUCTIONS,
-        # An unexpected error, such as a database error with its SQL, reaches the client as the
-        # tool's name alone. A ToolError still reaches it as raised.
+        # Only a ToolError's message reaches the client; any other error shows the tool's name.
         mask_error_details=True,
-        # Outermost: the caller's access token redacted from every line, one line per tool call,
-        # which replaces FastMCP's per-call lines that can quote the input, and the call metrics.
+        # Replaces FastMCP's per-call log lines, which can quote the input.
         middleware=observability_mcp_middleware(),
         lifespan=lifespan,
         auth=auth,

@@ -313,6 +313,16 @@
       "description": "Number of replicas, at most 1: reports live in the pod's memory, so another replica would not know their job ids.",
       "minimum": 0,
       "maximum": 1
+    },
+    "strategy": {
+      "type": "object",
+      "description": "Recreate only: a rolling update would run reports on two pods at once.",
+      "properties": {
+        "type": {
+          "const": "Recreate"
+        }
+      },
+      "required": ["type"]
     }
   }
 }

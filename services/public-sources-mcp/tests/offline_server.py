@@ -56,6 +56,8 @@ def fake_upstream_settings() -> UpstreamSettings:
         api_url=AnyHttpUrl("http://unique-api.test"),
         company_id="company_fake",
         user_id="user_fake",
+        app_id=None,
+        api_key=None,
         timeout_seconds=30,
         retry=RetrySettings(max_attempts=3, max_wait_seconds=0, statuses=frozenset({429, 503})),
         _env_file=None,  # pyright: ignore[reportCallIssue]

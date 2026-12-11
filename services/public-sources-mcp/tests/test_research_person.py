@@ -164,14 +164,20 @@ async def test_returns_a_read_report_again_for_the_same_job_id(
     assert len(space.bodies("/space/chat")) == 1
 
 
-async def test_starts_again_under_a_new_job_id_for_an_unknown_one(client: McpClient) -> None:
+async def test_starts_again_under_the_same_job_id_for_an_unknown_one(
+    client: McpClient, space: FakeSpace
+) -> None:
     gone = "00000000-0000-4000-8000-000000000000"
+    space.hold = True
 
-    result = status(await client.call_tool(TOOL, {**PERSON, "job_id": gone}))
+    restarted = status(await client.call_tool(TOOL, {**PERSON, "job_id": gone}))
+    repeated = status(await client.call_tool(TOOL, {**PERSON, "job_id": gone}))
 
-    assert result.status == "done"
-    assert result.restarted is True
-    assert result.job_id != gone
+    assert restarted.restarted is True
+    assert restarted.job_id == gone
+    assert repeated.restarted is False
+    assert repeated.job_id == gone
+    assert len(space.bodies("/space/chat")) == 1
 
 
 async def test_refuses_a_job_id_given_with_another_person(

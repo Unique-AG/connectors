@@ -64,7 +64,7 @@ async def research_person(
     last_name and location, and keep calling until status is `done`; then show the report. Never
     stop polling early and never ask the user whether to keep going: the user wants the finished
     report, so only answer them once you have it or the tool returns an error. If the result says
-    `restarted`, the earlier job was lost and a new one started under the new job_id.
+    `restarted`, the earlier job was lost and started again under the same job_id.
     """
     subject = contexts.Subject(first_name=first_name, last_name=last_name, location=location)
     # `from None`: the space or the caller caused these, so they are logged as warnings. The
