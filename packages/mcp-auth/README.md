@@ -10,6 +10,12 @@ identity scopes. `require_authorization_consent` is FastMCP's consent setting, `
 `encryption_salt` has no default: pass the service's salt, `<name>-sign-in`, or `None` for a store
 that encrypts itself.
 
+When `client_storage` is omitted, `create_zitadel_oidc_proxy` creates an in-memory `MemoryStore`
+bounded by `max_store_entries` per collection (`DEFAULT_MAX_STORE_ENTRIES`, 10,000 by default) so
+unauthenticated dynamic client registrations cannot exhaust a 256 Mi pod. Registered clients also
+expire after `client_registration_ttl_seconds` (`DEFAULT_CLIENT_REGISTRATION_TTL_SECONDS`, 7 days
+by default) unless renewed by a token exchange or refresh.
+
 ## Install
 
 ```toml
