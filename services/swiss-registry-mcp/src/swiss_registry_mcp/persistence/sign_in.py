@@ -56,6 +56,7 @@ class _SignInStore(PostgreSQLStore):
     small pool.
     """
 
+    _pool: asyncpg.Pool | None
     _settings: DatabaseSettings
     _dsn: str
     _statement_cache_size: int
@@ -66,6 +67,15 @@ class _SignInStore(PostgreSQLStore):
         self._settings = settings
         self._dsn = dsn
         self._statement_cache_size = statement_cache_size
+
+    @override
+    async def _setup(self) -> None:
+        # The base class closes the pool on a failed setup but keeps it, so a retry would reuse it.
+        try:
+            await super()._setup()
+        except Exception:
+            self._pool = None
+            raise
 
     @override
     async def _create_pool(self) -> asyncpg.Pool:
