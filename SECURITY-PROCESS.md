@@ -64,8 +64,8 @@ flowchart LR
 | `npm`, `uv`, `github-actions`, `docker`, `terraform` | Nightly job | A person | The ecosystem of the update. |
 | `superseded` | Nightly job | Nightly job | The job closed this PR. A newer version replaced it, or no update targets it any more. A person did not reject it. Do not add it by hand. |
 | `rebuild` | Agent, Rebuild Service workflow | PR automation, workflow | The PR only rebuilds an image for operating system patches. It has the label `dependencies` too. The PR automation stops at its entry check, and no agent run handles it. |
-| `ai-assisted` | Agent | Agent | An agent run owns the PR and posted its report. |
-| `human-required` | Agent | Agent, person | The agent cannot finish the PR. It removes `ai-assisted` first, so a PR never has both labels. A person finishes the PR. |
+| `ai-assisted` | Workflow `deps-ci-label.yaml` | Person | The last `[CI] Gatekeeper` run that completed on the head commit of a dependency PR is green. A new push keeps the old label until its own run completes. |
+| `human-required` | Workflow `deps-ci-label.yaml` | Person | The last `[CI] Gatekeeper` run that completed on the head commit failed or timed out. The workflow removes the other label before it adds this one, so a PR never has both labels. A person finishes the PR. |
 | `security-exception` | Person | Release gate, dependency review | Skip the gate on this PR. |
 | `title-exception` | Person | Gatekeeper title check | Skip the PR title check. |
 
