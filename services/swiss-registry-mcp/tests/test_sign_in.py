@@ -119,3 +119,39 @@ async def test_the_cull_stops_with_the_server(monkeypatch: pytest.MonkeyPatch) -
     await asyncio.sleep(0)
 
     assert cancelled.is_set()
+
+
+async def test_a_concurrent_first_call_waits_for_a_failed_setup_to_close(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    url = "postgresql://user:secret@localhost:5432/swiss_registry_mcp"
+    store = sign_in_store(DatabaseSettings(url=SecretStr(url)))
+    closing, finish_closing = asyncio.Event(), asyncio.Event()
+
+    async def slow_close() -> None:
+        closing.set()
+        await finish_closing.wait()
+
+    healthy_close = AsyncMock()
+    pools = [
+        _pool(
+            fetchval=AsyncMock(side_effect=ConnectionError("database restarting")),
+            close=AsyncMock(side_effect=slow_close),
+        ),
+        _pool(fetchval=AsyncMock(return_value=True), close=healthy_close),
+    ]
+    monkeypatch.setattr(
+        "swiss_registry_mcp.persistence.sign_in.asyncpg.create_pool",
+        AsyncMock(side_effect=pools),
+    )
+
+    first = asyncio.create_task(store.setup())
+    await closing.wait()
+    second = asyncio.create_task(store.setup())
+    await asyncio.sleep(0)
+    finish_closing.set()
+    with pytest.raises(StoreSetupError):
+        await first
+    await second
+
+    healthy_close.assert_not_awaited()

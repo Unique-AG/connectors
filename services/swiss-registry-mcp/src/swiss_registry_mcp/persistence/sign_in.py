@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime
 from typing import override
 
@@ -57,6 +58,7 @@ class _SignInStore(PostgreSQLStore):
     """
 
     _pool: asyncpg.Pool | None
+    _setup_gate: asyncio.Lock
     _settings: DatabaseSettings
     _dsn: str
     _statement_cache_size: int
@@ -65,8 +67,18 @@ class _SignInStore(PostgreSQLStore):
         dsn, statement_cache_size = _asyncpg_dsn(settings.connection_url)
         super().__init__(url=dsn, table_name=KeyValueRow.__tablename__, auto_create=False)
         self._settings = settings
+        self._setup_gate = asyncio.Lock()
         self._dsn = dsn
         self._statement_cache_size = statement_cache_size
+
+    @override
+    async def setup(self) -> None:
+        # A failed setup is closed after the base class's own lock is released. The gate keeps
+        # a concurrent first call from opening a pool that this close would then close too.
+        if self._setup_complete:
+            return
+        async with self._setup_gate:
+            await super().setup()
 
     @override
     async def _setup(self) -> None:
