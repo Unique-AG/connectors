@@ -67,6 +67,12 @@ class ReportJobs:
                 restarted=restarted,
                 running_seconds=running_seconds,
                 report=None,
+                next_step=(
+                    f"The report is still being written. Call this tool again now with job_id "
+                    f"{job.id} and the same first_name, last_name and location, and keep calling "
+                    "until status is done. Do not stop, and do not ask the user whether to go "
+                    "on: they asked for the report, not for progress."
+                ),
             )
         job.read = True
         outcome = job.task.result()
@@ -78,6 +84,7 @@ class ReportJobs:
             restarted=restarted,
             running_seconds=running_seconds,
             report=outcome,
+            next_step="Show the user the report text, keeping its numbered citations and sources.",
         )
 
     async def close(self) -> None:
@@ -209,6 +216,7 @@ class ReportStatus(BaseModel):
     )
     running_seconds: int = Field(description="Seconds the report has run, or took once it is done.")
     report: Report | None = Field(description="The report once status is done, otherwise null.")
+    next_step: str = Field(description="What to do with this result.")
 
 
 class JobMismatchError(Exception):

@@ -5,12 +5,12 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Research a person in public web sources and get a due-diligence report: identity and\nroles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public\nprofiles, each finding with its source.\n\nA report takes several minutes. The first call starts it and returns a job_id with status\n`running`. Call again with that job_id and the same first_name, last_name and location until\nstatus is `done`. If the result says `restarted`, the earlier job was lost and a new one\nstarted under the new job_id.",
+    "description": "Research a person in public web sources and get a due-diligence report: identity and\nroles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public\nprofiles, each finding with its source.\n\nUse it whenever the user asks to research, check, screen or vet a named person, e.g.\n\"Research Jane Smith from Zurich, Switzerland\". Split the name into first_name and last_name\nand pass the place as location.\n\nA report takes several minutes, and each call waits up to about 20 seconds for it. While\nstatus is `running`, call again straight away with the job_id and the same first_name,\nlast_name and location, and keep calling until status is `done`; then show the report. Never\nstop polling early and never ask the user whether to keep going: the user wants the finished\nreport, so only answer them once you have it or the tool returns an error. If the result says\n`restarted`, the earlier job was lost and a new one started under the new job_id.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "first_name": {
-          "description": "The person's first name.",
+          "description": "The person's first name, with any middle names, e.g. `Jane`.",
           "maxLength": 100,
           "minLength": 1,
           "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
@@ -30,14 +30,14 @@
           "description": "Leave it out to start a report. While a report is running, pass the job_id it returned, with the same three fields, to get it."
         },
         "last_name": {
-          "description": "The person's last name.",
+          "description": "The person's last name, e.g. `Smith`.",
           "maxLength": 100,
           "minLength": 1,
           "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
           "type": "string"
         },
         "location": {
-          "description": "Where the person lives or works: a city, a region or a country.",
+          "description": "Where the person lives or works, as the user gave it: a city, a region or a country, e.g. `Zurich, Switzerland`.",
           "maxLength": 100,
           "minLength": 1,
           "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
@@ -57,6 +57,10 @@
       "properties": {
         "job_id": {
           "description": "Pass it back, with the same person, to get the report.",
+          "type": "string"
+        },
+        "next_step": {
+          "description": "What to do with this result.",
           "type": "string"
         },
         "report": {
@@ -130,7 +134,8 @@
         "job_id",
         "restarted",
         "running_seconds",
-        "report"
+        "report",
+        "next_step"
       ],
       "type": "object"
     },

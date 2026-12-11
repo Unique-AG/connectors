@@ -145,8 +145,10 @@ async def test_returns_a_job_id_while_the_report_runs_and_the_report_later(
 
     assert running.status == "running"
     assert running.report is None
+    assert f"Call this tool again now with job_id {running.job_id}" in running.next_step
     assert done.status == "done"
     assert done.job_id == running.job_id
+    assert done.next_step.startswith("Show the user the report text")
     assert done.restarted is False
     assert len(space.bodies("/space/chat")) == 1
 
