@@ -86,6 +86,7 @@ def create_zitadel_oidc_proxy(
     """Signs users in with Zitadel from `ZitadelSettings`. The scopes, `encryption_salt` and consent
     are described in packages/mcp-architecture/guides/auth.md."""
     secret = _client_secret(zitadel)
+    assert client_storage is not None or max_store_entries > 0, "max_store_entries must be positive"
     storage = (
         MemoryStore(max_entries_per_collection=max_store_entries)
         if client_storage is None

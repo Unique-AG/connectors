@@ -1,8 +1,10 @@
-import asyncio
 import re
 from collections.abc import AsyncGenerator
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from typing import Literal
 from urllib.parse import parse_qs
 from urllib.parse import urlsplit
@@ -402,16 +404,42 @@ async def test_the_default_store_bounds_registered_clients_to_max_store_entries(
     assert stored == limit
 
 
-async def test_a_registered_client_past_its_ttl_is_gone() -> None:
+@pytest.mark.parametrize("max_store_entries", [0, -1])
+def test_the_default_store_refuses_a_max_store_entries_below_one(max_store_entries: int) -> None:
+    with pytest.raises(AssertionError, match="max_store_entries must be positive"):
+        create_zitadel_oidc_proxy(
+            zitadel=_zitadel(),
+            base_url=BASE_URL,
+            encryption_salt=None,
+            max_store_entries=max_store_entries,
+        )
+
+
+def test_a_caller_supplied_store_ignores_max_store_entries() -> None:
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(),
+        base_url=BASE_URL,
+        client_storage=MemoryStore(),
+        encryption_salt=None,
+        max_store_entries=0,
+    )
+
+    assert isinstance(auth, OIDCProxy)
+
+
+async def test_a_registered_client_past_its_ttl_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    ttl = 60
     auth = create_zitadel_oidc_proxy(
         zitadel=_zitadel(),
         base_url=BASE_URL,
         encryption_salt=None,
-        client_registration_ttl_seconds=1,
+        client_registration_ttl_seconds=ttl,
     )
 
     async with _served(auth) as client:
         client_id = await _client_id(client, auth)
         assert await auth.get_client(client_id) is not None
-        await asyncio.sleep(1.1)
+        later = datetime.now(tz=UTC) + timedelta(seconds=ttl + 1)
+        # The store's only expiry check is ManagedEntry.is_expired, which reads this clock.
+        monkeypatch.setattr("key_value.aio._utils.managed_entry.now", lambda: later)
         assert await auth.get_client(client_id) is None
