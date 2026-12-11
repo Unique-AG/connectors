@@ -4,5 +4,6 @@
 helm template \
     public-sources-mcp \
     public-sources-mcp \
+    --values public-sources-mcp/ci-values.yaml \
     --api-versions gateway.networking.k8s.io/v1,keda.sh/v1alpha1,monitoring.coreos.com/v1 \
     --namespace public-sources-mcp

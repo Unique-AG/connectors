@@ -16,8 +16,9 @@ Hub stops waiting after 30 seconds). So the tool works in rounds:
    until it returns `status: done` with the report.
 
 Each report runs in a new hidden chat of the space (`visible: false`), titled without the
-person's name. The chat is deleted when the report is in, when it fails, and when the server
-stops. The report is in once the whole answer has settled, by the same rule the chat itself
+person's name, and without the run user's memory, which it neither reads nor updates. The chat is
+deleted when the report is in, when it fails, and when the server stops; a failed delete is tried
+once more. The report is in once the whole answer has settled, by the same rule the chat itself
 uses: an answer split into segments is done when its last answer segment is complete and no
 segment after it is still open, so an interim answer between searches is never returned. Unique's
 API only marks a deleted chat and its messages as deleted. They are removed for
@@ -25,8 +26,9 @@ good by the company's data-retention job, so set its retention to match what you
 keeping data.
 
 Reports are kept only in memory, at most `REPORTS_MAX_ENTRIES` of them (1000 by default),
-running ones included. A large report takes about 110 KB, so a full store takes about 110 MB,
-which the chart's 512Mi memory limit holds beside the server.
+running ones included. A large report (60 KB of text, 60 sources) takes about 110 KB, so a full
+store takes about 110 MB. The server itself needs about 150 MiB, which the chart's 512Mi memory
+limit holds with the store. Raise `resources.limits.memory` with `REPORTS_MAX_ENTRIES`.
 When a new report needs room, the store evicts:
 
 1. a report the client has already read, oldest first;
@@ -40,7 +42,8 @@ A `job_id` the store no longer knows, because it was evicted or the server resta
 report again and returns a new `job_id` with `restarted: true`. That is why the client sends the
 three fields on every call. A report that runs longer than `REPORTS_MAX_RUN_SECONDS` fails, and
 so does one whose status could not be read three times in a row.
-Because the store is in memory, the chart runs one replica.
+Because the store is in memory, the chart runs one replica: its schema caps `replicaCount` at 1,
+and `autoscaling` and `keda` must stay off.
 
 Each report runs in a trace of its own, a `report` span carrying its `job_id`, linked to the tool
 call that started it: the call ends in seconds, the report runs for minutes. The report's log
@@ -52,11 +55,22 @@ the start of its body, and the body may echo the request.
 
 ## How the MCP calls Unique
 
-It calls unique-api inside the cluster, at `UPSTREAM_API_URL`, as the user
-`UPSTREAM_USER_ID` of the company `UPSTREAM_COMPANY_ID`. Inside the cluster the API trusts these
-two headers, so no API key is needed. The API refuses `x-service-id` on its space routes, so it is
-never sent. The user needs USE access to the space `REPORTS_SPACE_ID` and the `chat.chat.basic`
-role. Give it access to nothing else: whoever has a token for this MCP acts as that user.
+It calls unique-api at `UPSTREAM_API_URL` as the user `UPSTREAM_USER_ID` of the company
+`UPSTREAM_COMPANY_ID`, in one of two ways:
+
+- **Inside the cluster** (the chart's default): unique-api trusts these two headers, so no key is
+  sent.
+- **Through Unique's API gateway**, for an MCP outside the cluster: set `UPSTREAM_API_URL` to
+  `https://<api host>/public/chat`, and `UPSTREAM_APP_ID` and `UPSTREAM_API_KEY` to an app key
+  of the company. The gateway checks the key and the company before it passes the call on, so a
+  key scoped to a user must belong to `UPSTREAM_USER_ID`. The key is only sent over https and is
+  redacted from logs. It is created in Unique, not by Terraform, so it goes into Key Vault by
+  hand. The gateway's route only takes the API version the spec names (`x-api-version`), so a
+  spec refreshed to a new version needs the route to take it first.
+
+The API refuses `x-service-id` on its space routes, so it is never sent. The user needs USE
+access to the space `REPORTS_SPACE_ID` and the `chat.chat.basic` role. Give it access to nothing
+else: whoever has a token for this MCP acts as that user.
 
 It needs unique-api 2026.44.0 or later: earlier releases refuse the hidden chat and the poll's
 `excludeGptRequest`, so every report fails.
@@ -73,10 +87,11 @@ uv run poe refresh-spec <monorepo>/next/services/unique-api
 uv run poe codegen
 ```
 
-The chart builds `UPSTREAM_API_URL` from `internalServices.dependencies.uniqueApi`. The cluster's
-internal-services registry gives its name and namespace, and the dependency also lets the pod reach
-unique-api through the network policy. unique-api's own network policy has to let this MCP in as
-well.
+Inside the cluster, the chart builds `UPSTREAM_API_URL` from
+`internalServices.dependencies.uniqueApi`. The cluster's internal-services registry gives its name
+and namespace, and the dependency also lets the pod reach unique-api through the network policy.
+unique-api's own network policy has to let this MCP in as well. Through the gateway, set
+`mcpConfig.unique.apiUrl` and `mcpConfig.unique.appId`, and let the pod reach the gateway.
 
 ## Sign-in
 
@@ -98,13 +113,20 @@ without dynamic client registration does it:
   sees it. A new value ends every token, so it stays the same between rotations.
 
 The Terraform module `deploy/terraform/azure/public-sources-mcp-secrets` generates the client
-secret and the signing key into Key Vault. Raising its `rotation` renews both together: every
-token stops working, and the caller has to enter the new secret before it can connect again. The
-client id stays the same.
+secret and the signing key into Key Vault. Turn either off with `create_client_secret` or
+`create_token_signing_key` when the deployment provides it another way, such as the signing key
+from an External Secrets generator. Raising its `rotation` renews the ones it generates together.
+A new signing key ends every token; a new client secret has to be entered by the caller before it
+can connect again. A secret the module does not generate is rotated wherever it comes from. The
+client id stays the same. The server reads both when it starts, so a rotation only
+takes effect once the pod restarts with both new values; until then the old secret and tokens
+still work. Restart it after the new values are synced, and check that an old token gets a 401.
 
 `/authorize` shows no sign-in page: it sends a code straight to the registered callback. The code
-is worth nothing without the client secret and the PKCE verifier at `/token`. At most 100 codes
-wait for an exchange; a new one drops the oldest. Access tokens
+is worth nothing without the client secret and the PKCE verifier at `/token`. A code lasts 60
+seconds, and at most 1000 wait for an exchange. A full store refuses new sign-ins with
+`temporarily_unavailable` rather than drop a waiting code, so a flood of `/authorize` requests
+can delay a sign-in but not break one under way. Access tokens
 (`MCP_AUTH_ACCESS_TOKEN_MINUTES`) and refresh tokens (`MCP_AUTH_REFRESH_TOKEN_DAYS`) are signed
 JWTs whose subject is the client id, so they survive a restart. They cannot be revoked one by
 one: raise the module's `rotation` to cut the caller off. Client registration
@@ -121,9 +143,9 @@ deployment sets:
 - `mcpConfig.auth.client.clientId` and `mcpConfig.auth.client.redirectUris`, the id the caller
   enters and its OAuth callback URLs.
 
-The secrets `MCP_AUTH_CLIENT_SECRET` and `MCP_AUTH_TOKEN_SIGNING_KEY` come
-through `extraEnvSecrets` or `envVars`. Set `internalServices.dependencies.uniqueApi.namespace`
-when unique-api runs in another namespace and the cluster has no internal-services registry, and
+The secrets `MCP_AUTH_CLIENT_SECRET`, `MCP_AUTH_TOKEN_SIGNING_KEY` and, through the gateway,
+`UPSTREAM_API_KEY` come through `extraEnvSecrets` or `envVars` with `secretKeyRef`. Set
+`internalServices.dependencies.uniqueApi.namespace` when unique-api runs in another namespace and the cluster has no internal-services registry, and
 turn on `internalServices.dependencies.otelTraces` to
 send traces to the cluster's collector.
 

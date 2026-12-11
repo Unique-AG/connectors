@@ -14,6 +14,7 @@ import httpx2
 from joserfc.errors import JoseError
 from mcp.server.auth.provider import AuthorizationCode
 from mcp.server.auth.provider import AuthorizationParams
+from mcp.server.auth.provider import AuthorizeError
 from mcp.server.auth.provider import construct_redirect_uri
 from mcp.server.auth.provider import RefreshToken
 from mcp.server.auth.provider import RegistrationError
@@ -33,9 +34,11 @@ from starlette.types import Send
 
 from public_sources_mcp.mcp.auth.settings import ClientAuthSettings
 
-_AUTHORIZATION_CODE_SECONDS = 5 * 60
-# `/authorize` needs no secret, so the codes waiting for an exchange are capped.
-_MAX_PENDING_CODES = 100
+# The caller exchanges its code as soon as the callback receives it.
+_AUTHORIZATION_CODE_SECONDS = 60
+# `/authorize` needs no secret, so the codes waiting for an exchange are capped. A full store
+# refuses new sign-ins rather than drop a waiting code, so a flood cannot break one under way.
+_MAX_PENDING_CODES = 1000
 _SIGNING_SALT = "public-sources-mcp-tokens"
 
 
@@ -112,7 +115,10 @@ class StaticClientAuthProvider(OAuthProvider):
         now = time.time()
         self._codes = {code: grant for code, grant in self._codes.items() if grant.expires_at > now}
         if len(self._codes) >= _MAX_PENDING_CODES:
-            del self._codes[next(iter(self._codes))]
+            raise AuthorizeError(
+                error="temporarily_unavailable",
+                error_description="Too many sign-ins are waiting. Try again in a minute.",
+            )
         code = secrets.token_urlsafe(32)
         self._codes[code] = AuthorizationCode(
             code=code,

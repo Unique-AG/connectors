@@ -100,9 +100,8 @@ class ReportJobs:
             job_id=job_id,
             subject=subject,
             started_at=self._clock(),
-            # An empty context, so the report is not part of the tool call that started it: that
-            # call ends in seconds and the report runs for minutes. Its spans and log lines get a
-            # trace of their own, linked to the call.
+            # An empty context: the report outlives the call, so it gets a trace of its own,
+            # linked to the call.
             task=asyncio.create_task(
                 self._run(job_id, subject, caller),
                 name=f"report-{job_id}",
@@ -154,10 +153,12 @@ class ReportJobs:
                 max_run_seconds=self._settings.max_run_seconds,
             )
         except ReportFailedError as error:
-            _LOGGER.warning("The space gave no usable report", extra={"job_id": job_id})
+            _LOGGER.warning(
+                "The space gave no usable report", extra={"job_id": job_id}, exc_info=True
+            )
             return _Failure(reason=str(error))
         except UpstreamError:
-            # Its message names Unique's in-cluster URL, which stays in the server log.
+            # Its message names Unique's URL and quotes the error body: neither reaches the caller.
             _LOGGER.warning(
                 "Unique failed a report's request", extra={"job_id": job_id}, exc_info=True
             )
