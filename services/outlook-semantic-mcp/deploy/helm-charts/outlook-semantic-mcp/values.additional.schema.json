@@ -234,6 +234,28 @@
               "type": "string",
               "description": "The client ID of the Microsoft App Registration"
             },
+            "authMode": {
+              "type": "string",
+              "enum": ["client_secret", "certificate"],
+              "description": "How the server proves to Microsoft Entra that it is the App Registration when it exchanges a sign-in code or refreshes a user token. client_secret sends MICROSOFT_CLIENT_SECRET. certificate sends an assertion signed with the private key of a certificate uploaded to the App Registration. Both keep the delegated permissions. Env var: MICROSOFT_AUTH_MODE",
+              "default": "client_secret"
+            },
+            "certificate": {
+              "type": "object",
+              "description": "Certificate the server authenticates with when authMode is certificate. Mount its private key with volumes and volumeMounts. An encrypted key's password goes into MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD through envVars.",
+              "additionalProperties": false,
+              "properties": {
+                "privateKeyPath": {
+                  "type": "string",
+                  "description": "Path of the certificate's PEM private key in the container. Must be an RSA key. Env var: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH"
+                },
+                "thumbprint": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64}|([0-9a-fA-F]{2}:){19}[0-9a-fA-F]{2}|([0-9a-fA-F]{2}:){31}[0-9a-fA-F]{2})?$",
+                  "description": "Thumbprint of the certificate: the SHA-1 thumbprint the App Registration lists (40 hex characters) or its SHA-256 thumbprint (64). Colons, as openssl prints them, are fine. Env var: MICROSOFT_CERTIFICATE_THUMBPRINT"
+                }
+              }
+            },
             "signInTenantId": {
               "type": "string",
               "description": "Sign-in tenant ID the OAuth login should open. Set a GUID when sign-in must use the Enterprise Application (service principal) in a foreign tenant. Leave as common when users choose their directory at login. Independent of clientId/clientSecret; not the tenant that owns the app registration.",

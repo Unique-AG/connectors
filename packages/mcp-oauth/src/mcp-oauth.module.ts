@@ -46,7 +46,10 @@ import { UpstreamOAuthService } from './services/upstream-oauth.service';
  *     provider: ExampleOAuthProvider,
  *
  *     clientId: configService.get(AppSettings.CLIENT_ID),
- *     clientSecret: configService.get(AppSettings.CLIENT_SECRET),
+ *     clientAuthentication: {
+ *       method: 'client_secret_post',
+ *       clientSecret: configService.get(AppSettings.CLIENT_SECRET),
+ *     },
  *     hmacSecret: configService.get(AppSettings.HMAC_SECRET),
  *
  *     serverUrl: configService.get(AppSettings.SELF_URL),
@@ -143,6 +146,7 @@ export class McpOAuthModule extends ConfigurableModuleClass {
       providers: [...(baseModule.providers || []), ...providers],
       exports: [
         OpaqueTokenService,
+        UpstreamOAuthService,
         McpAuthJwtGuard,
         OAUTH_STORE_TOKEN,
         ENCRYPTION_SERVICE_TOKEN,

@@ -30,7 +30,7 @@ export function deploymentSecrets({
 }): string[] {
   return [
     auth.hmacSecret.value,
-    microsoft.clientSecret.value,
+    ...microsoftClientSecrets(microsoft),
     microsoft.webhookSecret.value,
     // The key is configured, and so most likely leaked, in one of these encodings.
     encryption.key.value.toString('hex'),
@@ -69,6 +69,27 @@ function urlPassword(url: URL): string[] {
   } catch {
     return [url.password];
   }
+}
+
+function microsoftClientSecrets(microsoft: MicrosoftConfig): string[] {
+  if (microsoft.authMode === 'client_secret') {
+    return [microsoft.clientSecret.value];
+  }
+  const keyFile = readFileSync(microsoft.certificatePrivateKeyPath, 'utf-8').trim();
+  return [
+    keyFile,
+    // The file may bundle the certificate, and a leak may lose or escape the line breaks.
+    ...privateKeyBodies(keyFile),
+    ...(microsoft.certificatePrivateKeyPassword
+      ? [microsoft.certificatePrivateKeyPassword.value]
+      : []),
+  ];
+}
+
+function privateKeyBodies(pem: string): string[] {
+  return [...pem.matchAll(/-----BEGIN ([A-Z ]*PRIVATE KEY)-----([\s\S]*?)-----END \1-----/g)].map(
+    ([, , body]) => (body ?? '').replace(/\s/g, ''),
+  );
 }
 
 function proxySecrets(proxy: ProxyConfig): string[] {

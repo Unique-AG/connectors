@@ -15,7 +15,7 @@ export const createMockModuleConfig = () => ({
   provider: createMockOAuthProvider(),
 
   clientId: 'test-server-client',
-  clientSecret: 'test-server-secret',
+  clientAuthentication: { method: 'client_secret_post', clientSecret: 'test-server-secret' },
   hmacSecret: 'test-hmac-secret',
 
   serverUrl: 'http://localhost:3000',

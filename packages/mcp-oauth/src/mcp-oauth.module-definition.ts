@@ -1,3 +1,4 @@
+import { KeyObject } from 'node:crypto';
 import { ConfigurableModuleBuilder } from '@nestjs/common';
 import type { CustomFetch } from 'openid-client';
 import * as z from 'zod';
@@ -5,6 +6,38 @@ import { oauthUserProfileSchema } from './interfaces/oauth-provider.interface';
 
 /** A fetch the module sends its requests to the provider with, e.g. one that goes through a proxy. */
 export type UpstreamFetch = CustomFetch;
+
+const clientSecretPostSchema = z.object({
+  method: z.literal('client_secret_post'),
+  clientSecret: z.string().min(1),
+});
+
+const privateKeyJwtSchema = z.object({
+  method: z.literal('private_key_jwt'),
+  privateKey: z
+    .custom<KeyObject>(
+      (value) =>
+        value instanceof KeyObject && value.type === 'private' && value.asymmetricKeyType === 'rsa',
+      'must be an RSA private key',
+    )
+    .describe('The private key of the certificate registered with the provider.'),
+  certificateThumbprint: z
+    .discriminatedUnion('algorithm', [
+      z.object({ algorithm: z.literal('sha256'), hex: z.hex().length(64) }),
+      z.object({ algorithm: z.literal('sha1'), hex: z.hex().length(40) }),
+    ])
+    .describe(
+      'Thumbprint of the certificate, sent in the assertion header (x5t#S256 or x5t) so the provider knows which registered certificate signed it.',
+    ),
+});
+
+/** How the module proves to the provider that it is the registered client at the token endpoint. */
+const clientAuthenticationSchema = z.discriminatedUnion('method', [
+  clientSecretPostSchema,
+  privateKeyJwtSchema,
+]);
+
+export type ClientAuthentication = z.infer<typeof clientAuthenticationSchema>;
 
 export const mcpOAuthModuleOptionsSchema = z.object({
   provider: z.object({
@@ -47,7 +80,7 @@ export const mcpOAuthModuleOptionsSchema = z.object({
 
   // Required OAuth Provider Credentials
   clientId: z.string().describe('The client ID of the OAuth provider.'),
-  clientSecret: z.string().describe('The client secret of the OAuth provider.'),
+  clientAuthentication: clientAuthenticationSchema,
 
   // Required JWT Configuration
   hmacSecret: z.string().describe('The secret key for the MCP Server to sign HMAC tokens.'),
