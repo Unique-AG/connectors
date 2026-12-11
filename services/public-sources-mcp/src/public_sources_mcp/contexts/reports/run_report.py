@@ -26,7 +26,7 @@ from public_sources_mcp.upstream import Upstream
 from public_sources_mcp.upstream import UpstreamError
 
 _LOGGER = logging.getLogger(__name__)
-# The chat is hidden and deleted after the run, but its title must still never name the subject.
+# The chat is visible to the run user until it is deleted, so its title never names the subject.
 _CHAT_TITLE = "Public sources report"
 # The API's largest page. The chat holds this one question and its answer's segments.
 _PAGE_SIZE = 1000
@@ -43,7 +43,7 @@ async def run_report(
     poll_interval_seconds: float,
     max_run_seconds: float,
 ) -> Report:
-    """Runs the prompt for `subject` in the space, in a hidden chat that is deleted afterwards
+    """Runs the prompt for `subject` in the space, in a new chat that is deleted afterwards
     whatever happens, and returns the space's answer.
 
     A run needs a chat: the API has no way to run a space without one. `max_run_seconds` bounds
@@ -54,7 +54,7 @@ async def run_report(
         SPACE_CONTROLLER_CREATE_CHAT,
         SpaceControllerCreateChatRequest(
             body=CreateSpaceChatRequestDtoInput(
-                assistant_id=space_id, title=_CHAT_TITLE, source="AGENT", visible=False
+                assistant_id=space_id, title=_CHAT_TITLE, source="AGENT", visible=True
             )
         ),
     )

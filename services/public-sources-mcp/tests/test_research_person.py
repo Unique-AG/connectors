@@ -42,7 +42,7 @@ async def test_returns_the_report_when_the_space_answers_within_the_call(client:
     )
 
 
-async def test_runs_the_prompt_in_a_hidden_chat_of_the_configured_space(
+async def test_runs_the_prompt_in_a_visible_chat_of_the_configured_space(
     client: McpClient, space: FakeSpace
 ) -> None:
     await client.call_tool(TOOL, PERSON)
@@ -52,7 +52,7 @@ async def test_runs_the_prompt_in_a_hidden_chat_of_the_configured_space(
         "assistantId": SPACE_ID,
         "title": "Public sources report",
         "source": "AGENT",
-        "visible": False,
+        "visible": True,
     }
     [message] = space.bodies("/space/message")
     assert message["assistantId"] == SPACE_ID

@@ -49,8 +49,8 @@ def _message(**fields: object) -> dict[str, object]:
 
 
 def fake_upstream_settings() -> UpstreamSettings:
-    """Every field given, so neither the environment nor `.env` changes what the tests see.
-    Retries never wait.
+    """Every field given and no `.env` read, so a developer's own (an API key, say) never
+    reaches the tests. Retries never wait.
     """
     return UpstreamSettings(
         api_url=AnyHttpUrl("http://unique-api.test"),
@@ -58,6 +58,7 @@ def fake_upstream_settings() -> UpstreamSettings:
         user_id="user_fake",
         timeout_seconds=30,
         retry=RetrySettings(max_attempts=3, max_wait_seconds=0, statuses=frozenset({429, 503})),
+        _env_file=None,  # pyright: ignore[reportCallIssue]
     )
 
 
@@ -70,6 +71,7 @@ def fake_report_settings() -> ReportSettings:
         poll_interval_seconds=0.001,
         max_run_seconds=5,
         unread_warn_seconds=300,
+        _env_file=None,  # pyright: ignore[reportCallIssue]
     )
 
 

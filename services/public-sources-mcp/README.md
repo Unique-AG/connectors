@@ -15,7 +15,7 @@ Hub stops waiting after 30 seconds). So the tool works in rounds:
 2. The client calls again with the `job_id` and the same three fields, and each call waits again,
    until it returns `status: done` with the report.
 
-Each report runs in a new hidden chat of the space (`visible: false`), titled without the
+Each report runs in a new chat of the space, visible to the run user (`visible: true`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
 deleted when the report is in, when it fails, and when the server stops; a failed delete is tried
 once more. The report is in once the space has written a complete answer: an answer split into
@@ -73,7 +73,7 @@ The API refuses `x-service-id` on its space routes, so it is never sent. The use
 access to the space `REPORTS_SPACE_ID` and the `chat.chat.basic` role. Give it access to nothing
 else: whoever has a token for this MCP acts as that user.
 
-It needs unique-api 2026.44.0 or later: earlier releases refuse the hidden chat and the poll's
+It needs unique-api 2026.44.0 or later: earlier releases refuse the chat's `visible` field and the poll's
 `excludeGptRequest`, so every report fails.
 
 It calls API version `2026-03-01` through a client generated from
