@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.3](https://github.com/Unique-AG/connectors/compare/office-365-mcp@0.5.2...office-365-mcp@0.5.3) (2026-12-11)
+
+
+### Features
+
+* **main:** add LOG_FORMAT=pretty for readable, coloured local console logs (UN-30885) ([#2165](https://github.com/Unique-AG/connectors/issues/2165)) ([f8fe5f3](https://github.com/Unique-AG/connectors/commit/f8fe5f3451c53285ec33994b66ebf1e538798672))
+
+
+### Bug Fixes
+
+* **main:** hold payload loggers at WARNING in mcp_observability, child loggers included (UN-30889) ([#2138](https://github.com/Unique-AG/connectors/issues/2138)) ([682812f](https://github.com/Unique-AG/connectors/commit/682812f999bd999c9f9efa9cdd10462d70cea7bd))
+
 ## [0.5.2](https://github.com/Unique-AG/connectors/compare/office-365-mcp@0.5.1...office-365-mcp@0.5.2) (2026-12-08)
 
 
