@@ -1,8 +1,11 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T10:07:08+00:00
 
+from typing import override
+
 from fastmcp import FastMCP
 import httpx2
 from key_value.aio.stores.memory import MemoryStore
+from key_value.aio.stores.postgresql import PostgreSQLStore
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
@@ -14,6 +17,9 @@ from swiss_registry_mcp.mcp import AuthSettings
 from swiss_registry_mcp.mcp import create_auth
 from swiss_registry_mcp.mcp import http_app
 from swiss_registry_mcp.mcp import run_server
+from swiss_registry_mcp.persistence import DatabaseSettings
+from swiss_registry_mcp.persistence import open_persistence
+from swiss_registry_mcp.persistence import PersistenceSettings
 from tests.offline_server import build_server
 
 ISSUER = "https://zitadel.example.com"
@@ -109,3 +115,22 @@ def test_without_zitadel_no_one_signs_in_and_the_server_stays_on_loopback(
     assert auth is None
     with pytest.raises(RuntimeError, match="has no auth provider"):
         run_server(build_server(auth=auth), DEPLOYED)
+
+
+class _RecordingStore(PostgreSQLStore):
+    closed: bool = False
+
+    @override
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_the_sign_in_store_is_closed_when_the_server_stops() -> None:
+    url = "postgresql://user:secret@localhost:5432/swiss_registry_mcp"
+    sign_in = _RecordingStore(url=url)
+    settings = PersistenceSettings(database=DatabaseSettings(url=SecretStr(url)))
+
+    async with open_persistence(settings, sign_in):
+        assert not sign_in.closed
+
+    assert sign_in.closed

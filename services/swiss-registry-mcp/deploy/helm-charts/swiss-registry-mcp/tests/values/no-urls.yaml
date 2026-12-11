@@ -1,2 +1,7 @@
-# Nothing set, so the mandatory URLs are missing.
-{}
+# The database connection alone, so only the mandatory URLs are missing.
+postgresql:
+  connection:
+    url:
+      fromSecret:
+        name: swiss-registry-mcp-ci-dummy
+        key: database-url
