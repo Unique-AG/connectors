@@ -5,7 +5,7 @@ description = "Backstop CRM FastMCP server with OAuth credential bridging"
 requires-python = ">=3.14"
 dependencies = [
     "fastmcp==4.2.7",
-    "uvicorn[standard]==0.55.0",
+    "uvicorn[standard]==0.56.0",
     "pydantic[email]==2.14.4",
     "pydantic-settings==2.16.4",
     "python-dotenv==1.2.4",
