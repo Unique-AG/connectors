@@ -15,7 +15,8 @@
     { "path": "services/kyckr-mcp" },
     { "path": "services/office-365-mcp" },
     { "path": "services/edgar-mcp" },
-    { "path": "services/polixis-mcp" }
+    { "path": "services/polixis-mcp" },
+    { "path": "services/public-sources-mcp" }
   ],
   "settings": {
     // Only the root folder has no [tool.basedpyright], so only it reads these; without them its

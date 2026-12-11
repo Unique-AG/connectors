@@ -1,0 +1,509 @@
+# unique-api's spec, trimmed to the operations this MCP calls and the schemas they use. Written by
+# `uv run poe refresh-spec`; never edit it by hand. Besides the trimming:
+# - the operations' `security` is dropped: inside the cluster the API trusts x-company-id and
+#   x-user-id instead;
+# - CreateSpaceMessageRequestDto loses modelChoice and scopeRules, free-form fields this MCP never
+#   sends, and MessageDto loses assessment, which it never reads;
+# - take and skip are integers, as unique-api validates them, so they are sent without a fraction.
+openapi: 3.0.0
+info:
+  title: Unique Public API
+  description: The Unique Public API for user and resource management
+  version: '2026-03-01'
+  contact: {}
+paths:
+  /space/message:
+    post:
+      operationId: SpaceController_createMessage
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpaceMessageRequestDto'
+      responses:
+        '201':
+          description: "Successfully created message and triggered AI assistant run.\
+            \ Side effect: initiates async LLM completion \u2014 the assistant will\
+            \ process the message and generate a response in the background."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageDto'
+        '400':
+          description: Invalid request parameters
+        '401':
+          description: Missing or invalid authentication
+        '422':
+          description: Request could not be processed due to upstream service error
+      tags:
+      - Space
+  /space/chat:
+    post:
+      operationId: SpaceController_createChat
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateSpaceChatRequestDto'
+      responses:
+        '201':
+          description: Successfully created chat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatDto'
+        '400':
+          description: Invalid request parameters
+        '401':
+          description: Missing or invalid authentication
+        '422':
+          description: Request could not be processed due to upstream service error
+      tags:
+      - Space
+  /space/chat/{chatId}/messages:
+    get:
+      operationId: SpaceController_getAllMessages
+      parameters:
+      - name: chatId
+        required: true
+        in: path
+        schema:
+          type: string
+      - name: take
+        required: false
+        in: query
+        schema:
+          minimum: 1
+          maximum: 1000
+          default: 10
+          type: integer
+      - name: skip
+        required: false
+        in: query
+        schema:
+          minimum: 0
+          default: 0
+          type: integer
+      - name: excludeGptRequest
+        required: false
+        in: query
+        description: When true, `gptRequest` is not loaded and is returned as `null`
+          on every message. Defaults to false.
+        schema:
+          default: false
+          type: boolean
+      responses:
+        '200':
+          description: Successfully retrieved messages
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GetSpaceMessagesResultDto'
+        '400':
+          description: Invalid request parameters
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: Chat not found
+        '422':
+          description: Request could not be processed due to upstream service error
+      tags:
+      - Space
+  /space/chat/{chatId}:
+    delete:
+      operationId: SpaceController_deleteChat
+      parameters:
+      - name: chatId
+        required: true
+        in: path
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Successfully deleted chat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteSpaceChatResultDto'
+              example:
+                id: chat_rl66wutxe12qv6vg42b3j632
+                object: deleted-chat
+        '400':
+          description: Invalid request parameters
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: Chat not found
+        '422':
+          description: Request could not be processed due to upstream service error
+      tags:
+      - Space
+components:
+  schemas:
+    ChatDto:
+      type: object
+      properties:
+        object:
+          type: string
+          default: chat
+        id:
+          type: string
+        title:
+          type: string
+          nullable: true
+          example: Q3 Financial Analysis
+        createdAt:
+          type: string
+          example: '2026-01-01T00:00:00.000Z'
+      required:
+      - object
+      - id
+      - title
+      - createdAt
+    CreateSpaceChatRequestDto:
+      type: object
+      properties:
+        assistantId:
+          type: string
+        title:
+          type: string
+        source:
+          type: string
+          enum:
+          - AGENT
+          - BENCHMARK
+          - SCHEDULED_TASK
+          - USER
+          description: Who created the chat. Omitted means USER. This is provenance,
+            not an access check.
+        sourceId:
+          type: string
+          description: Parent id in that product id space. Raw id, not prefixed with
+            the source.
+          maxLength: 256
+        visible:
+          type: boolean
+          default: true
+          description: Whether the chat appears in the user's chat list. Omitted means
+            true. A hidden chat stays reachable by id.
+      required:
+      - assistantId
+      - title
+    CreateSpaceMessageCorrelationDto:
+      type: object
+      properties:
+        parentMessageId:
+          type: string
+        parentChatId:
+          type: string
+        parentAssistantId:
+          type: string
+      required:
+      - parentMessageId
+      - parentChatId
+      - parentAssistantId
+    CreateSpaceMessageRequestDto:
+      type: object
+      properties:
+        chatId:
+          type: string
+        assistantId:
+          type: string
+        languageModel:
+          type: string
+          description: Language model group name to answer this single message with,
+            e.g. "AZURE_GPT_4o_2024_1120" or "litellm:gemini-3-8-flash". Requires
+            access to use the space, allowModelSwitching enabled, and a model from
+            the space's switchableLanguageModels.
+        text:
+          type: string
+          nullable: true
+        toolChoices:
+          type: array
+          items:
+            type: string
+        skillChoices:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateSpaceMessageSkillChoiceDto'
+        availableSkills:
+          type: array
+          items:
+            $ref: '#/components/schemas/CreateSpaceMessageSkillChoiceDto'
+        selectedUploadedFileIds:
+          description: Content ids of the uploaded documents the assistant may read
+            via UploadedSearch. Overrides the documents otherwise derived from the
+            chat. An empty array blocks all uploaded documents. Primarily used by
+            sub-agents to scope inherited parent-chat uploads (e.g. the row source
+            files) and exclude the uploaded question file.
+          type: array
+          items:
+            type: string
+        correlation:
+          nullable: true
+          type: object
+          allOf:
+          - $ref: '#/components/schemas/CreateSpaceMessageCorrelationDto'
+        autoApproveElicitation:
+          type: boolean
+          description: When true, automatically approves any elicitation requests
+            triggered during the assistant run. Use for non-interactive (SDK/automation)
+            contexts where no user is present to respond.
+        disableUserMemory:
+          type: boolean
+          description: 'When true, this message runs without user memory: the profile
+            is neither loaded into the prompt nor updated afterwards, regardless of
+            the space settings. Use for machine-originated turns such as agentic table
+            sub-agent calls. Can only suppress user memory, never enable it.'
+        scheduledTaskId:
+          type: string
+          description: Scheduled task that sends this prompt; must match that task's
+            space, prompt and chat.
+      required:
+      - assistantId
+    CreateSpaceMessageSkillChoiceDto:
+      type: object
+      properties:
+        scopeId:
+          type: string
+        contentId:
+          type: string
+        name:
+          type: string
+    DeleteSpaceChatResultDto:
+      type: object
+      properties:
+        object:
+          type: string
+          default: deleted-chat
+        id:
+          type: string
+          description: The ID of the deleted chat
+          example: chat_rl66wutxe12qv6vg42b3j632
+      required:
+      - object
+      - id
+    GetSpaceMessagesResultDto:
+      type: object
+      properties:
+        object:
+          type: string
+          default: messages
+        messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageDto'
+        totalCount:
+          type: number
+          description: Total count of messages in the chat
+      required:
+      - object
+      - messages
+      - totalCount
+    MessageDto:
+      type: object
+      properties:
+        object:
+          type: string
+          default: message
+        id:
+          type: string
+          description: The ID of the message
+          example: msg_h4v7q5ibf2th5bx7s5nwvuhj
+        text:
+          type: string
+          nullable: true
+          example: What is the capital of France?
+        originalText:
+          type: string
+          nullable: true
+          example: What is the capital of France?
+        chatId:
+          type: string
+          nullable: true
+          example: chat_h4v7q5ibf2th5bx7s5nwvuhj
+        role:
+          type: string
+          example: user
+        gptRequest:
+          type: object
+          nullable: true
+          description: JSON value (object or array), e.g. OpenAI messages array
+        debugInfo:
+          type: object
+          nullable: true
+          description: JSON value (object or array)
+        usedForLastPrompt:
+          type: boolean
+        userId:
+          type: string
+          nullable: true
+        usedTokens:
+          type: number
+        companyId:
+          type: string
+          nullable: true
+        createdBy:
+          type: string
+          nullable: true
+        deletedAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        expiredAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        isBenchmarkingMessage:
+          type: boolean
+        segmentSummary:
+          type: string
+          nullable: true
+        previousMessageId:
+          type: string
+          nullable: true
+        completedAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        createdAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        updatedAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        startedStreamingAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        userAbortedAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        turnInterruptionReason:
+          type: string
+          enum:
+          - SYSTEM_INTERRUPTED
+          nullable: true
+        scheduledTaskId:
+          type: string
+          nullable: true
+          description: The scheduled task whose run sent this prompt. Null for a message
+            a person sent. On an assistant message, marks the message that shows that
+            prompt in its place; count runs by user messages only.
+        stoppedStreamingAt:
+          format: date-time
+          type: string
+          nullable: true
+          example: '2026-01-01T00:00:00.000Z'
+        responseTurnId:
+          type: string
+          nullable: true
+          example: msg_h4v7q5ibf2th5bx7s5nwvuhj
+          description: User message id anchoring this assistant response turn
+        segmentIndex:
+          type: number
+          nullable: true
+          example: 0
+          description: Zero-based order of this segment within the turn
+        segmentKind:
+          type: string
+          enum:
+          - ANSWER
+          - ELICITATION
+          - PREFACE
+          - PROCESS
+          nullable: true
+        references:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReferenceDto'
+      required:
+      - object
+      - id
+      - text
+      - originalText
+      - chatId
+      - role
+      - gptRequest
+      - debugInfo
+      - usedForLastPrompt
+      - userId
+      - usedTokens
+      - companyId
+      - createdBy
+      - deletedAt
+      - expiredAt
+      - isBenchmarkingMessage
+      - segmentSummary
+      - previousMessageId
+      - completedAt
+      - createdAt
+      - updatedAt
+      - startedStreamingAt
+      - userAbortedAt
+      - turnInterruptionReason
+      - scheduledTaskId
+      - stoppedStreamingAt
+      - responseTurnId
+      - segmentIndex
+      - segmentKind
+    ReferenceDto:
+      type: object
+      properties:
+        id:
+          type: string
+          example: ref_acg8ihski466yokaziszozru
+        messageId:
+          type: string
+          example: msg_h4v7q5ibf2th5bx7s5nwvuhj
+        createdBy:
+          type: string
+          nullable: true
+        companyId:
+          type: string
+          nullable: true
+        name:
+          type: string
+          example: 'investopedia.com: "10 Important Cryptocurrencies Other Than Bitcoin"'
+        description:
+          type: string
+          nullable: true
+          example: 'investopedia.com: "10 Important Cryptocurrencies Other Than Bitcoin"_3'
+        url:
+          type: string
+          nullable: true
+          example: https://www.investopedia.com/tech/most-important-cryptocurrencies-other-than-bitcoin/
+        sequenceNumber:
+          type: number
+          example: 3
+        originalIndex:
+          example:
+          - 66
+          type: array
+          items:
+            type: number
+        sourceId:
+          type: string
+          example: ref_acg8ihski466yokaziszozru
+        source:
+          type: string
+          example: node-ingestion-chunks
+      required:
+      - name
+      - sequenceNumber
+      - sourceId
+      - source

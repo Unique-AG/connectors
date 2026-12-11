@@ -394,7 +394,9 @@ def generate_response_models(
     }
     extra_fields = ["--extra-fields", "allow"] if allow_extra_fields else []
     snake_case = ["--snake-case-field"] if snake_case_fields else []
-    written = _write_models(selected, output, [*extra_fields, *snake_case])
+    # A required field the spec marks nullable may be null. Without the flag datamodel-codegen
+    # types it as never null, so a valid response would fail to parse.
+    written = _write_models(selected, output, ["--strict-nullable", *extra_fields, *snake_case])
     models = {
         operation_id: source if isinstance(source, str) else _inline_model_name(operation_id)
         for operation_id, source in sources.items()

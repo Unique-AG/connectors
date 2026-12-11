@@ -9,6 +9,7 @@ packages:
   - "!services/space-config-mcp"
   - "!services/kyckr-mcp"
   - "!services/edgar-mcp"
+  - "!services/public-sources-mcp"
   - packages/*
 
 # Versions shared by two or more workspace units live here, and the manifests reference them

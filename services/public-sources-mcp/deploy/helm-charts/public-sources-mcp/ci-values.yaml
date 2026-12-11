@@ -1,0 +1,15 @@
+# mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
+# Placeholders for the settings the overlay supplies, which the schema requires.
+mcpConfig:
+  server:
+    baseUrl: https://public-sources-mcp.example.com
+  auth:
+    client:
+      clientId: 00000000-0000-4000-8000-000000000000
+      redirectUris:
+        - https://hub.example.com/oauth/callback
+  unique:
+    companyId: company-ci
+    userId: user-ci
+  reports:
+    spaceId: space-ci
