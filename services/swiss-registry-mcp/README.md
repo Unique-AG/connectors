@@ -92,6 +92,10 @@ Each API has its own client, at most 5 connections, and refuses a body past 2 Mi
 to other callers. The legal
 forms are fetched on first use and kept until the process restarts.
 
+In the chart, an overlay sets `mcpConfig.app.publicBaseUrl` (`MCP_BASE_URL`), `mcpConfig.zitadel.baseUrl`
+and `clientId` (`ZITADEL_*`) and, if it wants, `mcpConfig.rateLimit`. The first two are mandatory: Helm
+fails without them. `ZITADEL_JWT_SIGNING_KEY` comes from a Secret through `extraEnvSecrets`.
+
 ## Run locally
 
 ```bash

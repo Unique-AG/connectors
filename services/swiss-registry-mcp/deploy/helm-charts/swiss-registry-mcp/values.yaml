@@ -13,7 +13,6 @@ env:
   # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
   FASTMCP_CHECK_FOR_UPDATES: "off"
   HOST: "0.0.0.0"
-  PORT: "8000"
   OTEL_EXPORTER_OTLP_ENDPOINT:
     if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
     value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
@@ -32,9 +31,26 @@ env:
   SHAB_RETRY_MAX_ATTEMPTS: "3"
   SHAB_RETRY_MAX_WAIT_SECONDS: "10"
 
-# Set in the overlay, the app refuses to start without them: MCP_BASE_URL (the public https origin),
-# ZITADEL_BASE_URL, ZITADEL_CLIENT_ID and ZITADEL_JWT_SIGNING_KEY (from a secret). Optional:
-# ZITADEL_CLIENT_SECRET and ZITADEL_ORG_ID. Sign-ins are kept in memory, so a restart signs users out.
+# Non-secret settings, mapped to environment variables. The overlay must set publicBaseUrl and
+# zitadel.baseUrl: Helm fails without them. Sign-ins are kept in memory, so a restart signs users out.
+mcpConfig:
+  app:
+    # MCP_BASE_URL, the public https origin. Must match routes.hostname.
+    publicBaseUrl: '{{ fail "mcpConfig.app.publicBaseUrl is mandatory. Override in your deployment values." }}'
+  zitadel:
+    # ZITADEL_BASE_URL, e.g. https://id.<tenant>.unique.app
+    baseUrl: '{{ fail "mcpConfig.zitadel.baseUrl is mandatory. Override in your deployment values." }}'
+    # ZITADEL_CLIENT_ID, the public client id of the Zitadel application. Not a secret.
+    clientId: ""
+    # ZITADEL_ORG_ID, optional. Restricts sign-in to one organisation.
+    orgId: ""
+  # Per signed-in user and per replica: N replicas allow N times toolCallsPerWindow.
+  rateLimit:
+    toolCallsPerWindow: 60 # MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW
+    windowSeconds: 60 # MCP_RATE_LIMIT_WINDOW_SECONDS
+
+# Secrets stay out of mcpConfig: set extraEnvSecrets (or envVars) with ZITADEL_JWT_SIGNING_KEY and,
+# if needed, ZITADEL_CLIENT_SECRET.
 envVars: []
 
 image:

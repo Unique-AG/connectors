@@ -2182,6 +2182,71 @@
           }
         }
       ]
+    },
+    "mcpConfig": {
+      "type": "object",
+      "description": "Non-secret settings, mapped to environment variables. publicBaseUrl and zitadel.baseUrl are mandatory. The secrets come from a Secret through extraEnvSecrets or envVars.",
+      "properties": {
+        "app": {
+          "type": "object",
+          "properties": {
+            "publicBaseUrl": {
+              "type": "string",
+              "minLength": 1,
+              "description": "MCP_BASE_URL: the public https origin, with no path, query or userinfo. Mandatory: the overlay sets it. Must match routes.hostname.",
+              "pattern": "^(https://([^/?#@\\s{]|\\{\\{[^}]*\\}\\})+/?|\\{\\{.*\\}\\})$"
+            }
+          },
+          "required": [
+            "publicBaseUrl"
+          ],
+          "additionalProperties": false
+        },
+        "zitadel": {
+          "type": "object",
+          "properties": {
+            "baseUrl": {
+              "type": "string",
+              "description": "ZITADEL_BASE_URL: the Zitadel issuer. Mandatory: the overlay sets it. Its host gets Cilium egress on port 443, so the URL is https without a port.",
+              "pattern": "^(https://[^/:]+(/.*)?|\\{\\{.*\\}\\})$"
+            },
+            "clientId": {
+              "type": "string",
+              "description": "ZITADEL_CLIENT_ID: the client id of the Zitadel application of this MCP. Not a secret."
+            },
+            "orgId": {
+              "type": "string",
+              "description": "ZITADEL_ORG_ID: optional, restricts sign-in to one organisation."
+            }
+          },
+          "required": [
+            "baseUrl"
+          ],
+          "additionalProperties": false
+        },
+        "rateLimit": {
+          "type": "object",
+          "description": "Tool calls per signed-in user, counted per replica: N replicas allow N times toolCallsPerWindow.",
+          "properties": {
+            "toolCallsPerWindow": {
+              "type": "integer",
+              "description": "MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW: tool calls one user may make in a window, on one replica.",
+              "minimum": 1
+            },
+            "windowSeconds": {
+              "type": "number",
+              "description": "MCP_RATE_LIMIT_WINDOW_SECONDS: the length of the window.",
+              "exclusiveMinimum": 0
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "app",
+        "zitadel"
+      ],
+      "additionalProperties": false
     }
   },
   "$defs": {
