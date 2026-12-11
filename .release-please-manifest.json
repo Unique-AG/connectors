@@ -1,7 +1,7 @@
 {
   "services/sharepoint-connector": "3.3.1",
   "services/teams-mcp": "0.5.4",
-  "services/confluence-connector": "3.2.0",
+  "services/confluence-connector": "3.3.0",
   "services/outlook-semantic-mcp": "6.0.1",
   "services/kb-mcp": "0.1.10",
   "services/backstop-mcp": "4.1.0",

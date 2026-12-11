@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.3.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.2.0...confluence-connector@3.3.0) (2026-12-11)
+
+
+### Features
+
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
 ## [3.2.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.1.0...confluence-connector@3.2.0) (2026-12-08)
 
 
