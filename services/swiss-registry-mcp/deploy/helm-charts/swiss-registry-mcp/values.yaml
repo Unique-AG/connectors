@@ -1,7 +1,5 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T10:07:08+00:00
-# swiss-registry-mcp chart defaults — portable app only.
-# Unique hostname / TLS / NP-on live in the monorepo Argo overlay (Gateway API routes).
-# Third parties: helm install + expose however they want (LB, Ingress controller, Mesh…).
+# swiss-registry-mcp chart defaults. The hostname, TLS and network policy come from the overlay.
 
 nameOverride: swiss-registry-mcp
 fullnameOverride: swiss-registry-mcp
@@ -34,14 +32,9 @@ env:
   SHAB_RETRY_MAX_ATTEMPTS: "3"
   SHAB_RETRY_MAX_WAIT_SECONDS: "10"
 
-# Set per deployment in the overlay. The app refuses to start without them.
-# - MCP_BASE_URL: the public https origin, matching routes.hostname
-# - ZITADEL_BASE_URL and ZITADEL_CLIENT_ID, and ZITADEL_JWT_SIGNING_KEY from a secret. Optional:
-#   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID, which restricts sign-in to one
-#   organisation (see packages/mcp-architecture/guides/auth.md).
-# - Sign-ins are kept in memory, so every user signs in again after each restart or on another
-#   replica. Add Postgres before running more than a demo.
-# - every secret in .env.example, from a secret through envVars
+# Set in the overlay, the app refuses to start without them: MCP_BASE_URL (the public https origin),
+# ZITADEL_BASE_URL, ZITADEL_CLIENT_ID and ZITADEL_JWT_SIGNING_KEY (from a secret). Optional:
+# ZITADEL_CLIENT_SECRET and ZITADEL_ORG_ID. Sign-ins are kept in memory, so a restart signs users out.
 envVars: []
 
 image:
@@ -113,23 +106,12 @@ internalServices:
       enabled: false
       name: otel-traces
       servicePort: 4318
-  # Who may call this service (used by base NetworkPolicy generators).
   dependents:
     ingressGateway:
       name: gateway
       namespace: system
 
-# Gateway API (HTTPRoute) via base chart — off until overlay sets hostname + paths.
-# Unique QA example overlay:
-#   routes:
-#     hostname: swiss-registry-mcp.mcp.qa.unique.app
-#     auth:
-#       jwt: false
-#     paths:
-#       default:
-#         enabled: true
-#       probe:
-#         enabled: true
+# Gateway API route, off until the overlay sets a hostname and paths.
 routes:
   hostname: ""
   auth:
@@ -139,8 +121,7 @@ hooks:
   migration:
     enabled: false
 
-# NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
-# Kong ingress allow is generated from internalServices.dependents.ingressGateway.
+# Off here, the overlay turns it on. The ingress rule comes from internalServices.dependents.
 networkPolicy:
   enabled: false
   flavor: cilium
