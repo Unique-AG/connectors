@@ -109,9 +109,10 @@ env:
 # UPSTREAM_API_KEY: in extraEnvSecrets or as secretKeyRef entries here. See the README.
 envVars: []
 
-# The reports are kept in this pod's memory, so a second replica would not know the job ids the
-# first one handed out.
+# Reports live in this pod's memory: one replica, and a rollout never runs two pods at once.
 replicaCount: 1
+strategy:
+  type: Recreate
 
 image:
   registry: ghcr.io

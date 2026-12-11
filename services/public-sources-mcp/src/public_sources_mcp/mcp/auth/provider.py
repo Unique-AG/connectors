@@ -43,14 +43,8 @@ _SIGNING_SALT = "public-sources-mcp-tokens"
 
 
 class StaticClientAuthProvider(OAuthProvider):
-    """An OAuth server with one client, registered by hand on both sides, and no user sign-in.
-
-    The caller is a company, not a person: every user of its MCP client shares one login. So
-    `authorize` approves at once, and only sends the code to a registered redirect URI. The code
-    is worth nothing without the client secret and the PKCE verifier at `/token`.
-
-    Tokens are signed JWTs whose subject is the client id, so they outlive a restart. Only the
-    short-lived authorization codes are kept in memory.
+    """An OAuth server for one hand-registered client with no user sign-in (see the README).
+    `authorize` approves at once; the code is useless without the client secret and PKCE.
     """
 
     def __init__(self, *, base_url: str, settings: ClientAuthSettings) -> None:
