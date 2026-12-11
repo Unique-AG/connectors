@@ -71,8 +71,8 @@ describe('OAuth Authorization Code Flow (E2E)', () => {
       const authResponse = await submitConsent(app, consentPage, 'approve');
 
       expect(authResponse.status).toBe(302);
+      expect(authResponse.headers.location).toMatch(/^https:\/\/idp\.example\/authorize\?/);
       expect(authResponse.headers.location).toContain('state=');
-      expect(authResponse.headers.location).toContain('code=mock-provider-code');
 
       // Step 2: Handle callback (simulating provider redirect back)
       const callbackResponse = await followProviderRedirect(

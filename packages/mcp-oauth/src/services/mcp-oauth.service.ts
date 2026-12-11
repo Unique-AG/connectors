@@ -17,8 +17,8 @@ import {
 } from '../mcp-oauth.module-definition';
 import { encodeProviderState } from '../utils/provider-state';
 import { ClientService } from './client.service';
-import { PassportUser } from './oauth-strategy.service';
 import { OpaqueTokenService } from './opaque-token.service';
+import { UpstreamUser } from './upstream-oauth.service';
 
 @Injectable()
 export class McpOAuthService {
@@ -64,7 +64,7 @@ export class McpOAuthService {
     sessionNonce,
     sessionHmac,
   }: {
-    user: PassportUser;
+    user: UpstreamUser;
     sessionId: string;
     sessionNonce: string;
     sessionHmac: string;

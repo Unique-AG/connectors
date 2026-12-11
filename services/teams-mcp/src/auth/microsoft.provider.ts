@@ -1,6 +1,9 @@
 import assert from 'node:assert';
-import { type OAuthProviderConfig } from '@unique-ag/mcp-oauth';
-import { Strategy as Microsoft } from 'passport-microsoft';
+import {
+  loadMicrosoftGraphProfile,
+  microsoftEntraIssuer,
+  type OAuthProviderConfig,
+} from '@unique-ag/mcp-oauth';
 
 /** Always requested — OAuth identity scopes, independent of any capability toggle. */
 export const IDENTITY_SCOPES = [
@@ -101,14 +104,9 @@ export function createMicrosoftOAuthProvider(toggles: {
 
   return {
     name: 'microsoft',
-    strategy: Microsoft,
-    strategyOptions: ({ serverUrl, clientId, clientSecret, callbackPath }) => ({
-      clientID: clientId,
-      clientSecret,
-      callbackURL: serverUrl + callbackPath,
-      scope: scopes,
-      tenant: signInTenantId,
-    }),
+    issuer: microsoftEntraIssuer(signInTenantId),
+    scopes,
+    loadProfile: (accessToken) => loadMicrosoftGraphProfile(accessToken),
     profileMapper: (profile) => ({
       id: profile.id,
       username: profile.userPrincipalName,

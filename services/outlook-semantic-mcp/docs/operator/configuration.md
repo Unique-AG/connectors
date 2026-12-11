@@ -174,7 +174,7 @@ When the proxy is enabled, traffic is routed as follows:
 
 | Target | Routing |
 |--------|---------|
-| Microsoft Graph, `login.microsoftonline.com`, Graph upload sessions, and passport Microsoft login | Always through the proxy |
+| Microsoft Graph, `login.microsoftonline.com` (sign-in discovery, code exchange and token refresh), and Graph upload sessions | Always through the proxy |
 | Unique API and blob-ingestion upload | Through the proxy only when `UNIQUE_SERVICE_AUTH_MODE` is `external`. Bypassed in `cluster_local` mode |
 | Unique content download (cluster-local attachment stream) | Never proxied |
 

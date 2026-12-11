@@ -56,8 +56,9 @@ describe('McpAuthJwtGuard', () => {
       metricService: vi.fn(),
       provider: {
         name: 'TestProvider',
-        strategy: vi.fn(),
-        strategyOptions: vi.fn(),
+        issuer: 'https://idp.example',
+        scopes: [],
+        loadProfile: vi.fn(),
         profileMapper: vi.fn(),
       },
     };

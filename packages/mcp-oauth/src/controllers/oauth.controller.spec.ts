@@ -1,7 +1,6 @@
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { type Mocked, TestBed } from '@suites/unit';
-import { type NextFunction, type Request, type Response } from 'express';
-import passport from 'passport';
+import { type Request, type Response } from 'express';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import type { IOAuthStore } from '../interfaces/io-auth-store.interface';
 import {
@@ -13,10 +12,9 @@ import { ClientService } from '../services/client.service';
 import { FlowBindingService } from '../services/flow-binding.service';
 import { McpOAuthService } from '../services/mcp-oauth.service';
 import { MetricService } from '../services/metric.service';
-import { type PassportUser, STRATEGY_NAME } from '../services/oauth-strategy.service';
+import { UpstreamOAuthService, type UpstreamUser } from '../services/upstream-oauth.service';
 import { OAuthController } from './oauth.controller';
 
-vi.mock('passport');
 vi.mock('node:crypto', async () => {
   const actual = await vi.importActual<typeof import('node:crypto')>('node:crypto');
   return {
@@ -40,10 +38,10 @@ describe('OAuthController', () => {
   let store: Mocked<IOAuthStore>;
   let metricService: MetricService;
   let flowBinding: Mocked<FlowBindingService>;
+  let upstream: Mocked<UpstreamOAuthService>;
   let mockOptions: McpOAuthModuleOptions;
   let mockRequest: Partial<Request>;
   let mockResponse: Partial<Response>;
-  let mockNext: NextFunction;
 
   beforeEach(async () => {
     mockOptions = {
@@ -78,7 +76,6 @@ describe('OAuthController', () => {
 
     mockRequest = {
       query: {},
-      user: undefined,
     };
 
     mockResponse = {
@@ -91,8 +88,6 @@ describe('OAuthController', () => {
       send: vi.fn().mockReturnThis(),
     };
 
-    mockNext = vi.fn();
-
     const { unit, unitRef } = await TestBed.solitary(OAuthController)
       .mock<McpOAuthModuleOptions>(MCP_OAUTH_MODULE_OPTIONS_RESOLVED_TOKEN)
       .impl(() => ({ ...mockOptions }))
@@ -104,6 +99,7 @@ describe('OAuthController', () => {
     store = unitRef.get(OAUTH_STORE_TOKEN);
     metricService = unitRef.get(MetricService);
     flowBinding = unitRef.get(FlowBindingService);
+    upstream = unitRef.get(UpstreamOAuthService);
   });
 
   describe('authorize', () => {
@@ -149,7 +145,6 @@ describe('OAuthController', () => {
       clientService.validateRedirectUri.mockResolvedValue(true);
       store.storeOAuthSession.mockResolvedValue(undefined);
       flowBinding.createBinding.mockReturnValue({ cookie: mockCookie, csrfToken: 'csrf-token' });
-      vi.spyOn(passport, 'authenticate').mockReturnValue(vi.fn());
     });
 
     describe('successful authorization', () => {
@@ -180,7 +175,7 @@ describe('OAuthController', () => {
       it('shows the consent page instead of redirecting to the provider', async () => {
         await callAuthorize();
 
-        expect(passport.authenticate).not.toHaveBeenCalled();
+        expect(upstream.authorizationUrl).not.toHaveBeenCalled();
         expect(mockResponse.redirect).not.toHaveBeenCalled();
         expect(mockResponse.status).toHaveBeenCalledWith(200);
         const html = vi.mocked(mockResponse.send as Mock).mock.calls[0]?.[0];
@@ -291,7 +286,6 @@ describe('OAuthController', () => {
         { session_id: 'session-123', csrf_token: 'csrf-token', decision },
         mockRequest as Request,
         mockResponse as Response,
-        mockNext,
       );
 
     beforeEach(() => {
@@ -306,16 +300,17 @@ describe('OAuthController', () => {
     });
 
     it('redirects to the provider with the approved state on approve', async () => {
-      const providerMiddleware = vi.fn();
-      vi.spyOn(passport, 'authenticate').mockReturnValue(providerMiddleware);
       authService.approveConsent.mockResolvedValue('signed-provider-state');
+      upstream.authorizationUrl.mockResolvedValue(
+        new URL('https://idp.example/authorize?state=signed-provider-state'),
+      );
 
       await callConsent('approve');
 
-      expect(passport.authenticate).toHaveBeenCalledWith(STRATEGY_NAME, {
-        state: 'signed-provider-state',
-      });
-      expect(providerMiddleware).toHaveBeenCalledWith(mockRequest, mockResponse, mockNext);
+      expect(upstream.authorizationUrl).toHaveBeenCalledWith('signed-provider-state');
+      expect(mockResponse.redirect).toHaveBeenCalledWith(
+        'https://idp.example/authorize?state=signed-provider-state',
+      );
     });
 
     it('redirects to the client with access_denied on deny', async () => {
@@ -366,7 +361,7 @@ describe('OAuthController', () => {
   });
 
   describe('callback', () => {
-    const mockUser: PassportUser = {
+    const mockUser: UpstreamUser = {
       profile: {
         id: 'user-123',
         username: 'testuser',
@@ -393,27 +388,18 @@ describe('OAuthController', () => {
         name: mockCookie.name,
         options: { path: '/' },
       });
-      vi.spyOn(passport, 'authenticate').mockImplementation((_strategy, _options, callback) => {
-        return (_req: Request, _res: Response, _next: NextFunction) => {
-          if (callback) {
-            // Simulate successful authentication
-            callback(null, mockUser, undefined);
-          }
-        };
-        // biome-ignore lint/suspicious/noExplicitAny: Mock implementation
-      }) as any;
+      Object.defineProperty(upstream, 'callbackUrl', {
+        value: 'https://auth.example.com/auth/callback',
+      });
+      mockRequest.originalUrl = `/auth/callback?code=provider-code&state=${mockState}`;
+      upstream.signIn.mockResolvedValue(mockUser);
     });
 
     describe('browser binding', () => {
       it('clears the flow cookie and redirects to the client', async () => {
         authService.processAuthenticationSuccess.mockResolvedValue({ redirectUrl: 'http://x/cb' });
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
         expect(mockResponse.clearCookie).toHaveBeenCalledWith(mockCookie.name, { path: '/' });
         expect(mockResponse.redirect).toHaveBeenCalledWith('http://x/cb');
@@ -422,14 +408,9 @@ describe('OAuthController', () => {
       it('rejects a callback without the flow cookie before contacting the provider', async () => {
         flowBinding.readBinding.mockReturnValue(undefined);
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
-        expect(passport.authenticate).not.toHaveBeenCalled();
+        expect(upstream.signIn).not.toHaveBeenCalled();
         expect(authService.processAuthenticationSuccess).not.toHaveBeenCalled();
         expect(mockResponse.redirect).not.toHaveBeenCalled();
         expect(mockResponse.status).toHaveBeenCalledWith(401);
@@ -444,10 +425,9 @@ describe('OAuthController', () => {
           'not-base64-json',
           mockRequest as Request,
           mockResponse as Response,
-          mockNext,
         );
 
-        expect(passport.authenticate).not.toHaveBeenCalled();
+        expect(upstream.signIn).not.toHaveBeenCalled();
         expect(mockResponse.status).toHaveBeenCalledWith(401);
       });
     });
@@ -457,12 +437,7 @@ describe('OAuthController', () => {
         const redirectUrl = 'http://localhost:3000/callback?code=auth-code&state=client-state';
         authService.processAuthenticationSuccess.mockResolvedValue({ redirectUrl });
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
         expect(authService.processAuthenticationSuccess).toHaveBeenCalledWith({
           user: mockUser,
@@ -473,86 +448,84 @@ describe('OAuthController', () => {
         expect(mockResponse.redirect).toHaveBeenCalledWith(redirectUrl);
       });
 
-      it('sets user on request object', async () => {
+      it('redeems the code at the registered callback URL with the query the provider sent', async () => {
         authService.processAuthenticationSuccess.mockResolvedValue({
           redirectUrl: 'http://localhost:3000/callback?code=auth-code',
         });
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
-        expect(mockRequest.user).toEqual(mockUser);
+        expect(upstream.signIn).toHaveBeenCalledWith(
+          new URL(`https://auth.example.com/auth/callback?code=provider-code&state=${mockState}`),
+          mockState,
+        );
       });
     });
 
     describe('authentication failures', () => {
-      it('handles authentication error from strategy', async () => {
-        const authError = new Error('OAuth provider error');
-        vi.spyOn(passport, 'authenticate').mockImplementation((_strategy, _options, callback) => {
-          return (_req: Request, _res: Response, _next: NextFunction) => {
-            if (callback) {
-              callback(authError, null, undefined);
-            }
-          };
-          // biome-ignore lint/suspicious/noExplicitAny: Mock implementation
-        }) as any;
-
+      it('redirects to the client when the sign-in fails', async () => {
+        const signInError = new UnauthorizedException('The user denied access');
+        upstream.signIn.mockRejectedValue(signInError);
         authService.processAuthenticationError.mockResolvedValue({
-          redirectUrl: 'http://localhost:3000/callback?error=server_error',
-          errorMessage: 'OAuth provider error',
+          redirectUrl: 'http://localhost:3000/callback?error=access_denied',
+          errorMessage: 'The user denied access',
         });
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
+        expect(authService.processAuthenticationSuccess).not.toHaveBeenCalled();
         expect(authService.processAuthenticationError).toHaveBeenCalledWith({
-          error: expect.any(UnauthorizedException),
+          error: signInError,
           state: mockState,
         });
         expect(mockResponse.redirect).toHaveBeenCalledWith(
-          'http://localhost:3000/callback?error=server_error',
+          'http://localhost:3000/callback?error=access_denied',
         );
       });
 
-      it('handles missing user from strategy', async () => {
-        vi.spyOn(passport, 'authenticate').mockImplementation((_strategy, _options, callback) => {
-          return (_req: Request, _res: Response, _next: NextFunction) => {
-            if (callback) {
-              callback(null, null, { message: 'User denied access' });
-            }
-          };
-          // biome-ignore lint/suspicious/noExplicitAny: Mock implementation
-        }) as any;
-
+      it('keeps the provider text of a failed sign-in out of the logs', async () => {
+        const providerText =
+          "AADSTS50020: User account from Contoso Ltd does not exist in tenant 'Fabrikam'";
+        upstream.signIn.mockRejectedValue(new UnauthorizedException(providerText));
         authService.processAuthenticationError.mockResolvedValue({
           redirectUrl: 'http://localhost:3000/callback?error=access_denied',
-          errorMessage: 'User denied access',
+          errorMessage: providerText,
         });
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
+        // biome-ignore lint/suspicious/noExplicitAny: Read the mocked logger the controller logs to
+        const logger = (controller as any).logger as Record<string, Mock>;
+        const logged = JSON.stringify(Object.values(logger).map((method) => method.mock.calls));
+        expect(logged).not.toContain('Contoso');
+        expect(logged).not.toContain('Fabrikam');
+      });
+
+      it('logs a failure after the provider signed the user in', async () => {
+        authService.processAuthenticationSuccess.mockRejectedValue(
+          new UnauthorizedException('Invalid state.'),
+        );
+        authService.processAuthenticationError.mockResolvedValue({
+          redirectUrl: 'http://localhost:3000/callback?error=access_denied',
+          errorMessage: 'Invalid state.',
+        });
+
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
+
+        // biome-ignore lint/suspicious/noExplicitAny: Read the mocked logger the controller logs to
+        const logger = (controller as any).logger as Record<string, Mock>;
+        expect(logger.error).toHaveBeenCalledWith(
+          expect.objectContaining({ msg: 'Failed to authenticate user' }),
+        );
         expect(mockResponse.redirect).toHaveBeenCalledWith(
           'http://localhost:3000/callback?error=access_denied',
         );
       });
 
       it('handles missing state parameter', async () => {
-        await controller.callback('', mockRequest as Request, mockResponse as Response, mockNext);
+        await controller.callback('', mockRequest as Request, mockResponse as Response);
 
-        expect(passport.authenticate).not.toHaveBeenCalled();
+        expect(upstream.signIn).not.toHaveBeenCalled();
         expect(mockResponse.status).toHaveBeenCalledWith(401);
         expect(mockResponse.json).toHaveBeenCalledWith({
           error: 'Authentication failed',
@@ -563,26 +536,14 @@ describe('OAuthController', () => {
 
     describe('error recovery', () => {
       it('falls back to JSON response when redirect URL is not available', async () => {
-        vi.spyOn(passport, 'authenticate').mockImplementation((_strategy, _options, callback) => {
-          return (_req: Request, _res: Response, _next: NextFunction) => {
-            if (callback) {
-              callback(new Error('Critical error'), null, undefined);
-            }
-          };
-          // biome-ignore lint/suspicious/noExplicitAny: Mock implementation
-        }) as any;
+        upstream.signIn.mockRejectedValue(new Error('Critical error'));
 
         authService.processAuthenticationError.mockResolvedValue({
           redirectUrl: null,
           errorMessage: 'Critical error occurred',
         });
 
-        await controller.callback(
-          mockState,
-          mockRequest as Request,
-          mockResponse as Response,
-          mockNext,
-        );
+        await controller.callback(mockState, mockRequest as Request, mockResponse as Response);
 
         expect(mockResponse.status).toHaveBeenCalledWith(401);
         expect(mockResponse.json).toHaveBeenCalledWith({

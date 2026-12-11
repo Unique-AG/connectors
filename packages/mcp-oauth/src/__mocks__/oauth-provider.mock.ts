@@ -1,21 +1,21 @@
 import type { OAuthProviderConfig } from '../interfaces/oauth-provider.interface';
-import { MockPassportStrategy } from './mock-passport-strategy';
+import { createFakeIdentityProvider, FAKE_ISSUER } from './fake-identity-provider';
+
+export const mockProviderProfile = {
+  id: 'user-123',
+  username: 'testuser',
+  displayName: 'Test User',
+  emails: [{ value: 'test@example.com' }],
+};
 
 export const createMockOAuthProvider = (
   overrides: Partial<OAuthProviderConfig> = {},
 ): OAuthProviderConfig => ({
   name: 'test-provider',
-  strategy: MockPassportStrategy,
-  strategyOptions: (config) => ({
-    name: 'oauth-provider',
-    user: {
-      id: 'user-123',
-      username: 'testuser',
-      displayName: 'Test User',
-      emails: [{ value: 'test@example.com' }],
-    },
-    ...overrides.strategyOptions?.(config),
-  }),
+  issuer: FAKE_ISSUER,
+  scopes: ['openid', 'offline_access'],
+  fetch: createFakeIdentityProvider().fetch,
+  loadProfile: async () => mockProviderProfile,
   profileMapper: (profile) => ({
     id: profile.id,
     username: profile.username,
@@ -25,16 +25,4 @@ export const createMockOAuthProvider = (
     raw: profile,
   }),
   ...overrides,
-});
-
-export const createFailingOAuthProvider = (): OAuthProviderConfig => ({
-  name: 'failing-provider',
-  strategy: MockPassportStrategy,
-  strategyOptions: (_config) => ({
-    name: 'oauth-provider',
-    failureMessage: 'User denied access',
-  }),
-  profileMapper: (_profile) => {
-    throw new Error('Profile mapping failed');
-  },
 });
