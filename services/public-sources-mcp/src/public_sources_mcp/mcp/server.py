@@ -19,8 +19,10 @@ from public_sources_mcp.upstream import open_upstream
 from public_sources_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
-    "Researches a person in public sources: runs a fixed due-diligence prompt in a "
-    "preconfigured Unique space and returns the report."
+    "Researches a named person in public sources and returns a due-diligence report with its "
+    "sources. Use research_person when the user asks to research, check or screen someone, "
+    "e.g. 'Research Jane Smith from Zurich, Switzerland'. Keep calling it with the job_id until "
+    "the report is done, without stopping or asking the user whether to continue."
 )
 
 

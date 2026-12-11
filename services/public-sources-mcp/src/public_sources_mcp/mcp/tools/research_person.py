@@ -29,11 +29,17 @@ type _NamePart = Annotated[
 @trace_arguments("job_id")
 async def research_person(
     *,
-    first_name: Annotated[_NamePart, Field(description="The person's first name.")],
-    last_name: Annotated[_NamePart, Field(description="The person's last name.")],
+    first_name: Annotated[
+        _NamePart,
+        Field(description="The person's first name, with any middle names, e.g. `Jane`."),
+    ],
+    last_name: Annotated[_NamePart, Field(description="The person's last name, e.g. `Smith`.")],
     location: Annotated[
         _NamePart,
-        Field(description="Where the person lives or works: a city, a region or a country."),
+        Field(
+            description="Where the person lives or works, as the user gave it: a city, a region "
+            "or a country, e.g. `Zurich, Switzerland`."
+        ),
     ],
     job_id: Annotated[
         str | None,
@@ -49,10 +55,16 @@ async def research_person(
     roles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public
     profiles, each finding with its source.
 
-    A report takes several minutes. The first call starts it and returns a job_id with status
-    `running`. Call again with that job_id and the same first_name, last_name and location until
-    status is `done`. If the result says `restarted`, the earlier job was lost and a new one
-    started under the new job_id.
+    Use it whenever the user asks to research, check, screen or vet a named person, e.g.
+    "Research Jane Smith from Zurich, Switzerland". Split the name into first_name and last_name
+    and pass the place as location.
+
+    A report takes several minutes, and each call waits up to about 20 seconds for it. While
+    status is `running`, call again straight away with the job_id and the same first_name,
+    last_name and location, and keep calling until status is `done`; then show the report. Never
+    stop polling early and never ask the user whether to keep going: the user wants the finished
+    report, so only answer them once you have it or the tool returns an error. If the result says
+    `restarted`, the earlier job was lost and a new one started under the new job_id.
     """
     subject = contexts.Subject(first_name=first_name, last_name=last_name, location=location)
     # `from None`: the space or the caller caused these, so they are logged as warnings. The
