@@ -231,22 +231,22 @@ async def test_waits_for_the_last_answer_segment_and_any_segment_after_it(
         pytest.param(
             [
                 {"segmentKind": "PREFACE", "text": "Scheduled", "segmentIndex": -1},
-                {"segmentKind": "PROCESS", "text": "Report", "completedAt": DONE},
+                {"segmentKind": "ANSWER", "text": "Report", "completedAt": DONE},
             ],
             "Report",
             id="a segment written ahead of the answer",
         ),
         pytest.param(
             [
-                {"segmentKind": "PROCESS", "text": "Searching", "stoppedStreamingAt": DONE},
                 {"segmentKind": "ELICITATION", "text": "Approved", "completedAt": DONE},
+                {"segmentKind": "ANSWER", "text": "Report", "completedAt": DONE},
             ],
-            "Approved",
-            id="an elicitation and no answer",
+            "Report",
+            id="an approval before the answer",
         ),
     ],
 )
-async def test_settles_a_turn_split_into_segments_as_the_chat_does(
+async def test_settles_a_turn_split_into_segments_on_its_last_answer(
     client: McpClient, space: FakeSpace, *, segments: list[dict[str, object]], text: str
 ) -> None:
     space.segments = segments
@@ -256,6 +256,36 @@ async def test_settles_a_turn_split_into_segments_as_the_chat_does(
     assert result.status == "done"
     assert result.report is not None
     assert result.report.text == text
+
+
+@pytest.mark.parametrize(
+    "unanswered",
+    [
+        pytest.param(
+            [
+                {"segmentKind": "PROCESS", "text": "Searching", "stoppedStreamingAt": DONE},
+                {"segmentKind": "ELICITATION", "text": "Approved", "completedAt": DONE},
+            ],
+            id="an approval",
+        ),
+        pytest.param(
+            [{"segmentKind": "PROCESS", "text": "Searched", "completedAt": DONE}],
+            id="a finished search step",
+        ),
+    ],
+)
+async def test_waits_for_an_answer_segment_however_the_turn_stands(
+    client: McpClient, space: FakeSpace, unanswered: list[dict[str, object]]
+) -> None:
+    space.segments = unanswered
+
+    running = status(await client.call_tool(TOOL, PERSON))
+    space.segments = [*unanswered, {"segmentKind": "ANSWER", "text": "Report", "completedAt": DONE}]
+    done = status(await client.call_tool(TOOL, {**PERSON, "job_id": running.job_id}))
+
+    assert running.status == "running"
+    assert done.report is not None
+    assert done.report.text == "Report"
 
 
 async def test_keeps_polling_through_a_few_failed_polls(
