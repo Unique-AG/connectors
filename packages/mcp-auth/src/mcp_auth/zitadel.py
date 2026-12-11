@@ -10,9 +10,14 @@ from fastmcp.server.auth.oidc_proxy import OIDCConfiguration
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.auth.providers.jwt import JWTVerifier
 from key_value.aio.protocols import AsyncKeyValue
+from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
+
+# 10,000 registrations take ~13.4 MiB encrypted, keeping a 256 Mi pod well under its memory limit.
+DEFAULT_MAX_STORE_ENTRIES = 10_000
+DEFAULT_CLIENT_REGISTRATION_TTL_SECONDS = 7 * 24 * 60 * 60
 
 # Always asked for and required: the org check and the tenant claim read `resourceowner`.
 _IDENTITY_SCOPES = (
@@ -70,20 +75,27 @@ def create_zitadel_oidc_proxy(
     *,
     zitadel: ZitadelSettings,
     base_url: str,
-    client_storage: AsyncKeyValue,
+    client_storage: AsyncKeyValue | None = None,
     encryption_salt: str | None,
     require_authorization_consent: bool | Literal["remember"] = True,
     scopes: Sequence[str] | None = None,
     extra_scopes: Sequence[str] = (),
+    max_store_entries: int = DEFAULT_MAX_STORE_ENTRIES,
+    client_registration_ttl_seconds: int | None = DEFAULT_CLIENT_REGISTRATION_TTL_SECONDS,
 ) -> OIDCProxy:
     """Signs users in with Zitadel from `ZitadelSettings`. The scopes, `encryption_salt` and consent
     are described in packages/mcp-architecture/guides/auth.md."""
     secret = _client_secret(zitadel)
-    store = client_storage
+    storage = (
+        MemoryStore(max_entries_per_collection=max_store_entries)
+        if client_storage is None
+        else client_storage
+    )
+    store = storage
     assert encryption_salt != "", "encryption_salt is empty; pass None to leave the store as is"
     if encryption_salt is not None:
         store = FernetEncryptionWrapper(
-            key_value=client_storage,
+            key_value=storage,
             source_material=zitadel.jwt_signing_key.get_secret_value(),
             salt=encryption_salt,
             raise_on_decryption_error=False,
@@ -103,6 +115,7 @@ def create_zitadel_oidc_proxy(
         valid_scopes=registrable,
         extra_authorize_params={"scope": " ".join([*registrable, *org_scope])},
         require_authorization_consent=require_authorization_consent,
+        client_registration_ttl_seconds=client_registration_ttl_seconds,
     )
 
 
@@ -139,4 +152,9 @@ def _id_token_verifier(zitadel: ZitadelSettings) -> IdTokenVerifier:
     )
 
 
-__all__ = ["IdTokenVerifier", "create_zitadel_oidc_proxy"]
+__all__ = [
+    "DEFAULT_CLIENT_REGISTRATION_TTL_SECONDS",
+    "DEFAULT_MAX_STORE_ENTRIES",
+    "IdTokenVerifier",
+    "create_zitadel_oidc_proxy",
+]

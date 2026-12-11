@@ -9,6 +9,7 @@ from functools import partial
 {% endif %}
 {% if options.zitadel and not postgres %}
 from key_value.aio.stores.memory import MemoryStore
+from mcp_auth.zitadel import DEFAULT_MAX_STORE_ENTRIES
 {% endif %}
 from mcp_configs import {{ ["LoggingSettings", options.auth and "RateLimitSettings", "ServerSettings", options.zitadel and "ZitadelSettings", (options.opens_upstream or options.zitadel) and "from_environment"] | select | join(", ") }}
 from mcp_observability import configure_observability
@@ -59,7 +60,11 @@ def main() -> None:
 {% else %}
     # In memory, so every user signs in again after each restart. Fine for a demo; for a
     # deployment, add Postgres and keep the sign-ins there, as `--persistence postgres` does.
-    auth = create_auth(zitadel=zitadel, server=server_settings, store=MemoryStore())
+    auth = create_auth(
+        zitadel=zitadel,
+        server=server_settings,
+        store=MemoryStore(max_entries_per_collection=DEFAULT_MAX_STORE_ENTRIES),
+    )
 {% endif %}
     # Without sign-in there is no user to count tool calls under.
     rate_limit = RateLimitSettings() if auth is not None else None

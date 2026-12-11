@@ -1,3 +1,4 @@
+import asyncio
 import re
 from collections.abc import AsyncGenerator
 from collections.abc import Sequence
@@ -380,3 +381,37 @@ async def test_without_an_org_id_a_token_needs_no_org_claim() -> None:
     verifier = _verifier(None)
 
     assert await verifier.verify_token("none") is not None
+
+
+async def test_the_default_store_bounds_registered_clients_to_max_store_entries() -> None:
+    limit = 3
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(),
+        base_url=BASE_URL,
+        encryption_salt=None,
+        max_store_entries=limit,
+    )
+
+    async with _served(auth) as client:
+        for _ in range(limit + 2):
+            await _client_id(client, auth)
+
+    store = auth._client_storage
+    assert isinstance(store, MemoryStore)
+    stored = sum([len(await store.keys(collection)) for collection in await store.collections()])
+    assert stored == limit
+
+
+async def test_a_registered_client_past_its_ttl_is_gone() -> None:
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(),
+        base_url=BASE_URL,
+        encryption_salt=None,
+        client_registration_ttl_seconds=1,
+    )
+
+    async with _served(auth) as client:
+        client_id = await _client_id(client, auth)
+        assert await auth.get_client(client_id) is not None
+        await asyncio.sleep(1.1)
+        assert await auth.get_client(client_id) is None
