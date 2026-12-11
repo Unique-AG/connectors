@@ -8,9 +8,9 @@ import {
   OAuthClient,
   OAuthSession,
   OAuthUserProfile,
-  PassportUser,
   RefreshTokenMetadata,
   RevokedTokens,
+  UpstreamUser,
 } from '@unique-ag/mcp-oauth';
 import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Logger } from '@nestjs/common';
@@ -172,7 +172,7 @@ export class McpOAuthStore implements IOAuthStore {
     }
   }
 
-  public async upsertUserProfile(user: PassportUser): Promise<string> {
+  public async upsertUserProfile(user: UpstreamUser): Promise<string> {
     const { profile, accessToken, refreshToken, provider } = user;
 
     const encryptedAccessToken = this.encryptionService.encryptToString(accessToken);

@@ -48,14 +48,17 @@ export function submitConsent(
   return cookie ? submission.set('Cookie', cookie) : submission;
 }
 
-/** Follows the provider redirect back to the callback, as the browser would after sign-in. */
+/**
+ * Signs in at the provider the consent redirect points to and comes back to the callback with a
+ * code and the state, as the browser would.
+ */
 export function followProviderRedirect(app: INestApplication, location: string, cookie?: string) {
-  const providerRedirect = new URL(location);
+  const authorizationRequest = new URL(location);
   const callback = request(app.getHttpServer())
     .get(OAUTH_ENDPOINTS.callback)
     .query({
-      state: providerRedirect.searchParams.get('state'),
-      code: providerRedirect.searchParams.get('code'),
+      code: 'mock-provider-code',
+      state: authorizationRequest.searchParams.get('state'),
     });
   return cookie ? callback.set('Cookie', cookie) : callback;
 }

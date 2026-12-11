@@ -4,9 +4,9 @@ import { createMockOAuthProvider } from './oauth-provider.mock';
 import { MockOAuthStore } from './oauth-store.mock';
 
 export { MockEncryptionService } from './encryption.mock';
+export * from './fake-identity-provider';
 export { MockMetricService } from './metric.mock';
-export { MockPassportStrategy } from './mock-passport-strategy';
-export { createFailingOAuthProvider, createMockOAuthProvider } from './oauth-provider.mock';
+export { createMockOAuthProvider, mockProviderProfile } from './oauth-provider.mock';
 export { MockOAuthStore } from './oauth-store.mock';
 export * from './test-helpers';
 

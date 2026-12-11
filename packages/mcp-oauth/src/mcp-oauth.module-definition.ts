@@ -1,31 +1,36 @@
 import { ConfigurableModuleBuilder } from '@nestjs/common';
+import type { CustomFetch } from 'openid-client';
 import * as z from 'zod';
 import { oauthUserProfileSchema } from './interfaces/oauth-provider.interface';
+
+/** A fetch the module sends its requests to the provider with, e.g. one that goes through a proxy. */
+export type UpstreamFetch = CustomFetch;
 
 export const mcpOAuthModuleOptionsSchema = z.object({
   provider: z.object({
     name: z.string(),
     displayName: z.string().optional(),
-    strategy: z.any().describe('The passport strategy to use for authentication.'),
-    strategyOptions: z
-      .function({
-        input: [
-          z.object({
-            serverUrl: z.string(),
-            clientId: z.string(),
-            clientSecret: z.string(),
-            callbackPath: z.string().optional(),
-          }),
-        ],
-        output: z.any(),
-      })
-      .describe('A factory function that returns the strategy options.'),
+    issuer: z
+      .url({ protocol: /^https$/ })
+      .describe(
+        'OpenID Connect issuer the module discovers the authorization and token endpoints from, e.g. https://login.microsoftonline.com/common/v2.0.',
+      ),
+    scopes: z.array(z.string()).describe('The scopes the module requests at sign-in.'),
+    fetch: z
+      .custom<UpstreamFetch>((value) => typeof value === 'function')
+      .optional()
+      .describe(
+        'Sends the discovery and token requests to the provider. Pass one to route them through a proxy. Defaults to the global fetch.',
+      ),
+    loadProfile: z
+      .custom<(accessToken: string) => Promise<unknown>>((value) => typeof value === 'function')
+      .describe("Loads the signed-in user's profile from the provider with their access token."),
     profileMapper: z
       .function({
         input: [z.any()],
         output: oauthUserProfileSchema,
       })
-      .describe('A function that maps the profile from the strategy to the user profile.'),
+      .describe('Maps the profile loadProfile returned to the user profile.'),
     authorizeSignIn: z
       .function({
         input: [z.object({ accessToken: z.string(), profile: z.unknown() })],
