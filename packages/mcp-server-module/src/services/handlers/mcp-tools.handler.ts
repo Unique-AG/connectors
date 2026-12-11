@@ -54,8 +54,8 @@ export class McpToolsHandler extends McpHandlerBase {
         );
       }
       return {
-        structuredContent: result,
-        content: this.buildDefaultContentBlock(result),
+        structuredContent: validation.data,
+        content: this.buildDefaultContentBlock(validation.data),
       };
     }
 

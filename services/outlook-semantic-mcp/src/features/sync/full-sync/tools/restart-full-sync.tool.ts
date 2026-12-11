@@ -25,6 +25,7 @@ const InputSchema = z.object({});
 const OutputSchema = z.object({
   success: z.boolean(),
   message: z.string(),
+  status: z.string().optional(),
   version: z.string().optional(),
 });
 
