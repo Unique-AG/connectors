@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.5](https://github.com/Unique-AG/connectors/compare/teams-mcp@0.5.4...teams-mcp@0.5.5) (2026-12-11)
+
+
+### Features
+
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **services,scripts,ci:** test the Confluence docs on pull requests ([#2179](https://github.com/Unique-AG/connectors/issues/2179)) ([70a8a3c](https://github.com/Unique-AG/connectors/commit/70a8a3cf6082974e6c15456443910e317ca0db3d))
+
 ## [0.5.4](https://github.com/Unique-AG/connectors/compare/teams-mcp@0.5.3...teams-mcp@0.5.4) (2026-12-08)
 
 
