@@ -90,7 +90,7 @@ Open terms questions, such as passing on the portal operator's quality remarks, 
 | `MCP_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding window length in seconds for per-user rate limiting when auth is enabled |
 | `DATABASE_URL` | | The Postgres the sign-ins are kept in, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Read in every mode, but only Zitadel sign-in connects |
 | `PG_DATABASE_SSL_MODE` | | `disable` to `verify-full`. The chart sets `verify` |
-| `DB_SSL_ROOT_CERT` | | The CA that verifies the server. The chart mounts the CA secret `swiss-registry-mcp-pg-cluster-ca` (CloudNativePG cluster `swiss-registry-mcp-pg-cluster`) at `/etc/postgresql-ca/ca.crt`. Another cluster needs an overlay that sets `volumes` and `volumeMounts` for its own CA secret. Without the file, the system trust store verifies |
+| `DB_SSL_ROOT_CERT` | | The CA that verifies the server. The chart mounts the CA secret `swiss-registry-mcp-pg-cluster-ca` (CloudNativePG cluster `swiss-registry-mcp-pg-cluster`) at `/etc/postgresql-ca/ca.crt`. Another cluster needs an overlay that sets `volumes` and `volumeMounts` for its own CA secret. Without the file, `verify-ca`, `verify` and `verify-full` check the server against the system trust store, and `require` encrypts without authenticating it |
 
 Each API has its own client, at most 5 connections, and refuses a body past 2 MiB.
 `get_company_structure` reads at most 2 branch details at once, so one call leaves connections
