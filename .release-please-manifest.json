@@ -3,7 +3,7 @@
   "services/teams-mcp": "0.5.4",
   "services/confluence-connector": "3.2.0",
   "services/outlook-semantic-mcp": "6.0.1",
-  "services/kb-mcp": "0.1.10",
+  "services/kb-mcp": "0.1.11",
   "services/backstop-mcp": "4.1.0",
   "services/office-365-mcp": "0.5.2",
   "services/world-check-mcp": "0.1.2",
