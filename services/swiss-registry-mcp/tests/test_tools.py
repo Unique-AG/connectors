@@ -380,9 +380,9 @@ async def test_a_branch_zefix_fails_to_give_keeps_the_page_without_its_address(
         "Zefix gave no detail for a branch",
         None,
     )
-    assert (getattr(branch_failure, "ehraid", None), getattr(branch_failure, "error", None)) == (
-        101,
-        "UpstreamError",
+    assert getattr(branch_failure, "ehraid", None) == 101
+    assert str(getattr(branch_failure, "reason", "")).startswith(
+        "500 Internal Server Error for GET"
     )
     assert getattr(summary, "failed", None) == 1
 

@@ -11,7 +11,7 @@ The Zefix tools are ported from
 
 | Tool | What it returns |
 |---|---|
-| `search_companies` | One page of companies by name, UID or CH-ID, legal form and canton, with `has_more` and, on the last page, `total` |
+| `search_companies` | One page of companies by name, UID or CH-ID, legal form and canton, with `has_more`, and `total` once no more match (null when Zefix's 500-row limit ends paging with matches left) |
 | `get_company_by_uid` | A company's entry: status, seat, address, legal form, purpose, auditors, takeovers, earlier names, head office and branches |
 | `get_company_by_chid` | The same, by CH-ID |
 | `get_company_structure` | The head office and one page of branches with their addresses, from the UID of either |

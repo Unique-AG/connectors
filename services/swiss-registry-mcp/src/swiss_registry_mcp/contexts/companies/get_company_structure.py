@@ -61,10 +61,11 @@ async def _details(upstream: Upstream, branches: list[FirmRef]) -> list[Firm | N
             try:
                 results[index] = await upstream.zefix.get_firm(ehraid)
             except UpstreamError as error:
-                # Without the trace: a chained ValidationError quotes the body, names included.
+                # The message has the status or the field paths, never the body. The trace would
+                # include the chained ValidationError, which quotes the body, names included.
                 _LOGGER.warning(
                     "Zefix gave no detail for a branch",
-                    extra={"ehraid": ehraid, "error": type(error).__name__},
+                    extra={"ehraid": ehraid, "reason": str(error)},
                 )
                 return
             completed[index] = True
