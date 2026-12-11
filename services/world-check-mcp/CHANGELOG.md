@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.1.3](https://github.com/Unique-AG/connectors/compare/world-check-mcp@0.1.2...world-check-mcp@0.1.3) (2026-12-11)
+
+
+### Features
+
+* **main:** add LOG_FORMAT=pretty for readable, coloured local console logs (UN-30885) ([#2165](https://github.com/Unique-AG/connectors/issues/2165)) ([f8fe5f3](https://github.com/Unique-AG/connectors/commit/f8fe5f3451c53285ec33994b66ebf1e538798672))
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **ci,deps,packages:** fix the deps nightly and close open scan findings (UN-31353) ([#2185](https://github.com/Unique-AG/connectors/issues/2185)) ([918fa28](https://github.com/Unique-AG/connectors/commit/918fa283e32151b07c9f8aeb7dd9c93d301188c5))
+* **main:** hold payload loggers at WARNING in mcp_observability, child loggers included (UN-30889) ([#2138](https://github.com/Unique-AG/connectors/issues/2138)) ([682812f](https://github.com/Unique-AG/connectors/commit/682812f999bd999c9f9efa9cdd10462d70cea7bd))
+* **packages,deps:** read OpenAPI specs whose YAML keys are numbers (UN-31311) ([#2172](https://github.com/Unique-AG/connectors/issues/2172)) ([35ee014](https://github.com/Unique-AG/connectors/commit/35ee014c51a412bd7ee19e6003f09cf0dae6abab))
+* **world-check-mcp:** pseudonymise case ids in spans and logs (UN-30170) ([#2030](https://github.com/Unique-AG/connectors/issues/2030)) ([7ab99ea](https://github.com/Unique-AG/connectors/commit/7ab99eac2bd7d8e1aed6274edb42f9efd43a8982))
+
 ## [0.1.2](https://github.com/Unique-AG/connectors/compare/world-check-mcp@0.1.1...world-check-mcp@0.1.2) (2026-12-08)
 
 
