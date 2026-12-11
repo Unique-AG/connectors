@@ -10,6 +10,7 @@ packages:
   - "!services/kyckr-mcp"
   - "!services/edgar-mcp"
   - "!services/swiss-registry-mcp"
+  - "!services/public-sources-mcp"
   - packages/*
 
 # Versions shared by two or more workspace units live here, and the manifests reference them

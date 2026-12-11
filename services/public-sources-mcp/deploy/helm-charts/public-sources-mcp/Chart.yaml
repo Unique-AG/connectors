@@ -1,0 +1,11 @@
+# mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
+apiVersion: v2
+name: public-sources-mcp
+description: "Researches a person in public sources: runs a fixed due-diligence prompt in a preconfigured Unique space and returns the report."
+type: application
+version: 0.0.0
+appVersion: 0.0.0
+dependencies:
+  - name: base
+    repository: oci://ghcr.io/unique-ag/helm
+    version: 0.1.0-3aa55e
