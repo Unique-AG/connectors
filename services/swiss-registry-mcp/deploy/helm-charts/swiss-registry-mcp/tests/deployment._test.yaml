@@ -91,8 +91,8 @@ tests:
       networkPolicy:
         enabled: true
     documentSelector:
-      path: kind
-      value: CiliumNetworkPolicy
+      path: spec.endpointSelector.matchLabels["app.kubernetes.io/component"]
+      value: server
     asserts:
       - contains:
           path: spec.egress
@@ -112,4 +112,77 @@ tests:
             toPorts:
               - ports:
                   - port: "443"
+                    protocol: TCP
+
+  - it: connects the pod to Postgres from the overlay's secret, verified against the mounted CA
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: swiss-registry-mcp-ci-dummy
+                key: database-url
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: { name: PG_DATABASE_SSL_MODE, value: verify }
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: pg-cluster-ca, mountPath: /etc/postgresql-ca, readOnly: true }
+
+  - it: points the app at the CloudNativePG CA
+    documentSelector:
+      path: metadata.name
+      value: swiss-registry-mcp-env
+    asserts:
+      - equal:
+          path: data.DB_SSL_ROOT_CERT
+          value: /etc/postgresql-ca/ca.crt
+
+  - it: runs the migrations in a hook with the same database and CA
+    documentSelector:
+      path: kind
+      value: Job
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/hook"]
+          value: pre-install,pre-upgrade
+      - contains:
+          path: spec.template.spec.containers[0].command
+          content: "alembic upgrade head\n"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: DATABASE_URL
+            valueFrom:
+              secretKeyRef:
+                name: swiss-registry-mcp-ci-dummy
+                key: database-url
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: { name: pg-cluster-ca, mountPath: /etc/postgresql-ca, readOnly: true }
+
+  - it: allows Postgres egress when the connection names a host
+    set:
+      networkPolicy:
+        enabled: true
+      postgresql:
+        connection:
+          host: pg.example.com
+    documentSelector:
+      path: spec.endpointSelector.matchLabels["app.kubernetes.io/component"]
+      value: server
+    asserts:
+      - contains:
+          path: spec.egress
+          content:
+            toFQDNs:
+              - matchName: pg.example.com
+            toPorts:
+              - ports:
+                  - port: "5432"
                     protocol: TCP

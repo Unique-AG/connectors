@@ -84,10 +84,13 @@ Open terms questions, such as passing on the portal operator's quality remarks, 
 | `SHAB_TOTAL_TIMEOUT_SECONDS` | `45` | One request with all its retries |
 | `SHAB_RETRY_*` | shared defaults; the chart sets 3 attempts and 10 s | Retries on 429 and 503 |
 | `MCP_AUTH_MODE` | `zitadel` (chart), `none` (`.env.example`) | `none` serves on loopback only. See `.env.example` for the `ZITADEL_*` variables |
-| `ZITADEL_JWT_SIGNING_KEY` | | Signs the tokens the MCP issues, at least 32 characters: `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `ZITADEL_JWT_SIGNING_KEY` | | Signs the tokens the MCP issues and encrypts the sign-ins in Postgres, at least 32 characters and the same on every replica: `python -c "import secrets; print(secrets.token_urlsafe(32))"`. Changing it signs every user out |
 | `ZITADEL_ORG_ID` | | Restricts sign-in to one organisation. The id token must then carry `urn:zitadel:iam:user:resourceowner:id` |
 | `MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW` | `60` | Per-user tool calls allowed per sliding window when auth is enabled |
 | `MCP_RATE_LIMIT_WINDOW_SECONDS` | `60` | Sliding window length in seconds for per-user rate limiting when auth is enabled |
+| `DATABASE_URL` | | The Postgres the sign-ins are kept in, or `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` and `DB_PASSWORD`. Read in every mode, but only Zitadel sign-in connects |
+| `PG_DATABASE_SSL_MODE` | | `disable` to `verify-full`. The chart sets `verify` |
+| `DB_SSL_ROOT_CERT` | | The CA that verifies the server. The chart mounts the CloudNativePG CA at `/etc/postgresql-ca/ca.crt`; without the file, the system trust store verifies |
 
 Each API has its own client, at most 5 connections, and refuses a body past 2 MiB.
 `get_company_structure` reads at most 2 branch details at once, so one call leaves connections
@@ -97,6 +100,20 @@ forms are fetched on first use and kept until the process restarts.
 In the chart, an overlay sets `mcpConfig.app.publicBaseUrl` (`MCP_BASE_URL`), `mcpConfig.zitadel.baseUrl`
 and `clientId` (`ZITADEL_*`) and, if it wants, `mcpConfig.rateLimit`. The first two are mandatory: Helm
 fails without them. `ZITADEL_JWT_SIGNING_KEY` comes from a Secret through `extraEnvSecrets`.
+
+## Persistence
+
+The Zitadel sign-ins are kept in Postgres, in the `kv_store` table, so a restart or a second
+replica keeps everyone signed in. The MCP stores nothing else there. The chart's migration hook
+runs `alembic upgrade head` before each release, which creates the table. The app itself never
+creates a table.
+
+In the chart, `postgresql.connection` supplies the database: the base chart sets `DATABASE_URL`
+and `PG_DATABASE_SSL_MODE` from it, in the pod and in the migration job. With
+`networkPolicy.enabled`, set `postgresql.connection.host` so the base chart opens Postgres
+egress. With `connection.url` alone it renders none, because the host sits inside the secret.
+Then set `postgresql.networkPolicyEgressManaged: true` and add a Postgres rule under
+`networkPolicy.egress[]`.
 
 ## Run locally
 
