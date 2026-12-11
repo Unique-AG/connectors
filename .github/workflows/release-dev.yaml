@@ -17,6 +17,7 @@ on:
           - outlook-semantic-mcp
           - polixis-mcp
           - sharepoint-connector
+          - swiss-registry-mcp
           - teams-mcp
           - world-check-mcp
 

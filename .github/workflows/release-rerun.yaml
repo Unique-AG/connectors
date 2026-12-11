@@ -18,6 +18,7 @@ on:
           - polixis-mcp
           - sharepoint-connector
           - space-config-mcp
+          - swiss-registry-mcp
           - teams-mcp
           - world-check-mcp
       existing-version:

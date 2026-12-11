@@ -1,0 +1,8 @@
+{
+  "$comment": "mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T10:07:08+00:00",
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Swiss Registry MCP Values",
+  "description": "Values for the Swiss Registry MCP Helm chart. A Python FastMCP server on the base chart. Exposure uses base chart Gateway API routes (no custom Ingress).",
+  "type": "object",
+  "properties": {}
+}

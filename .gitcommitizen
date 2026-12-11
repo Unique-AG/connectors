@@ -24,6 +24,7 @@ revert = Reverts a previous commit
 
 [scopes]
 # Services
+swiss-registry-mcp = services/swiss-registry-mcp/**
 edgar-mcp = services/edgar-mcp/**
 polixis-mcp = services/polixis-mcp/**
 kyckr-mcp = services/kyckr-mcp/**

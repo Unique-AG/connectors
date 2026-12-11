@@ -1,0 +1,163 @@
+# mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T10:07:08+00:00
+# swiss-registry-mcp chart defaults — portable app only.
+# Unique hostname / TLS / NP-on live in the monorepo Argo overlay (Gateway API routes).
+# Third parties: helm install + expose however they want (LB, Ingress controller, Mesh…).
+
+nameOverride: swiss-registry-mcp
+fullnameOverride: swiss-registry-mcp
+selectorComponentLabel: server
+
+# Loki scrapes use this label to parse stderr as pino-json (mcp_observability.configure_logging).
+podLabels:
+  logging.unique.app/format: pino-json
+
+env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
+  HOST: "0.0.0.0"
+  PORT: "8000"
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
+  LOG_LEVEL: info
+  LOGS_DIAGNOSTICS_DATA_POLICY: conceal
+  # none serves without sign-in, on loopback only: HOST must then be a loopback address, not 0.0.0.0.
+  MCP_AUTH_MODE: zitadel
+  ZEFIX_API_URL: https://www.zefix.ch/ZefixREST/api/v1
+  SHAB_API_URL: https://amtsblattportal.ch/api/v1
+  # An agent waits on each call, so a failing upstream is reported soon rather than waited out.
+  ZEFIX_RETRY_MAX_ATTEMPTS: "3"
+  ZEFIX_RETRY_MAX_WAIT_SECONDS: "10"
+  SHAB_RETRY_MAX_ATTEMPTS: "3"
+  SHAB_RETRY_MAX_WAIT_SECONDS: "10"
+
+# Set per deployment in the overlay. The app refuses to start without them.
+# - MCP_BASE_URL: the public https origin, matching routes.hostname
+# - ZITADEL_BASE_URL and ZITADEL_CLIENT_ID, and ZITADEL_JWT_SIGNING_KEY from a secret. Optional:
+#   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID, which restricts sign-in to one
+#   organisation (see packages/mcp-architecture/guides/auth.md).
+# - Sign-ins are kept in memory, so every user signs in again after each restart or on another
+#   replica. Add Postgres before running more than a demo.
+# - every secret in .env.example, from a secret through envVars
+envVars: []
+
+image:
+  registry: ghcr.io
+  repository: unique-ag/connectors/services/swiss-registry-mcp
+  tag: 0.0.0 # x-release-please-version
+  pullPolicy: IfNotPresent
+
+ports:
+  application: 8000
+
+# Measured ~108Mi idle and ~113Mi after every tool and 100 SHAB notices, read-only in Docker.
+resources:
+  limits:
+    memory: 256Mi
+  requests:
+    cpu: 10m
+    memory: 128Mi
+
+probes:
+  enabled: true
+  liveness:
+    failureThreshold: 6
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  readiness:
+    failureThreshold: 6
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+  startup:
+    failureThreshold: 30
+    httpGet:
+      path: /probe
+      port: http
+    initialDelaySeconds: 5
+    periodSeconds: 5
+
+serviceAccount:
+  enabled: true
+
+# Writable /tmp — base chart defaults to readOnlyRootFilesystem: true.
+volumes:
+  - name: tmp
+    emptyDir:
+      sizeLimit: 64Mi
+
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+
+postgresql:
+  enabled: false
+
+rabbitmq:
+  enabled: false
+
+service:
+  port: 80
+
+internalServices:
+  dependencies:
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
+  # Who may call this service (used by base NetworkPolicy generators).
+  dependents:
+    ingressGateway:
+      name: gateway
+      namespace: system
+
+# Gateway API (HTTPRoute) via base chart — off until overlay sets hostname + paths.
+# Unique QA example overlay:
+#   routes:
+#     hostname: swiss-registry-mcp.mcp.qa.unique.app
+#     auth:
+#       jwt: false
+#     paths:
+#       default:
+#         enabled: true
+#       probe:
+#         enabled: true
+routes:
+  hostname: ""
+  auth:
+    jwt: false
+
+hooks:
+  migration:
+    enabled: false
+
+# NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
+# Kong ingress allow is generated from internalServices.dependents.ingressGateway.
+networkPolicy:
+  enabled: false
+  flavor: cilium
+  enableDefaultDeny:
+    ingress: true
+    egress: true
+  baseline:
+    prometheus:
+      enabled: false
+    ephemeralPorts:
+      enabled: false
+    egress:
+      swissRegistries:
+        toFQDNs:
+          - matchName: www.zefix.ch
+          - matchName: amtsblattportal.ch
+        toPorts:
+          - ports:
+              - port: "443"
+                protocol: TCP
