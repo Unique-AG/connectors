@@ -16,7 +16,7 @@ which the type check rejects, since it cannot see that the environment gives the
 
 | Class | Env | Defaults |
 |---|---|---|
-| `ServerSettings` | `HOST`, `PORT`, `MCP_BASE_URL`, `MCP_ALLOWED_ORIGINS` | `127.0.0.1:8000`; the base URL from them; the MCP Inspector's origin on localhost. A remote base URL needs https and no path. `binds_to_loopback` says whether `HOST` is loopback, which a server without auth must keep to. |
+| `ServerSettings` | `HOST`, `PORT`, `MCP_BASE_URL`, `MCP_ALLOWED_ORIGINS` | `127.0.0.1:8000`; the base URL from them; the MCP Inspector's origin on localhost. A remote base URL needs https and no path. `binds_to_loopback` says whether both `HOST` and the base URL's host are loopback, which a server without auth must keep to: a tunnel on the same host reaches a loopback bind, so a remote base URL counts as public. |
 | `RedisSettings` | `REDIS_URL` | required |
 | `PostgresSettings` | `DATABASE_URL` or `DB_URL`, or `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`; `PG_DATABASE_SSL_MODE`, `DB_SSL_ROOT_CERT`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | pool 5 + 10 overflow. `connection_url` and `connect_args` are ready for `create_async_engine` with asyncpg: `sslmode`, `sslrootcert` and `application_name` move from the URL into `connect_args`, and the libpq parameters asyncpg rejects are dropped. With a URL, `DB_PORT` is ignored. |
 | `ZitadelSettings` | `ZITADEL_BASE_URL`, `ZITADEL_CLIENT_ID`, `ZITADEL_CLIENT_SECRET`, `ZITADEL_JWT_SIGNING_KEY`, `ZITADEL_ORG_ID` | https outside localhost; a public PKCE client without a secret. `mcp-auth` decides the scopes |
