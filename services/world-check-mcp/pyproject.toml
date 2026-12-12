@@ -69,6 +69,11 @@ extend = "../../packages/mcp-architecture/src/mcp_architecture/code_style.toml"
 # Generated from the vendor's spec, so its field names are the vendor's.
 "src/world_check_mcp/upstream/generated/vendor_responses.py" = ["N815"]
 
+[[tool.mcp-architecture.allow]]
+setting = "tool.ruff.lint.per-file-ignores"
+value = "src/world_check_mcp/upstream/generated/vendor_responses.py: N815"
+reason = "The generated models keep the vendor's camelCase field names, which N815 rejects."
+
 [tool.basedpyright]
 # The type check every MCP keeps. Make a report stricter here, but never turn one down.
 extends = "../../packages/mcp-architecture/src/mcp_architecture/type_check.json"

@@ -20,9 +20,39 @@ tries every other fix first, and asks the user when none works.
   `# pyright:` comment such as `# pyright: basic`: only `# pyright: ignore[<rule>]` on one line.
 - **import-linter.** `[tool.importlinter]` holds the contracts every MCP keeps, as
   `mcp_architecture.render_importlinter` gives them. import-linter cannot extend a shared file,
-  so the scaffold writes them in. Add a contract of the MCP's own below them. Never add an
-  `ignore_imports` entry or an option such as `exclude_type_checking_imports` to make a change
-  pass: move the code to the layer it belongs in.
+  so the scaffold writes them in. A contract of the MCP's own is a difference to record as
+  below. Never add an `ignore_imports` entry or an option such as `exclude_type_checking_imports`
+  to make a change pass: move the code to the layer it belongs in.
+
+`uv run poe architecture` fails when a table loosens a shared rule, and says which. It compares
+the tables with the shared files, not with each other's text:
+
+- `[tool.importlinter]` must equal `render_importlinter(package)` as parsed TOML, whatever order
+  the contracts come in. The scaffold renders the same contracts whatever auth, persistence or
+  upstream an MCP has, so an MCP's own contract is a difference too.
+- `[tool.ruff]` must extend `code_style.toml` and add no `ignore`, `extend-ignore`,
+  `per-file-ignores`, `extend-per-file-ignores`, `select`, `exclude` or `extend-exclude`, at the
+  top or under `lint`, and no longer `line-length`.
+- `[tool.basedpyright]` must extend `type_check.json`, keep `typeCheckingMode` `all`, list `src`
+  and `tests` in `include` and add no `ignore` or `exclude`. No `report*` setting, in the table or
+  an `executionEnvironments` entry, may sit below the shared file's. The `reportPrivateUsage`
+  the scaffold writes for `tests` is the one exception.
+- A `ruff.toml`, `.ruff.toml`, `pyrightconfig.json`, `.importlinter` or
+  `.basedpyright/baseline.json` is a difference, since each takes the place of a table, and so is
+  a `ruff.toml` in a folder below the MCP's.
+
+When the line truly cannot comply and the user agrees, record the exception in the MCP's
+`pyproject.toml`, so a new one is a diff for review. An agent never adds one on its own:
+
+```toml
+[[tool.mcp-architecture.allow]]
+setting = "tool.ruff.lint.per-file-ignores"
+value = "src/world_check_mcp/upstream/generated/vendor_responses.py: N815"
+reason = "The generated models keep the vendor's camelCase field names, which N815 rejects."
+```
+
+`setting` and `value` are the two the failure prints, and the entry covers that difference only.
+An entry that no difference needs any more fails too, so remove it with the setting it covered.
 
 What ruff cannot check is left to review: import modules rather than names where the guide asks
 it, keep functions short, and avoid the guide's power features.
