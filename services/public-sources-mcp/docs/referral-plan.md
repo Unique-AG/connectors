@@ -4,6 +4,9 @@ Status: proposal, for review. It builds on PR #2242 (`public-sources-mcp/init`),
 `research_person`, the public-source due-diligence ("onboarding") tool. The HTML version for
 sharing is [`referral-plan.html`](referral-plan.html).
 
+A second, hypothetical plan, [`wealth-graph-plan.md`](wealth-graph-plan.md), belongs to the
+wealth graph project. It puts a Swiss wealth graph behind Remy. Nothing here depends on it.
+
 ## Goal
 
 1. **A new tool, `map_referrals`.** It takes the same inputs as `research_person` (first name,
@@ -181,8 +184,10 @@ The chosen candidate's facts become the **second key** of the research.
     graph:   { center: "subject",
                nodes: [{id, name, kind, label, rank, band, x, y, place?}],
                outside: [{id, name, place?}] },
-    ranked:  [{rank, name, relation, band, why: {wealth, warmth, trigger}, checks: [...]}],
+    ranked:  [{rank, name, relation, via?, band, why: {wealth, warmth, trigger},
+               checks: [...], source_types: ["web" | "register"]}],
     markdown: "<the ranked list as Markdown>",
+    next_step: "Offer to draft an introduction email to the top-ranked person; never send it.",
     generated }
   ```
 
@@ -193,6 +198,15 @@ The chosen candidate's facts become the **second key** of the research.
 
 The tool description tells the model that the list is the answer: show it, keep it in the
 conversation, and use it for follow-up questions. The server keeps no copy (see No retention).
+
+**Suggested follow-up: an introduction email.** After the list, `next_step` tells the model to
+offer *"Shall I draft an email to <top person> asking for an introduction to <subject>?"*. The
+email is written by the MCP client, not by this server. If the user has an email connector, such
+as `outlook-semantic-mcp`'s draft tool, it can be saved there as a draft. It is never sent
+without the user. The App adds a "Draft intro email" button per person, which puts that request
+into the chat through the MCP Apps `ui/message` request where the host supports it. `via` and
+`source_types` are filled once Remy reads the wealth graph (plan 2). Until then `via` comes from
+Remy's `label`, and every source is `web`.
 
 ### MCP App (`ui://public-sources/app.html`)
 
@@ -323,10 +337,9 @@ is reported as lost; the model asks the user before starting over.
    - a longer per-call wait, if the Hub allows it;
    - the App polling through the bridge while the model waits;
    - a "come back later" answer.
-4. **Unclear in the request:** "then another tool …" after the list comes back. Is a follow-up
-   tool meant? For example, `research_person` on a chosen lead, or a `referral_person`
-   drill-down. Since nothing is kept, such a tool would take its input from the list in the
-   conversation, not from a `job_id`.
+4. **Settled: the follow-up is an introduction email** (see Result). Still open: is a draft
+   saved through an email connector acceptable under "no trace"? The draft lives in the user's
+   own mailbox, outside the platform.
 5. **Inputs:** Remy also uses `Nationality`. Should `map_referrals` take it as an optional field?
 6. **Policy:** Remy's ranking uses the bank's `policy.json` (minimum wealth, booking countries,
    competitors). Which policy applies to the MCP's company?

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Referral MCP plan</title>
-<meta name="claude:search" content="A one-page explainer of a planned referral tool for an MCP server: the user picks which person they mean, a referral agent maps that person's network, and the client gets a graph and a ranked list while nothing is kept. Shows the flow as a diagram, a mock of the candidate picker and result, the no-retention guarantees, the work packages and open questions. A technical proposal or design brief.">
+<meta name="claude:search" content="A one-page explainer of a planned referral tool for an MCP server: the user picks which person they mean, a referral agent maps that person's network from a company-register graph and web search, and the client gets a graph, a ranked list and an offer to draft an introduction email while nothing is kept. Shows the flow, mocks of the picker, result and email draft, the no-retention guarantees, and the work plans. A technical proposal or design brief.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Caslon+Text:wght@400;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -33,7 +33,19 @@ nav a:hover,nav a:focus-visible{color:var(--teal)}
 figure{margin:0}
 figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
 .flow{background:#fff;color:#14161a;border-radius:10px;padding:16px}
-.flow svg{display:block;width:100%;min-width:760px;height:auto}
+.flow svg{display:block;width:100%;min-width:880px;height:auto}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--warn);border:1px solid currentColor;border-radius:999px;padding:2px 10px;margin-bottom:12px}
+.chat{display:grid;gap:10px}
+.bub{border-radius:12px;padding:10px 14px;max-width:46ch;font-size:15px}
+.bub.u{background:var(--tealbg);color:#fff;justify-self:end}
+.bub.a{background:var(--bg);border:1px solid var(--rule)}
+.mail{background:var(--bg);border:1px solid var(--rule);border-radius:10px;padding:14px 16px;font-size:15px}
+.mail dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;margin:0 0 10px;font-size:14px;color:var(--mute)}
+.mail dd{margin:0;color:var(--ink)}
+.mail p{margin:0 0 .6em}
+.src{display:inline-block;font-size:12px;font-weight:600;border-radius:4px;padding:0 6px;margin-left:4px;vertical-align:1px}
+.src.reg{background:var(--tealbg);color:#fff}.src.web{border:1px solid var(--rule);color:var(--mute)}
+.wg svg{display:block;width:100%;min-width:620px;height:auto}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px}
 .card{border:1px solid var(--rule);border-radius:10px;padding:20px;background:var(--bg)}
 .mock{background:var(--soft);border-radius:12px;padding:18px}
@@ -77,12 +89,12 @@ td:first-child{font-weight:600;white-space:nowrap}
 <header class="band top">
   <div class="wrap lede">
     <div>
-      <div class="meta">Proposal for review · public-sources MCP · builds on PR #2242</div>
+      <div class="meta">Proposal for review · public-sources MCP · builds on PR #2242 · plan 2 (Swiss wealth graph) is hypothetical</div>
       <h1>Ask who someone can introduce you to, then forget you asked</h1>
-      <p>The public-sources MCP gets a second tool, <strong>map_referrals</strong>. The user names a person. If the name fits several people, the user picks the right one. Remy's referral agent then maps that person's network. The client gets back a <strong>relationship graph</strong> and a <strong>ranked list of introductions</strong>, each with the reason for its rank. The chat, the files and the server's copy are all deleted. The onboarding report (<strong>research_person</strong>) gets the same "which person do you mean?" step.</p>
+      <p>The public-sources MCP gets a second tool, <strong>map_referrals</strong>. The user names a person. If the name fits several people, the user picks the right one. Remy's referral agent then maps that person's network. The client gets back a <strong>relationship graph</strong> and a <strong>ranked list of introductions</strong>, each with the reason for its rank. The chat, the files and the server's copy are all deleted. The onboarding report (<strong>research_person</strong>) gets the same "which person do you mean?" step. Behind Remy, a planned <strong>Swiss wealth graph</strong> adds people, roles and board connections from the commercial register, next to web search. The suggested next step is that Claude <strong>drafts an introduction email</strong>.</p>
     </div>
     <figure class="flow scroll">
-      <svg viewBox="0 0 1000 300" role="img" aria-label="Flow: the MCP client calls the MCP, the MCP identifies candidates, the user picks one, Remy runs the referral research, the graph and ranked list return to the client, and every chat and artifact is deleted.">
+      <svg viewBox="0 0 1150 300" role="img" aria-label="Flow: the MCP client calls the MCP, the MCP identifies candidates, the user picks one, Remy runs the referral research using the Swiss wealth graph and web search, the graph and ranked list return to the client, and every chat and artifact is deleted.">
         <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#14161a"/></marker></defs>
         <g font-family="Inter,system-ui,sans-serif" font-size="13" fill="#14161a">
           <rect x="10" y="40" width="150" height="70" rx="8" fill="#eef5f5" stroke="#14161a"/>
@@ -105,6 +117,14 @@ td:first-child{font-weight:600;white-space:nowrap}
           <text x="775" y="68" text-anchor="middle" font-weight="600">3 · Remy referral run</text>
           <text x="775" y="88" text-anchor="middle">20–50 min, no-trace mode</text>
 
+          <rect x="940" y="14" width="200" height="66" rx="8" fill="#0b5d63" stroke="#0b5d63"/>
+          <text x="1040" y="40" text-anchor="middle" font-weight="600" fill="#fff">Swiss wealth graph</text>
+          <text x="1040" y="60" text-anchor="middle" fill="#d8ecec">registers · roles · links</text>
+          <rect x="940" y="96" width="200" height="50" rx="8" fill="#fff" stroke="#14161a"/>
+          <text x="1040" y="126" text-anchor="middle" font-weight="600">Web search</text>
+          <line x1="938" y1="50" x2="862" y2="64" stroke="#0b5d63" stroke-width="2" marker-end="url(#ar)"/>
+          <line x1="938" y1="120" x2="862" y2="94" stroke="#14161a" marker-end="url(#ar)"/>
+          <text x="1040" y="172" text-anchor="middle" font-size="12" fill="#0b5d63">planned · plan 2</text>
           <rect x="690" y="190" width="170" height="70" rx="8" fill="#eef5f5" stroke="#14161a"/>
           <text x="775" y="218" text-anchor="middle" font-weight="600">4 · Graph + ranked list</text>
           <text x="775" y="238" text-anchor="middle">tool result + App</text>
@@ -129,19 +149,47 @@ td:first-child{font-weight:600;white-space:nowrap}
           <text x="300" y="158" text-anchor="middle" font-size="12" fill="#0b5d63">"which one do you mean?"</text>
         </g>
       </svg>
-      <figcaption>The client sends a name. The user picks the person only when the name is ambiguous. Remy researches that person's network, the client gets the result once, and the server deletes every chat and artifact the run made.</figcaption>
+      <figcaption>The client sends a name. The user picks the person only when the name is ambiguous. Remy researches that person's network: in plan 2, first from the Swiss wealth graph, then from the web. The client gets the result once, and the server deletes every chat and artifact the run made.</figcaption>
     </figure>
   </div>
 </header>
 
 <nav class="scroll" aria-label="Sections">
+  <a href="#goal">The goal</a>
   <a href="#sees">What the user sees</a>
   <a href="#how">How it works</a>
   <a href="#trace">Nothing kept</a>
   <a href="#changes">What changes where</a>
   <a href="#order">Order of work</a>
   <a href="#open">Open questions</a>
+  <a href="#graph">Wealth graph</a>
+  <a href="#build">Plan 2</a>
 </nav>
+
+<section class="band" id="goal">
+  <div class="wrap">
+    <h2>From a question in Claude to a warm introduction</h2>
+    <p>The goal: someone working in Claude connects to our platform and asks who could introduce them to a person. Remy finds the most likely connectors, using the wealth graph behind the scenes. Claude shows them, then offers to write the introduction email.</p>
+    <div class="cols">
+      <ol class="steps" id="goal-steps"></ol>
+      <div class="mock">
+        <div class="chat">
+          <div class="bub u">Who could introduce me to Anna Keller in Zurich?</div>
+          <div class="bub a">Marco Steiner is your strongest route. He co-founded Alpenrand Logistics with her and sat on its board with her from 2016 to 2022. Four more people are in the list. <strong>Shall I draft an email to Marco asking for an introduction?</strong></div>
+          <div class="bub u">Yes, keep it short.</div>
+          <div class="mail">
+            <dl><dt>To</dt><dd>Marco Steiner</dd><dt>Subject</dt><dd>A short introduction to Anna Keller?</dd></dl>
+            <p>Dear Marco,</p>
+            <p>I understand you and Anna Keller built Alpenrand Logistics together. I would value a short introduction to her: we work with founders after a company sale, and I think a conversation could be useful to her.</p>
+            <p>Would you be comfortable connecting us? Happy to send a two-line note you can forward.</p>
+          </div>
+          <div class="bub a">Saved as a draft in your mailbox. Nothing has been sent.</div>
+        </div>
+        <p class="note">Sample conversation. The email is only ever a draft; the user sends it.</p>
+      </div>
+    </div>
+  </div>
+</section>
 
 <section class="band" id="sees">
   <div class="wrap">
@@ -162,7 +210,7 @@ td:first-child{font-weight:600;white-space:nowrap}
           </figure>
           <ol class="rank" id="rank"></ol>
         </div>
-        <p class="note">Sample data. In production the people, the reasons and the positions come from Remy's map.</p>
+        <p class="note">Sample data. In production the people, the reasons and the positions come from Remy's map. "register" marks a link from the wealth graph (plan 2), "web" one from web search.</p>
       </div>
     </div>
   </div>
@@ -221,8 +269,63 @@ td:first-child{font-weight:600;white-space:nowrap}
   </div>
 </section>
 
+<section class="band" id="graph">
+  <div class="wrap">
+    <span class="tag">Plan 2 · hypothetical · belongs to the wealth graph project</span>
+    <h2>Behind Remy, a Swiss wealth graph says who sat at which table with whom</h2>
+    <p>Today Remy maps a network from the web, one page at a time, in 20 to 50 minutes, and rebuilds board overlaps on every run. Swiss company data is public and structured: the commercial register publishes every appointment and departure of board members and signatories, with dates, and every company has a public id (UID). A graph built from it lets Remy start from known, dated, sourced connections. Remy still uses web search for press, events and context, and to check the graph. Nothing changes on the MCP side; the answers get better and faster.</p>
+    <figure class="wg scroll">
+      <svg viewBox="0 0 900 220" role="img" aria-label="Example graph: Anna Keller and Marco Steiner both sat on the board of Alpenrand Logistics from 2016 to 2022; Anna Keller and Lena Graf sit on the same foundation board since 2019. Each edge is dated and has a register source.">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g font-family="Inter,system-ui,sans-serif" font-size="13" fill="currentColor">
+          <circle cx="110" cy="110" r="34" fill="var(--teal)"/>
+          <text x="110" y="114" text-anchor="middle" fill="#fff" font-weight="600">Anna K.</text>
+          <rect x="350" y="20" width="200" height="54" rx="6" fill="none" stroke="currentColor"/>
+          <text x="450" y="43" text-anchor="middle" font-weight="600">Alpenrand Logistics AG</text>
+          <text x="450" y="62" text-anchor="middle" font-size="12">CHE-… · Zurich</text>
+          <rect x="350" y="146" width="200" height="54" rx="6" fill="none" stroke="currentColor"/>
+          <text x="450" y="169" text-anchor="middle" font-weight="600">Seefeld Foundation</text>
+          <text x="450" y="188" text-anchor="middle" font-size="12">foundation board</text>
+          <circle cx="790" cy="47" r="30" fill="none" stroke="currentColor"/>
+          <text x="790" y="51" text-anchor="middle" font-weight="600">Marco S.</text>
+          <circle cx="790" cy="173" r="30" fill="none" stroke="currentColor"/>
+          <text x="790" y="177" text-anchor="middle" font-weight="600">Lena G.</text>
+          <line x1="142" y1="98" x2="348" y2="50" stroke="currentColor" marker-end="url(#ar2)"/>
+          <text x="230" y="62" font-size="12">board 2016–2022</text>
+          <line x1="142" y1="122" x2="348" y2="170" stroke="currentColor" marker-end="url(#ar2)"/>
+          <text x="210" y="168" font-size="12">board since 2019</text>
+          <line x1="758" y1="47" x2="552" y2="47" stroke="currentColor" marker-end="url(#ar2)"/>
+          <text x="655" y="38" text-anchor="middle" font-size="12">founder, board 2014–2022</text>
+          <line x1="758" y1="173" x2="552" y2="173" stroke="currentColor" marker-end="url(#ar2)"/>
+          <text x="655" y="164" text-anchor="middle" font-size="12">board since 2017</text>
+          <path d="M140 92 C 350 -20, 600 -20, 762 34" fill="none" stroke="var(--teal)" stroke-width="2" stroke-dasharray="6 4"/>
+          <text x="450" y="104" text-anchor="middle" font-size="12" fill="var(--teal)" font-weight="600">derived: same board, 6 years overlap → strong warmth</text>
+        </g>
+      </svg>
+      <figcaption>Sample data. Every edge carries its register publication, date and verbatim excerpt; derived links such as "same board, six years" feed Remy's warmth score and appear as the reason in the ranked list.</figcaption>
+    </figure>
+    <div class="cols" style="margin-top:28px">
+      <div class="card"><h3>What it holds</h3><ul id="wg-holds"></ul></div>
+      <div class="card"><h3>How Remy uses it</h3><ul id="wg-uses"></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="build" style="background:var(--soft)">
+  <div class="wrap">
+    <span class="tag">Plan 2 · hypothetical · not built on in this repository</span>
+    <h2>Building the Swiss wealth graph starts with a legal go and one canton</h2>
+    <p>Legal review comes first, then one canton end to end, then all of Switzerland, and only then Remy. Other countries can follow later, each with its own source adapter (for example UK Companies House or the German commercial register).</p>
+    <div class="cols" id="wg-wps"></div>
+    <h3 style="margin-top:32px">Milestones</h3>
+    <ol class="steps" id="wg-ms"></ol>
+    <h3 style="margin-top:32px">Open questions for the wealth graph project</h3>
+    <ol class="q" id="wg-q"></ol>
+  </div>
+</section>
+
 <footer class="band foot">
-  <div class="wrap">Full plan with file-level detail: <code>services/public-sources-mcp/docs/referral-plan.md</code> in the connectors repo. The Remy findings come from the monorepo's <code>agents/remy</code> referral skills (the GPT-5.1 set).</div>
+  <div class="wrap">Full plans with detail: <code>services/public-sources-mcp/docs/referral-plan.md</code> and, hypothetical, <code>services/public-sources-mcp/docs/wealth-graph-plan.md</code> in the connectors repo. "Wealth graph" here is a shared graph of people and companies, not the per-client source-of-wealth graph Casey already builds; the project should pick a name that keeps them apart. The Remy findings come from the monorepo's <code>agents/remy</code> referral skills (the GPT-5.1 set).</div>
 </footer>
 
 <script>
@@ -242,16 +345,16 @@ cbox.addEventListener('click', e => {
 });
 
 const people = [
-  {n:'Marco Steiner', k:'business', r:'Co-founder of her first venture', w:'Sold his stake in 2024', x:.62, y:.38},
-  {n:'Claudia Brunner', k:'board', r:'Sits with her on the Chamber board', w:'New family office set up', x:.36, y:.36},
-  {n:'Peter Hofmann', k:'alumni', r:'HSG class of 1998', w:'Inheritance reported 2025', x:.66, y:.64},
-  {n:'Lena Graf', k:'philanthropy', r:'Co-chairs a foundation with her', w:'Liquidity from IPO lock-up end', x:.32, y:.66},
-  {n:'Thomas Vogel', k:'club', r:'Same rowing club', w:'Retiring as CEO this year', x:.84, y:.5},
-  {n:'Sara Meier', k:'family', r:'Sister-in-law', w:'Business sale announced', x:.16, y:.5}
+  {n:'Marco Steiner', k:'business', r:'Co-founded Alpenrand Logistics; same board 2016–2022', w:'Sold his stake in 2024', s:'reg', x:.62, y:.38},
+  {n:'Claudia Brunner', k:'board', r:'Sits with her on the Chamber board', w:'New family office set up', s:'reg', x:.36, y:.36},
+  {n:'Peter Hofmann', k:'alumni', r:'HSG class of 1998', w:'Inheritance reported 2025', s:'web', x:.66, y:.64},
+  {n:'Lena Graf', k:'philanthropy', r:'Same foundation board since 2019', w:'Liquidity from IPO lock-up end', s:'reg', x:.32, y:.66},
+  {n:'Thomas Vogel', k:'club', r:'Same rowing club', w:'Retiring as CEO this year', s:'web', x:.84, y:.5},
+  {n:'Sara Meier', k:'family', r:'Sister-in-law', w:'Business sale announced', s:'web', x:.16, y:.5}
 ];
 const kc = {business:'#0b5d63', board:'#2f7d4f', alumni:'#5b4fa8', philanthropy:'#b0562b', club:'#8a6d1d', family:'#a3365e'};
 const rank = document.getElementById('rank');
-rank.innerHTML = people.map((p,i) => `<li id="r${i}"><strong>${esc(p.n)}</strong><small>${esc(p.r)} · why now: ${esc(p.w)}</small></li>`).join('');
+rank.innerHTML = people.map((p,i) => `<li id="r${i}"><strong>${esc(p.n)}</strong><span class="src ${p.s}">${p.s==='reg'?'register':'web'}</span><small>${esc(p.r)} · why now: ${esc(p.w)}</small></li>`).join('');
 
 const svg = document.getElementById('g');
 const ring = (r, dash) => `<circle cx="150" cy="150" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".25" ${dash?'stroke-dasharray="3 4"':''}/>`;
@@ -302,12 +405,63 @@ const qs = [
   'Does the client our users work in render MCP Apps? Unique\'s own chat does not today. Without Apps, users still get the choice (elicitation or chat) and the ranked list, but not the graph.',
   'MCP Hub stops waiting for a tool call after 30 seconds. Does an open elicitation keep the call alive longer? If not, the App\'s candidate cards and the chat question are the main path.',
   'A referral run means 100+ polling calls by the model over 20 to 50 minutes. Should the per-call wait be longer, should the App poll instead, or should the tool answer "come back later"?',
-  'What should happen after the list comes back: a follow-up tool, such as an onboarding report on a lead or a drill-down on one person? With nothing kept, it would take its input from the list in the conversation.',
+  'Settled: the follow-up is an introduction email drafted by Claude. Still open: is saving it as a draft through an email connector acceptable under "no trace"? The draft lives in the user\'s own mailbox, not on the platform.',
   'Should map_referrals also take an optional nationality, which Remy can use?',
   'Remy ranks with a bank policy (minimum wealth, booking countries, competitors). Which policy applies to the MCP\'s company?',
   'Hard delete or short retention, and does "no trace" have to cover the LLM provider\'s logs as well?'
 ];
 document.getElementById('questions').innerHTML = qs.map(q => `<li>${esc(q)}</li>`).join('');
+
+const li = a => a.map(x => `<li>${esc(x)}</li>`).join('');
+const goal = [
+  ['Connect', 'The user adds Unique\'s MCP to Claude as a connector, with the same sign-in as today.'],
+  ['Ask and pick', '"Who could introduce me to Anna Keller in Zurich?" If the name fits several people, they pick the right one.'],
+  ['Remy researches', 'Behind the scenes Remy reads the wealth graph (boards, roles, events), then the web, and ranks who most likely knows her well.'],
+  ['See the routes', 'A graph and a ranked list: each person with the connection path, why now and where it comes from.'],
+  ['Draft the email', 'Claude offers to write an introduction request to the top person and saves it as a draft if a mail connector is there. Never sent automatically.']
+];
+document.getElementById('goal-steps').innerHTML = goal.map(o => `<li><div><h3>${esc(o[0])}</h3><p>${esc(o[1])}</p></div></li>`).join('');
+document.getElementById('wg-holds').innerHTML = li([
+  'People: name, place of origin, residence (municipality), roles over time',
+  'Organisations: companies, foundations, associations, with UID, seat, capital and status',
+  'Dated roles: board member, chair, managing director, signatory, founder',
+  'Derived links: same board (years of overlap), co-founded, succeeded',
+  'Events and wealth signals: foundings, mergers, liquidations, reported sales',
+  'A source for every fact: publication, date, verbatim excerpt',
+  'Left out at the start: tax and land registers, private profiles, anything legal review does not clear'
+]);
+document.getElementById('wg-uses').innerHTML = li([
+  'A read-only "wealth graph" skill for Remy: resolve a name, profile a person, list their neighbourhood, find the path between two people',
+  'A new first job in the referral run seeds the network from the graph; web jobs then enrich and check it',
+  'Ranking: warmth gains connection strength, wealth and trigger gain the graph\'s events',
+  'Graph facts appear as "register" sources next to web sources',
+  'Disambiguation gets better: candidates carry a stable graph id that Remy can drill down on',
+  'No trace still holds: graph calls are reads, and the graph logs no query subjects'
+]);
+const wps = [
+  ['Legal and data protection', ['Revised Swiss data protection act: profiling, duty to inform, data subject rights, DPIA','Terms and licences of every source','Which customers may use it, and for what']],
+  ['Sources and ingestion', ['Commercial register publications (SOGC): backfill, then daily, in German, French and Italian','Zefix and the UID register for company data','Foundation lists; press for liquidity events; rich lists only if licensed']],
+  ['Extraction and resolution', ['Parse each register entry into dated role events with the excerpt as evidence','Companies matched by UID; people by name, origin, residence and shared organisations','Uncertain matches stay apart and go to review: merging namesakes is the worst failure']],
+  ['Store, API and scores', ['Graph store with dated edges, read-only per tenant','Resolve, profile, neighbourhood and paths, each with sources','Connection strength and wealth signals, each explainable in one sentence']],
+  ['Remy integration', ['Wealth-graph skill and the first "graph" job in the referral run','Ranking and register sources; the intro-email next step','Behind a flag per space']],
+  ['Quality and operations', ['Golden set of known Swiss board networks: edge precision, false merges','RM feedback on the top five, with and without the graph','Daily refresh, ingestion monitoring, corrections and deletion requests']]
+];
+document.getElementById('wg-wps').innerHTML = wps.map(c => `<div class="card"><h3>${esc(c[0])}</h3><ul>${li(c[1])}</ul></div>`).join('');
+const ms = [
+  ['M0 · Legal go', 'Data protection assessment done and source licences settled.'],
+  ['M1 · One canton', 'Role graph for one canton (for example Zurich) from SOGC and Zefix, with entity resolution and the API.'],
+  ['M2 · All of Switzerland', 'Daily feed, derived links and scores, evaluated against the golden set.'],
+  ['M3 · Remy behind a flag', 'Graph job, ranking changes and register sources in referral runs.'],
+  ['M4 · End-to-end in Claude', 'Ask, pick, see the ranked likely connectors, get the introduction email drafted.']
+];
+document.getElementById('wg-ms').innerHTML = ms.map(o => `<li><div><h3>${esc(o[0])}</h3><p>${esc(o[1])}</p></div></li>`).join('');
+document.getElementById('wg-q').innerHTML = li([
+  'Who owns the wealth graph: a platform service or a Remy component, and which team runs it?',
+  'Is profiling people from public registers acceptable for referrals, and must the people be informed?',
+  'May we store register-derived person data and rich-list data, or only read them live?',
+  'Postgres with recursive queries or a graph database, for two-hop, dated-overlap queries?',
+  'Should the identify step of the referral tool use the graph\'s resolve once it exists, so Swiss candidates come with graph ids?'
+]);
 }
 </script>
 </body>
