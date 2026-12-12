@@ -226,8 +226,8 @@ access lines, FastMCP's own lines and Python warnings join the same stream.
 
 Every line carries a `correlation_id`, so a reader can always group it with its related lines: the
 trace id of the active span, else `mcp-<MCP request id>`, else the HTTP request id, else the id of
-this process's own boot. `request_id`, `session_id` and `http_request_id` appear beside it when the
-line has one. A gateway's `x-request-id` is used as the HTTP request id as-is.
+this process's own boot. `request_id`, `session_id_hash` (a hash of the MCP session id, never the id)
+and `http_request_id` appear beside it when the line has one. A gateway's `x-request-id` is used as the HTTP request id as-is.
 
 Each failed Microsoft Graph call writes one `graph call failed` line. The line has these fields:
 `graph_operation`, `graph_step`, `graph_remedy`, `graph_status`, `graph_code`, `graph_inner_code`,

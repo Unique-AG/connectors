@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import logging
@@ -34,6 +35,12 @@ from mcp_observability import observability_http_middleware
 from mcp_observability import observability_mcp_middleware
 
 _log = logging.getLogger("tests.correlation")
+_SESSION_ID = "6f1c0b2e9d8a4c7b8e5f3a2d1c0b9a87"
+_OTHER_SESSION_ID = "0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a"
+
+
+def _sha256_prefix(value: str) -> str:
+    return hashlib.sha256(value.encode()).hexdigest()[:16]
 
 
 @pytest.fixture(autouse=True)
@@ -77,7 +84,7 @@ class TestOutsideAnyRequest:
         assert second["correlation_id"] == first["correlation_id"]
         assert "http_request_id" not in first
         assert "request_id" not in first
-        assert "session_id" not in first
+        assert "session_id_hash" not in first
 
     def test_a_line_in_a_span_carries_its_trace(self, capsys: pytest.CaptureFixture[str]) -> None:
         configure_logging(LoggingSettings(), own_loggers=("tests",))
@@ -96,13 +103,13 @@ class TestReservedNames:
     ) -> None:
         configure_logging(LoggingSettings(), own_loggers=("tests",))
 
-        _log.info("Ran a job", extra={"request_id": "job-7", "session_id": "s-1"})
+        _log.info("Ran a job", extra={"request_id": "job-7", "session_id_hash": "s-1"})
 
         (line,) = _lines(capsys)
         assert line["extra_request_id"] == "job-7"
-        assert line["extra_session_id"] == "s-1"
+        assert line["extra_session_id_hash"] == "s-1"
         assert "request_id" not in line
-        assert "session_id" not in line
+        assert "session_id_hash" not in line
 
     def test_a_line_that_cannot_be_built_redacts_the_clients_request_id(
         self, capsys: pytest.CaptureFixture[str]
@@ -169,7 +176,7 @@ class TestHttpRequest:
         assert line["http_request_id"] == "gw?code=[Redacted]"
         assert line["correlation_id"] == "gw?code=[Redacted]"
 
-    def test_a_line_in_an_mcp_session_carries_its_session_id(
+    def test_a_line_in_an_mcp_session_carries_a_hash_of_its_session_id_never_the_id(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         configure_logging(LoggingSettings(), own_loggers=("tests",))
@@ -182,12 +189,20 @@ class TestHttpRequest:
 
         app = mcp.http_app(transport="streamable-http", middleware=observability_http_middleware())
         with TestClient(app) as client:
-            _ = client.get("/ping", headers={"mcp-session-id": "s-42"})
+            _ = client.get("/ping", headers={"mcp-session-id": _SESSION_ID})
+            _ = client.get("/ping", headers={"mcp-session-id": _SESSION_ID})
+            _ = client.get("/ping", headers={"mcp-session-id": _OTHER_SESSION_ID})
             _ = client.get("/ping")
 
-        with_session, without = [line for line in _lines(capsys) if line["msg"] == "Pinged"]
-        assert with_session["session_id"] == "s-42"
-        assert "session_id" not in without
+        lines = [line for line in _lines(capsys) if line["msg"] == "Pinged"]
+        first, again, other, without = lines
+        assert first["session_id_hash"] == _sha256_prefix(_SESSION_ID)
+        assert again["session_id_hash"] == first["session_id_hash"]
+        assert other["session_id_hash"] == _sha256_prefix(_OTHER_SESSION_ID)
+        assert "session_id_hash" not in without
+        assert all("session_id" not in line for line in lines)
+        assert _SESSION_ID not in json.dumps(lines)
+        assert _OTHER_SESSION_ID not in json.dumps(lines)
 
     def test_a_long_gateway_request_id_is_cut_to_128_characters(
         self, capsys: pytest.CaptureFixture[str]
@@ -309,7 +324,8 @@ class TestBootedServer:
 
         (sold,) = [line for line in served.lines() if line["msg"] == "Sold an item"]
         assert sold["http_request_id"] == "gw-call"
-        assert sold["session_id"] == session["mcp-session-id"]
+        assert sold["session_id_hash"] == _sha256_prefix(session["mcp-session-id"])
+        assert session["mcp-session-id"] not in json.dumps(sold)
         assert sold["request_id"] == "2"
 
     async def test_a_tool_call_joins_the_trace_of_the_callers_traceparent(

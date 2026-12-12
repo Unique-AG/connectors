@@ -132,8 +132,9 @@ Each piece below is exported too, for an MCP that needs them in another order.
   - Every line has `correlation_id`, so a line without a span still groups with its request: the
     trace id when a span is active, else `mcp-<MCP request id>`, else the HTTP request id, else
     `boot-<id>`, one per process. Inside an MCP request a line also has `request_id`, inside an
-    MCP session `session_id` (from the `mcp-session-id` header, so never one FastMCP made up), and
-    inside an HTTP request `http_request_id`.
+    MCP session `session_id_hash` (the first 16 hex characters of the SHA-256 of the
+    `mcp-session-id` header, so never one FastMCP made up, and never the id, which anyone holding
+    it can use the session with), and inside an HTTP request `http_request_id`.
 - `RequestIdMiddleware`: the ASGI middleware that sets `http_request_id`, the gateway's
   `x-request-id` cut to 128 characters, else `req-<uuid>`. It is not reset when the request ends,
   so uvicorn's access line, written after the app returns, carries it too. That line is written

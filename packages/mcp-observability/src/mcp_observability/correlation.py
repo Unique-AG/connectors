@@ -4,6 +4,7 @@ Same fallback as `services/teams-mcp/src/app.module.ts`: the trace, else the MCP
 HTTP request, else the process boot.
 """
 
+import hashlib
 import uuid
 from collections.abc import Iterable
 from collections.abc import Sequence
@@ -45,21 +46,30 @@ class RequestIdMiddleware:
 
 
 # The fields `correlation_fields` can write, reserved on every line, with a value or without.
-CORRELATION_FIELDS = frozenset({"correlation_id", "request_id", "session_id", "http_request_id"})
+CORRELATION_FIELDS = frozenset(
+    {"correlation_id", "request_id", "session_id_hash", "http_request_id"}
+)
+_SESSION_ID_HASH_LENGTH = 16
 
 
 def correlation_fields() -> dict[str, str]:
-    """`correlation_id` on every line, and the MCP request, MCP session and HTTP request ids when
-    the line is logged inside one. Never raises: it runs for every line."""
+    """`correlation_id` on every line, and the MCP request id, a hash of the MCP session id and the
+    HTTP request id when the line is logged inside one. Never raises: it runs for every line."""
     request_id = _mcp_request_id()
     session_id = _mcp_session_id()
     http_request_id = _http_request_id.get()
     return {
         "correlation_id": _correlation_id(request_id, http_request_id),
         **({"request_id": request_id} if request_id is not None else {}),
-        **({"session_id": session_id} if session_id is not None else {}),
+        **({"session_id_hash": _session_id_hash(session_id)} if session_id is not None else {}),
         **({"http_request_id": http_request_id} if http_request_id is not None else {}),
     }
+
+
+def _session_id_hash(session_id: str) -> str:
+    """The session id is a bearer handle: whoever has it can use the session. Not
+    `identifiable_value`, which writes the value itself when diagnostics are disclosed."""
+    return hashlib.sha256(session_id.encode()).hexdigest()[:_SESSION_ID_HASH_LENGTH]
 
 
 def _correlation_id(request_id: str | None, http_request_id: str | None) -> str:
