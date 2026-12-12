@@ -1180,7 +1180,7 @@ wheels = [
 
 [[package]]
 name = "microsoft-kiota-abstractions"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "opentelemetry-api" },
@@ -1188,14 +1188,14 @@ dependencies = [
     { name = "std-uritemplate" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/81/d6449a668bf5f9c96bc0203cf94dedd468253a70badf42a59e147f59e4d7/microsoft_kiota_abstractions-1.19.0.tar.gz", hash = "sha256:369580757355ddb24bddabcbdabace3a0af09e31a7517d0c74455079973ecb75", size = 27132, upload-time = "2026-11-26T16:03:51.037Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/87/63/92ec29b887b2efb6b814829c9781876453f5f155a24f79cf5968917cac86/microsoft_kiota_abstractions-1.19.1.tar.gz", hash = "sha256:118de47c4340722ed114306e3b268fbcf79c4961152670aeedddf2194ac255e6", size = 27355, upload-time = "2026-12-08T16:10:53.781Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f7/13/361f05b461d6541d3593ae1452d19e64bd3c88fc2c9ca815e721e871dd75/microsoft_kiota_abstractions-1.19.0-py3-none-any.whl", hash = "sha256:d8e4786e6b48336d2c1760f9ef9d75734e1a4b52b7e5e4211c60cc4be244798c", size = 46668, upload-time = "2026-11-26T16:04:00.234Z" },
+    { url = "https://files.pythonhosted.org/packages/7a/9b/6bf500e2e8b1697fdd2808c3cc5e578d9a0dff9a4093ee9a74dc40af6c51/microsoft_kiota_abstractions-1.19.1-py3-none-any.whl", hash = "sha256:c6f3a8f2d26258afaf7177f6be28bc62c8e34c48bf452c934a7a334f7349539a", size = 46817, upload-time = "2026-12-08T16:11:03.456Z" },
 ]
 
 [[package]]
 name = "microsoft-kiota-authentication-azure"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -1204,14 +1204,14 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/57/e6/b777abb8e9fb76e996c4b98d51c990813646fe4ad148f5913fcd7b0cd2bf/microsoft_kiota_authentication_azure-1.19.0.tar.gz", hash = "sha256:222e05fd396a18ba2ab8d40da4e7c2eccf5f8642e5e4605851b2208ae31970ec", size = 5530, upload-time = "2026-11-26T16:03:52.285Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/0e/ac/651999cbce705656422567faf630a7dc74372b0ace636d7221707d32ec19/microsoft_kiota_authentication_azure-1.19.1.tar.gz", hash = "sha256:42350c3eb6a5232954c92a80c123f26cf5ea4fe4940434accfa7ac8857c704ec", size = 5529, upload-time = "2026-12-08T16:10:55.038Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f4/b1/fb058144b0af327386ed97952db720ec12e19f38811801581b9838c36257/microsoft_kiota_authentication_azure-1.19.0-py3-none-any.whl", hash = "sha256:06095100eb3aeceebe02833880108982a1c300d75b89a8369d6d4c2073a79554", size = 7522, upload-time = "2026-11-26T16:04:01.529Z" },
+    { url = "https://files.pythonhosted.org/packages/01/b7/4a6e783c986c3934b065a610dcce1d76c60d8f58330ceffc3b6731a96fe3/microsoft_kiota_authentication_azure-1.19.1-py3-none-any.whl", hash = "sha256:c179b909ea6092a89a8a2b755feaec775fd9a7dea00671358e07abe3be10f790", size = 7523, upload-time = "2026-12-08T16:11:04.821Z" },
 ]
 
 [[package]]
 name = "microsoft-kiota-http"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx", extra = ["http2"] },
@@ -1219,57 +1219,57 @@ dependencies = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c4/5e/c445854931f6b21a9b6a65a62a5bd8a5b9bf26663e77a5165c5f5828e81d/microsoft_kiota_http-1.19.0.tar.gz", hash = "sha256:ddb806637f69119410e4efc2edd144961f354ea307d3f48b6a3dff12fee482c4", size = 29456, upload-time = "2026-11-26T16:03:54.833Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/72/b7/7707a1538569aca4d59b4a5fc6c1c22d3e095196079f3e5e23ec8b22953f/microsoft_kiota_http-1.19.1.tar.gz", hash = "sha256:2fa09e58028370128d4324296865f85d2f5fca243530c7c46b23ef3cb3b0c814", size = 29926, upload-time = "2026-12-08T16:10:57.799Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/15/4d/619ca24a6dc019fabf8c168a7d72c4e38707133dc06d06753e8973b7539d/microsoft_kiota_http-1.19.0-py3-none-any.whl", hash = "sha256:0e608f03daf730f39e93e7b8a6ca10cd6dac3221a5fc54c5f522d9ec91b1ba41", size = 42171, upload-time = "2026-11-26T16:04:03.749Z" },
+    { url = "https://files.pythonhosted.org/packages/97/7c/9971ba485ee5e529a856221924e045ddab7ea42c090cfbae9ca804e85d4b/microsoft_kiota_http-1.19.1-py3-none-any.whl", hash = "sha256:a61096ff36f38986fa41317f831db722fa73253f2d37f3534d935be44588fb2a", size = 42436, upload-time = "2026-12-08T16:11:07.083Z" },
 ]
 
 [[package]]
 name = "microsoft-kiota-serialization-form"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microsoft-kiota-abstractions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/23/2c/d3a99afbf328fb086c29b7400b84c911d8f77cdc5d21998609849b034b13/microsoft_kiota_serialization_form-1.19.0.tar.gz", hash = "sha256:2cc578bd8afc5f35d78238a7bfa6eb9525347e1fb2208737d790991e373a360b", size = 9397, upload-time = "2026-11-26T16:03:55.899Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/a7/2f/8b79e0664c164456834d84082a79149d1d975a5ba6fd22c91c4fdfecca55/microsoft_kiota_serialization_form-1.19.1.tar.gz", hash = "sha256:22b7e04299bb2ffc6a6b0bb22fb06b055af269b8bbf372118fad1ebd0f3944cf", size = 9873, upload-time = "2026-12-08T16:10:58.975Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/cb/f7/b17fb9133cf4692ea23788fcb08cf12da28906b52ee84ceee7aca8bb7a6f/microsoft_kiota_serialization_form-1.19.0-py3-none-any.whl", hash = "sha256:eb1695a2f0373ad0c13d147dfb1b4014aa65d19ffc9cc016658680336e8e550e", size = 11095, upload-time = "2026-11-26T16:04:04.881Z" },
+    { url = "https://files.pythonhosted.org/packages/a6/fe/a4f6ca624e9c142b126f3656718943c54861a05a4ba3858a7a44d05fb8dd/microsoft_kiota_serialization_form-1.19.1-py3-none-any.whl", hash = "sha256:f2db2ba3ebda39487f1d9331edb6034fd6cd950b17d9dc8e536901a8501deb0b", size = 11538, upload-time = "2026-12-08T16:11:08.461Z" },
 ]
 
 [[package]]
 name = "microsoft-kiota-serialization-json"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microsoft-kiota-abstractions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/22/08/f4f99cbb56de9dd87c10728110c313e9970477536fde2c24e3ea849eeda1/microsoft_kiota_serialization_json-1.19.0.tar.gz", hash = "sha256:e9410625e84afd43156625ad821bdac7de096651f92909fdacc39f2486503ca6", size = 10522, upload-time = "2026-11-26T16:03:57.099Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/42/f5/9e8e041f61813d2e81dabf9e623af225a330b3abb883d3a1233d5d19fc0d/microsoft_kiota_serialization_json-1.19.1.tar.gz", hash = "sha256:be9259ebd459edf5890e8a0c94b3aed1d6f583716d3887e548af14028e1e3f95", size = 10510, upload-time = "2026-12-08T16:11:00.072Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bd/20/677502c0b429161d0947a206437e2c7dd6187d03cef5cb87ebf3021d9401/microsoft_kiota_serialization_json-1.19.0-py3-none-any.whl", hash = "sha256:b7a49f35b394702791c09a13eb27f9e5d7697eb8b806dcab06fd56697b15d8ca", size = 12191, upload-time = "2026-11-26T16:04:06.073Z" },
+    { url = "https://files.pythonhosted.org/packages/bd/ca/671771ac84aa941667f0c774ced56bdb89b5a3145357a29a00d4a6142b8c/microsoft_kiota_serialization_json-1.19.1-py3-none-any.whl", hash = "sha256:e5294289d563c1253c441c0cd56e7fb82947eb5ffd2c0a81215f3529af8b3fb6", size = 12204, upload-time = "2026-12-08T16:11:09.555Z" },
 ]
 
 [[package]]
 name = "microsoft-kiota-serialization-multipart"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microsoft-kiota-abstractions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c5/e9/cf6d8f4b97cb18f35a845961eec0f03316906d1098b354ec8e57f2c87f7e/microsoft_kiota_serialization_multipart-1.19.0.tar.gz", hash = "sha256:95fcd39d365ac14a85f58197f852542f6a5938593d4c3dff413f739c196867a2", size = 5193, upload-time = "2026-11-26T16:03:58.099Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/b0/e0/2c5984b0285975866507ccba45b2a7c95b75579769000f0ad1c88824a4c2/microsoft_kiota_serialization_multipart-1.19.1.tar.gz", hash = "sha256:f8f06c3642810abdeec903532f2e8b78ae4471643be22a5265439354badefb80", size = 5201, upload-time = "2026-12-08T16:11:01.112Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/22/d0/db5b2569f7938e086ad9fb2c79c22076de1c6a0033a03ac6f94e5872f9de/microsoft_kiota_serialization_multipart-1.19.0-py3-none-any.whl", hash = "sha256:aeb03e20d3a292ad9ea5a6233f44a88e8e81de528a4e3f1817fe8e70cbe73100", size = 6770, upload-time = "2026-11-26T16:04:07.081Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/98/f81442d58276c9f3aacf0e34ad80a4f532e3f920eeff67ab778853e75c59/microsoft_kiota_serialization_multipart-1.19.1-py3-none-any.whl", hash = "sha256:e497cb624b3f447ee2f27f28683b17d0d0ea7263f05571f0984631cb3aea58cb", size = 6770, upload-time = "2026-12-08T16:11:10.746Z" },
 ]
 
 [[package]]
 name = "microsoft-kiota-serialization-text"
-version = "1.19.0"
+version = "1.19.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "microsoft-kiota-abstractions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/54/a5/52d7ae71fe4164d9ed1747386eea591c5cd5c1ed6760a5b7b323a64b4d1c/microsoft_kiota_serialization_text-1.19.0.tar.gz", hash = "sha256:b65887011a43ecbaf06b6ed28feb2f8328409f4bd54f8051d754fa6cafb89fbb", size = 7703, upload-time = "2026-11-26T16:03:59.151Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/85/c4/40feb7aa0633b91f7f2c81dd798f1adcda72552a7dde1d39f77ccf83c9c4/microsoft_kiota_serialization_text-1.19.1.tar.gz", hash = "sha256:2178de4e5185ed5253a50634c9e2a561ac3d4c8eee3b0f295435368bad28e871", size = 7703, upload-time = "2026-12-08T16:11:02.175Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/6f/a2/d85af217d9bf8726c12148418ae8c986100af301b742cf51f3fa586103b4/microsoft_kiota_serialization_text-1.19.0-py3-none-any.whl", hash = "sha256:baa5738fbad1ce46cb638a821b2d3ce26558cbdf4ab0b0d15117b96c2f78828b", size = 9220, upload-time = "2026-11-26T16:04:08.079Z" },
+    { url = "https://files.pythonhosted.org/packages/65/93/3b7d809ed197210d04a3636013cddd518b6c4c727e8a1a2824ed3a8e517e/microsoft_kiota_serialization_text-1.19.1-py3-none-any.whl", hash = "sha256:e521d8d7aaad5069eb79594a671ac0ac82fcaa5d43e734448ba5e8dbbe8733a3", size = 9221, upload-time = "2026-12-08T16:11:11.828Z" },
 ]
 
 [[package]]
