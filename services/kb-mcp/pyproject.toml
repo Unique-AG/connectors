@@ -12,7 +12,7 @@ dependencies = [
     "pydantic==2.14.4",
     # fastmcp already depends on py-key-value-aio[filetree,memory];
     # this adds the postgresql extra (asyncpg) for durable OAuth storage.
-    "py-key-value-aio[postgresql]==0.4.6",
+    "py-key-value-aio[postgresql]==0.5.0",
     "tenacity==9.2.1",
     "tiktoken==0.12.0",
     "unique-mcp==2026.50.0",

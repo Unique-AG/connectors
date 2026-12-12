@@ -51,11 +51,11 @@ service-dev = [
 service-postgres = ["alembic==1.20.1", "asyncpg==0.32.0", "sqlalchemy[asyncio]==2.1.10"]
 # The tests open SQLite in place of Postgres.
 service-postgres-dev = ["aiosqlite==0.22.1"]
-service-redis = ["py-key-value-aio[redis]==0.4.6"]
+service-redis = ["py-key-value-aio[redis]==0.5.0"]
 service-auth = ["cryptography==50.0.2", "jinja2==3.1.6", "mcp==2.3.0"]
 # `--auth zitadel` keeps its sign-ins in Postgres with `--persistence postgres`. mcp-auth comes
 # from packages/.
-service-zitadel-postgres = ["py-key-value-aio[postgresql]==0.4.6"]
+service-zitadel-postgres = ["py-key-value-aio[postgresql]==0.5.0"]
 
 [tool.uv.sources]
 mcp-architecture = { path = "../mcp-architecture" }

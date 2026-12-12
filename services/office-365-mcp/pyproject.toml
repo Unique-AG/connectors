@@ -11,7 +11,7 @@ dependencies = [
     "fastmcp[azure]==4.2.7",
     # fastmcp already depends on py-key-value-aio[filetree,memory]; declared here for
     # the postgresql extra and because auth.py imports it directly (OAuth state store).
-    "py-key-value-aio[postgresql]==0.4.6",
+    "py-key-value-aio[postgresql]==0.5.0",
     # The official Microsoft Graph SDK. `msgraph-core` (the request-adapter/telemetry layer),
     # `microsoft-kiota-*` (the HTTP middleware pipeline) and `azure-core` (the credential
     # protocol the SDK authenticates with) all arrive transitively and are pinned in uv.lock.

@@ -16,7 +16,7 @@ dependencies = [
     "mcp-openapi==0.1.0",
     "mcp-types==2.3.0",
     # fastmcp already depends on py-key-value-aio[filetree,memory];
-    "py-key-value-aio[postgresql]==0.4.6",
+    "py-key-value-aio[postgresql]==0.5.0",
     "pydantic-settings==2.16.4",
     "pydantic==2.14.4",
     "python-dotenv==1.2.4",
