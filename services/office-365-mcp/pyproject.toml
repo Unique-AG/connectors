@@ -27,9 +27,9 @@ dependencies = [
     # SDK's own default client; the SDK pulls the same extra, but we ask for it directly because
     # we are the ones passing `http2=True`.
     "httpx[http2]==0.28.1",
-    "opentelemetry-api==1.45.3",
-    "opentelemetry-sdk==1.45.3",
-    "opentelemetry-instrumentation-asgi==0.66b3",
+    "opentelemetry-api==1.46.1",
+    "opentelemetry-sdk==1.46.1",
+    "opentelemetry-instrumentation-asgi==0.67b1",
     "asyncpg==0.32.0",
     "cryptography==50.0.2",
     "mcp==2.3.0",
