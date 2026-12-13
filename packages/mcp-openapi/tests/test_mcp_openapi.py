@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import json
 import re
 import subprocess
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
-from typing import cast
+from typing import cast, override
 
 import httpx2
 import pytest
@@ -28,7 +29,13 @@ from mcp_openapi.headers import only_headers
 from mcp_openapi.lock import LockConfig, RequestLock
 from mcp_openapi.openapi import load_spec, mcp_name, route_map, set_tool_hints
 from mcp_openapi.retry import RetryAfterPolicy, RetryPolicy
-from mcp_openapi.upstream import LockTimeoutError, Operation, OperationClient, UpstreamError
+from mcp_openapi.upstream import (
+    LockTimeoutError,
+    Operation,
+    OperationClient,
+    ResponseTooLargeError,
+    UpstreamError,
+)
 from mcp_openapi.vendoring import refresh_spec
 
 
@@ -507,6 +514,100 @@ def test_no_policy_sends_a_request_once() -> None:
     result, sent = replay([rate_limited("0"), ok()], retry_policy=None)
     assert sent == 1
     assert isinstance(result, UpstreamError)
+
+
+class EndlessBody(httpx2.AsyncByteStream):
+    """A body that never ends, as an upstream that keeps sending could send."""
+
+    @override
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
+        while True:
+            yield b"[" + b'{"value": 1},' * 100
+
+
+CAP = 64
+
+
+def capped(
+    responses: list[httpx2.Response], retry_policy: RetryPolicy | None = None
+) -> tuple[list[Row] | UpstreamError, int]:
+    """`replay` through a client that reads at most `CAP` bytes of a body."""
+    remaining = iter(responses)
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(lambda _: next(remaining)),
+    )
+    client = OperationClient(
+        load_spec(SPEC), http, retry_policy=retry_policy, max_response_bytes=CAP
+    )
+    try:
+        result: list[Row] | UpstreamError = asyncio.run(
+            client.call_untyped(Operation("getThings", ROWS))
+        )
+    except UpstreamError as error:
+        result = error
+    return result, len(responses) - len(list(remaining))
+
+
+TOO_LARGE = f"The response to GET https://upstream.example/things is longer than {CAP} bytes."
+
+
+def test_a_body_that_passes_the_cap_is_refused_while_it_is_read() -> None:
+    result, _ = capped([httpx2.Response(200, stream=EndlessBody())])
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert str(result) == TOO_LARGE
+    assert result.status_code is None
+
+
+def test_a_body_declared_longer_than_the_cap_is_refused_before_it_is_read() -> None:
+    result, _ = capped(
+        [httpx2.Response(200, headers={"Content-Length": "1000000"}, stream=EndlessBody())]
+    )
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert str(result) == TOO_LARGE
+
+
+def test_the_cap_counts_a_compressed_body_as_decoded() -> None:
+    body = gzip.compress(json.dumps([{"value": 1}] * 100).encode())
+    assert len(body) < CAP
+
+    result, _ = capped([httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=body)])
+
+    assert isinstance(result, ResponseTooLargeError)
+
+
+def test_a_body_within_the_cap_is_parsed() -> None:
+    body = gzip.compress(json.dumps([{"value": 1}]).encode())
+
+    result, _ = capped([httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=body)])
+
+    assert result == [Row(value=1)]
+
+
+def test_an_error_response_within_the_cap_keeps_its_status_and_the_start_of_its_body() -> None:
+    result, _ = capped([httpx2.Response(404, text="no such thing")])
+
+    assert isinstance(result, UpstreamError)
+    assert result.status_code == 404
+    assert str(result) == "404 Not Found for GET https://upstream.example/things: no such thing"
+
+
+def test_a_capped_client_still_waits_as_retry_after_asks() -> None:
+    result, sent = capped([rate_limited("0"), ok()], retry_policy=NO_BACKOFF)
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+def test_a_response_that_passes_the_cap_is_not_sent_again() -> None:
+    result, sent = capped(
+        [httpx2.Response(503, stream=EndlessBody()), ok()], retry_policy=NO_BACKOFF
+    )
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert sent == 1
 
 
 class SemaphoreLock:
