@@ -2328,9 +2328,11 @@ def test_a_returned_schema_whose_model_name_another_model_took_is_imported_under
     assert validated(tmp_path, "Venue1", {"city": "c"}) == {"city": "c"}
 
 
-def test_a_response_without_a_json_body_is_named(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="delete-empty: the success response has no JSON body"):
-        operations_for(tmp_path, ["delete-empty"], SHAPES_SPEC, response_models={})
+def test_an_operation_whose_success_response_has_no_body_answers_none(tmp_path: Path) -> None:
+    generated = operations_for(tmp_path, ["delete-empty"], SHAPES_SPEC, response_models={})
+
+    assert 'DELETE_EMPTY = Operation[None]("delete-empty", TypeAdapter(None))\n' in generated
+    assert "from models import" not in generated
 
 
 def test_an_operation_id_without_letters_or_digits_is_refused(tmp_path: Path) -> None:

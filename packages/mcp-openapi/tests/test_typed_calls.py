@@ -8,6 +8,7 @@ from typing import Protocol, cast
 
 import httpx2
 import pytest
+import tenacity
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from mcp_openapi.cli import CodegenConfig
@@ -17,7 +18,8 @@ from mcp_openapi.codegen import (
     generate_response_models,
 )
 from mcp_openapi.openapi import load_spec
-from mcp_openapi.upstream import Operation, OperationClient
+from mcp_openapi.retry import RetryAfterPolicy
+from mcp_openapi.upstream import Operation, OperationClient, UpstreamError
 
 SPEC = """
 openapi: 3.0.3
@@ -846,3 +848,402 @@ def test_a_number_that_can_only_be_whole_is_sent_as_an_integer(
     assert dict(sent_by("getCase", defaulted, WHOLE_NUMBER_SPEC).url.params) == {"page": "10"}
     with pytest.raises(ValidationError):
         _ = model(generated, "GetCaseQuery").model_validate({"page": 12})
+
+
+WRITES_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /orders:
+    post:
+      operationId: createOrder
+      parameters:
+        - {name: Request-ID, in: header, required: true, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [item], properties: {item: {type: string}}}
+      responses:
+        "200": {description: The request id was seen before, so nothing was created.}
+        "201":
+          description: created
+          headers: {Location: {schema: {type: string}}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+  /orders/{orderId}:
+    parameters:
+      - {name: orderId, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getOrder
+      responses:
+        "200":
+          description: ok
+          headers: {ETag: {schema: {type: string}}}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Order"}
+    put:
+      operationId: replaceOrder
+      parameters:
+        - {name: If-Match, in: header, required: true, schema: {type: string}}
+        - {name: Request-ID, in: header, schema: {type: string}}
+        - {name: X-Trace, in: header, schema: {type: string}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {item: {type: string}}}
+      responses:
+        "204": {description: replaced}
+  /orders/export:
+    get:
+      operationId: exportOrders
+      responses:
+        "200":
+          description: ok
+          content:
+            text/csv:
+              schema: {type: string}
+  /orders/{orderId}/tags:
+    put:
+      operationId: tagOrder
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string}}
+        - {name: Request-ID, in: header, schema: {type: array, items: {type: string}}}
+      responses:
+        "204": {description: tagged}
+components:
+  schemas:
+    Order:
+      type: object
+      properties: {orderId: {type: string}, item: {type: string}}
+"""
+
+WRITE_IDS = ["createOrder", "getOrder", "replaceOrder"]
+TYPED_HEADERS = ["Request-ID", "if-match"]
+
+
+class Order(BaseModel):
+    orderId: str | None = None
+    item: str | None = None
+
+
+def write_operations(tmp_path: Path, operation_ids: list[str]) -> str:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(WRITES_SPEC)
+    output = tmp_path / "operations.py"
+    generate_operations(
+        spec_path=spec,
+        operation_ids=operation_ids,
+        operation_module="mcp_openapi.upstream",
+        models_module="models",
+        response_models=generate_response_models(
+            spec_path=spec, operation_ids=operation_ids, output=tmp_path / "models.py"
+        ),
+        requests_module="requests",
+        header_parameters=TYPED_HEADERS,
+        output=output,
+    )
+    return output.read_text()
+
+
+def answered(
+    responses: list[httpx2.Response], retry_policy: RetryAfterPolicy | None = None
+) -> tuple[OperationClient, list[httpx2.Request]]:
+    """A client that answers each request with the next of `responses`, and the requests sent."""
+    remaining = iter(responses)
+    seen: list[httpx2.Request] = []
+
+    def handler(sent: httpx2.Request) -> httpx2.Response:
+        seen.append(sent)
+        return next(remaining)
+
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example/v3", transport=httpx2.MockTransport(handler)
+    )
+    return OperationClient(load_spec(WRITES_SPEC), http, retry_policy=retry_policy), seen
+
+
+CREATE_ORDER = Operation[Order | None, BaseModel]("createOrder", TypeAdapter(Order | None))
+GET_ORDER = Operation[Order, BaseModel]("getOrder", TypeAdapter(Order))
+REPLACE_ORDER = Operation[None, BaseModel]("replaceOrder", TypeAdapter(None))
+
+
+class WriteRequestsFor(Protocol):
+    def __call__(
+        self, operation_ids: list[str], header_parameters: list[str] = ...
+    ) -> ModuleType: ...
+
+
+def create_order_request(requests_for: WriteRequestsFor) -> BaseModel:
+    generated = requests_for(["createOrder"], ["Request-ID"])
+    return model(generated, "CreateOrderRequest")(
+        headers=model(generated, "CreateOrderHeaders")(request_id="req-1"),
+        body=model(generated, "CreateOrderBody")(item="pen"),
+    )
+
+
+@pytest.fixture
+def write_requests_for(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> WriteRequestsFor:
+    def generate(
+        operation_ids: list[str], header_parameters: list[str] = TYPED_HEADERS
+    ) -> ModuleType:
+        spec = tmp_path / "spec.yml"
+        spec.write_text(WRITES_SPEC)
+        output = tmp_path / "requests.py"
+        generate_request_models(
+            spec_path=spec,
+            operation_ids=operation_ids,
+            header_parameters=header_parameters,
+            output=output,
+        )
+        module = ModuleType("generated_write_requests")
+        monkeypatch.setitem(sys.modules, module.__name__, module)
+        exec(compile(output.read_text(), str(output), "exec"), module.__dict__)  # noqa: S102
+        return module
+
+    return generate
+
+
+def test_a_write_is_typed_with_its_json_success_response_or_none_for_an_empty_one(
+    tmp_path: Path,
+) -> None:
+    generated = write_operations(tmp_path, ["createOrder"])
+
+    assert (
+        "CREATE_ORDER = Operation[Order | None, CreateOrderRequest]("
+        '"createOrder", TypeAdapter(Order | None))\n'
+    ) in generated
+
+
+def test_a_write_without_a_json_success_response_answers_none(tmp_path: Path) -> None:
+    generated = write_operations(tmp_path, ["replaceOrder"])
+
+    assert (
+        'REPLACE_ORDER = Operation[None, ReplaceOrderRequest]("replaceOrder", TypeAdapter(None))\n'
+    ) in generated
+    assert "from models import" not in generated
+    assert (tmp_path / "models.py").read_text().startswith("# generated by mcp_openapi.codegen")
+
+
+def test_an_operation_whose_success_body_is_not_json_is_still_refused(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="exportOrders: the success response has no JSON body"):
+        write_operations(tmp_path, ["exportOrders"])
+
+
+def test_a_read_keeps_its_model_when_every_success_response_has_a_body(tmp_path: Path) -> None:
+    generated = write_operations(tmp_path, ["getOrder"])
+
+    assert (
+        'GET_ORDER = Operation[Order, GetOrderRequest]("getOrder", TypeAdapter(Order))\n'
+    ) in generated
+
+
+def test_a_create_returns_its_body_status_and_location(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    created = httpx2.Response(
+        201, json={"orderId": "o-1", "item": "pen"}, headers={"Location": "/v3/orders/o-1"}
+    )
+    client, seen = answered([created])
+
+    response = asyncio.run(
+        client.call_with_response(CREATE_ORDER, create_order_request(write_requests_for))
+    )
+
+    assert response.body == Order(orderId="o-1", item="pen")
+    assert response.status_code == 201
+    assert response.headers["location"] == "/v3/orders/o-1"
+    assert (seen[0].method, seen[0].url.raw_path) == ("POST", b"/v3/orders")
+    assert seen[0].headers["Request-ID"] == "req-1"
+    assert json.loads(seen[0].content) == {"item": "pen"}
+
+
+def test_a_create_replayed_with_the_same_request_id_answers_none(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    client, _ = answered([httpx2.Response(200)])
+
+    response = asyncio.run(
+        client.call_with_response(CREATE_ORDER, create_order_request(write_requests_for))
+    )
+
+    assert (response.body, response.status_code) == (None, 200)
+
+
+def test_the_etag_of_a_read_is_sent_back_as_if_match(write_requests_for: WriteRequestsFor) -> None:
+    generated = write_requests_for(["getOrder", "replaceOrder"])
+    read = httpx2.Response(200, json={"orderId": "o-1"}, headers={"ETag": '"v7"'})
+    client, seen = answered([read, httpx2.Response(204)])
+    path = {"order_id": "o-1"}
+
+    order = asyncio.run(
+        client.call_with_response(GET_ORDER, model(generated, "GetOrderRequest")(path=path))
+    )
+    replace = model(generated, "ReplaceOrderRequest")(
+        path=path,
+        headers=model(generated, "ReplaceOrderHeaders")(
+            if_match=order.headers["etag"], request_id="req-2"
+        ),
+        body={"item": "ink"},
+    )
+    replaced = asyncio.run(client.call(REPLACE_ORDER, replace, headers={"X-Trace": "t1"}))
+
+    assert replaced is None
+    assert (seen[1].method, seen[1].url.raw_path) == ("PUT", b"/v3/orders/o-1")
+    assert seen[1].headers["If-Match"] == '"v7"'
+    assert seen[1].headers["Request-ID"] == "req-2"
+    assert seen[1].headers["X-Trace"] == "t1"
+
+
+def test_only_the_listed_header_parameters_are_typed_and_required_ones_are_needed(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    generated = write_requests_for(["replaceOrder"])
+
+    assert set(model(generated, "ReplaceOrderHeaders").model_fields) == {"if_match", "request_id"}
+    with pytest.raises(ValidationError) as missing:
+        model(generated, "ReplaceOrderRequest")(path={"order_id": "o-1"}, body={})
+    assert {error["loc"] for error in missing.value.errors()} == {("headers",)}
+    with pytest.raises(ValidationError, match="if_match"):
+        model(generated, "ReplaceOrderHeaders")(request_id="req-2")
+
+
+def test_the_request_headers_win_over_the_headers_passed_to_the_call(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    client, seen = answered([httpx2.Response(200)])
+
+    asyncio.run(
+        client.call(
+            CREATE_ORDER,
+            create_order_request(write_requests_for),
+            headers={"request-id": "from-the-call"},
+        )
+    )
+
+    assert seen[0].headers.get_list("Request-ID") == ["req-1"]
+
+
+def test_header_parameters_are_left_to_the_client_unless_listed(requests_for: RequestsFor) -> None:
+    generated = requests_for(["replaceOrder"], WRITES_SPEC)
+
+    assert set(model(generated, "ReplaceOrderRequest").model_fields) == {"path", "body"}
+
+
+def test_a_listed_header_that_is_not_a_single_value_gets_no_request_model(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(WRITES_SPEC)
+
+    untyped = generate_request_models(
+        spec_path=spec,
+        operation_ids=["tagOrder"],
+        header_parameters=["Request-ID"],
+        output=tmp_path / "requests.py",
+    )
+
+    assert untyped == {"tagOrder": "the header parameter Request-ID is not a single value"}
+
+
+def test_a_listed_header_no_operation_takes_is_refused(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(WRITES_SPEC)
+
+    with pytest.raises(
+        ValueError, match=r"no operation takes the header parameters \['If-Match'\]"
+    ):
+        generate_request_models(
+            spec_path=spec,
+            operation_ids=["createOrder"],
+            header_parameters=["Request-ID", "If-Match"],
+            output=tmp_path / "requests.py",
+        )
+
+
+@pytest.mark.parametrize(("status", "sent"), [(503, 1), (429, 2)])
+def test_a_create_is_sent_again_only_when_the_upstream_turned_it_away(
+    write_requests_for: WriteRequestsFor, status: int, sent: int
+) -> None:
+    created = httpx2.Response(201, json={"orderId": "o-1"})
+    no_backoff = RetryAfterPolicy(max_attempts=3, backoff=tenacity.wait_none())
+    client, seen = answered([httpx2.Response(status), created], no_backoff)
+
+    try:
+        asyncio.run(client.call(CREATE_ORDER, create_order_request(write_requests_for)))
+    except UpstreamError as error:
+        assert error.status_code == status
+
+    assert len(seen) == sent
+    assert {request.headers["Request-ID"] for request in seen} == {"req-1"}
+
+
+def test_header_parameters_need_request_models() -> None:
+    with pytest.raises(ValidationError, match="header-parameters types request models"):
+        CodegenConfig.model_validate(
+            {
+                "spec": "spec.yml",
+                "operation-ids": ["createOrder"],
+                "operation-module": "mcp_openapi.upstream",
+                "models-module": "models",
+                "models-output": "models.py",
+                "operations-output": "operations.py",
+                "header-parameters": ["Request-ID"],
+            }
+        )
+
+
+def test_code_generated_for_writes_passes_the_type_check(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(WRITES_SPEC)
+    generate_request_models(
+        spec_path=spec,
+        operation_ids=WRITE_IDS,
+        header_parameters=TYPED_HEADERS,
+        output=tmp_path / "requests.py",
+    )
+    write_operations(tmp_path, WRITE_IDS)
+    usage = [
+        "from mcp_openapi.upstream import OperationClient",
+        "from operations import CREATE_ORDER, REPLACE_ORDER",
+        "from models import Order",
+        "from requests import (",
+        "    CreateOrderBody, CreateOrderHeaders, CreateOrderRequest,",
+        "    ReplaceOrderBody, ReplaceOrderHeaders, ReplaceOrderPath, ReplaceOrderRequest,",
+        ")",
+        "",
+        "",
+        "async def write(upstream: OperationClient) -> tuple[Order | None, str | None]:",
+        "    created = await upstream.call_with_response(",
+        "        CREATE_ORDER,",
+        "        CreateOrderRequest(",
+        '            headers=CreateOrderHeaders(request_id="r"), body=CreateOrderBody(item="i")',
+        "        ),",
+        "    )",
+        "    replaced: None = await upstream.call(",
+        "        REPLACE_ORDER,",
+        "        ReplaceOrderRequest(",
+        '            path=ReplaceOrderPath(order_id="o"),',
+        '            headers=ReplaceOrderHeaders(if_match="e"),',
+        "            body=ReplaceOrderBody(),",
+        "        ),",
+        "    )",
+        "    _ = replaced",
+        '    return created.body, created.headers.get("location")',
+    ]
+    (tmp_path / "usage.py").write_text("\n".join([*usage, ""]))
+    included = ["models.py", "requests.py", "operations.py", "usage.py"]
+    (tmp_path / "pyrightconfig.json").write_text(
+        json.dumps({"typeCheckingMode": "all", "include": included})
+    )
+
+    checked = subprocess.run(
+        [str(Path(sys.executable).parent / "basedpyright"), "--pythonpath", sys.executable],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert checked.returncode == 0, checked.stdout + checked.stderr

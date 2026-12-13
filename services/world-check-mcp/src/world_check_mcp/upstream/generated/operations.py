@@ -81,8 +81,8 @@ GET_CASE_AUDIT_EVENTS_BY_CASE_SYSTEM_ID = Operation[
     AuditSearchResponse, GetCaseAuditEventsByCaseSystemIdRequest
 ]("getCaseAuditEventsByCaseSystemId", TypeAdapter(AuditSearchResponse))
 TOGGLE_ONGOING_SCREENING_BY_PROVIDER_TYPES = Operation[
-    CaseBulkResponse, ToggleOngoingScreeningByProviderTypesRequest
-]("toggleOngoingScreeningByProviderTypes", TypeAdapter(CaseBulkResponse))
+    CaseBulkResponse | None, ToggleOngoingScreeningByProviderTypesRequest
+]("toggleOngoingScreeningByProviderTypes", TypeAdapter(CaseBulkResponse | None))
 GET_ONGOING_SCREENING_UPDATES = Operation[
     OgsUpdatesFilteredNotifications, GetOngoingScreeningUpdatesRequest
 ]("getOngoingScreeningUpdates", TypeAdapter(OgsUpdatesFilteredNotifications))
