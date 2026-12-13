@@ -33,6 +33,10 @@ class LockTimeoutError(UpstreamError):
     """The lock of the `LockConfig` was not acquired within its timeout."""
 
 
+class ResponseTooLargeError(UpstreamError):
+    """The response's body is longer than the client's `max_response_bytes`."""
+
+
 type ResponseCheck = Callable[[object], None]
 """Looks at a parsed response and raises an `UpstreamError` for one the upstream sent as a
 success but that is a failure, such as a 200 whose body is an error."""
@@ -68,6 +72,9 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
+    `max_response_bytes` refuses a response, an error response's included, once its body, as
+    decoded, passes that many bytes, while it is read, so a longer one is never held whole.
+    None reads every body whole.
     """
 
     def __init__(
@@ -78,8 +85,11 @@ class OperationClient:
         retry_policy: RetryPolicy | None = None,
         lock_config: LockConfig | None = None,
         response_check: ResponseCheck | None = None,
+        max_response_bytes: int | None = None,
     ) -> None:
+        assert max_response_bytes is None or max_response_bytes > 0, "max_response_bytes < 1"
         self._http: httpx2.AsyncClient = http
+        self._max_response_bytes: int | None = max_response_bytes
         self._response_check: ResponseCheck | None = response_check
         self._retry_policy: RetryPolicy | None = retry_policy
         self._lock_config: LockConfig | None = lock_config
@@ -228,7 +238,12 @@ class OperationClient:
         async with AsyncExitStack() as held:
             if self._lock_config is not None:
                 await self._acquire(request, held)
-            response = await self._http.send(request)
+            if self._max_response_bytes is None:
+                response = await self._http.send(request)
+            else:
+                response = await _read_within(
+                    await self._http.send(request, stream=True), self._max_response_bytes
+                )
         response.raise_for_status()
         return response.content
 
@@ -296,3 +311,41 @@ def _joined(query: dict[str, _QueryValue], route: HTTPRoute) -> dict[str, _Query
 
 def _query_text(value: _Scalar) -> str:
     return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+_UNREAD_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+
+
+async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response:
+    """The streamed `response` read whole, as a response of its own, or `ResponseTooLargeError`
+    once its body passes `limit` bytes. Its headers leave out those of the body as sent, which
+    is decoded."""
+    try:
+        declared = response.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            raise _too_large(response.request, limit)
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            body += chunk
+            if len(body) > limit:
+                raise _too_large(response.request, limit)
+    finally:
+        await response.aclose()
+    return httpx2.Response(
+        response.status_code,
+        headers=[
+            (name, value)
+            for name, value in response.headers.multi_items()
+            if name.lower() not in _UNREAD_HEADERS
+        ],
+        content=bytes(body),
+        request=response.request,
+        extensions=response.extensions,
+    )
+
+
+def _too_large(request: httpx2.Request, limit: int) -> ResponseTooLargeError:
+    url = request.url.copy_with(query=None)
+    return ResponseTooLargeError(
+        f"The response to {request.method} {url} is longer than {limit} bytes."
+    )
