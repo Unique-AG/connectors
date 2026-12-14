@@ -28,7 +28,7 @@ class ServerSettings(BaseSettings):
 
     @property
     def binds_to_loopback(self) -> bool:
-        return self.host in LOCAL_HOSTS
+        return self.host in LOCAL_HOSTS and self.mcp_base_url.host in LOCAL_HOSTS
 
     @property
     def base_url(self) -> str:
