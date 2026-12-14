@@ -55,10 +55,16 @@ _R = TypeVar("_R", default=None)
 class Operation(Generic[_T, _R]):
     """An operationId and the type its response is parsed into. The second type argument is the
     `<Operation>Request` model the typed `call` takes. It is None for an operation written by
-    hand, which only `call_untyped` calls."""
+    hand, which only `call_untyped` calls.
+
+    `empty_statuses` are the success statuses whose body the spec leaves out, for an operation
+    that answers another success status with one. When set, an empty body under any other status
+    is an `UpstreamError`. None accepts an empty body wherever the adapter's type does.
+    """
 
     operation_id: str
     adapter: TypeAdapter[_T]
+    empty_statuses: frozenset[int] | None = None
 
 
 @dataclass(frozen=True)
@@ -155,7 +161,7 @@ class OperationClient:
         )
         response = await self._send(built)
         return OperationResponse(
-            body=self._checked(self._parse(operation.adapter, response.content)),
+            body=self._checked(self._parse_response(operation, response)),
             status_code=response.status_code,
             headers=response.headers,
         )
@@ -195,7 +201,7 @@ class OperationClient:
             content=content,
         )
         response = await self._send(request)
-        return self._checked(self._parse(operation.adapter, response.content))
+        return self._checked(self._parse_response(operation, response))
 
     async def call_raw[T](
         self,
@@ -277,6 +283,18 @@ class OperationClient:
             url = request.url.copy_with(query=None)
             message = f"No lock acquired within {timeout}s for {request.method} {url}"
             raise LockTimeoutError(message) from None
+
+    def _parse_response[T, R](self, operation: Operation[T, R], response: httpx2.Response) -> T:
+        empty_statuses = operation.empty_statuses
+        if (
+            empty_statuses is not None
+            and not response.content.strip()
+            and response.status_code not in empty_statuses
+        ):
+            raise UpstreamError(
+                f"Unexpected response: empty body with status {response.status_code}"
+            )
+        return self._parse(operation.adapter, response.content)
 
     def _parse[T](self, adapter: TypeAdapter[T], content: bytes) -> T:
         if not content.strip():

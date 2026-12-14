@@ -912,15 +912,19 @@ def _with_path_parameters(
     return operation.model_copy(update={"parameters": [*inherited, *own]})
 
 
-def _success_responses(operation: OpenApiOperation, spec: OpenAPI) -> list[Response]:
-    """The 2xx responses of `operation`, lowest code first, `$ref`s followed."""
+def _success_by_code(operation: OpenApiOperation, spec: OpenAPI) -> list[tuple[str, Response]]:
+    """The 2xx responses of `operation` with their codes, lowest code first, `$ref`s followed."""
     declared = (spec.components.responses if spec.components else None) or {}
     responses = [
-        declared.get(_ref_name(response)) if isinstance(response, Reference) else response
+        (code, declared.get(_ref_name(response)) if isinstance(response, Reference) else response)
         for code, response in sorted(operation.responses.items())
         if code.startswith("2")
     ]
-    return [response for response in responses if isinstance(response, Response)]
+    return [(code, response) for code, response in responses if isinstance(response, Response)]
+
+
+def _success_responses(operation: OpenApiOperation, spec: OpenAPI) -> list[Response]:
+    return [response for _, response in _success_by_code(operation, spec)]
 
 
 def _json_body_schema(response: Response) -> Reference | Schema | None:
@@ -940,6 +944,17 @@ def _response_schema(operation: OpenApiOperation, spec: OpenAPI) -> Reference | 
 def _may_answer_empty(operation: OpenApiOperation, spec: OpenAPI) -> bool:
     """Whether a 2xx response of `operation` has no body, which `call` parses as None."""
     return any(not response.content for response in _success_responses(operation, spec))
+
+
+def _empty_statuses(operation: OpenApiOperation, spec: OpenAPI) -> list[int] | None:
+    """The statuses `operation` answers without a body, when it answers another 2xx with one, so
+    the client can tell an empty success from a lost body. None when every 2xx agrees, or when a
+    code is a range such as `2XX`, which names no status."""
+    by_code = _success_by_code(operation, spec)
+    bodyless = [code for code, response in by_code if not response.content]
+    if not bodyless or len(bodyless) == len(by_code):
+        return None
+    return [int(code) for code in bodyless] if all(code.isdigit() for code, _ in by_code) else None
 
 
 def _ref_name(ref: Reference) -> str:
@@ -1105,11 +1120,18 @@ def _constant(
     *,
     request: str | None,
     untyped_reason: str | None,
+    empty_statuses: list[int] | None,
 ) -> str:
     # Some checkers infer `Operation[Unknown]` from the `TypeAdapter` alone, and nothing infers
     # the request model.
     arguments = body if request is None else f"{body}, {request}"
-    constant = f"{name} = Operation[{arguments}]({json.dumps(operation_id)}, TypeAdapter({body}))"
+    statuses = (
+        ""
+        if empty_statuses is None
+        else f", empty_statuses=frozenset({{{', '.join(map(str, sorted(empty_statuses)))}}})"
+    )
+    call = f"{json.dumps(operation_id)}, TypeAdapter({body}){statuses}"
+    constant = f"{name} = Operation[{arguments}]({call})"
     return (
         constant if untyped_reason is None else f"# call_untyped only: {untyped_reason}\n{constant}"
     )
@@ -1172,6 +1194,7 @@ def generate_operations(
             _response_type(response, may_be_empty=_may_answer_empty(operations[oid], spec)),
             request=requests.get(oid),
             untyped_reason=untyped.get(oid),
+            empty_statuses=_empty_statuses(operations[oid], spec),
         )
         for oid, response in responses.items()
     )

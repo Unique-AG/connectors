@@ -966,7 +966,9 @@ def answered(
     return OperationClient(load_spec(WRITES_SPEC), http, retry_policy=retry_policy), seen
 
 
-CREATE_ORDER = Operation[Order | None, BaseModel]("createOrder", TypeAdapter(Order | None))
+CREATE_ORDER = Operation[Order | None, BaseModel](
+    "createOrder", TypeAdapter(Order | None), empty_statuses=frozenset({200})
+)
 GET_ORDER = Operation[Order, BaseModel]("getOrder", TypeAdapter(Order))
 REPLACE_ORDER = Operation[None, BaseModel]("replaceOrder", TypeAdapter(None))
 
@@ -1013,9 +1015,41 @@ def test_a_write_is_typed_with_its_json_success_response_or_none_for_an_empty_on
     generated = write_operations(tmp_path, ["createOrder"])
 
     assert (
-        "CREATE_ORDER = Operation[Order | None, CreateOrderRequest]("
-        '"createOrder", TypeAdapter(Order | None))\n'
+        "CREATE_ORDER = Operation[Order | None, CreateOrderRequest](\n"
+        '    "createOrder", TypeAdapter(Order | None), empty_statuses=frozenset({200})\n'
+        ")\n"
     ) in generated
+
+
+def test_an_operation_all_of_whose_success_responses_agree_names_no_empty_statuses(
+    tmp_path: Path,
+) -> None:
+    generated = write_operations(tmp_path, ["getOrder", "replaceOrder"])
+
+    assert "empty_statuses" not in generated
+
+
+def test_an_operation_with_a_range_success_code_names_no_empty_statuses(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(
+        WRITES_SPEC.replace(
+            '"200": {description: The request id was seen',
+            '"2XX": {description: The request id was seen',
+        )
+    )
+    output = tmp_path / "operations.py"
+    generate_operations(
+        spec_path=spec,
+        operation_ids=["createOrder"],
+        operation_module="mcp_openapi.upstream",
+        models_module="models",
+        response_models=generate_response_models(
+            spec_path=spec, operation_ids=["createOrder"], output=tmp_path / "models.py"
+        ),
+        output=output,
+    )
+
+    assert "empty_statuses" not in output.read_text()
 
 
 def test_a_write_without_a_json_success_response_answers_none(tmp_path: Path) -> None:
@@ -1059,6 +1093,43 @@ def test_a_create_returns_its_body_status_and_location(
     assert (seen[0].method, seen[0].url.raw_path) == ("POST", b"/v3/orders")
     assert seen[0].headers["Request-ID"] == "req-1"
     assert json.loads(seen[0].content) == {"item": "pen"}
+
+
+def test_an_empty_body_under_a_status_the_spec_gives_none_is_refused(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    client, _ = answered([httpx2.Response(201)])
+
+    with pytest.raises(UpstreamError, match="empty body with status 201"):
+        asyncio.run(client.call(CREATE_ORDER, create_order_request(write_requests_for)))
+
+
+def test_a_body_under_a_status_the_spec_gives_one_is_parsed(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    client, _ = answered([httpx2.Response(201, json={"orderId": "o-1"})])
+
+    created = asyncio.run(client.call(CREATE_ORDER, create_order_request(write_requests_for)))
+
+    assert created == Order(orderId="o-1")
+
+
+def test_an_operation_without_empty_statuses_accepts_an_empty_body_wherever_its_type_does(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    unchecked = Operation[Order | None, BaseModel]("createOrder", TypeAdapter(Order | None))
+    client, _ = answered([httpx2.Response(201)])
+
+    created = asyncio.run(client.call(unchecked, create_order_request(write_requests_for)))
+
+    assert created is None
+
+
+def test_an_untyped_call_checks_the_status_of_an_empty_body_too() -> None:
+    client, _ = answered([httpx2.Response(201)])
+
+    with pytest.raises(UpstreamError, match="empty body with status 201"):
+        asyncio.run(client.call_untyped(CREATE_ORDER, **{"Request-ID": "req-1", "item": "pen"}))
 
 
 def test_a_create_replayed_with_the_same_request_id_answers_none(
