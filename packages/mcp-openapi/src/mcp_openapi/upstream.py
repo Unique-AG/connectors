@@ -73,8 +73,7 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
-    `max_response_bytes` refuses a response, an error response's included, once its body, as
-    decoded, passes that many bytes, while it is read, so a longer one is never held whole.
+    `max_response_bytes` refuses a response once its decoded body passes that many bytes.
     None reads every body whole.
     """
 
@@ -255,10 +254,8 @@ class OperationClient:
         return response.content
 
     async def _send_within(self, request: httpx2.Request, limit: int) -> httpx2.Response:
-        """The response, read whole within `limit` bytes. It follows redirects itself, as the
-        client would, since the client reads each redirect's body whole before it follows: each
-        hop is the request the client built for it, sent without the client's auth, which the
-        client also applies to the first request only."""
+        """The response read within `limit` bytes, following redirects itself so that each
+        redirect's body is capped too; only the first request carries the client's auth."""
         response = await self._http.send(request, stream=True, follow_redirects=False)
         hops = 0
         while self._http.follow_redirects and response.next_request is not None:
@@ -343,18 +340,17 @@ _UNREAD_HEADERS = frozenset({"content-encoding", "content-length", "transfer-enc
 
 
 async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response:
-    """The streamed `response` read whole, as a response of its own, or `ResponseTooLargeError`
-    once its body passes `limit` bytes. Its headers leave out those of the body as sent, which
-    is decoded."""
+    """Read the streamed `response` up to `limit` bytes, or raise `ResponseTooLargeError`.
+    Headers describing the undecoded body are dropped."""
     try:
         declared = response.headers.get("content-length", "")
-        if declared.isdigit() and int(declared) > limit:
+        if _has_body(response) and declared.isdigit() and int(declared) > limit:
             raise _too_large(response.request, limit)
         body = bytearray()
         async for chunk in response.aiter_bytes():
-            body += chunk
-            if len(body) > limit:
+            if len(body) + len(chunk) > limit:
                 raise _too_large(response.request, limit)
+            body += chunk
     finally:
         await response.aclose()
     return httpx2.Response(
@@ -368,6 +364,10 @@ async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response
         request=response.request,
         extensions=response.extensions,
     )
+
+
+def _has_body(response: httpx2.Response) -> bool:
+    return response.request.method != "HEAD" and response.status_code != 304
 
 
 def _too_large(request: httpx2.Request, limit: int) -> ResponseTooLargeError:

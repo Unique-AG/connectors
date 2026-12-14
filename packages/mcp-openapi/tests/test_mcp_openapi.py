@@ -569,6 +569,20 @@ def test_a_body_declared_longer_than_the_cap_is_refused_before_it_is_read() -> N
     assert str(result) == TOO_LARGE
 
 
+def test_a_head_response_declaring_a_length_past_the_cap_is_not_refused() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(
+            lambda _: httpx2.Response(200, headers={"Content-Length": "1000000"})
+        ),
+    )
+    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+
+    result = asyncio.run(client.call_raw("HEAD", "/things", TypeAdapter(None)))
+
+    assert result is None
+
+
 def test_the_cap_counts_a_compressed_body_as_decoded() -> None:
     body = gzip.compress(json.dumps([{"value": 1}] * 100).encode())
     assert len(body) < CAP
