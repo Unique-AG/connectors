@@ -1,6 +1,7 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T10:07:08+00:00
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
+from contextlib import AbstractAsyncContextManager
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 from pathlib import Path
@@ -16,6 +17,7 @@ from mcp_observability import observability_mcp_middleware
 from mcp_observability import RateLimitMiddleware
 from mcp_observability import validate_trace_declarations
 
+from swiss_registry_mcp.persistence import Persistence
 from swiss_registry_mcp.upstream import open_upstream
 from swiss_registry_mcp.upstream import UpstreamSettings
 
@@ -30,15 +32,21 @@ INSTRUCTIONS = (
 
 def create_server(
     upstream: UpstreamSettings,
+    open_persistence: Callable[[], AbstractAsyncContextManager[Persistence]],
     transport: httpx2.AsyncBaseTransport | None = None,
     *,
     auth: AuthProvider | None,
     rate_limit: RateLimitSettings | None,
 ) -> FastMCP:
+    """Build the server. `open_persistence` opens every store, so the tests can open their own."""
+
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
-        async with open_upstream(upstream, transport) as upstream_resource:
-            yield {"upstream": upstream_resource}
+        async with (
+            open_upstream(upstream, transport) as upstream_resource,
+            open_persistence() as persistence_resource,
+        ):
+            yield {"upstream": upstream_resource, "persistence": persistence_resource}
 
     mcp = FastMCP(
         name="Swiss Registry MCP",

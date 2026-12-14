@@ -12,8 +12,13 @@ from fastmcp.server.auth import AuthProvider
 import httpx2
 from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import StaticPool
 
 from swiss_registry_mcp.mcp import create_server
+from swiss_registry_mcp.persistence import Base
+from swiss_registry_mcp.persistence import Persistence
 from swiss_registry_mcp.upstream import ShabSettings
 from swiss_registry_mcp.upstream import UpstreamSettings
 from swiss_registry_mcp.upstream import ZefixSettings
@@ -235,15 +240,39 @@ def fake_upstream_settings(
     )
 
 
+@asynccontextmanager
+async def open_fake_persistence() -> AsyncGenerator[Persistence]:
+    """SQLite in place of Postgres, which CI does not run."""
+    engine = create_async_engine("sqlite+aiosqlite://", poolclass=StaticPool)
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    yield Persistence(database=async_sessionmaker(engine, expire_on_commit=False))
+    await engine.dispose()
+
+
 def build_server(
     upstream_settings: UpstreamSettings | None = None,
     upstream_transport: httpx2.MockTransport | None = None,
     *,
+    persistence: Persistence | None = None,
     auth: AuthProvider | None = None,
 ) -> FastMCP:
+    """Every client of the server shares `persistence`, as the server's clients share the real
+    stores. Without it, each lifespan opens a fresh fake.
+    """
+
+    @asynccontextmanager
+    async def open_persistence() -> AsyncGenerator[Persistence]:
+        if persistence is not None:
+            yield persistence
+            return
+        async with open_fake_persistence() as fake:
+            yield fake
+
     # The calls made here carry no token for the rate limit to count them under.
     return create_server(
         upstream_settings or fake_upstream_settings(),
+        open_persistence,
         upstream_transport or httpx2.MockTransport(fake_upstream),
         auth=auth,
         rate_limit=None,
