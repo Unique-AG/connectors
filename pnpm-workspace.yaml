@@ -17,7 +17,7 @@ packages:
 # peerDependencies stay as ranges in each package.json: they are not exact versions, and pnpm
 # does not validate a catalog reference in that section.
 catalog:
-  "@golevelup/nestjs-rabbitmq": 9.1.2
+  "@golevelup/nestjs-rabbitmq": 9.3.0
   "@microsoft/microsoft-graph-client": 3.1.0
   "@modelcontextprotocol/sdk": 1.32.2
   "@nestjs/cache-manager": 12.0.5
