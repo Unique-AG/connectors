@@ -610,6 +610,92 @@ def test_a_response_that_passes_the_cap_is_not_sent_again() -> None:
     assert sent == 1
 
 
+class RetryAnything:
+    """A `RetryPolicy` that sends again after any failure, as a service could write one."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        return tenacity.AsyncRetrying(
+            stop=tenacity.stop_after_attempt(3), wait=tenacity.wait_none(), reraise=True
+        )
+
+
+def test_a_response_that_passes_the_cap_is_not_sent_again_by_any_policy() -> None:
+    result, sent = capped(
+        [httpx2.Response(200, stream=EndlessBody()), ok(), ok()], retry_policy=RetryAnything()
+    )
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert sent == 1
+
+
+def test_a_capped_client_keeps_a_policy_that_sends_again_after_other_failures() -> None:
+    result, sent = capped([httpx2.Response(500), ok()], retry_policy=RetryAnything())
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+def following(
+    handler: Callable[[httpx2.Request], httpx2.Response], max_redirects: int = 20
+) -> list[Row] | UpstreamError:
+    """A call through a capped client that follows redirects and sends `Authorization`."""
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        headers={"Authorization": "Token k"},
+        follow_redirects=True,
+        max_redirects=max_redirects,
+        transport=httpx2.MockTransport(handler),
+    )
+    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+    try:
+        return asyncio.run(client.call_untyped(Operation("getThings", ROWS)))
+    except UpstreamError as error:
+        return error
+
+
+def test_a_redirect_whose_body_passes_the_cap_is_refused() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path == "/things":
+            return httpx2.Response(302, headers={"Location": "/elsewhere"}, stream=EndlessBody())
+        return ok()
+
+    result = following(handler)
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert str(result) == TOO_LARGE
+
+
+def test_a_capped_client_follows_redirects_and_keeps_authorization_to_its_origin() -> None:
+    seen: list[tuple[str, str | None]] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append((str(request.url), request.headers.get("authorization")))
+        if request.url.path == "/things":
+            return httpx2.Response(302, headers={"Location": "/moved"}, text="moved")
+        if request.url.path == "/moved":
+            return httpx2.Response(302, headers={"Location": "https://other.example/x"})
+        return ok()
+
+    result = following(handler)
+
+    assert result == [Row(value=1)]
+    assert seen == [
+        ("https://upstream.example/things", "Token k"),
+        ("https://upstream.example/moved", "Token k"),
+        ("https://other.example/x", None),
+    ]
+
+
+def test_a_capped_client_stops_after_the_redirects_its_client_allows() -> None:
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        return httpx2.Response(302, headers={"Location": f"{request.url.path}/next"})
+
+    result = following(handler, max_redirects=2)
+
+    assert isinstance(result, UpstreamError)
+    assert not isinstance(result, ResponseTooLargeError)
+
+
 class SemaphoreLock:
     """A `RequestLock` over an `asyncio.Semaphore`, as a service could write one."""
 

@@ -7,6 +7,7 @@ from typing import ClassVar, Generic, TypeVar, cast
 from urllib.parse import quote
 
 import httpx2
+import tenacity
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.openapi import HTTPRoute, parse_openapi_to_http_routes
 from fastmcp.utilities.openapi.director import RequestDirector
@@ -214,7 +215,13 @@ class OperationClient:
         try:
             if self._retry_policy is None:
                 return await self._attempt(request)
-            return await self._retry_policy.retrying()(self._attempt, request)
+            retrying = self._retry_policy.retrying()
+            capped = retrying.copy(
+                retry=tenacity.retry_all(
+                    tenacity.retry_if_not_exception_type(ResponseTooLargeError), retrying.retry
+                )
+            )
+            return await capped(self._attempt, request)
         except httpx2.HTTPStatusError as exc:
             url = exc.request.url.copy_with(query=None)
             status = f"{exc.response.status_code} {exc.response.reason_phrase}"
@@ -241,11 +248,28 @@ class OperationClient:
             if self._max_response_bytes is None:
                 response = await self._http.send(request)
             else:
-                response = await _read_within(
-                    await self._http.send(request, stream=True), self._max_response_bytes
-                )
+                response = await self._send_within(request, self._max_response_bytes)
         response.raise_for_status()
         return response.content
+
+    async def _send_within(self, request: httpx2.Request, limit: int) -> httpx2.Response:
+        """The response, read whole within `limit` bytes. It follows redirects itself, as the
+        client would, since the client reads each redirect's body whole before it follows: each
+        hop is the request the client built for it, sent without the client's auth, which the
+        client also applies to the first request only."""
+        response = await self._http.send(request, stream=True, follow_redirects=False)
+        hops = 0
+        while self._http.follow_redirects and response.next_request is not None:
+            _ = await _read_within(response, limit)
+            hops += 1
+            if hops > self._http.max_redirects:
+                raise httpx2.TooManyRedirects(
+                    "Exceeded maximum allowed redirects.", request=response.next_request
+                )
+            response = await self._http.send(
+                response.next_request, stream=True, follow_redirects=False, auth=None
+            )
+        return await _read_within(response, limit)
 
     async def _acquire(self, request: httpx2.Request, held: AsyncExitStack) -> None:
         """Only entering the lock is timed, so a slow response does not count against it."""
