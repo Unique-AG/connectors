@@ -4,7 +4,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import AsyncGenerator, Callable, Coroutine, Generator, Mapping
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
 from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
@@ -704,113 +704,43 @@ def test_a_refusal_names_the_url_without_its_credentials() -> None:
     assert str(raised.value) == TOO_LARGE
 
 
-class Challenged(httpx2.Auth):
-    """Sends a request without credentials, and again with them once the upstream asks."""
+def test_a_capped_client_that_follows_redirects_is_refused() -> None:
+    http = httpx2.AsyncClient(base_url="https://upstream.example", follow_redirects=True)
 
+    with pytest.raises(ValueError, match="not follow redirects"):
+        _ = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+
+
+def test_a_cap_below_one_byte_is_refused() -> None:
+    http = httpx2.AsyncClient(base_url="https://upstream.example")
+
+    with pytest.raises(ValueError, match="at least 1"):
+        _ = OperationClient(load_spec(SPEC), http, max_response_bytes=0)
+
+
+def test_an_uncapped_client_calls_its_policy_as_given() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(lambda _: ok()),
+    )
+    client = OperationClient(load_spec(SPEC), http, retry_policy=Uncopyable())
+
+    result = asyncio.run(client.call_untyped(Operation("getThings", ROWS)))
+
+    assert result == [Row(value=1)]
+
+
+class Uncopyable:
+    """A `RetryPolicy` whose `AsyncRetrying` cannot be copied."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        return NoCopy(stop=tenacity.stop_after_attempt(1))
+
+
+class NoCopy(tenacity.AsyncRetrying):
     @override
-    def auth_flow(self, request: httpx2.Request) -> Generator[httpx2.Request, httpx2.Response]:
-        response = yield request
-        if response.status_code == 401:
-            request.headers["Authorization"] = "Token renewed"
-            yield request
-
-
-def challenged(challenge: httpx2.Response) -> tuple[list[Row] | UpstreamError, list[str | None]]:
-    """A call through a capped client whose auth flow answers `challenge` before it gets rows."""
-    seen: list[str | None] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        seen.append(request.headers.get("authorization"))
-        return ok() if request.headers.get("authorization") else challenge
-
-    http = httpx2.AsyncClient(
-        base_url="https://upstream.example",
-        auth=Challenged(),
-        transport=httpx2.MockTransport(handler),
-    )
-    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
-    try:
-        result: list[Row] | UpstreamError = asyncio.run(
-            client.call_untyped(Operation("getThings", ROWS))
-        )
-    except UpstreamError as error:
-        result = error
-    return result, seen
-
-
-def test_a_capped_client_answers_an_auth_challenge_within_the_cap() -> None:
-    result, seen = challenged(httpx2.Response(401, text="sign in"))
-
-    assert result == [Row(value=1)]
-    assert seen == [None, "Token renewed"]
-
-
-def test_an_auth_challenge_whose_body_passes_the_cap_is_refused() -> None:
-    result, seen = challenged(httpx2.Response(401, stream=EndlessBody()))
-
-    assert isinstance(result, ResponseTooLargeError)
-    assert seen == [None]
-
-
-def following(
-    handler: Callable[[httpx2.Request], httpx2.Response], max_redirects: int = 20
-) -> list[Row] | UpstreamError:
-    """A call through a capped client that follows redirects and sends `Authorization`."""
-    http = httpx2.AsyncClient(
-        base_url="https://upstream.example",
-        headers={"Authorization": "Token k"},
-        follow_redirects=True,
-        max_redirects=max_redirects,
-        transport=httpx2.MockTransport(handler),
-    )
-    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
-    try:
-        return asyncio.run(client.call_untyped(Operation("getThings", ROWS)))
-    except UpstreamError as error:
-        return error
-
-
-def test_a_redirect_whose_body_passes_the_cap_is_refused() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path == "/things":
-            return httpx2.Response(302, headers={"Location": "/elsewhere"}, stream=EndlessBody())
-        return ok()
-
-    result = following(handler)
-
-    assert isinstance(result, ResponseTooLargeError)
-    assert str(result) == TOO_LARGE
-
-
-def test_a_capped_client_follows_redirects_and_keeps_authorization_to_its_origin() -> None:
-    seen: list[tuple[str, str | None]] = []
-
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        seen.append((str(request.url), request.headers.get("authorization")))
-        if request.url.path == "/things":
-            return httpx2.Response(302, headers={"Location": "/moved"}, text="moved")
-        if request.url.path == "/moved":
-            return httpx2.Response(302, headers={"Location": "https://other.example/x"})
-        return ok()
-
-    result = following(handler)
-
-    assert result == [Row(value=1)]
-    assert seen == [
-        ("https://upstream.example/things", "Token k"),
-        ("https://upstream.example/moved", "Token k"),
-        ("https://other.example/x", None),
-    ]
-
-
-def test_a_capped_client_stops_after_the_redirects_its_client_allows() -> None:
-    def handler(request: httpx2.Request) -> httpx2.Response:
-        return httpx2.Response(302, headers={"Location": f"{request.url.path}/next"})
-
-    result = following(handler, max_redirects=2)
-
-    assert isinstance(result, UpstreamError)
-    assert not isinstance(result, ResponseTooLargeError)
+    def copy(self, *args: object, **kwargs: object) -> NoCopy:
+        raise AssertionError("copied")
 
 
 class SemaphoreLock:

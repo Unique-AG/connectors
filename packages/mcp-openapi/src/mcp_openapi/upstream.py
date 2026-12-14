@@ -74,8 +74,8 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
-    `max_response_bytes` refuses a response once its decoded body passes that many bytes.
-    None reads every body whole.
+    `max_response_bytes` refuses a response once its decoded body passes that many bytes, and
+    needs a client that does not follow redirects. None reads every body whole.
     """
 
     def __init__(
@@ -88,7 +88,11 @@ class OperationClient:
         response_check: ResponseCheck | None = None,
         max_response_bytes: int | None = None,
     ) -> None:
-        assert max_response_bytes is None or max_response_bytes > 0, "max_response_bytes < 1"
+        if max_response_bytes is not None and max_response_bytes < 1:
+            raise ValueError("max_response_bytes must be at least 1.")
+        if max_response_bytes is not None and http.follow_redirects:
+            message = "max_response_bytes needs a client that does not follow redirects, since"
+            raise ValueError(f"{message} httpx2 reads a redirect's body whole before the cap.")
         self._http: httpx2.AsyncClient = http
         self._max_response_bytes: int | None = max_response_bytes
         self._response_check: ResponseCheck | None = response_check
@@ -218,9 +222,9 @@ class OperationClient:
             if self._retry_policy is None:
                 return await self._attempt(request)
             retrying = self._retry_policy.retrying()
-            return await retrying.copy(retry=_unless_too_large(retrying.retry))(
-                self._attempt, request
-            )
+            if self._max_response_bytes is not None:
+                retrying = retrying.copy(retry=_unless_too_large(retrying.retry))
+            return await retrying(self._attempt, request)
         except httpx2.HTTPStatusError as exc:
             url = _shown(exc.request.url)
             status = f"{exc.response.status_code} {exc.response.reason_phrase}"
@@ -247,39 +251,11 @@ class OperationClient:
             if self._max_response_bytes is None:
                 response = await self._http.send(request)
             else:
-                response = await self._send_within(request, self._max_response_bytes)
+                response = await _read_within(
+                    await self._http.send(request, stream=True), self._max_response_bytes
+                )
         response.raise_for_status()
         return response.content
-
-    async def _send_within(self, request: httpx2.Request, limit: int) -> httpx2.Response:
-        """The response read within `limit` bytes. Like `send`, it runs the client's auth flow
-        around the redirects, but itself, so each body the flow or a redirect reads is capped."""
-        flow = (self._http.auth or httpx2.Auth()).async_auth_flow(request)
-        try:
-            request = await anext(flow)
-            while True:
-                response = await self._follow_within(request, limit)
-                try:
-                    request = await flow.asend(response)
-                except StopAsyncIteration:
-                    return response
-        finally:
-            await flow.aclose()
-
-    async def _follow_within(self, request: httpx2.Request, limit: int) -> httpx2.Response:
-        response = await self._http.send(request, stream=True, follow_redirects=False, auth=None)
-        hops = 0
-        while self._http.follow_redirects and response.next_request is not None:
-            _ = await _read_within(response, limit)
-            hops += 1
-            if hops > self._http.max_redirects:
-                raise httpx2.TooManyRedirects(
-                    "Exceeded maximum allowed redirects.", request=response.next_request
-                )
-            response = await self._http.send(
-                response.next_request, stream=True, follow_redirects=False, auth=None
-            )
-        return await _read_within(response, limit)
 
     async def _acquire(self, request: httpx2.Request, held: AsyncExitStack) -> None:
         """Only entering the lock is timed, so a slow response does not count against it."""
