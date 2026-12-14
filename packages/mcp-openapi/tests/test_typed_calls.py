@@ -1147,6 +1147,23 @@ def test_a_listed_header_that_is_not_a_single_value_gets_no_request_model(tmp_pa
     assert untyped == {"tagOrder": "the header parameter Request-ID is not a single value"}
 
 
+def test_a_listed_header_that_is_an_array_with_composed_constraints_gets_no_request_model(
+    tmp_path: Path,
+) -> None:
+    spec = tmp_path / "spec.yml"
+    composed = "{type: array, items: {type: string}, allOf: [{minItems: 1}]}"
+    spec.write_text(WRITES_SPEC.replace("{type: array, items: {type: string}}", composed))
+
+    untyped = generate_request_models(
+        spec_path=spec,
+        operation_ids=["tagOrder"],
+        header_parameters=["Request-ID"],
+        output=tmp_path / "requests.py",
+    )
+
+    assert untyped == {"tagOrder": "the header parameter Request-ID is not a single value"}
+
+
 def test_a_listed_header_no_operation_takes_is_refused(tmp_path: Path) -> None:
     spec = tmp_path / "spec.yml"
     spec.write_text(WRITES_SPEC)

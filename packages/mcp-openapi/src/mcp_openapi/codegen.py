@@ -675,10 +675,8 @@ def _untyped_reason(
 def _parameter_problem(
     parameter: Parameter, spec: OpenAPI, typed_headers: frozenset[str]
 ) -> str | None:
-    """Why `call` cannot send `parameter`, or None when it can. It sends a path parameter and a
-    header in `typed_headers` as one value, and a query parameter as one value or, repeated, as a
-    list of them. A list in `pipeDelimited` or `spaceDelimited` style that does not explode goes
-    as one value, joined. Another header is the client's to send."""
+    """Why `call` cannot send `parameter`, or None when it can. A header outside `typed_headers`
+    is the client's to send."""
     location = parameter.param_in
     typed_header = (
         location == ParameterLocation.HEADER and parameter.name.casefold() in typed_headers
@@ -713,11 +711,11 @@ def _is_single_value(node: Reference | Schema | None, spec: OpenAPI) -> bool:
     schema = _resolved_schema(node, spec)
     if schema is None:
         return True
-    parts = [*(schema.allOf or []), *(schema.oneOf or []), *(schema.anyOf or [])]
-    if parts:
-        return all(_is_single_value(part, spec) for part in parts)
     collection = schema.type in (DataType.ARRAY, DataType.OBJECT)
-    return not (collection or schema.properties or schema.additionalProperties)
+    if collection or schema.properties or schema.additionalProperties:
+        return False
+    parts = [*(schema.allOf or []), *(schema.oneOf or []), *(schema.anyOf or [])]
+    return all(_is_single_value(part, spec) for part in parts)
 
 
 def _resolved_schema(node: Reference | Schema | None, spec: OpenAPI) -> Schema | None:
