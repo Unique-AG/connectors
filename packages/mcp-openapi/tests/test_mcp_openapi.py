@@ -4,7 +4,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
+from collections.abc import AsyncGenerator, Callable, Coroutine, Generator, Mapping
 from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
@@ -647,6 +647,109 @@ def test_a_capped_client_keeps_a_policy_that_sends_again_after_other_failures() 
 
     assert result == [Row(value=1)]
     assert sent == 2
+
+
+def empty(body: bytes) -> bool:
+    return body == b"[]"
+
+
+class RetryEmpty:
+    """A `RetryPolicy` that sends again while the upstream answers an empty list."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        return tenacity.AsyncRetrying(
+            retry=tenacity.retry_if_result(empty),
+            stop=tenacity.stop_after_attempt(3),
+            wait=tenacity.wait_none(),
+        )
+
+
+def test_a_policy_that_sends_again_on_a_result_still_sees_the_result() -> None:
+    result, sent = capped([httpx2.Response(200, json=[]), ok()], retry_policy=RetryEmpty())
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+class RetryNever:
+    """A `RetryPolicy` whose predicate is a coroutine that never sends again."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        async def never(_: tenacity.RetryCallState) -> bool:
+            return False
+
+        return tenacity.AsyncRetrying(
+            retry=never, stop=tenacity.stop_after_attempt(3), wait=tenacity.wait_none()
+        )
+
+
+def test_a_policy_with_an_asynchronous_predicate_is_awaited() -> None:
+    result, sent = capped([httpx2.Response(500), ok()], retry_policy=RetryNever())
+
+    assert isinstance(result, UpstreamError)
+    assert result.status_code == 500
+    assert sent == 1
+
+
+def test_a_refusal_names_the_url_without_its_credentials() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://user:secret@upstream.example",
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, stream=EndlessBody())),
+    )
+    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+
+    with pytest.raises(ResponseTooLargeError) as raised:
+        asyncio.run(client.call_untyped(Operation("getThings", ROWS)))
+
+    assert str(raised.value) == TOO_LARGE
+
+
+class Challenged(httpx2.Auth):
+    """Sends a request without credentials, and again with them once the upstream asks."""
+
+    @override
+    def auth_flow(self, request: httpx2.Request) -> Generator[httpx2.Request, httpx2.Response]:
+        response = yield request
+        if response.status_code == 401:
+            request.headers["Authorization"] = "Token renewed"
+            yield request
+
+
+def challenged(challenge: httpx2.Response) -> tuple[list[Row] | UpstreamError, list[str | None]]:
+    """A call through a capped client whose auth flow answers `challenge` before it gets rows."""
+    seen: list[str | None] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.append(request.headers.get("authorization"))
+        return ok() if request.headers.get("authorization") else challenge
+
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        auth=Challenged(),
+        transport=httpx2.MockTransport(handler),
+    )
+    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+    try:
+        result: list[Row] | UpstreamError = asyncio.run(
+            client.call_untyped(Operation("getThings", ROWS))
+        )
+    except UpstreamError as error:
+        result = error
+    return result, seen
+
+
+def test_a_capped_client_answers_an_auth_challenge_within_the_cap() -> None:
+    result, seen = challenged(httpx2.Response(401, text="sign in"))
+
+    assert result == [Row(value=1)]
+    assert seen == [None, "Token renewed"]
+
+
+def test_an_auth_challenge_whose_body_passes_the_cap_is_refused() -> None:
+    result, seen = challenged(httpx2.Response(401, stream=EndlessBody()))
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert seen == [None]
 
 
 def following(

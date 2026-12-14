@@ -1,6 +1,7 @@
 import asyncio
+import inspect
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import ClassVar, Generic, TypeVar, cast
@@ -217,14 +218,11 @@ class OperationClient:
             if self._retry_policy is None:
                 return await self._attempt(request)
             retrying = self._retry_policy.retrying()
-            capped = retrying.copy(
-                retry=tenacity.retry_all(
-                    tenacity.retry_if_not_exception_type(ResponseTooLargeError), retrying.retry
-                )
+            return await retrying.copy(retry=_unless_too_large(retrying.retry))(
+                self._attempt, request
             )
-            return await capped(self._attempt, request)
         except httpx2.HTTPStatusError as exc:
-            url = exc.request.url.copy_with(query=None)
+            url = _shown(exc.request.url)
             status = f"{exc.response.status_code} {exc.response.reason_phrase}"
             message = f"{status} for {exc.request.method} {url}"
             body = exc.response.text[:200]
@@ -233,7 +231,7 @@ class OperationClient:
             ) from exc
         except httpx2.PoolTimeout as exc:
             # The client's connection limit caps the requests in flight; this one waited too long.
-            url = request.url.copy_with(query=None)
+            url = _shown(request.url)
             message = (
                 f"No free connection to the upstream for {request.method} {url}: every "
                 "connection the client allows stayed busy past its timeout. Try again shortly."
@@ -254,9 +252,22 @@ class OperationClient:
         return response.content
 
     async def _send_within(self, request: httpx2.Request, limit: int) -> httpx2.Response:
-        """The response read within `limit` bytes, following redirects itself so that each
-        redirect's body is capped too; only the first request carries the client's auth."""
-        response = await self._http.send(request, stream=True, follow_redirects=False)
+        """The response read within `limit` bytes. Like `send`, it runs the client's auth flow
+        around the redirects, but itself, so each body the flow or a redirect reads is capped."""
+        flow = (self._http.auth or httpx2.Auth()).async_auth_flow(request)
+        try:
+            request = await anext(flow)
+            while True:
+                response = await self._follow_within(request, limit)
+                try:
+                    request = await flow.asend(response)
+                except StopAsyncIteration:
+                    return response
+        finally:
+            await flow.aclose()
+
+    async def _follow_within(self, request: httpx2.Request, limit: int) -> httpx2.Response:
+        response = await self._http.send(request, stream=True, follow_redirects=False, auth=None)
         hops = 0
         while self._http.follow_redirects and response.next_request is not None:
             _ = await _read_within(response, limit)
@@ -283,7 +294,7 @@ class OperationClient:
             # A TimeoutError of the lock's own, such as a socket timeout, is not ours to rename.
             if not deadline.expired():
                 raise
-            url = request.url.copy_with(query=None)
+            url = _shown(request.url)
             message = f"No lock acquired within {timeout}s for {request.method} {url}"
             raise LockTimeoutError(message) from None
 
@@ -370,8 +381,30 @@ def _has_body(response: httpx2.Response) -> bool:
     return response.request.method != "HEAD" and response.status_code != 304
 
 
+def _unless_too_large(
+    policy: Callable[[tenacity.RetryCallState], object],
+) -> Callable[[tenacity.RetryCallState], Awaitable[bool]]:
+    """`policy`'s decision, awaited when it is a coroutine, but never to send a response past the
+    cap again."""
+
+    async def decide(state: tenacity.RetryCallState) -> bool:
+        if state.outcome is not None and isinstance(
+            state.outcome.exception() if state.outcome.failed else None, ResponseTooLargeError
+        ):
+            return False
+        decision = policy(state)
+        return bool(await decision if inspect.isawaitable(decision) else decision)
+
+    return decide
+
+
+def _shown(url: httpx2.URL) -> httpx2.URL:
+    """The URL without the query or credentials, for a message the client may see."""
+    return url.copy_with(query=None, userinfo=b"")
+
+
 def _too_large(request: httpx2.Request, limit: int) -> ResponseTooLargeError:
-    url = request.url.copy_with(query=None)
+    url = _shown(request.url)
     return ResponseTooLargeError(
         f"The response to {request.method} {url} is longer than {limit} bytes."
     )
