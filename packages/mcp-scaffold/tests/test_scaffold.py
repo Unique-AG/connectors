@@ -252,6 +252,16 @@ def test_the_image_copies_every_shared_package_the_mcp_runs_with(
     assert missing == []
 
 
+def test_the_build_context_drops_a_local_env_file_after_the_services_re_include() -> None:
+    patterns = [
+        line
+        for line in (REPO / ".dockerignore").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+
+    assert patterns.index("**/.env") > patterns.index("!services/**")
+
+
 @pytest.mark.parametrize("name", ["probe-none-none-mcp", "probe-none-redis-mcp"])
 def test_an_mcp_without_an_upstream_keeps_the_layer_empty(
     scaffolded: Scaffolded, name: str
