@@ -34,6 +34,14 @@ async def find_firm(
     return firm, [row for row in matches if row.ehraid != firm.ehraid]
 
 
+async def find_firm_row(
+    *, upstream: Upstream, identifier: str, field: Identifier
+) -> FirmRef | None:
+    """The search row of the firm whose `field` is `identifier`, from one request, or None."""
+    rows = await _rows_with(upstream, identifier, field)
+    return rows[0] if rows else None
+
+
 async def _rows_with(upstream: Upstream, identifier: str, field: Identifier) -> list[FirmRef]:
     page = await upstream.zefix.search_firms(
         SearchQuery(
