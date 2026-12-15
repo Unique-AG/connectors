@@ -1626,6 +1626,56 @@ def test_an_unplaced_incomplete_notice_must_fit_every_name_of_the_group(
     assert [e.notice_id for e in unclaimed] == ([] if joins_the_group else ["3"])
 
 
+def unplaced(number: int, name: str, residence: str | None) -> PersonEvent:
+    event = placed(number, "2019-01-01", f"Muster, {name}", origin="Adorf", residence=residence)
+    return event.model_copy(update={"entry": event.entry.model_copy(update={"origin": None})})
+
+
+@pytest.mark.parametrize(
+    ("name", "residence", "joins_the_group"),
+    [
+        ("Hans", None, False),
+        ("Hans", "Thun", False),
+        ("Hans", "Bern", True),
+        ("Hans Rudolf", None, True),
+        ("Hans Peter", None, False),
+    ],
+)
+def test_an_unplaced_shorter_name_joins_only_at_a_residence_of_the_group(
+    name: str, residence: str | None, joins_the_group: bool
+) -> None:
+    events = [
+        placed(1, "2015-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+        placed(2, "2016-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+        unplaced(3, name, residence),
+    ]
+
+    groups, unclaimed = people(events)
+
+    assert [e.notice_id for e in unclaimed] == ([] if joins_the_group else ["3"])
+    assert [len(group) for group in groups] == [3 if joins_the_group else 2]
+
+
+def test_an_unplaced_shorter_name_at_a_company_of_two_people_stays_unclaimed() -> None:
+    elsewhere = "000000002"
+    events = [
+        placed(1, "2015-01-01", "Muster, Hans Peter", origin="Adorf", residence="Zürich"),
+        placed(2, "2016-01-01", "Muster, Hans Peter", origin="Adorf", residence="Zürich"),
+        placed(3, "2015-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+        placed(4, "2016-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+        unplaced(5, "Hans", None),
+    ]
+    events[:2] = [
+        e.model_copy(update={"company": LiveCompany(uid=elsewhere, name="Exemple SA")})
+        for e in events[:2]
+    ]
+
+    groups, unclaimed = people(events)
+
+    assert sorted(len(group) for group in groups) == [2, 2]
+    assert [e.notice_id for e in unclaimed] == ["5"]
+
+
 def test_a_residence_that_shares_a_company_with_two_people_stays_apart() -> None:
     company, elsewhere = "000000001", "000000003"
     events = [

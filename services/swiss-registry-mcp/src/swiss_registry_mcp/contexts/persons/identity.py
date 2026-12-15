@@ -503,7 +503,8 @@ def _claim(
 
 def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
     """The groups that may own an event: by the new name's origin for a rename, else by a notice
-    at the same company. A name and an origin it gives must fit the group's.
+    at the same company. A name and an origin it gives must fit the group's, and a shorter name
+    also needs a residence of the group.
     """
     entry, renamed = unplaced.entry, unplaced.renamed_to
     named = [
@@ -517,6 +518,7 @@ def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
             index
             for index in named
             if any(event.company_id == unplaced.company_id for event in groups[index].events)
+            and (not _is_shorter(groups[index], entry) or _lives_where(groups[index], entry))
         ]
     owners = [
         index
@@ -538,6 +540,19 @@ def _owns_name(group: _Group, entry: PersonEntry) -> bool:
         _names_fit(list(variant.given), _given_names(entry.first_name))
         for variant in group.variants
     )
+
+
+def _is_shorter(group: _Group, entry: PersonEntry) -> bool:
+    """Whether the entry's given names are fewer than the group's longest and none of its own."""
+    names = tuple(_given_names(entry.first_name))
+    return len(names) < max(len(v.given) for v in group.variants) and all(
+        names != v.given for v in group.variants
+    )
+
+
+def _lives_where(group: _Group, entry: PersonEntry) -> bool:
+    """Whether the entry's residence is one a variant of the group lists."""
+    return any(plain(entry.residence or "") in variant.years for variant in group.variants)
 
 
 def _places(group: _Group) -> frozenset[str]:
