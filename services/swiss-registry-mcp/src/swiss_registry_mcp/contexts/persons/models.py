@@ -8,6 +8,7 @@ from pydantic import Field
 
 from swiss_registry_mcp.upstream import NoticeLanguage
 
+UID_DIGITS = 9
 Change = Literal["entered", "left"]
 NoticeSource = Literal["live", "archive"]
 
@@ -105,3 +106,24 @@ class PersonEvent(BaseModel):
     def company_id(self) -> str:
         """The UID, or for an archive notice older than the UID, the CH-ID."""
         return self.company.id
+
+
+def plain(text: str) -> str:
+    return " ".join(text.casefold().split())
+
+
+def company_folds(events: list[PersonEvent]) -> dict[str, str]:
+    """Each CH-ID of the events mapped to the UID of the same company, when the events hold
+    exactly one UID with the same plain name. Notices give no CH-ID and UID pair otherwise.
+    """
+    # ponytail: matched by name, so a company renamed between its CH-ID and UID notices stays two.
+    uids: dict[str, set[str]] = {}
+    for event in events:
+        if len(event.company_id) == UID_DIGITS:
+            uids.setdefault(plain(event.company_name), set()).add(event.company_id)
+    return {
+        event.company_id: next(iter(same))
+        for event in events
+        if len(event.company_id) != UID_DIGITS
+        and len(same := uids.get(plain(event.company_name), set())) == 1
+    }

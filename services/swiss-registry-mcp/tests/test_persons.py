@@ -23,6 +23,7 @@ from swiss_registry_mcp.contexts.persons import parse_person_entries
 from swiss_registry_mcp.contexts.persons import PersonEntry
 from swiss_registry_mcp.contexts.persons import PersonEvent
 from swiss_registry_mcp.contexts.persons.board_role import is_board_role
+from swiss_registry_mcp.contexts.persons.find_persons import _summary
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _choose
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firm_notes
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firms
@@ -1660,6 +1661,91 @@ def test_one_given_name_written_at_two_spellings_of_a_place_is_one_person() -> N
     ]
 
     assert len(candidates(events, "Muster", "Hans Rudolf")) == 1
+
+
+def at_company(event: PersonEvent, company: LiveCompany | ArchiveCompany) -> PersonEvent:
+    return event.model_copy(update={"company": company})
+
+
+def archive_company(chid: str, name: str) -> ArchiveCompany:
+    return ArchiveCompany(register_id=chid, title=f"{name}, Bern")
+
+
+CHID = "10203004005"
+SINCE = date(2016, 12, 15)
+
+
+def test_a_role_ended_under_the_uid_is_not_kept_open_by_the_ch_id_of_the_same_company() -> None:
+    events = [
+        at_company(
+            entered("Hans", residence="Bern", published="2005-03-01"),
+            archive_company(CHID, "Beispiel AG"),
+        ),
+        at_company(
+            entered("Hans", residence="Bern", published="2016-03-01", left=True),
+            LiveCompany(uid="000000001", name="Beispiel AG"),
+        ),
+    ]
+
+    found, hidden = within_lookback(candidates(events, "Muster", "Hans"), SINCE)
+
+    assert (found, hidden) == ([], 1)
+
+
+def test_a_ch_id_with_two_uids_of_its_name_stays_a_company_of_its_own() -> None:
+    events = [
+        at_company(
+            entered("Hans", residence="Bern", published="2005-03-01"),
+            archive_company(CHID, "Beispiel AG"),
+        ),
+        *(
+            at_company(
+                entered("Hans", residence="Bern", published=published, left=left),
+                LiveCompany(uid=uid, name="Beispiel AG"),
+            )
+            for uid, published, left in (
+                ("000000001", "2014-01-01", False),
+                ("000000001", "2016-03-01", True),
+                ("000000002", "2013-01-01", False),
+                ("000000002", "2015-03-01", True),
+            )
+        ),
+    ]
+
+    found, hidden = within_lookback(candidates(events, "Muster", "Hans"), SINCE)
+
+    assert (len(found), hidden) == (1, 0)
+
+
+def test_a_company_renamed_keeps_one_entry_under_its_latest_name() -> None:
+    events = [
+        at_company(
+            entered("Hans", residence="Bern", published="2010-01-01"),
+            LiveCompany(uid="000000001", name="Alt AG"),
+        ),
+        at_company(
+            entered("Hans", residence="Bern", published="2018-01-01"),
+            LiveCompany(uid="000000001", name="Neu AG"),
+        ),
+    ]
+
+    (found,) = candidates(events, "Muster", "Hans")
+
+    assert [c.name for c in _summary(found).companies] == ["Neu AG"]
+
+
+def test_two_companies_of_one_name_stay_two_entries() -> None:
+    events = [
+        at_company(
+            entered("Hans", residence="Bern", published=published),
+            LiveCompany(uid=uid, name="Beispiel AG"),
+        )
+        for published, uid in (("2010-01-01", "000000001"), ("2012-01-01", "000000002"))
+    ]
+
+    (found,) = candidates(events, "Muster", "Hans")
+
+    assert [c.name for c in _summary(found).companies] == ["Beispiel AG", "Beispiel AG"]
 
 
 def unplaced(number: int, name: str, residence: str | None) -> PersonEvent:

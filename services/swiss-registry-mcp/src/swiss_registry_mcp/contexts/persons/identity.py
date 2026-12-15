@@ -13,6 +13,7 @@ from pydantic import Field
 
 from swiss_registry_mcp.contexts.persons.models import PersonEntry
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
+from swiss_registry_mcp.contexts.persons.models import plain
 from swiss_registry_mcp.contexts.persons.periods import active_since
 
 # A company may print a former residence for up to a year after another printed the new one.
@@ -184,10 +185,6 @@ def name_variants(events: list[PersonEvent]) -> list[str]:
     return _variants(
         events, lambda entry: (" ".join(_given_names(entry.first_name)), entry.first_name)
     )
-
-
-def plain(text: str) -> str:
-    return " ".join(text.casefold().split())
 
 
 class Candidate(BaseModel):

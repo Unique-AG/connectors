@@ -18,7 +18,6 @@ from swiss_registry_mcp.contexts.persons.identity import name_variants
 from swiss_registry_mcp.contexts.persons.identity import origin_places
 from swiss_registry_mcp.contexts.persons.identity import ORIGIN_VARIANTS
 from swiss_registry_mcp.contexts.persons.identity import places_fit
-from swiss_registry_mcp.contexts.persons.identity import plain
 from swiss_registry_mcp.contexts.persons.identity import POSSIBLE_CONFLATION
 from swiss_registry_mcp.contexts.persons.identity import POSSIBLE_SPLIT
 from swiss_registry_mcp.contexts.persons.identity import Residence
@@ -26,6 +25,8 @@ from swiss_registry_mcp.contexts.persons.identity import same_name
 from swiss_registry_mcp.contexts.persons.identity import within_lookback
 from swiss_registry_mcp.contexts.persons.models import PERSON_SOURCE
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
+from swiss_registry_mcp.contexts.persons.models import plain
+from swiss_registry_mcp.contexts.persons.models import UID_DIGITS
 from swiss_registry_mcp.contexts.persons.notices import AT_ONCE
 from swiss_registry_mcp.contexts.persons.notices import Budget
 from swiss_registry_mcp.contexts.persons.notices import cap
@@ -49,7 +50,6 @@ from swiss_registry_mcp.contexts.sources import Source
 from swiss_registry_mcp.upstream import FirmRef
 from swiss_registry_mcp.upstream import Upstream
 
-_UID_DIGITS = 9
 # A Swiss branch lists its head office's people; a foreign branch's head office is not in Zefix.
 _BRANCH = 9
 # Kept back from the notices for one Zefix lookup per company, plus what the notices leave.
@@ -275,7 +275,7 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
 
 
 async def _firm_row(upstream: Upstream, company_id: str) -> FirmRef | None:
-    if len(company_id) == _UID_DIGITS:
+    if len(company_id) == UID_DIGITS:
         return await find_firm_row(
             upstream=upstream, identifier=dotted_uid(company_id), field="uid"
         )
@@ -316,7 +316,7 @@ def _mandate(events: list[PersonEvent], firm: FirmRef | None) -> Mandate:
         if firm
         else CompanyRef(
             name=latest.company_name,
-            uid=dotted_uid(latest.company_id) if len(latest.company_id) == _UID_DIGITS else None,
+            uid=dotted_uid(latest.company_id) if len(latest.company_id) == UID_DIGITS else None,
             legal_seat=None,
             status=None,
         ),

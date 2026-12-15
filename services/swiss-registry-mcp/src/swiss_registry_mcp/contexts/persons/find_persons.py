@@ -9,11 +9,11 @@ from swiss_registry_mcp.contexts.persons.identity import IDENTITY_RULE
 from swiss_registry_mcp.contexts.persons.identity import JOINS
 from swiss_registry_mcp.contexts.persons.identity import NAME_VARIANTS
 from swiss_registry_mcp.contexts.persons.identity import ORIGIN_VARIANTS
-from swiss_registry_mcp.contexts.persons.identity import plain
 from swiss_registry_mcp.contexts.persons.identity import POSSIBLE_CONFLATION
 from swiss_registry_mcp.contexts.persons.identity import POSSIBLE_SPLIT
 from swiss_registry_mcp.contexts.persons.identity import Residence
 from swiss_registry_mcp.contexts.persons.identity import within_lookback
+from swiss_registry_mcp.contexts.persons.models import company_folds
 from swiss_registry_mcp.contexts.persons.models import PERSON_SOURCE
 from swiss_registry_mcp.contexts.persons.notices import Budget
 from swiss_registry_mcp.contexts.persons.notices import coverage_notes
@@ -61,9 +61,10 @@ async def find_persons(
 
 def _summary(candidate: Candidate) -> PersonCandidate:
     years = [event.published.year for event in candidate.events]
+    folds = company_folds(candidate.events)
     companies: dict[str, CandidateCompany] = {}
     for event in sorted(candidate.events, key=lambda event: event.published):
-        key = plain(event.company_name)
+        key = folds.get(event.company_id, event.company_id)
         known = companies.get(key)
         companies[key] = CandidateCompany(
             name=event.company_name,

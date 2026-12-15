@@ -5,6 +5,7 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import Field
 
+from swiss_registry_mcp.contexts.persons.models import company_folds
 from swiss_registry_mcp.contexts.persons.models import PersonEntry
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
 
@@ -81,9 +82,10 @@ def active_since(events: list[PersonEvent], since: date) -> bool:
     """Whether a role of these events, at any company, is open or ended on or after `since`.
     Without Zefix, no company's deletion ends a role.
     """
+    folds = company_folds(events)
     by_company: dict[str, list[PersonEvent]] = {}
     for event in events:
-        by_company.setdefault(event.company_id, []).append(event)
+        by_company.setdefault(folds.get(event.company_id, event.company_id), []).append(event)
     return any(
         is_active_since(period, since)
         for found in by_company.values()
