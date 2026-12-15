@@ -24,7 +24,6 @@ other value when not null, so 0 and false still render.
   (list $server.baseUrl "MCP_BASE_URL")
   (list $auth.mode "MCP_AUTH_MODE")
   (list $client.clientId "MCP_AUTH_CLIENT_ID")
-  (list $client.tokenEndpointAuthMethod "MCP_AUTH_TOKEN_ENDPOINT_AUTH_METHOD")
   (list $unique.apiUrl "UPSTREAM_API_URL")
   (list $unique.companyId "UPSTREAM_COMPANY_ID")
   (list $unique.userId "UPSTREAM_USER_ID")

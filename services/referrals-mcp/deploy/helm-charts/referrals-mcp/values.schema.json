@@ -2239,15 +2239,6 @@
                   },
                   "description": "MCP_AUTH_REDIRECT_URIS, rendered as JSON. The caller's OAuth callback URLs."
                 },
-                "tokenEndpointAuthMethod": {
-                  "type": "string",
-                  "enum": [
-                    "client_secret_basic",
-                    "client_secret_post",
-                    ""
-                  ],
-                  "description": "MCP_AUTH_TOKEN_ENDPOINT_AUTH_METHOD. How the client sends its secret to /token. App default: client_secret_basic, what the Unique MCP Hub does."
-                },
                 "accessTokenMinutes": {
                   "type": [
                     "integer",

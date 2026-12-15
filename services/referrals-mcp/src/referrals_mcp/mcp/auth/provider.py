@@ -25,6 +25,7 @@ from mcp.shared.auth import OAuthToken
 from pydantic import BaseModel
 from starlette.datastructures import Headers
 from starlette.requests import Request
+from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import ASGIApp
 from starlette.types import Message
@@ -40,6 +41,7 @@ _AUTHORIZATION_CODE_SECONDS = 60
 # refuses new sign-ins rather than drop a waiting code, so a flood cannot break one under way.
 _MAX_PENDING_CODES = 1000
 _SIGNING_SALT = "referrals-mcp-tokens"
+_CHALLENGE = b'Basic realm="token"'
 
 
 class StaticClientAuthProvider(OAuthProvider):
@@ -59,7 +61,8 @@ class StaticClientAuthProvider(OAuthProvider):
             redirect_uris=settings.redirect_uris,
             grant_types=["authorization_code", "refresh_token"],
             response_types=["code"],
-            token_endpoint_auth_method=settings.token_endpoint_auth_method,
+            # `/token` takes Basic auth too, which `_BasicAuthInForm` turns into this.
+            token_endpoint_auth_method="client_secret_post",
         )
         self._signing_key: bytes = derive_jwt_key(
             high_entropy_material=settings.token_signing_key.get_secret_value(),
@@ -80,9 +83,9 @@ class StaticClientAuthProvider(OAuthProvider):
 
     @override
     def get_routes(self, mcp_path: str | None = None) -> list[Route]:
-        """FastMCP's routes, with `/token` taking the client id from Basic auth too."""
+        """FastMCP's routes, with `/token` taking the client's id and secret by Basic auth too."""
         return [
-            Route("/token", endpoint=_ClientIdFromBasicAuth(route.endpoint), methods=route.methods)
+            Route("/token", endpoint=_BasicAuthInForm(route.endpoint), methods=route.methods)
             if route.path == "/token"
             else route
             for route in super().get_routes(mcp_path)
@@ -239,46 +242,125 @@ class StaticClientAuthProvider(OAuthProvider):
         return self._issuer
 
 
-class _ClientIdFromBasicAuth:
-    """Copies the client id from a Basic `Authorization` header into a `/token` form without one.
+class _BasicAuthInForm:
+    """Moves the client id and secret of a Basic `Authorization` header into the `/token` form.
 
-    A client_secret_basic client may send its id in the header alone, and the Unique MCP Hub
-    does. The MCP SDK reads the id from the form only and answers such a request with "Missing
-    client_id". It still checks the id and the secret itself afterwards.
+    OAuth lets a client send them either way (RFC 6749, section 2.3.1): the Unique MCP Hub uses
+    Basic auth, Claude the form, and the Hub leaves the id out of the form. The MCP SDK reads the
+    secret from the one place the client is registered for, so the client is registered for the
+    form and a Basic request is rewritten into one. The SDK checks the id and the secret
+    afterwards. A request that uses both ways, names two clients or repeats a parameter is
+    refused, as section 5.2 says.
     """
 
     def __init__(self, app: ASGIApp) -> None:
         self._app: ASGIApp = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] != "http":
-            await self._app(scope, receive, send)
-            return
         headers = Headers(scope=scope)
-        client_id = _basic_client_id(headers.get("authorization"))
-        is_form = headers.get("content-type", "").startswith("application/x-www-form-urlencoded")
-        if client_id is None or not is_form:
+        authorization = headers.get("authorization", "")
+        if scope["type"] != "http" or authorization.partition(" ")[0].lower() != "basic":
             await self._app(scope, receive, send)
             return
-        body = await Request(scope, receive).body()
-        form = httpx2.QueryParams(body.decode("latin-1"))
-        if "client_id" not in form:
-            body = str(form.set("client_id", client_id)).encode()
-        raw_headers = [(name, value) for name, value in headers.raw if name != b"content-length"]
+        credentials = _basic_credentials(authorization)
+        if credentials is None:
+            await _refuse(
+                scope,
+                receive,
+                send,
+                error="invalid_client",
+                description="The Basic Authorization header does not hold a client id and secret.",
+            )
+            return
+        content_type = headers.get("content-type", "").lower()
+        if not content_type.startswith("application/x-www-form-urlencoded"):
+            await _refuse(
+                scope,
+                receive,
+                send,
+                error="invalid_request",
+                description="Send the request as application/x-www-form-urlencoded.",
+            )
+            return
+        form = httpx2.QueryParams((await Request(scope, receive).body()).decode("latin-1"))
+        refusal = _form_refusal(form, client_id=credentials[0])
+        if refusal is not None:
+            error, description = refusal
+            await _refuse(scope, receive, send, error=error, description=description)
+            return
+        client_id, client_secret = credentials
+        body = str(form.set("client_id", client_id).set("client_secret", client_secret)).encode()
+        raw_headers = [
+            (name, value)
+            for name, value in headers.raw
+            if name not in {b"authorization", b"content-length"}
+        ]
         scope = {**scope, "headers": [*raw_headers, (b"content-length", b"%d" % len(body))]}
-        await self._app(scope, _replay(body, receive), send)
+        await self._app(scope, _replay(body, receive), _challenging(send))
 
 
-def _basic_client_id(authorization: str | None) -> str | None:
-    scheme, _, encoded = (authorization or "").partition(" ")
-    if scheme.lower() != "basic":
-        return None
+def _basic_credentials(authorization: str) -> tuple[str, str] | None:
+    """The id and secret in a Basic `Authorization` header, each form-decoded as section 2.3.1
+    asks.
+    """
     try:
-        decoded = base64.b64decode(encoded, validate=True).decode()
+        decoded = base64.b64decode(authorization.partition(" ")[2], validate=True).decode()
     except binascii.Error, UnicodeDecodeError:
         return None
-    client_id, separator, _ = decoded.partition(":")
-    return client_id if separator and client_id else None
+    encoded_id, separator, encoded_secret = decoded.partition(":")
+    client_id, client_secret = _form_decoded(encoded_id), _form_decoded(encoded_secret)
+    if not separator or not client_id or not client_secret:
+        return None
+    return client_id, client_secret
+
+
+def _form_decoded(value: str) -> str | None:
+    """`value` decoded as one form field, or None when it is not one, as with a bare `&`."""
+    if "&" in value:
+        return None
+    return dict(httpx2.QueryParams(f"value={value}").multi_items()).get("value")
+
+
+def _form_refusal(form: httpx2.QueryParams, *, client_id: str) -> tuple[str, str] | None:
+    """Why a form sent with Basic auth is refused, as an error code and description, or None."""
+    keys = [key for key, _ in form.multi_items()]
+    if len(keys) != len(set(keys)):
+        return "invalid_request", "A parameter is repeated."
+    if "client_secret" in form:
+        return "invalid_request", "Send the client secret one way only."
+    if form.get("client_id", client_id) != client_id:
+        return "invalid_client", "The client id in the form is not the one in Basic auth."
+    return None
+
+
+def _challenging(send: Send) -> Send:
+    """`send`, adding the Basic challenge section 5.2 asks for to a 401 of the SDK's."""
+
+    async def challenge(message: Message) -> None:
+        if message["type"] == "http.response.start" and message["status"] == 401:
+            message = {
+                **message,
+                "headers": [*message.get("headers", []), (b"www-authenticate", _CHALLENGE)],
+            }
+        await send(message)
+
+    return challenge
+
+
+async def _refuse(
+    scope: Scope, receive: Receive, send: Send, *, error: str, description: str
+) -> None:
+    invalid_client = error == "invalid_client"
+    response = JSONResponse(
+        {"error": error, "error_description": description},
+        status_code=401 if invalid_client else 400,
+        headers={
+            "Cache-Control": "no-store",
+            "Pragma": "no-cache",
+            **({"WWW-Authenticate": _CHALLENGE.decode()} if invalid_client else {}),
+        },
+    )
+    await response(scope, receive, send)
 
 
 def _replay(body: bytes, receive: Receive) -> Receive:

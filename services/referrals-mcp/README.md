@@ -113,9 +113,9 @@ without dynamic client registration does it:
   UUID.
 - `MCP_AUTH_REDIRECT_URIS`: the caller's OAuth callback URLs. A code is only ever sent to one of
   them.
-- `MCP_AUTH_TOKEN_ENDPOINT_AUTH_METHOD`: how the client sends its secret to `/token`,
-  `client_secret_basic` (what the Unique MCP Hub does) or `client_secret_post`. With Basic auth
-  the client may leave its id out of the form, as the Hub does.
+- `/token` takes the id and secret either way OAuth allows: by Basic auth, as the Unique MCP Hub
+  sends them, with or without the id in the form, or in the form, as Claude does. A request
+  that sends the secret both ways is refused.
 - `MCP_AUTH_TOKEN_SIGNING_KEY`: signs the tokens. Only this server uses it; the caller never
   sees it. A new value ends every token, so it stays the same between rotations.
 

@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar
 
 from mcp_configs import shared_config
 from pydantic import AnyUrl
@@ -40,10 +40,6 @@ class ClientAuthSettings(BaseSettings):
     client_secret: Secret[Annotated[str, StringConstraints(min_length=32, pattern=_UNRESERVED)]]
     # The caller's OAuth callback URLs, a JSON list. A sign-in is only sent to one of these.
     redirect_uris: list[AnyUrl] = Field(min_length=1)
-    # How the client sends its secret to /token. The Unique MCP Hub sends Basic auth.
-    token_endpoint_auth_method: Literal["client_secret_basic", "client_secret_post"] = (
-        "client_secret_basic"
-    )
     # Signs the tokens. Changing it ends every session, and the client has to connect again.
     token_signing_key: SecretStr = Field(min_length=32)
     access_token_minutes: int = Field(default=60, ge=1)

@@ -41,7 +41,6 @@ def auth_settings() -> ClientAuthSettings:
         client_id=CLIENT_ID,
         client_secret=Secret(CLIENT_SECRET),
         redirect_uris=[AnyUrl(CALLBACK)],
-        token_endpoint_auth_method="client_secret_basic",
         token_signing_key=SecretStr("k" * 40),
         access_token_minutes=60,
         refresh_token_days=30,
@@ -224,6 +223,7 @@ def test_refuses_a_wrong_client_secret(http: TestClient) -> None:
     tokens = token(http, code_grant(http), secret="wrong" * 8)
 
     assert tokens["status"] == 401
+    assert tokens["error"] == "invalid_client"
 
 
 def test_refuses_a_wrong_pkce_verifier(http: TestClient) -> None:
@@ -288,7 +288,143 @@ def test_refuses_a_token_another_server_signed(
     assert ping(http, foreign) == 401
 
 
-def test_takes_the_secret_from_the_form_when_registered_for_client_secret_post(
+def form_token(http: TestClient, data: dict[str, str]) -> dict[str, object]:
+    """Posts to `/token` as Claude does: the id and secret in the form, no Basic auth."""
+    response = http.post("/token", data=data)
+    return {"status": response.status_code, **JSON.validate_json(response.content)}
+
+
+def basic(credentials: str) -> dict[str, str]:
+    return {"Authorization": "Basic " + base64.b64encode(credentials.encode()).decode()}
+
+
+def test_takes_the_id_and_secret_from_the_form_as_well(http: TestClient) -> None:
+    tokens = form_token(
+        http, {**code_grant(http), "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET}
+    )
+
+    assert tokens["status"] == 200
+
+
+def test_refreshes_with_the_id_and_secret_in_the_form(http: TestClient) -> None:
+    refresh = str(sign_in(http)["refresh_token"])
+
+    tokens = form_token(
+        http,
+        {
+            "grant_type": "refresh_token",
+            "refresh_token": refresh,
+            "client_id": CLIENT_ID,
+            "client_secret": CLIENT_SECRET,
+        },
+    )
+
+    assert tokens["status"] == 200
+
+
+@pytest.mark.parametrize(
+    "credentials",
+    [
+        pytest.param({"client_id": CLIENT_ID}, id="no secret"),
+        pytest.param({"client_id": CLIENT_ID, "client_secret": ""}, id="an empty secret"),
+        pytest.param({"client_id": CLIENT_ID, "client_secret": "wrong" * 8}, id="a wrong secret"),
+    ],
+)
+def test_refuses_a_form_without_the_right_secret(
+    http: TestClient, credentials: dict[str, str]
+) -> None:
+    tokens = form_token(http, {**code_grant(http), **credentials})
+
+    assert tokens["status"] == 401
+    assert tokens["error"] == "invalid_client"
+
+
+def test_takes_a_lowercase_basic_scheme(http: TestClient) -> None:
+    encoded = basic(f"{CLIENT_ID}:{CLIENT_SECRET}")["Authorization"].partition(" ")[2]
+
+    response = http.post(
+        "/token", data=code_grant(http), headers={"Authorization": f"basic {encoded}"}
+    )
+
+    assert response.status_code == 200
+
+
+def test_challenges_a_wrong_secret_sent_by_basic_auth(http: TestClient) -> None:
+    response = http.post("/token", data=code_grant(http), headers=basic(f"{CLIENT_ID}:{'w' * 40}"))
+
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == 'Basic realm="token"'
+
+
+@pytest.mark.parametrize(
+    ("form", "description"),
+    [
+        pytest.param(
+            {"client_secret": CLIENT_SECRET}, "Send the client secret one way only.", id="secret"
+        ),
+        pytest.param({"client_secret": ""}, "Send the client secret one way only.", id="empty"),
+    ],
+)
+def test_refuses_a_secret_sent_both_ways(
+    http: TestClient, *, form: dict[str, str], description: str
+) -> None:
+    tokens = token(http, {**code_grant(http), **form})
+
+    assert tokens["status"] == 400
+    assert tokens["error"] == "invalid_request"
+    assert tokens["error_description"] == description
+
+
+def test_refuses_a_repeated_parameter(http: TestClient) -> None:
+    body = str(
+        httpx2.QueryParams(code_grant(http))
+        .add("client_id", CLIENT_ID)
+        .add("client_id", "someone-else")
+    )
+
+    response = http.post(
+        "/token",
+        content=body,
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            **basic(f"{CLIENT_ID}:{CLIENT_SECRET}"),
+        },
+    )
+
+    assert response.status_code == 400
+    assert JSON.validate_json(response.content)["error_description"] == "A parameter is repeated."
+
+
+@pytest.mark.parametrize(
+    "authorization",
+    [
+        pytest.param("Basic not-base64!", id="not base64"),
+        pytest.param(basic(CLIENT_ID)["Authorization"], id="no secret"),
+        pytest.param(basic(f":{CLIENT_SECRET}")["Authorization"], id="no id"),
+    ],
+)
+def test_refuses_a_malformed_basic_header(http: TestClient, authorization: str) -> None:
+    response = http.post("/token", data=code_grant(http), headers={"Authorization": authorization})
+
+    assert response.status_code == 401
+    assert JSON.validate_json(response.content)["error"] == "invalid_client"
+    assert response.headers["www-authenticate"] == 'Basic realm="token"'
+
+
+def test_takes_a_form_content_type_in_any_case(http: TestClient) -> None:
+    response = http.post(
+        "/token",
+        content=str(httpx2.QueryParams(code_grant(http))),
+        headers={
+            "Content-Type": "Application/X-WWW-Form-Urlencoded",
+            **basic(f"{CLIENT_ID}:{CLIENT_SECRET}"),
+        },
+    )
+
+    assert response.status_code == 200
+
+
+def test_takes_percent_encoded_basic_credentials(
     server_settings: ServerSettings,
     *,
     auth_settings: ClientAuthSettings,
@@ -296,7 +432,9 @@ def test_takes_the_secret_from_the_form_when_registered_for_client_secret_post(
     report_settings: ReportSettings,
     space: FakeSpace,
 ) -> None:
-    settings = auth_settings.model_copy(update={"token_endpoint_auth_method": "client_secret_post"})
+    """A form encoder such as the browser's turns `~` into `%7E`."""
+    secret = "s~" * 20
+    settings = auth_settings.model_copy(update={"client_secret": Secret(secret)})
     server = build_server(
         upstream_settings,
         report_settings,
@@ -307,14 +445,13 @@ def test_takes_the_secret_from_the_form_when_registered_for_client_secret_post(
     with TestClient(
         http_app(server, server_settings), base_url=BASE_URL, follow_redirects=False
     ) as http:
-        in_form = http.post(
+        response = http.post(
             "/token",
-            data={**code_grant(http), "client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
+            data=code_grant(http),
+            headers=basic(f"{CLIENT_ID}:{secret.replace('~', '%7E')}"),
         )
-        basic_only = token(http, code_grant(http))
 
-    assert in_form.status_code == 200
-    assert basic_only["status"] == 401
+    assert response.status_code == 200
 
 
 def test_tokens_survive_a_restart(

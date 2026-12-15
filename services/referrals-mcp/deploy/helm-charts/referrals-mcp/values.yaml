@@ -33,9 +33,6 @@ mcpConfig:
       # MCP_AUTH_REDIRECT_URIS, rendered as JSON. The caller's OAuth callback URLs; a code is only
       # sent to one of these. Required when mode is client.
       redirectUris: []
-      # MCP_AUTH_TOKEN_ENDPOINT_AUTH_METHOD: client_secret_basic (the Unique MCP Hub) or
-      # client_secret_post. App default: client_secret_basic.
-      tokenEndpointAuthMethod: ""
       # MCP_AUTH_ACCESS_TOKEN_MINUTES. App default: 60.
       accessTokenMinutes: null
       # MCP_AUTH_REFRESH_TOKEN_DAYS. How long the caller stays connected without using it. App
