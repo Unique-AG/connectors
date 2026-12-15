@@ -48,7 +48,6 @@ from swiss_registry_mcp.contexts.persons.periods import Period
 from swiss_registry_mcp.contexts.sources import Source
 from swiss_registry_mcp.upstream import FirmRef
 from swiss_registry_mcp.upstream import Upstream
-from swiss_registry_mcp.upstream import UpstreamError
 
 _UID_DIGITS = 9
 # A Swiss branch lists its head office's people; a foreign branch's head office is not in Zefix.
@@ -257,8 +256,8 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
                 if not budget.take(1):
                     return "unchecked"
                 found = await _firm_row(upstream, company_id)
-                if found and found.legal_form_id == _BRANCH and budget.take(1):
-                    return await _head_office(upstream, found)
+                if found and found.legal_form_id == _BRANCH:
+                    return await _head_office(upstream, found) if budget.take(1) else "unchecked"
         except TimeoutError:
             return "unchecked"
         except Exception as error:  # noqa: BLE001 - one failed lookup must not fail the call
@@ -285,11 +284,7 @@ async def _firm_row(upstream: Upstream, company_id: str) -> FirmRef | None:
 
 
 async def _head_office(upstream: Upstream, branch: FirmRef) -> FirmRef:
-    try:
-        detail = await upstream.zefix.get_firm(branch.ehraid)
-    except UpstreamError as error:
-        _LOGGER.warning("A Zefix detail lookup failed", extra={"reason": str(error)})
-        return branch
+    detail = await upstream.zefix.get_firm(branch.ehraid)
     return detail.main_offices[0] if detail and detail.main_offices else branch
 
 

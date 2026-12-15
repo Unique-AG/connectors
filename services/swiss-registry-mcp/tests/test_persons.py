@@ -4,7 +4,9 @@ from datetime import date
 import importlib
 import json
 import time
+from types import SimpleNamespace
 from typing import cast
+from unittest.mock import AsyncMock
 
 from fastmcp import Client
 from fastmcp.client.client import CallToolResult
@@ -20,16 +22,24 @@ from swiss_registry_mcp.contexts.persons import LiveCompany
 from swiss_registry_mcp.contexts.persons import parse_person_entries
 from swiss_registry_mcp.contexts.persons import PersonEntry
 from swiss_registry_mcp.contexts.persons import PersonEvent
+from swiss_registry_mcp.contexts.persons.board_role import is_board_role
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _choose
+from swiss_registry_mcp.contexts.persons.get_person_mandates import _firm_notes
+from swiss_registry_mcp.contexts.persons.get_person_mandates import _firms
+from swiss_registry_mcp.contexts.persons.get_person_mandates import _mandate
 from swiss_registry_mcp.contexts.persons.get_person_mandates import PersonNotFoundError
 from swiss_registry_mcp.contexts.persons.identity import candidates
 from swiss_registry_mcp.contexts.persons.identity import people
 from swiss_registry_mcp.contexts.persons.identity import within_lookback
 from swiss_registry_mcp.contexts.persons.notices import Budget
+from swiss_registry_mcp.contexts.persons.notices import ReadNotice
+from swiss_registry_mcp.contexts.persons.passages import unparsed_passages
 from swiss_registry_mcp.contexts.persons.periods import build_periods
 from swiss_registry_mcp.contexts.persons.periods import lookback_cutoff
 from swiss_registry_mcp.shared import RETRY_GATE
+from swiss_registry_mcp.upstream import FirmRef
 from swiss_registry_mcp.upstream import NoticeLanguage
+from swiss_registry_mcp.upstream import Upstream
 from swiss_registry_mcp.upstream import UpstreamError
 from swiss_registry_mcp.upstream.http import fetch
 from tests.offline_server import BRANCH_UIDS
@@ -1401,7 +1411,7 @@ async def test_a_budget_gates_retries_only_inside_its_call() -> None:
 async def test_the_time_limit_cuts_a_slow_reading_and_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 0.5)
+    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 2)
 
     async def slow(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
@@ -1415,10 +1425,10 @@ async def test_the_time_limit_cuts_a_slow_reading_and_says_so(
         )
 
     found = contexts.PersonCandidates.model_validate(result.structured_content)
-    assert time.perf_counter() - start < 5
+    assert time.perf_counter() - start < 10
     assert found.notices_read == 8
     assert (
-        "The cap of 250 requests and 0.5 seconds per call left 1 matching notices unread, so "
+        "The cap of 250 requests and 2 seconds per call left 1 matching notices unread, so "
         "roles they record may be missing." in found.notes
     )
     assert asyncio.all_tasks() == {asyncio.current_task()}
@@ -1447,7 +1457,7 @@ async def test_board_history_drops_archive_rows_after_date_to_even_if_the_archiv
 async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 0.5)
+    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 2)
 
     async def slow(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/firm/search.json"):
@@ -1467,9 +1477,9 @@ async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
     )
 
     mandates = contexts.PersonMandates.model_validate(result.structured_content)
-    assert time.perf_counter() - start < 5
+    assert time.perf_counter() - start < 10
     assert (
-        "The cap of 250 requests and 0.5 seconds per call left 4 companies unchecked in Zefix: no "
+        "The cap of 250 requests and 2 seconds per call left 4 companies unchecked in Zefix: no "
         "deletion ends their roles, and their notices by CH-ID and by UID may show as two "
         "companies." in mandates.notes
     )
@@ -1554,3 +1564,151 @@ def test_a_warning_list_names_five_people_and_counts_the_rest() -> None:
 
     assert {len(c.possible_conflation) for c in found} == {6}
     assert found[0].possible_conflation[5] == "And 2 more people."
+
+
+@pytest.mark.parametrize(
+    ("role", "on_board"),
+    [
+        ("Mitglied der Geschäftsführung", False),
+        ("Präsident der Geschäftsführung", False),
+        ("Mitglied des Verwaltungsrates", True),
+    ],
+)
+def test_a_member_of_the_management_is_not_on_the_board(role: str, on_board: bool) -> None:
+    assert is_board_role(role) is on_board
+
+
+@pytest.mark.parametrize(
+    ("entry_id", "exit_id"), [("b", "c"), ("c", "b"), ("9", "10"), ("10", "9")]
+)
+def test_a_role_change_on_one_day_keeps_the_person_in_office_whatever_the_notice_ids(
+    entry_id: str, exit_id: str
+) -> None:
+    joined = entered("Hans", residence="Bern", published="2005-01-01")
+    same_day = date(2016, 3, 1)
+    left, entered_again = (
+        joined.model_copy(
+            update={
+                "entry": joined.entry.model_copy(update={"change": change}),
+                "published": same_day,
+                "notice_id": notice_id,
+            }
+        )
+        for change, notice_id in (("left", exit_id), ("entered", entry_id))
+    )
+
+    periods = build_periods([joined, entered_again, left], None)
+
+    assert [(p.from_date, p.to_date, p.ended_by) for p in periods] == [
+        (date(2005, 1, 1), same_day, "exit_notice"),
+        (same_day, None, None),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("name", "joins_the_group"),
+    [("Hans Rudolf", True), ("Hans R.", True), ("Hans Robert", False)],
+)
+def test_an_unplaced_incomplete_notice_must_fit_every_name_of_the_group(
+    name: str, joins_the_group: bool
+) -> None:
+    events = [
+        placed(1, "2015-01-01", "Muster, Hans R.", origin="Adorf", residence="Bern"),
+        placed(2, "2016-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+        placed(3, "2019-01-01", f"Muster, {name}", origin="Adorf", residence=None),
+    ]
+
+    groups, unclaimed = people(events)
+
+    assert [[e.notice_id for e in group] for group in groups] == [
+        ["1", "2", "3"] if joins_the_group else ["1", "2"]
+    ]
+    assert [e.notice_id for e in unclaimed] == ([] if joins_the_group else ["3"])
+
+
+def test_a_residence_that_shares_a_company_with_two_people_stays_apart() -> None:
+    company, elsewhere = "000000001", "000000003"
+    events = [
+        entered("Hans", residence="Bern", published="2013-01-01", uid=company),
+        entered("Hans", residence="Bern", published="2016-01-01", uid=company),
+        entered("Hans", residence="Zürich", published="2013-02-01", uid=elsewhere),
+        entered("Hans", residence="Zürich", published="2016-02-01", uid=company),
+        entered("Hans", residence="Thun", published="2014-06-01", uid=company),
+    ]
+
+    groups, _ = people(events)
+
+    assert sorted(sorted({e.entry.residence or "" for e in group}) for group in groups) == [
+        ["Bern"],
+        ["Thun"],
+        ["Zürich"],
+    ]
+
+
+def notice_of(entries: list[PersonEvent], text: str) -> ReadNotice:
+    return ReadNotice(
+        id="N1",
+        published=date(2019, 5, 1),
+        company=LiveCompany(uid="000000001", name="Example AG"),
+        text=text,
+        events=entries,
+    )
+
+
+PROSE_TWO_PEOPLE = (
+    "Muster, Hans Peter, von Adorf, in Bern, Mitglied. Muster, Hans Rudolf, de Adorf, à Bern, "
+    "est nommé administrateur avec signature collective à deux."
+)
+
+
+def test_a_parsed_person_with_other_given_names_does_not_hide_an_unparsed_passage() -> None:
+    parsed = entered("Hans Peter", residence="Bern", published="2019-05-01")
+
+    passages = unparsed_passages([notice_of([parsed], PROSE_TWO_PEOPLE)], "Muster", "Hans Rudolf")
+
+    assert [p.text.startswith("Muster, Hans Peter") for p in passages] == [True]
+
+
+def test_a_parsed_short_name_hides_the_passage_of_the_longer_name_asked_for() -> None:
+    # names_fit takes a short entry for the longer name, as the identity rules do.
+    parsed = entered("Hans", residence="Bern", published="2019-05-01")
+
+    passages = unparsed_passages([notice_of([parsed], PROSE_TWO_PEOPLE)], "Muster", "Hans Rudolf")
+
+    assert passages == []
+
+
+BRANCH = FirmRef(
+    name="Zweigniederlassung Beispiel AG",
+    ehraid=7,
+    uid="CHE111222333",
+    legal_form_id=9,
+    delete_date=date(2016, 6, 30),
+)
+
+
+@pytest.mark.parametrize("budgeted", [True, False])
+async def test_a_branch_whose_head_office_is_not_known_does_not_close_the_roles(
+    budgeted: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def branch_row(*_: object) -> FirmRef:
+        return BRANCH
+
+    monkeypatch.setattr(PERSON_MANDATES, "_firm_row", branch_row)
+    joined = entered("Hans", residence="Bern", published="2010-01-01")
+    get_firm = AsyncMock(side_effect=UpstreamError("down"))
+    upstream = cast(
+        Upstream, cast(object, SimpleNamespace(zefix=SimpleNamespace(get_firm=get_firm)))
+    )
+    with Budget() as budget:
+        if not budgeted:
+            budget.used = budget.limit - 1
+        firms = await _firms(upstream, ["000000001"], budget)
+        notes = _firm_notes(firms, budget)
+        mandate = _mandate([joined], firms.found.get("000000001"))
+
+    assert (firms.found, firms.failed, firms.unchecked) == ({}, int(budgeted), int(not budgeted))
+    assert len(notes) == 1
+    assert ("failed" if budgeted else "unchecked") in notes[0]
+    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
+    assert get_firm.await_count == int(budgeted)

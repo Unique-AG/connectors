@@ -117,6 +117,13 @@ def same_name(entry: PersonEntry, last_name: str, first_name: str) -> bool:
     return _last_name_is(entry.last_name, last_name) and _agree(given[: len(wanted)], wanted)
 
 
+def fits_name(entry: PersonEntry, last_name: str, first_name: str) -> bool:
+    """Whether `entry` is `last_name`, its given names starting or started by `first_name`'s."""
+    return _last_name_is(entry.last_name, last_name) and _names_fit(
+        _given_names(entry.first_name), _given_names(first_name)
+    )
+
+
 def anchor_entry(entry: PersonEntry, last_name: str, first_name: str) -> PersonEntry:
     """A guessed split moved to where `last_name` ends, when `first_name` follows. It yields
     exactly `last_name`, so the identity rules keep it apart from any longer last name.
@@ -527,9 +534,9 @@ def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
 
 
 def _owns_name(group: _Group, entry: PersonEntry) -> bool:
-    longest = max((variant.given for variant in group.variants), key=len)
-    return group.variants[0].last == _letters(entry.last_name) and _names_fit(
-        list(longest), _given_names(entry.first_name)
+    return group.variants[0].last == _letters(entry.last_name) and all(
+        _names_fit(list(variant.given), _given_names(entry.first_name))
+        for variant in group.variants
     )
 
 
@@ -587,8 +594,8 @@ def _split_by_residence(events: list[PersonEvent]) -> list[list[PersonEvent]]:
         sharing = [c for c in fitting if any(ids[place] & ids[other] for other in c)] or [
             c for c in fitting if any(names[place] & names[other] for other in c)
         ]
-        # A residence that fits several people, and shares no company with one, stays apart.
-        home = sharing[:1] or (fitting if len(fitting) == 1 else [])
+        # A residence that fits several people and shares a company with no one of them stays apart.
+        home = sharing if len(sharing) == 1 else fitting if len(fitting) == 1 else []
         if home:
             home[0].append(place)
         else:

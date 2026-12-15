@@ -9,7 +9,9 @@ _BOARD = re.compile(
     re.IGNORECASE,
 )
 _ROLE_PARTS = re.compile(r",| und | et | e ")
-_MANAGEMENT = re.compile(r"Geschäftsleitung|Direktion|direction|direzione", re.IGNORECASE)
+_MANAGEMENT = re.compile(
+    r"Geschäftsleitung|Geschäftsführung|Direktion|direction|direzione", re.IGNORECASE
+)
 
 
 def is_board_role(role: str) -> bool:

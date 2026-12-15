@@ -13,8 +13,8 @@ from swiss_registry_mcp.upstream.zefix import ZefixClient
 
 
 class Upstream:
-    """The two public APIs this MCP fronts: Zefix, the commercial register, and SHAB, the
-    gazette that publishes its notices.
+    """The three public APIs this MCP fronts: Zefix, the commercial register, SHAB, the gazette
+    that publishes its notices, and the SHAB archive on shab.ch, which holds the older ones.
     """
 
     def __init__(

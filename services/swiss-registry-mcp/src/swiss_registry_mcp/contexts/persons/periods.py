@@ -20,7 +20,11 @@ def build_periods(events: list[PersonEvent], deleted_on: date | None) -> list[Pe
     """
     periods: list[Period] = []
     current: Period | None = None
-    ordered = sorted(events, key=lambda event: (event.published, event.notice_id))
+    # Same day: exits first, so a role change (an exit and an entry) leaves the person in office.
+    ordered = sorted(
+        events,
+        key=lambda event: (event.published, event.entry.change != "left", event.notice_id),
+    )
     for (published, _), notice in groupby(ordered, key=lambda e: (e.published, e.notice_id)):
         entries = [event.entry for event in notice]
         if current is not None and _deletion_ends(current, deleted_on, before=published):

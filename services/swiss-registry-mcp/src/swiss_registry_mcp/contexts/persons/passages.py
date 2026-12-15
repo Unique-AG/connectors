@@ -4,7 +4,7 @@ import re
 from pydantic import BaseModel
 from pydantic import Field
 
-from swiss_registry_mcp.contexts.persons.identity import same_name
+from swiss_registry_mcp.contexts.persons.identity import fits_name
 from swiss_registry_mcp.contexts.persons.models import NoticeSource
 from swiss_registry_mcp.contexts.persons.notices import ReadNotice
 
@@ -39,8 +39,7 @@ def unparsed_passages(
     """The passages that name `last_name` and the first of `first_name`, as the search does, in
     the notices with no entry for that name whose split the parser is sure of, newest first.
     """
-    first_name = first_name.split(maxsplit=1)[0]
-    pattern = _name(last_name, first_name)
+    pattern = _name(last_name, first_name.split(maxsplit=1)[0])
     return [
         UnparsedPassage(
             notice_id=notice.id,
@@ -51,7 +50,7 @@ def unparsed_passages(
         )
         for notice in sorted(notices, key=lambda notice: notice.published, reverse=True)
         if not any(
-            same_name(event.entry, last_name, first_name) and not event.entry.name_split_uncertain
+            fits_name(event.entry, last_name, first_name) and not event.entry.name_split_uncertain
             for event in notice.events
         )
         for start, end in _windows(notice.text, pattern)
