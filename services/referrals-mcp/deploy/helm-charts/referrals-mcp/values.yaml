@@ -73,8 +73,8 @@ mcpConfig:
     # skill and web search on, for research_network, get_network and research_lead. Required.
     spaceId: ""
     # NETWORK_PROMPT. Replaces the message the space is sent, to try a change without a release.
-    # It names {request}, where the request's lines go, at least once, and doubles a literal
-    # brace. App default: the line that names the skill, then {request}.
+    # It names {request}, where the request's JSON object goes, at least once, and doubles a
+    # literal brace. App default: the line that names the skill, then {request}.
     prompt: null
     # NETWORK_MAX_RUN_SECONDS. A network request running longer fails. A request may ask for up
     # to 180 minutes of research. App default: 14400.

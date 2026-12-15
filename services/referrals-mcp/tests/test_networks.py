@@ -9,6 +9,10 @@ from referrals_mcp.contexts.networks.answer import NetworkResult
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
 from tests.offline_server import NETWORK_SPACE_ID
+from tests.skill_schemas import JSON_OBJECT
+from tests.skill_schemas import NETWORK_ANSWER
+from tests.skill_schemas import NETWORK_REQUEST
+from tests.skill_schemas import schema_errors
 from tests.test_research_person import error_text
 from tests.test_research_person import get_job
 from tests.test_research_person import status
@@ -57,7 +61,8 @@ COUNTS: dict[str, object] = {"people": 1, "leads": 1, "ranked": 1, "ask_first": 
 
 
 def answer(block: dict[str, object], text: str = "Here is what I found.") -> dict[str, object]:
-    """A space message ending with the skill's JSON block."""
+    """A space message ending with the skill's JSON block, which the skill's schema accepts."""
+    assert schema_errors(NETWORK_ANSWER, block) == []
     return {
         "text": f"{text}\n\n```json\n{json.dumps(block)}\n```",
         "completedAt": "2026-12-15T10:00:00.000Z",
@@ -116,7 +121,7 @@ async def test_returns_the_ranked_leads_from_the_result_file(
     assert "the leads by rank" in result.next_step
 
 
-async def test_sends_the_request_lines_to_the_network_space(
+async def test_sends_the_request_as_json_to_the_network_space(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.answer = answer(DONE_BLOCK)
@@ -133,15 +138,50 @@ async def test_sends_the_request_lines_to_the_network_space(
     [message] = space.bodies("/space/message")
     assert message["text"] == (
         "Use the remy-referral-network-research skill.\n"
-        "Request: research_network\n"
-        "First name: Ada\n"
-        "Last name: Example\n"
-        "Location: Exampleville\n"
-        "Coverage: Examplestan, Sampleland\n"
-        "Leads: 10\n"
-        "Minutes: 60"
+        '{"request": "research_network", "first_name": "Ada", "last_name": "Example", '
+        '"location": "Exampleville", "coverage": ["Examplestan", "Sampleland"], "leads": 10, '
+        '"minutes": 60}'
     )
     assert space.deleted == ["chat_1"]
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        pytest.param("research_network", NAMED, id="research_network by name"),
+        pytest.param(
+            "research_network",
+            {
+                "person": {"type": "id", "client_id": "nc-ab12cd"},
+                "coverage": ["Examplestan"],
+                "leads": 10,
+                "minutes": 60,
+            },
+            id="research_network by id with every option",
+        ),
+        pytest.param("get_network", NAMED, id="get_network by name"),
+        pytest.param("get_network", BY_ID, id="get_network by id"),
+        pytest.param(
+            "research_lead",
+            {"client_id": "cw-ab12cd", "lead": "cn-0123456789ab", "focus": "the sale"},
+            id="research_lead with a focus",
+        ),
+    ],
+)
+async def test_sends_requests_the_skill_s_schema_accepts(
+    client: McpClient, space: FakeSpace, *, tool: str, arguments: dict[str, object]
+) -> None:
+    space.hold = True
+
+    await client.call_tool(tool, arguments)
+
+    [message] = space.bodies("/space/message")
+    request = JSON_OBJECT.validate_json(str(message["text"]).splitlines()[-1])
+    assert schema_errors(NETWORK_REQUEST, request) == []
+
+
+def test_the_result_file_fits_the_skill_s_answer_schema() -> None:
+    assert schema_errors(NETWORK_ANSWER, RESULT_FILE) == []
 
 
 async def test_reads_the_file_the_answer_names(client: McpClient, space: FakeSpace) -> None:
@@ -154,7 +194,7 @@ async def test_reads_the_file_the_answer_names(client: McpClient, space: FakeSpa
     assert read.method == "GET"
     assert "chatId" not in read.url.params
     [message] = space.bodies("/space/message")
-    assert str(message["text"]).endswith("Request: get_network\nClient: cw-ab12cd")
+    assert str(message["text"]).endswith('{"request": "get_network", "client": "cw-ab12cd"}')
 
 
 async def test_falls_back_to_the_answer_text_when_the_result_file_cannot_be_read(
@@ -242,7 +282,7 @@ async def test_returns_the_candidates_when_the_name_fits_several_people(
         },
     ]
     space.answer = answer(
-        {"status": "needs_choice", "request": PERSON, "candidates": candidates},
+        {"status": "needs_choice", "asked": PERSON, "candidates": candidates},
         text="Two people fit the name.",
     )
 
@@ -302,7 +342,8 @@ async def test_returns_the_one_lead_a_lead_request_asks_about(
     assert result.next_step.startswith("Show the user what the research found on the lead")
     [message] = space.bodies("/space/message")
     assert str(message["text"]).endswith(
-        "Request: research_lead\nClient: cw-ab12cd\nLead: cn-0123456789ab\nFocus: the sale"
+        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "cn-0123456789ab", '
+        '"focus": "the sale"}'
     )
 
 
@@ -334,7 +375,7 @@ async def test_reads_a_finished_network_from_file_for_its_job_id_again(
     assert again.kind == "get_network"
     assert network(again).leads[0].id == "cn-0123456789ab"
     _, second = space.bodies("/space/message")
-    assert "Request: get_network\nFirst name: Ada" in str(second["text"])
+    assert '{"request": "get_network", "first_name": "Ada"' in str(second["text"])
     assert space.deleted == ["chat_1", "chat_2"]
 
 
@@ -424,7 +465,7 @@ async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
     assert again.kind == "research_lead"
     _, second = space.bodies("/space/message")
     assert str(second["text"]).endswith(
-        "Request: research_lead\nClient: cw-ab12cd\nLead: Bea Sample"
+        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "Bea Sample"}'
     )
 
 

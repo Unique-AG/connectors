@@ -1,7 +1,8 @@
 """The answer of the network research space, and what of it a caller gets.
 
-Every answer ends with one ```json block in the skill's `network-answer` shape. The models read
-it leniently, ignoring keys they do not show, so a field the skill adds later breaks nothing.
+Every answer ends with one ```json block in the skill's `network-answer` shape, or is that JSON
+alone, without the fence, as the space sometimes answers. The models read it leniently, ignoring
+keys they do not show, so a field the skill adds later breaks nothing.
 """
 
 import re
@@ -18,13 +19,12 @@ _BLOCK = re.compile(r"```json[ \t]*\n(.*?)\n[ \t]*```", re.DOTALL)
 
 
 def read_answer(text: str) -> SpaceNetworkAnswer | None:
-    """The answer's last ```json block, or None when it has none the models can read."""
-    # One group in the pattern, so each match is the block's text.
-    blocks = cast(list[str], _BLOCK.findall(text))
-    if not blocks:
+    """The answer's JSON, or None when it has none the models can read."""
+    block = _json(text)
+    if block is None:
         return None
     try:
-        return SpaceNetworkAnswer.model_validate_json(blocks[-1])
+        return SpaceNetworkAnswer.model_validate_json(block)
     except ValidationError:
         return None
 
@@ -36,7 +36,7 @@ def follow_up(text: str) -> str | None:
     A block the models cannot read is no such step: the space answered without the skill, most
     often because the skill is not installed, and asking again gets the same answer.
     """
-    if not _BLOCK.search(text):
+    if _json(text) is None:
         return (
             "Continue the request where you stopped, and end with the answer the skill "
             "describes, its JSON block last."
@@ -50,8 +50,24 @@ def follow_up(text: str) -> str | None:
 
 
 def prose(text: str) -> str:
-    """The answer's text for a reader: everything but its JSON blocks."""
+    """The answer's text for a reader: everything but its JSON."""
+    if _bare(text):
+        return ""
     return _BLOCK.sub("", text).strip()
+
+
+def _json(text: str) -> str | None:
+    """The answer's last ```json block, else the whole answer when it is JSON without a fence."""
+    # One group in the pattern, so each match is the block's text.
+    blocks = cast(list[str], _BLOCK.findall(text))
+    if blocks:
+        return blocks[-1]
+    return text.strip() if _bare(text) else None
+
+
+def _bare(text: str) -> bool:
+    stripped = text.strip()
+    return stripped.startswith("{") and stripped.endswith("}")
 
 
 class _Read(BaseModel):
@@ -252,3 +268,8 @@ class NetworkResult(BaseModel):
         "get_network with the client's id reads them again."
     )
     research: list[LeadResearch] = Field(description="For research_lead: the runs on the lead.")
+    map_id: str | None = Field(
+        description="Pass it to show_network to show the user the network as a map. Null when "
+        "there are no leads to map, as for research_lead, or when this client does not show "
+        "MCP Apps."
+    )

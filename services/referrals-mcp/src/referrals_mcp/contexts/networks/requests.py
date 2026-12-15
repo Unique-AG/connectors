@@ -1,3 +1,4 @@
+import json
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel
@@ -7,15 +8,15 @@ from pydantic import Field
 from referrals_mcp.contexts.prompt_templates import check_template
 from referrals_mcp.contexts.subjects import Subject
 
-# The network research space's skill reads the request from the lines `{request}` stands for.
+# The network space's skill reads the request from the JSON object in place of `{request}`.
 NETWORK_PROMPT = "Use the remy-referral-network-research skill.\n{request}"
 
 
 def build_request(template: str, request: NetworkRequest) -> str:
-    """`template` with the request's lines in place of `{request}`. `check_network_prompt` has
-    accepted it.
+    """`template` with the request's JSON object in place of `{request}`. `check_network_prompt`
+    has accepted it.
     """
-    return template.format(request="\n".join(_lines(request)))
+    return template.format(request=json.dumps(_fields(request), ensure_ascii=False))
 
 
 def check_network_prompt(template: str) -> str:
@@ -23,29 +24,29 @@ def check_network_prompt(template: str) -> str:
     return check_template(template, frozenset({"request"}))
 
 
-def _lines(request: NetworkRequest) -> list[str]:
-    """The request as the skill reads it: one `Label: value` a line, optional ones left out."""
-    lines = [f"Request: {request.kind}"]
+def _fields(request: NetworkRequest) -> dict[str, str | int | list[str]]:
+    """The request as the skill reads it, optional fields left out."""
+    fields: dict[str, str | int | list[str]] = {"request": request.kind}
     if isinstance(request.client, Subject):
-        lines += [
-            f"First name: {request.client.first_name}",
-            f"Last name: {request.client.last_name}",
-            f"Location: {request.client.location}",
-        ]
+        fields |= {
+            "first_name": request.client.first_name,
+            "last_name": request.client.last_name,
+            "location": request.client.location,
+        }
     else:
-        lines.append(f"Client: {request.client}")
+        fields["client"] = request.client
     if isinstance(request, ResearchNetwork):
         if request.coverage:
-            lines.append(f"Coverage: {', '.join(request.coverage)}")
+            fields["coverage"] = list(request.coverage)
         if request.leads is not None:
-            lines.append(f"Leads: {request.leads}")
+            fields["leads"] = request.leads
         if request.minutes is not None:
-            lines.append(f"Minutes: {request.minutes}")
+            fields["minutes"] = request.minutes
     if isinstance(request, ResearchLead):
-        lines.append(f"Lead: {request.lead}")
+        fields["lead"] = request.lead
         if request.focus:
-            lines.append(f"Focus: {request.focus}")
-    return lines
+            fields["focus"] = request.focus
+    return fields
 
 
 class _Request(BaseModel):

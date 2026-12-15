@@ -1,5 +1,8 @@
 import logging
+from typing import ClassVar
 
+from pydantic import BaseModel
+from pydantic import ConfigDict
 from pydantic import TypeAdapter
 from pydantic import ValidationError
 
@@ -16,12 +19,16 @@ _LOGGER = logging.getLogger(__name__)
 _RESULT_FILE = TypeAdapter(SpaceNetworkAnswer)
 
 
-async def read_network(upstream: Upstream, *, text: str, chat_id: str) -> NetworkResult:
-    """The network research space's answer `text`, which `follow_up` has accepted.
+async def read_network(
+    upstream: Upstream, text: str
+) -> tuple[NetworkResult, NetworkMapSource | None]:
+    """The network research space's answer `text`, which `follow_up` has accepted, and the
+    source of its map when it has one.
 
     A finished network is in a result file the space keeps, since its answer only counts it: the
-    file is read for the leads and the narrative. When it cannot be, the answer's own text stands
-    in for the narrative and `leads_missing` says so. `chat_id` only goes on log lines.
+    file is read for the leads and the narrative, and the map is drawn from it. When it cannot be
+    read, the answer's own text stands in for the narrative, `leads_missing` says so, and there
+    is no map.
     """
     block = read_answer(text)
     assert block is not None, "follow_up accepts only an answer with a readable block"
@@ -30,9 +37,9 @@ async def read_network(upstream: Upstream, *, text: str, chat_id: str) -> Networ
     result = block.files.get("result")
     full = None
     if block.lead is None and result is not None:
-        full = await _result_file(upstream, result.content_id, chat_id=chat_id)
+        full = await result_file(upstream, result.content_id)
     shown = full or block
-    return NetworkResult(
+    network = NetworkResult(
         # Only `failed` is left out of the status the caller sees, and it raised above.
         status=block.status,
         narrative=shown.narrative or prose(text),
@@ -43,15 +50,29 @@ async def read_network(upstream: Upstream, *, text: str, chat_id: str) -> Networ
         leads=[block.lead] if block.lead is not None else shown.people,
         leads_missing=result is not None and block.lead is None and full is None,
         research=block.research,
+        map_id=None,
     )
+    source = (
+        NetworkMapSource(content_id=result.content_id)
+        if result is not None and full is not None and full.people
+        else None
+    )
+    return network, source
 
 
-async def _result_file(
-    upstream: Upstream, content_id: str, *, chat_id: str
-) -> SpaceNetworkAnswer | None:
+async def result_file(upstream: Upstream, content_id: str) -> SpaceNetworkAnswer | None:
+    """The result file a finished network keeps, or None when it cannot be read."""
     try:
         return await upstream.call_untyped(content_file(_RESULT_FILE), id=content_id)
     except UpstreamError, ValidationError, ValueError:
-        # Its message may quote the file, so only the error's class is logged.
-        _LOGGER.warning("Could not read a network's result file", extra={"chat_id": chat_id})
+        # Its message may quote the file, so it is not logged.
+        _LOGGER.warning("Could not read a network's result file", extra={"content_id": content_id})
         return None
+
+
+class NetworkMapSource(BaseModel):
+    """What a map id seals: the result file the network's map is drawn from."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
+
+    content_id: str

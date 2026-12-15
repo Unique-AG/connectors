@@ -1,5 +1,7 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
+import logging
+
 from cryptography.fernet import Fernet
 from mcp_configs import from_environment
 from mcp_configs import LoggingSettings
@@ -19,9 +21,13 @@ from referrals_mcp.mcp import run_server
 from referrals_mcp.mcp import StaticClientAuthProvider
 from referrals_mcp.upstream import UpstreamSettings
 
+_LOGGER = logging.getLogger(__name__)
+
 
 def main() -> None:
     server_settings = ServerSettings()
+    jobs = from_environment(JobSettings)
+    _check_keep_chats(server_settings, jobs)
     upstream = from_environment(UpstreamSettings)
     # Read only in client mode, so a server on loopback starts without its variables.
     client = (
@@ -34,6 +40,8 @@ def main() -> None:
         logging=LoggingSettings(),
         redaction=SecretRedaction(secrets=_secrets(client, upstream)),
     )
+    if jobs.keep_chats:
+        _LOGGER.warning("JOBS_KEEP_CHATS is on: every space chat stays in Unique")
     auth = (
         StaticClientAuthProvider(base_url=server_settings.base_url, settings=client)
         if client is not None
@@ -41,7 +49,7 @@ def main() -> None:
     )
     server = create_server(
         upstream,
-        jobs=from_environment(JobSettings),
+        jobs=jobs,
         reports=from_environment(ReportSettings),
         network=from_environment(NetworkSettings),
         auth=auth,
@@ -51,6 +59,15 @@ def main() -> None:
         else handle_key(client.token_signing_key.get_secret_value()),
     )
     run_server(server, server_settings)
+
+
+def _check_keep_chats(server: ServerSettings, jobs: JobSettings) -> None:
+    """Kept chats name the people researched, so only a server on loopback keeps them."""
+    if jobs.keep_chats and not server.binds_to_loopback:
+        raise RuntimeError(
+            "JOBS_KEEP_CHATS keeps every space chat in Unique, so it only works on a server on "
+            f"loopback, not on HOST={server.host} with MCP_BASE_URL={server.base_url}."
+        )
 
 
 def _secrets(client: ClientAuthSettings | None, upstream: UpstreamSettings) -> tuple[str, ...]:

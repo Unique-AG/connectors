@@ -10,6 +10,7 @@ from referrals_mcp.contexts.jobs import JobStatus
 from referrals_mcp.contexts.jobs import ResearchPerson
 from referrals_mcp.contexts.jobs import UnknownJobError
 from referrals_mcp.contexts.networks import GetNetwork
+from referrals_mcp.contexts.networks import NetworkMap
 from referrals_mcp.contexts.networks import NetworkSettings
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
@@ -24,6 +25,7 @@ __all__ = [
     "JobSettings",
     "JobStatus",
     "Jobs",
+    "NetworkMap",
     "NetworkSettings",
     "ReportSettings",
     "ResearchLead",

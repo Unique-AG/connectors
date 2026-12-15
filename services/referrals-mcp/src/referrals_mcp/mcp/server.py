@@ -20,6 +20,7 @@ from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
+from referrals_mcp.mcp.jobs import RememberShowsApps
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 
@@ -34,7 +35,8 @@ INSTRUCTIONS = (
     "'Research the network of Jane Smith in Zurich' is research_network for the same person. "
     "When the user names no place, ask them for one. Each runs for minutes or hours: unless the "
     "client runs the tool as an MCP task, keep calling get_job with the job_id until the result "
-    "is done, without stopping or asking the user whether to continue."
+    "is done, without stopping or asking the user whether to continue. A network result with a "
+    "map_id can be shown to the user as a map with show_network."
 )
 
 
@@ -68,7 +70,7 @@ def create_server(
         # Only a ToolError's message reaches the client; any other error shows the tool's name.
         mask_error_details=True,
         # Replaces FastMCP's per-call log lines, which can quote the input.
-        middleware=observability_mcp_middleware(),
+        middleware=[*observability_mcp_middleware(), RememberShowsApps()],
         lifespan=lifespan,
         auth=auth,
     )

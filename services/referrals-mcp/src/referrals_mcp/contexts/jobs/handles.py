@@ -2,7 +2,8 @@
 
 The space keeps everything else in that chat, so the server holds nothing between calls. Fernet
 encrypts and authenticates the id: a caller can neither read the person's name in it nor forge
-one for a chat of another job.
+one for a chat of another job. A network's map id is sealed the same way, so a caller cannot
+point show_network at any other file.
 """
 
 import base64
@@ -19,6 +20,7 @@ from pydantic import Field
 from pydantic import ValidationError
 
 from referrals_mcp.contexts.networks import GetNetwork
+from referrals_mcp.contexts.networks import NetworkMapSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.subjects import Subject
@@ -36,19 +38,30 @@ def handle_key(secret: str) -> bytes:
 
 
 class Handles:
+    """Seals a job's state into its job id, and a network's map source into its map id. Each
+    model forbids the other's fields, so one kind of id never opens as the other.
+    """
+
     def __init__(self, key: bytes) -> None:
         self._fernet: Fernet = Fernet(key)
 
-    def seal(self, state: JobState) -> str:
-        return self._fernet.encrypt(state.model_dump_json().encode()).decode()
+    def seal(self, sealed: JobState | NetworkMapSource) -> str:
+        return self._fernet.encrypt(sealed.model_dump_json().encode()).decode()
 
     def open(self, job_id: str) -> JobState | None:
         """The state sealed in `job_id`, or None for an id this server did not seal, with
         another key, or more than a day ago.
         """
+        return self._open(job_id, JobState)
+
+    def open_map(self, map_id: str) -> NetworkMapSource | None:
+        """The source sealed in `map_id`, or None as `open` gives it."""
+        return self._open(map_id, NetworkMapSource)
+
+    def _open[T: BaseModel](self, handle: str, model: type[T]) -> T | None:
         try:
-            sealed = self._fernet.decrypt(job_id, ttl=int(_HANDLE_TTL.total_seconds()))
-            return JobState.model_validate_json(sealed)
+            sealed = self._fernet.decrypt(handle, ttl=int(_HANDLE_TTL.total_seconds()))
+            return model.model_validate_json(sealed)
         except InvalidToken, ValidationError:
             return None
 

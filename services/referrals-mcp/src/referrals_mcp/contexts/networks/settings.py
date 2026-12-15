@@ -15,7 +15,7 @@ class NetworkSettings(BaseSettings):
 
     # The space (its assistant id) with the network research skill and web search.
     space_id: str = Field(min_length=1)
-    # What the space is sent, with the request's lines in place of `{request}`. Unset, the
+    # What the space is sent, with the request's JSON object in place of `{request}`. Unset, the
     # built-in one; an override tries a change without a release.
     prompt: Annotated[str, AfterValidator(check_network_prompt)] = NETWORK_PROMPT
     # A request may ask for up to 180 minutes of research; finding the person and drawing the

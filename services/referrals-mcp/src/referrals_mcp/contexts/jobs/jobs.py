@@ -19,9 +19,11 @@ from referrals_mcp.contexts.jobs.settings import JobSettings
 from referrals_mcp.contexts.networks import ask_network
 from referrals_mcp.contexts.networks import follow_up
 from referrals_mcp.contexts.networks import GetNetwork
+from referrals_mcp.contexts.networks import NetworkMap
 from referrals_mcp.contexts.networks import NetworkResult
 from referrals_mcp.contexts.networks import NetworkSettings
 from referrals_mcp.contexts.networks import read_network
+from referrals_mcp.contexts.networks import read_network_map
 from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.reports import Report
 from referrals_mcp.contexts.reports import ReportSettings
@@ -59,8 +61,9 @@ class Jobs:
     A request takes minutes or hours, longer than a client waits for one tool call. Starting
     one opens a chat in its space and returns a job id, the job's sealed state (`Handles`).
     Asking after it reads that chat: the space keeps the run, so a restart of this server loses
-    nothing. The chat is deleted once the job has its result or fails. A job id whose chat is
-    gone, because the job already ended or the chat was cleared, makes the request again.
+    nothing. The chat is deleted once the job has its result or fails, unless `keep_chats` keeps
+    it for local debugging. A job id whose chat is gone, because the job already ended or the
+    chat was cleared, makes the request again.
     """
 
     def __init__(
@@ -82,17 +85,18 @@ class Jobs:
         # The chats calls of this process are waiting on, each kept while a call waits on it.
         self._chats: weakref.WeakValueDictionary[str, _Chat] = weakref.WeakValueDictionary()
 
-    async def start(self, request: JobRequest, *, to_end: bool) -> JobStatus:
+    async def start(self, request: JobRequest, *, to_end: bool, maps: bool) -> JobStatus:
         """Starts a job for `request` and waits for it a while, or with `to_end` until it ends.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
-        can cancel: cancelling it deletes the job's chat, which stops the space's run.
+        can cancel: cancelling it deletes the job's chat, which stops the space's run. A chat
+        `keep_chats` keeps is not deleted, so its run goes on.
         """
         deadline = self._wait_deadline()
         state = await self._open(request, restarted=False)
-        return await self._follow(state, opened=True, to_end=to_end, deadline=deadline)
+        return await self._follow(state, opened=True, to_end=to_end, deadline=deadline, maps=maps)
 
-    async def get(self, job_id: str) -> JobStatus:
+    async def get(self, job_id: str, *, maps: bool) -> JobStatus:
         """Waits a while for the job, and returns where it stands."""
         state = self._handles.open(job_id)
         if state is None:
@@ -100,7 +104,22 @@ class Jobs:
                 "This is not a job id this server gave, or it is more than a day old. Make the "
                 "request again."
             )
-        return await self._follow(state, opened=False, to_end=False, deadline=self._wait_deadline())
+        return await self._follow(
+            state, opened=False, to_end=False, deadline=self._wait_deadline(), maps=maps
+        )
+
+    async def network_map(self, map_id: str) -> NetworkMap:
+        """The network a finished job's `map_id` points to, read again for its map."""
+        source = self._handles.open_map(map_id)
+        if source is None:
+            raise UnknownJobError(
+                "This is not a map_id this server gave, or it is more than a day old. Call "
+                "get_network for the person to get a new one."
+            )
+        network_map = await read_network_map(self._upstream, source)
+        if network_map is None:
+            raise JobFailedError("The network could not be read for its map. Try again later.")
+        return network_map
 
     def _wait_deadline(self) -> float:
         return asyncio.get_running_loop().time() + self._settings.wait_seconds
@@ -122,7 +141,7 @@ class Jobs:
         )
 
     async def _follow(
-        self, state: JobState, *, opened: bool, to_end: bool, deadline: float
+        self, state: JobState, *, opened: bool, to_end: bool, deadline: float, maps: bool
     ) -> JobStatus:
         """Waits for the job, following it to a new chat once when its chat is gone.
 
@@ -136,25 +155,34 @@ class Jobs:
                 # of it: one call reads it at a time, and the others get the result it took,
                 # its failure or the chat it moved to.
                 chat = self._chats.setdefault(state.chat_id, _Chat())
-                step = await self._wait(state, chat, moved=moved, to_end=to_end, deadline=deadline)
+                step = await self._wait(
+                    state, chat, moved=moved, to_end=to_end, deadline=deadline, maps=maps
+                )
                 if isinstance(step, JobStatus):
                     return step
                 state, opened, moved = step.state, step.opened, True
         except asyncio.CancelledError:
             if to_end or opened:
                 _LOGGER.warning("A job was cancelled", extra={"chat_id": state.chat_id})
-                await delete_chat(self._upstream, chat_id=state.chat_id, retry_after_seconds=0)
+                await self._delete_chat(state.chat_id, retry_after_seconds=0)
             raise
 
     async def _wait(
-        self, state: JobState, chat: _Chat, *, moved: bool, to_end: bool, deadline: float
+        self,
+        state: JobState,
+        chat: _Chat,
+        *,
+        moved: bool,
+        to_end: bool,
+        deadline: float,
+        maps: bool,
     ) -> JobStatus | _Moved:
         while True:
             step = await self._step(state, chat, moved=moved)
             if isinstance(step, _Moved):
                 return step
             if step is not None or (not to_end and asyncio.get_running_loop().time() >= deadline):
-                return self._status(state, step)
+                return self._status(state, step, maps=maps)
             await asyncio.sleep(self._settings.poll_interval_seconds)
 
     async def _step(
@@ -211,17 +239,17 @@ class Jobs:
             else follow_up(read.answer.text)
         )
         if read.answer is not None and next_question is None:
-            chat.result = (
-                Report.from_answer(read.answer)
-                if isinstance(state.request, ResearchPerson)
-                else await read_network(
-                    self._upstream, text=read.answer.text, chat_id=state.chat_id
+            if isinstance(state.request, ResearchPerson):
+                chat.result = Report.from_answer(read.answer)
+            else:
+                network, source = await read_network(self._upstream, read.answer.text)
+                chat.result = (
+                    network
+                    if source is None
+                    else network.model_copy(update={"map_id": self._handles.seal(source)})
                 )
-            )
-            await delete_chat(
-                self._upstream,
-                chat_id=state.chat_id,
-                retry_after_seconds=self._settings.poll_interval_seconds,
+            await self._delete_chat(
+                state.chat_id, retry_after_seconds=self._settings.poll_interval_seconds
             )
             return chat.result
         await self._check_run_time(state, chat)
@@ -253,21 +281,28 @@ class Jobs:
 
     async def _fail(self, state: JobState, chat: _Chat, reason: str) -> NoReturn:
         chat.failure = reason
-        await delete_chat(
-            self._upstream,
-            chat_id=state.chat_id,
-            retry_after_seconds=self._settings.poll_interval_seconds,
+        await self._delete_chat(
+            state.chat_id, retry_after_seconds=self._settings.poll_interval_seconds
         )
         raise JobFailedError(reason)
+
+    async def _delete_chat(self, chat_id: str, *, retry_after_seconds: float) -> None:
+        if self._settings.keep_chats:
+            _LOGGER.info("Kept a space chat", extra={"chat_id": chat_id})
+            return
+        await delete_chat(self._upstream, chat_id=chat_id, retry_after_seconds=retry_after_seconds)
 
     def _question(self, request: JobRequest) -> Question:
         if isinstance(request, ResearchPerson):
             return research_person(self._reports, request.subject)
         return ask_network(self._network, request)
 
-    def _status(self, state: JobState, result: JobResult | None) -> JobStatus:
+    def _status(self, state: JobState, result: JobResult | None, *, maps: bool) -> JobStatus:
+        """`maps`: the client shows MCP Apps, so a network's map_id is worth giving it."""
         kind = state.request.kind
         network = result if isinstance(result, NetworkResult) else None
+        if network is not None and not maps:
+            network = network.model_copy(update={"map_id": None})
         return JobStatus(
             status="running" if result is None else "done",
             job_id=self._handles.seal(state),
@@ -351,7 +386,9 @@ def _next_step(kind: JobKind, result: JobResult | None, network: NetworkResult |
         "client's id: get_network reads this result again and research_lead takes it."
     )
     if network.status == "partial":
-        return f"{shown} Say that the research stopped before it covered everyone."
+        shown = f"{shown} Say that the research stopped before it covered everyone."
+    if network.map_id is not None:
+        shown = f"{shown} Then call show_network with map_id to show the network as a map."
     return shown
 
 

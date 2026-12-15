@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network map</title>
+<style>
+  .viz-root {
+    color-scheme: light;
+    --surface-1: #fcfcfb; --surface-2: #f2f1ec; --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #898781;
+    --grid: #e1e0d9; --axis: #c3c2b7; --border: rgba(11, 11, 11, 0.10);
+    --slice-1: #2a78d6; --slice-2: #eb6834; --slice-3: #1baf7a; --slice-4: #e87ba4;
+    --slice-5: #8a63d2; --slice-6: #1f9bb0; --slice-7: #a0785a; --slice-8: #8c9a2f;
+    --money: #eda100; --banking: #a3a199; --pass: #1baf7a; --fail: #d6453d; --open: #898781;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) .viz-root {
+      color-scheme: dark;
+      --surface-1: #1a1a19; --surface-2: #242422; --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #898781;
+      --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
+      --slice-1: #3987e5; --slice-2: #d95926; --slice-3: #199e70; --slice-4: #d55181;
+      --slice-5: #9a78e0; --slice-6: #2aa7bc; --slice-7: #b08b6c; --slice-8: #9caa3c;
+      --money: #c98500; --banking: #6f6d66; --pass: #199e70; --fail: #e0625a; --open: #898781;
+    }
+  }
+  :root[data-theme="dark"] .viz-root {
+    color-scheme: dark;
+    --surface-1: #1a1a19; --surface-2: #242422; --text-primary: #ffffff; --text-secondary: #c3c2b7; --text-muted: #898781;
+    --grid: #2c2c2a; --axis: #383835; --border: rgba(255, 255, 255, 0.10);
+    --slice-1: #3987e5; --slice-2: #d95926; --slice-3: #199e70; --slice-4: #d55181;
+    --slice-5: #9a78e0; --slice-6: #2aa7bc; --slice-7: #b08b6c; --slice-8: #9caa3c;
+    --money: #c98500; --banking: #6f6d66; --pass: #199e70; --fail: #e0625a; --open: #898781;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text-primary); background: var(--surface-1); }
+  .wrap { padding: 14px 16px 12px; }
+  h1 { margin: 0; font-size: 15px; font-weight: 600; }
+  h2 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+  .sub, .muted { color: var(--text-secondary); font-size: 12px; }
+  .main { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; }
+  .radar { flex: 1 1 360px; max-width: 680px; }
+  .panel { flex: 1 1 240px; min-width: 220px; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; align-self: flex-start; }
+  svg { display: block; width: 100%; height: auto; }
+  svg text { font: 10px system-ui, -apple-system, "Segoe UI", sans-serif; fill: var(--text-secondary); }
+  svg text.ring { fill: var(--text-muted); letter-spacing: 0.06em; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; }
+  svg text.name { fill: var(--text-primary); font-size: 10.5px; paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; }
+  svg text.initials { fill: #ffffff; font-size: 8.5px; font-weight: 600; pointer-events: none; }
+  svg text.client { fill: var(--surface-1); font-size: 12px; font-weight: 600; }
+  .node { cursor: pointer; }
+  .node .halo { fill: none; stroke: none; stroke-width: 2.5; }
+  .node:hover .halo { stroke: var(--axis); }
+  .node.selected .halo { stroke: var(--text-primary); }
+  .node:focus { outline: none; }
+  .node:focus-visible .halo { stroke: var(--slice-1); }
+  .node.out { opacity: 0.4; }
+  ul.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 0; font-size: 12px; color: var(--text-secondary); }
+  ul.legend li { display: flex; align-items: center; gap: 6px; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+  .key.money { background: none; border: 2px solid var(--money); }
+  .key.domicile { background: none; border: 1.5px dashed var(--text-primary); }
+  .key.banking { background: var(--banking); }
+  .key.out { background: var(--slice-1); opacity: 0.4; }
+  .facts { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
+  .facts dt { color: var(--text-secondary); }
+  .facts dd { margin: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .chip { font-size: 11px; border-radius: 10px; padding: 1px 8px; border: 1px solid var(--border); }
+  .chip.pass { color: var(--pass); } .chip.fail { color: var(--fail); } .chip.open { color: var(--open); }
+  .sources { margin: 8px 0 0; padding-left: 16px; font-size: 12px; }
+  button { font: inherit; font-size: 12px; color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { background: var(--grid); }
+  button.link { background: none; border: none; padding: 0; color: var(--slice-1); text-align: left; text-decoration: underline; }
+  button:focus-visible { outline: 2px solid var(--slice-1); outline-offset: 2px; }
+  .actions { margin-top: 10px; }
+  .table-wrap { margin-top: 12px; max-height: 320px; overflow: auto; border-top: 1px solid var(--grid); }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 12px 4px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  td.num, th.num { text-align: right; }
+  thead th { position: sticky; top: 0; background: var(--surface-1); color: var(--text-secondary); font-weight: 600; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: var(--surface-2); }
+  tbody tr.selected { background: var(--grid); }
+  tbody tr:focus-visible { outline: 2px solid var(--slice-1); outline-offset: -2px; }
+  #status { color: var(--text-secondary); padding: 24px 0; }
+  /* biome-ignore lint/complexity/noImportantStyles: hidden must beat the display rules above */
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body class="viz-root">
+<div class="wrap">
+  <h1 id="title">Network map</h1>
+  <div class="sub" id="sub"></div>
+  <div id="status" role="status">Loading the network…</div>
+  <div class="main" id="main" hidden>
+    <div class="radar"><div id="chart"></div><ul class="legend" id="legend"></ul></div>
+    <div class="panel" id="panel" aria-live="polite"></div>
+  </div>
+  <div class="table-wrap" id="table-wrap" hidden></div>
+</div>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const make = (node, attrs, children) => {
+    for (const [key, value] of Object.entries(attrs)) { node.setAttribute(key, value); }
+    node.append(...children);
+    return node;
+  };
+  const svgEl = (tag, attrs = {}, ...children) => make(document.createElementNS(SVG_NS, tag), attrs, children);
+  const htmlEl = (tag, attrs = {}, ...children) => make(document.createElement(tag), attrs, children);
+
+  // Wider than tall, so the labels of slices at 3 and 9 o'clock fit beside the rings.
+  const SIZE = 600, SIDE = 100, CENTER = 300, SLICE_COLORS = 8, CLIENT_R = 30;
+  // Ring i spans EDGES[i] to EDGES[i + 1]; the last ring holds everyone without a band.
+  const EDGES = [42, 108, 166, 220, 262];
+  const BANDS = [
+    { key: "ask_first", label: "Ask first" },
+    { key: "worth_a_look", label: "Worth a look" },
+    { key: "further_out", label: "Further out" },
+    { key: "", label: "Unranked" },
+  ];
+  const CHECKS = { domicile: "Domicile", pep: "PEP", adverse_news: "Adverse news", family_office: "Family office", banking: "Banking" };
+  const LEAD_TYPES = { qualified: "Qualified", potential: "Potential", disqualified: "Disqualified", family: "Family" };
+  let data = null, selected = null;
+
+  const ringOf = (lead) => {
+    const index = BANDS.findIndex((band) => band.key && band.key === lead.band);
+    return index < 0 ? BANDS.length - 1 : index;
+  };
+  const bandLabel = (lead) => BANDS[ringOf(lead)].label;
+  const sliceColor = (index) => `var(--slice-${(index % SLICE_COLORS) + 1})`;
+  const humanize = (text) => (text ? text.charAt(0).toUpperCase() + text.slice(1).replaceAll("_", " ") : "Other");
+  const initials = (name) => name.split(/\s+/).filter(Boolean).map((part) => part[0]).slice(0, 2).join("").toUpperCase();
+  const checkResult = (lead, name) => lead.checks?.[name]?.result ?? "";
+  const nodeRadius = (lead) => (lead.lead_type === "family" ? 6 : 7 + Math.round(((lead.score ?? 0) / 9) * 6));
+  const polar = (angle, radius) => [CENTER + radius * Math.cos(angle), CENTER + radius * Math.sin(angle)];
+
+  // MCP Apps bridge: JSON-RPC 2.0 over postMessage with the host.
+  const send = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+  let nextId = 1;
+  const pending = new Map();
+  const request = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    pending.set(id, { resolve, reject });
+    send({ id, method, params });
+  });
+  const notify = (method, params) => send({ method, params });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) { return; }
+    const message = event.data;
+    if (message?.jsonrpc !== "2.0") { return; }
+    if (message.id !== undefined && !message.method && pending.has(message.id)) {
+      const { resolve, reject } = pending.get(message.id);
+      pending.delete(message.id);
+      message.error ? reject(message.error) : resolve(message.result);
+    } else if (message.method === "ui/notifications/tool-result") {
+      onResult(message.params);
+    } else if (message.method === "ui/notifications/tool-cancelled") {
+      $("status").textContent = "The map was not loaded.";
+    } else if (message.method === "ui/notifications/host-context-changed") {
+      applyTheme(message.params);
+    } else if (message.method === "ui/resource-teardown") {
+      send({ id: message.id, result: {} });
+    }
+  });
+
+  const applyTheme = (context) => {
+    if (context?.theme) {
+      document.documentElement.dataset.theme = context.theme;
+    }
+  };
+  new ResizeObserver(() => notify("ui/notifications/size-changed", { height: document.documentElement.scrollHeight })).observe(document.body);
+
+  request("ui/initialize", { appInfo: { name: "referrals-network", version: "0.1.0" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+    .then((result) => { applyTheme(result?.hostContext); notify("ui/notifications/initialized", {}); })
+    .catch(() => notify("ui/notifications/initialized", {}));
+
+  function onResult(result) {
+    const payload = result?.structuredContent;
+    if (result?.isError || !payload?.leads?.length) {
+      $("status").textContent = result?.content?.[0]?.text || "No network to show.";
+      return;
+    }
+    data = payload;
+    $("status").hidden = true;
+    $("main").hidden = false;
+    $("table-wrap").hidden = false;
+    renderHeader();
+    drawRadar();
+    renderTable();
+    select(data.leads[0].id, { scroll: false });
+  }
+
+  function renderHeader() {
+    const { client, counts, generated_at: generatedAt } = data;
+    $("title").textContent = client ? `Network of ${client.name}` : "Network map";
+    const parts = [];
+    if (counts) { parts.push(`${counts.ranked} ranked leads of ${counts.people} people`); }
+    if (client?.location) { parts.push(client.location); }
+    if (generatedAt) { parts.push(`drawn ${generatedAt.slice(0, 10)}`); }
+    $("sub").textContent = parts.join(" · ");
+  }
+
+  // Slices by kind of tie, wider for more people; inside a slice, each ring's people spread
+  // evenly by rank, staggered in and out where they would touch.
+  function layout(leads) {
+    const groups = new Map();
+    for (const lead of leads) {
+      const key = lead.network || "";
+      if (!groups.has(key)) { groups.set(key, []); }
+      groups.get(key).push(lead);
+    }
+    const slices = [...groups.entries()].sort((a, b) => b[1].length - a[1].length);
+    const weight = (members) => members.length + 2;
+    const total = slices.reduce((sum, [, members]) => sum + weight(members), 0);
+    let start = -Math.PI / 2;
+    const placed = [];
+    const sectors = slices.map(([key, members], index) => {
+      const span = (2 * Math.PI * weight(members)) / total;
+      for (let ring = 0; ring < BANDS.length; ring++) {
+        const inRing = members.filter((lead) => ringOf(lead) === ring);
+        const mid = (EDGES[ring] + EDGES[ring + 1]) / 2, depth = EDGES[ring + 1] - EDGES[ring];
+        const crowded = (span * mid) / Math.max(1, inRing.length) < 26;
+        inRing.forEach((lead, k) => {
+          const angle = start + (span * (k + 0.5)) / inRing.length;
+          const radius = crowded ? mid + (k % 2 ? 1 : -1) * (depth / 4) : mid;
+          placed.push({ lead, slice: index, x: polar(angle, radius)[0], y: polar(angle, radius)[1] });
+        });
+      }
+      const sector = { key, index, start, span, count: members.length };
+      start += span;
+      return sector;
+    });
+    return { placed, sectors };
+  }
+
+  function drawRadar() {
+    const { placed, sectors } = layout(data.leads);
+    const svg = svgEl("svg", { viewBox: `${-SIDE} 0 ${SIZE + 2 * SIDE} ${SIZE}`, role: "group",
+      "aria-label": `Network radar of ${data.leads.length} people. The list below holds the same people.` });
+    for (let ring = BANDS.length; ring >= 1; ring--) {
+      svg.append(svgEl("circle", { cx: CENTER, cy: CENTER, r: EDGES[ring], fill: ring % 2 ? "var(--surface-2)" : "var(--surface-1)", stroke: "var(--grid)" }));
+    }
+    for (const sector of sectors) {
+      const [x1, y1] = polar(sector.start, EDGES[0]), [x2, y2] = polar(sector.start, EDGES[EDGES.length - 1]);
+      if (sectors.length > 1) { svg.append(svgEl("line", { x1, y1, x2, y2, stroke: "var(--grid)" })); }
+      const mid = sector.start + sector.span / 2, [lx, ly] = polar(mid, EDGES[EDGES.length - 1] + 12);
+      const cos = Math.cos(mid), anchor = cos > 0.3 ? "start" : cos < -0.3 ? "end" : "middle";
+      if (sector.span > 0.22) {
+        const label = humanize(sector.key);
+        svg.append(svgEl("text", { x: lx, y: ly, "text-anchor": anchor, "dominant-baseline": "middle", fill: sliceColor(sector.index) },
+          label.length > 20 ? `${label.slice(0, 19)}…` : label));
+      }
+    }
+    BANDS.forEach((band, ring) => {
+      svg.append(svgEl("text", { class: "ring", x: CENTER + 4, y: CENTER - EDGES[ring + 1] + 11 }, band.label.toUpperCase()));
+    });
+    const client = data.client;
+    svg.append(svgEl("circle", { cx: CENTER, cy: CENTER, r: CLIENT_R, fill: "var(--text-primary)" },
+      svgEl("title", {}, client?.name ?? "Client")));
+    svg.append(svgEl("text", { class: "client", x: CENTER, y: CENTER, "text-anchor": "middle", "dominant-baseline": "central" },
+      client ? initials(client.name) : "•"));
+
+    for (const { lead, slice, x, y } of placed) {
+      const r = nodeRadius(lead);
+      const banking = checkResult(lead, "banking") === "fail";
+      const node = svgEl("g", { class: lead.lead_type === "disqualified" ? "node out" : "node", "data-person": lead.id,
+        tabindex: "0", role: "button", "aria-label": `${lead.name}, ${bandLabel(lead)}${lead.rank ? `, rank ${lead.rank}` : ""}` },
+        svgEl("title", {}, [lead.name, lead.rank ? `rank ${lead.rank}` : "", lead.relation].filter(Boolean).join(" · ")),
+        svgEl("circle", { class: "halo", cx: x, cy: y, r: r + (lead.money_event ? 7 : 4) }));
+      if (lead.money_event) { node.append(svgEl("circle", { cx: x, cy: y, r: r + 3, fill: "none", stroke: "var(--money)", "stroke-width": 2 })); }
+      const dot = svgEl("circle", { cx: x, cy: y, r, fill: banking ? "var(--banking)" : sliceColor(slice) });
+      if (checkResult(lead, "domicile") === "open") {
+        make(dot, { stroke: "var(--text-primary)", "stroke-width": 1.5, "stroke-dasharray": "3 2" }, []);
+      }
+      node.append(dot);
+      if (r >= 9) { node.append(svgEl("text", { class: "initials", x, y, "text-anchor": "middle", "dominant-baseline": "central" }, initials(lead.name))); }
+      if (lead.rank > 0 && lead.rank <= 5) {
+        node.append(svgEl("text", { class: "name", x, y: y + r + 11, "text-anchor": "middle" }, lead.name));
+      }
+      node.addEventListener("click", () => select(lead.id));
+      node.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(lead.id); }
+      });
+      svg.append(node);
+    }
+    $("chart").replaceChildren(svg);
+    renderLegend(sectors);
+  }
+
+  function renderLegend(sectors) {
+    const items = sectors.map((sector) => {
+      const key = htmlEl("span", { class: "key" });
+      key.style.background = sliceColor(sector.index);
+      return htmlEl("li", {}, key, `${humanize(sector.key)} (${sector.count})`);
+    });
+    const marker = (kind, text) => htmlEl("li", {}, htmlEl("span", { class: `key ${kind}` }), text);
+    $("legend").replaceChildren(...items, marker("money", "Fresh money"), marker("domicile", "Domicile unknown"),
+      marker("banking", "Works in banking"), marker("out", "Ruled out"));
+  }
+
+  function renderTable() {
+    const head = htmlEl("tr", {}, htmlEl("th", { class: "num" }, "#"), htmlEl("th", {}, "Name"), htmlEl("th", {}, "Band"),
+      htmlEl("th", {}, "Tie"), htmlEl("th", { class: "num" }, "Score"), htmlEl("th", {}, "Type"));
+    const rows = data.leads.map((lead) => {
+      const row = htmlEl("tr", { "data-person": lead.id, tabindex: "0" },
+        htmlEl("td", { class: "num" }, lead.rank ? String(lead.rank) : "–"), htmlEl("td", {}, lead.name),
+        htmlEl("td", {}, bandLabel(lead)), htmlEl("td", {}, lead.relation || (lead.kind ? humanize(lead.kind) : "–")),
+        htmlEl("td", { class: "num" }, lead.score == null ? "–" : String(lead.score)),
+        htmlEl("td", {}, LEAD_TYPES[lead.lead_type] ?? lead.lead_type));
+      row.addEventListener("click", () => select(lead.id));
+      row.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(lead.id); }
+      });
+      return row;
+    });
+    $("table-wrap").replaceChildren(htmlEl("table", {}, htmlEl("thead", {}, head), htmlEl("tbody", {}, ...rows)));
+  }
+
+  // Scrolls the list itself: scrollIntoView would scroll the host's page around the frame too.
+  function select(id, { scroll = true } = {}) {
+    selected = data.leads.find((lead) => lead.id === id) ?? null;
+    for (const node of document.querySelectorAll("[data-person]")) {
+      node.classList.toggle("selected", node.dataset.person === id);
+    }
+    const row = document.querySelector(`tr[data-person="${CSS.escape(id)}"]`), list = $("table-wrap");
+    if (scroll && row) {
+      const box = list.getBoundingClientRect(), at = row.getBoundingClientRect();
+      if (at.top < box.top + row.offsetHeight || at.bottom > box.bottom) {
+        list.scrollTop += at.top - box.top - list.clientHeight / 2;
+      }
+    }
+    renderPanel();
+  }
+
+  function renderPanel() {
+    const lead = selected;
+    if (!lead) {
+      $("panel").replaceChildren(htmlEl("div", { class: "muted" }, "Pick a person on the map or in the list."));
+      return;
+    }
+    const facts = htmlEl("dl", { class: "facts" });
+    const fact = (term, value) => { if (value) { facts.append(htmlEl("dt", {}, term), htmlEl("dd", {}, value)); } };
+    fact("Rank", lead.rank ? `${lead.rank} · ${bandLabel(lead)}` : bandLabel(lead));
+    fact("Works", [lead.role, lead.company].filter(Boolean).join(", "));
+    fact("Lives", [lead.town, lead.country].filter(Boolean).join(", "));
+    fact("Tie", lead.relation);
+    if (lead.score != null) {
+      const parts = lead.scores ? ` (wealth ${lead.scores.wealth}, warmth ${lead.scores.warmth}, propensity ${lead.scores.propensity})` : "";
+      fact("Score", `${lead.score}${parts}`);
+    }
+    fact("Wealth", lead.why?.wealth);
+    fact("Warmth", lead.why?.warmth);
+    fact("Interest", lead.why?.interest);
+    if (lead.money_event) {
+      const { event, date, expected } = lead.money_event;
+      fact("Money", [event, date, expected ? "expected" : ""].filter(Boolean).join(" · "));
+    }
+    const chips = htmlEl("div", { class: "chips" }, ...Object.entries(CHECKS)
+      .filter(([name]) => checkResult(lead, name))
+      .map(([name, label]) => {
+        const result = checkResult(lead, name);
+        return htmlEl("span", { class: `chip ${result}`, title: lead.checks[name].why || "" }, `${label}: ${result}`);
+      }));
+    const children = [htmlEl("h2", {}, lead.name), htmlEl("div", { class: "muted" }, LEAD_TYPES[lead.lead_type] ?? ""), facts, chips];
+    if (lead.disqualified?.length) {
+      children.push(htmlEl("div", { class: "muted" }, `Ruled out: ${lead.disqualified.join("; ")}`));
+    }
+    const sources = (lead.sources ?? []).slice(0, 6).map((source) => {
+      const label = [source.title, source.date].filter(Boolean).join(", ");
+      if (!/^https?:\/\//.test(source.url)) { return htmlEl("li", {}, label); }
+      const link = htmlEl("button", { type: "button", class: "link" }, label);
+      link.addEventListener("click", () => request("ui/open-link", { url: source.url }).catch(() => {}));
+      return htmlEl("li", {}, link);
+    });
+    if (sources.length) { children.push(htmlEl("ul", { class: "sources" }, ...sources)); }
+    const ask = htmlEl("button", { type: "button" }, "Research further");
+    ask.addEventListener("click", () => askAbout(lead));
+    children.push(htmlEl("div", { class: "actions" }, ask));
+    $("panel").replaceChildren(...children);
+  }
+
+  // The model runs research_lead on this message, which names the ids the tool takes.
+  function askAbout(lead) {
+    const client = data.client;
+    const of = client ? ` in the network of ${client.name} (client_id ${client.client_id})` : "";
+    const text = `Research ${lead.name} (lead ${lead.id})${of} further.`;
+    request("ui/message", { role: "user", content: [{ type: "text", text }] }).catch(() => {});
+  }
+})();
+</script>
+</body>
+</html>

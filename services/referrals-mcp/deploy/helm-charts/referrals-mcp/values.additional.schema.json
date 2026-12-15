@@ -151,7 +151,7 @@
             },
             "prompt": {
               "type": ["string", "null"],
-              "description": "NETWORK_PROMPT. Replaces the built-in message the space is sent. It names {request}, where the request's lines go, at least once, and doubles a literal brace. App default: the line that names the skill, then {request}."
+              "description": "NETWORK_PROMPT. Replaces the built-in message the space is sent. It names {request}, where the request's JSON object goes, at least once, and doubles a literal brace. App default: the line that names the skill, then {request}."
             },
             "maxRunSeconds": {
               "type": ["number", "null"],

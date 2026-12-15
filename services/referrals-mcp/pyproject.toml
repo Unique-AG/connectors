@@ -35,6 +35,7 @@ build-backend = "uv_build"
 dev = [
     "basedpyright==1.40.2",
     "datamodel-code-generator==0.86.0",
+    "jsonschema==4.26.0",
     "mcp-architecture==0.1.0",
     "mcp-openapi[codegen]==0.1.0",
     "opentelemetry-sdk==1.46.1",

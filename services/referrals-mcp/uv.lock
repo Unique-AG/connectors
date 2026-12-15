@@ -1904,6 +1904,7 @@ dependencies = [
 dev = [
     { name = "basedpyright" },
     { name = "datamodel-code-generator" },
+    { name = "jsonschema" },
     { name = "mcp-architecture" },
     { name = "mcp-openapi", extra = ["codegen"] },
     { name = "opentelemetry-sdk" },
@@ -1937,6 +1938,7 @@ requires-dist = [
 dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
     { name = "datamodel-code-generator", specifier = "==0.86.0" },
+    { name = "jsonschema", specifier = "==4.26.0" },
     { name = "mcp-architecture", directory = "../../packages/mcp-architecture" },
     { name = "mcp-openapi", extras = ["codegen"], directory = "../../packages/mcp-openapi" },
     { name = "opentelemetry-sdk", specifier = "==1.46.1" },

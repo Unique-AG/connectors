@@ -11,6 +11,7 @@ returns the space's answer as structured output:
 | `get_network` | The network result already on file for a person; the research runs when there is none | `NETWORK_SPACE_ID` |
 | `research_lead` | Researches one lead of a network further | `NETWORK_SPACE_ID` |
 | `get_job` | Waits for a job any of the four started, and returns its result | |
+| `show_network` | Shows the user a finished network as a map, in an MCP App | |
 
 ## How a request runs
 
@@ -44,11 +45,15 @@ match what you promise about keeping data.
 ### The network answer
 
 The network space runs the `remy-referral-network-research` skill. The MCP sends it the request
-as the skill reads it, one `Label: value` a line (`Request: research_network`, `First name: …`,
-`Client: cw-…`, `Coverage: …`, `Leads: …`, `Minutes: …`), and the skill ends every answer with
-one ```` ```json ```` block of its `network-answer` shape. The MCP reads the last such block. An
-answer without one gets a follow-up in the same chat, at most twice, asking the space to finish
-with the block; after that the job fails. An answer whose last block is of another shape fails
+as the skill reads it, one JSON object on the line after the one that names the skill
+(`{"request": "research_network", "first_name": …, "last_name": …, "location": …}` or
+`"client": "cw-…"`, then `coverage`, `leads`, `minutes`, `lead` and `focus` when the request
+has them), and the skill ends every answer with one ```` ```json ```` block of its
+`network-answer` shape. `tests/skill_schemas/` holds a copy of the skill's `network-request` and
+`network-answer` schemas, and the tests check every request the MCP sends and every answer they
+fake against them; copy them again when the skill changes. The MCP reads the last such block. An answer without one gets a follow-up
+in the same chat, at most twice, asking the space to finish with the block; after that the job
+fails. An answer whose last block is of another shape fails
 the job at once: the space answered without the skill, most often because the skill is not
 installed in it, and asking again gets the same answer. A block whose status is `failed` fails
 the job with the space's reason.
@@ -64,6 +69,31 @@ asks the user which one is meant and repeats the request with that candidate's `
 `{"type": "id", "client_id": "nc-…"}`. Later requests about the same person use the `cw-…` id
 the result gives. `research_network` and `get_network` name the person in one `person` field,
 either `{"type": "name", "first_name": …, "last_name": …, "location": …}` or that id.
+
+### The network map
+
+A client that declares MCP Apps (the `io.modelcontextprotocol/ui` extension), such as Claude,
+gets a `map_id` with a network whose result file the MCP read and found people in, and
+`next_step` tells it to call `show_network` with it. `show_network` reads the result file again
+and returns the client and the leads as structured output, with one line of text for the model,
+which already has the leads. Its `_meta.ui.resourceUri` names the MCP App
+`ui://referrals/network.html` (`mcp/apps/network.html`), which the host renders in a sandboxed
+iframe. A client that does not declare MCP Apps, such as the Unique MCP Hub, gets `map_id: null`
+and no word of the map, and should it call `show_network` anyway, the text says the user does
+not see the map.
+
+The app draws the network as a radar from the leads, loading nothing from outside: the client in
+the centre, a ring per band (ask first, worth a look, further out, then everyone unranked), and a
+slice per kind of tie. A node is larger for a higher score. An amber ring marks fresh money, a
+dashed outline an unknown domicile, grey someone in banking, and a faded node a lead a check
+rules out. Picking a node or a row of the ranked list shows the lead's details and sources, and
+"Research further" sends the chat a message naming the lead's and the client's ids, on which the
+model calls `research_lead`. It draws the radar itself rather than downloading the space's own
+radar SVG, which the JSON-only upstream client cannot read, and so has no outside markup to
+sanitise.
+
+A `map_id` is sealed as a job id is, under the same key and for a day, so a caller cannot point
+`show_network` at any other file. A job id is not a map id, nor the other way round.
 
 ### Job ids
 
@@ -90,6 +120,7 @@ or the same pod after a restart, carries on with the job.
   next time.
 - A call cancelled while it waits deletes the chat it opened, whose id nobody has yet. A client
   that stops polling leaves its chat behind until the company's data-retention job removes it.
+- Locally, `JOBS_KEEP_CHATS` keeps every chat instead; see [Run it locally](#run-it-locally).
 
 The chart still runs one replica, since MCP tasks live in the pod: its schema caps
 `replicaCount` at 1, `autoscaling` and `keda` must stay off, and `strategy` is `Recreate`.
@@ -217,8 +248,8 @@ without a release:
   `contexts/reports/prompt.py`. It names the person as `{first_name}`, `{last_name}` and
   `{location}`, each at least once.
 - `NETWORK_PROMPT` (`mcpConfig.network.prompt`) replaces the message the network space is sent,
-  in `contexts/networks/requests.py`. It names `{request}`, where the request's lines go, at
-  least once.
+  in `contexts/networks/requests.py`. It names `{request}`, where the request's JSON object
+  goes, at least once.
 
 A prompt writes a literal brace twice, `{{` or `}}`. Anything else in braces, including
 `{first_name.upper}` or `{location!r}`, stops the server from starting, as does a placeholder
@@ -236,5 +267,12 @@ uv run referrals-mcp
 
 With `MCP_AUTH_MODE=none` it serves `http://127.0.0.1:8000/mcp` without sign-in, and only on
 loopback. `UPSTREAM_API_URL` points at unique-api of a local Unique stack.
+
+`JOBS_KEEP_CHATS=true` leaves every space chat in Unique instead of deleting it, so you can open
+it as the run user and read what the space did. A kept chat names the person researched, so the
+server refuses to start with it unless it binds to loopback, and the chart has no value for it.
+A job id whose job is done reads its kept chat again rather than making the request again, and
+cancelling a job's task leaves its run going in the kept chat. A chat whose question could not be
+sent is still deleted, since it holds no run.
 
 `uv run poe ci` runs every check CI runs.

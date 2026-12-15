@@ -7,6 +7,8 @@ from typing import cast
 
 from fastmcp import Client
 from fastmcp import FastMCP
+from fastmcp.apps.config import UI_EXTENSION_ID
+from mcp.client import advertise
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LogFormat
 from mcp_configs import LoggingSettings
@@ -124,6 +126,20 @@ async def client(server: FastMCP) -> AsyncIterator[McpClient]:
     client did before tasks. One per test, so the reports it starts live for the whole test.
     """
     async with PollingClient(server) as connected:
+        yield connected
+
+
+@pytest.fixture
+async def app_client(server: FastMCP) -> AsyncIterator[McpClient]:
+    """A polling client that declares MCP Apps, as Claude does."""
+    async with PollingClient(server, extensions=[advertise(UI_EXTENSION_ID)]) as connected:
+        yield connected
+
+
+@pytest.fixture
+async def app_task_client(server: FastMCP) -> AsyncIterator[McpClient]:
+    """A client that declares MCP Apps and opts in to background tasks."""
+    async with Client(server, extensions=[advertise(UI_EXTENSION_ID)]) as connected:
         yield connected
 
 

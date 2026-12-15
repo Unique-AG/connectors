@@ -1,6 +1,8 @@
 from typing import Annotated
 
+from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
+from fastmcp.server.context import Context
 from fastmcp.tools import tool
 from mcp_types import ToolAnnotations
 from pydantic import Field
@@ -28,6 +30,7 @@ async def get_job(
         ),
     ],
     jobs: contexts.Jobs = Depends(get_jobs),
+    ctx: Context = CurrentContext(),
 ) -> contexts.JobStatus:
     """Wait for a job research_person, research_network, get_network or research_lead started,
     and get its result once it is done.
@@ -37,4 +40,4 @@ async def get_job(
     stop early and never ask the user whether to keep going. Do not call it again once status is
     `done`: the job has ended, and its job_id would make the request again.
     """
-    return await job_calls.get_job(jobs, job_id)
+    return await job_calls.get_job(jobs, job_id, ctx)

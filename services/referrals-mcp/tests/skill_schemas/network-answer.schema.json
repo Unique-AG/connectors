@@ -1,0 +1,814 @@
+{
+  "$defs": {
+    "AnswerFile": {
+      "additionalProperties": false,
+      "description": "A file in the knowledge base of the user the research runs as.",
+      "properties": {
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "content_id": {
+          "title": "Content Id",
+          "type": "string"
+        }
+      },
+      "required": ["path", "content_id"],
+      "title": "AnswerFile",
+      "type": "object"
+    },
+    "CandidateShown": {
+      "additionalProperties": false,
+      "description": "One person the name could mean, as the caller chooses among them.",
+      "properties": {
+        "id": {
+          "description": "What to answer with: `nc-…`.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "headline": {
+          "default": "",
+          "title": "Headline",
+          "type": "string"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        },
+        "town": {
+          "default": "",
+          "title": "Town",
+          "type": "string"
+        },
+        "country": {
+          "default": "",
+          "title": "Country",
+          "type": "string"
+        },
+        "career": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Career",
+          "type": "array"
+        },
+        "evidence": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "client_id": {
+          "default": "",
+          "description": "The client they became, once chosen.",
+          "title": "Client Id",
+          "type": "string"
+        }
+      },
+      "required": ["id", "name"],
+      "title": "CandidateShown",
+      "type": "object"
+    },
+    "DiscoveryShown": {
+      "additionalProperties": false,
+      "description": "One discovery strategy as it ran for the client.",
+      "properties": {
+        "strategy": {
+          "title": "Strategy",
+          "type": "string"
+        },
+        "ran_at": {
+          "title": "Ran At",
+          "type": "string"
+        },
+        "fits": {
+          "title": "Fits",
+          "type": "boolean"
+        },
+        "why_not": {
+          "default": "",
+          "title": "Why Not",
+          "type": "string"
+        },
+        "people_kept": {
+          "default": 0,
+          "minimum": 0,
+          "title": "People Kept",
+          "type": "integer"
+        }
+      },
+      "required": ["strategy", "ran_at", "fits"],
+      "title": "DiscoveryShown",
+      "type": "object"
+    },
+    "ExportedCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "enum": ["pass", "fail", "open"],
+          "title": "Result",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": ["result"],
+      "title": "ExportedCheck",
+      "type": "object"
+    },
+    "ExportedMoneyEvent": {
+      "additionalProperties": false,
+      "description": "The money event propensity is read from.",
+      "properties": {
+        "event": {
+          "title": "Event",
+          "type": "string"
+        },
+        "date": {
+          "default": "",
+          "description": "A day, a month or a year; empty when unknown.",
+          "title": "Date",
+          "type": "string"
+        },
+        "expected": {
+          "default": false,
+          "description": "It has not happened yet.",
+          "title": "Expected",
+          "type": "boolean"
+        }
+      },
+      "required": ["event"],
+      "title": "ExportedMoneyEvent",
+      "type": "object"
+    },
+    "LeadScores": {
+      "additionalProperties": false,
+      "description": "The three parts of a lead's score, for the day the file was made.",
+      "properties": {
+        "wealth": {
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Wealth",
+          "type": "integer"
+        },
+        "propensity": {
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Propensity",
+          "type": "integer"
+        },
+        "warmth": {
+          "description": "As it stands that day: one less for a short tie, faded by how long ago it was last active.",
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Warmth",
+          "type": "integer"
+        }
+      },
+      "required": ["wealth", "propensity", "warmth"],
+      "title": "LeadScores",
+      "type": "object"
+    },
+    "LeadWhy": {
+      "additionalProperties": false,
+      "description": "What each part of the score rests on, one line each.",
+      "properties": {
+        "wealth": {
+          "default": "",
+          "title": "Wealth",
+          "type": "string"
+        },
+        "warmth": {
+          "default": "",
+          "description": "The tie, with the years it began and was last active when known, which warmth is lowered by.",
+          "title": "Warmth",
+          "type": "string"
+        },
+        "interest": {
+          "default": "",
+          "description": "What gave propensity today: the money event with its date, or the interest in a new bank. Empty at 0.",
+          "title": "Interest",
+          "type": "string"
+        }
+      },
+      "title": "LeadWhy",
+      "type": "object"
+    },
+    "NetworkAsked": {
+      "additionalProperties": false,
+      "description": "The name and the place a request named.",
+      "properties": {
+        "first_name": {
+          "title": "First Name",
+          "type": "string"
+        },
+        "last_name": {
+          "title": "Last Name",
+          "type": "string"
+        },
+        "location": {
+          "default": "",
+          "title": "Location",
+          "type": "string"
+        }
+      },
+      "required": ["first_name", "last_name"],
+      "title": "NetworkAsked",
+      "type": "object"
+    },
+    "NetworkCounts": {
+      "additionalProperties": false,
+      "properties": {
+        "people": {
+          "default": 0,
+          "minimum": 0,
+          "title": "People",
+          "type": "integer"
+        },
+        "leads": {
+          "default": 0,
+          "description": "People who are not family.",
+          "minimum": 0,
+          "title": "Leads",
+          "type": "integer"
+        },
+        "ranked": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Ranked",
+          "type": "integer"
+        },
+        "ask_first": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Ask First",
+          "type": "integer"
+        },
+        "worth_a_look": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Worth A Look",
+          "type": "integer"
+        },
+        "further_out": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Further Out",
+          "type": "integer"
+        },
+        "disqualified": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Disqualified",
+          "type": "integer"
+        },
+        "researched": {
+          "default": 0,
+          "description": "Leads a research run has looked at.",
+          "minimum": 0,
+          "title": "Researched",
+          "type": "integer"
+        },
+        "waiting": {
+          "default": 0,
+          "description": "Leads no research run has looked at yet.",
+          "minimum": 0,
+          "title": "Waiting",
+          "type": "integer"
+        }
+      },
+      "title": "NetworkCounts",
+      "type": "object"
+    },
+    "NetworkLead": {
+      "additionalProperties": false,
+      "description": "One person of the leads export, with their place in the ranking.",
+      "properties": {
+        "id": {
+          "description": "The person id on the referral records; kept when their name changes.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "lead_type": {
+          "description": "qualified: every check passed. potential: none failed, some still open. disqualified: a check failed. family: a relative shown for context only, with no score and no checks.",
+          "enum": ["qualified", "potential", "disqualified", "family"],
+          "title": "Lead Type",
+          "type": "string"
+        },
+        "network": {
+          "description": "How they know the client, in the app's six networks.",
+          "enum": ["family", "business", "entrepreneurship", "events", "education", "other"],
+          "title": "Network",
+          "type": "string"
+        },
+        "kind": {
+          "description": "How they know the client, finer than ``network``: board, acquisition, alumni and so on.",
+          "enum": [
+            "family",
+            "board",
+            "business",
+            "acquisition",
+            "event",
+            "mention",
+            "professional",
+            "philanthropy",
+            "alumni",
+            "club"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "relation": {
+          "default": "",
+          "description": "How, then where: ``board together · Kunstraum Seefeld``.",
+          "title": "Relation",
+          "type": "string"
+        },
+        "strength": {
+          "default": 2,
+          "description": "How close the tie is, 1 to 3; 2 when nothing says.",
+          "maximum": 3,
+          "minimum": 1,
+          "title": "Strength",
+          "type": "integer"
+        },
+        "company": {
+          "default": "",
+          "title": "Company",
+          "type": "string"
+        },
+        "role": {
+          "default": "",
+          "title": "Role",
+          "type": "string"
+        },
+        "town": {
+          "default": "",
+          "title": "Town",
+          "type": "string"
+        },
+        "country": {
+          "default": "",
+          "title": "Country",
+          "type": "string"
+        },
+        "location": {
+          "default": "in",
+          "description": "The domicile check: in when it passed, out when it failed, unknown while open or for family.",
+          "enum": ["in", "out", "unknown"],
+          "title": "Location",
+          "type": "string"
+        },
+        "score": {
+          "anyOf": [
+            {
+              "maximum": 9,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Their priority, wealth + warmth + propensity, 0 to 9, held at 5 or less when wealth is 0 or warmth is below 2. None for a relative shown for context only.",
+          "title": "Score"
+        },
+        "scores": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LeadScores"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "why": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LeadWhy"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "money_event": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ExportedMoneyEvent"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "propensity_source": {
+          "anyOf": [
+            {
+              "enum": ["money_event", "interest"],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What gave propensity today: the money event or the interest in a new bank.",
+          "title": "Propensity Source"
+        },
+        "wealth_sources": {
+          "default": [],
+          "description": "Where their wealth comes from, as the wealth score was read: business, family, career.",
+          "items": {
+            "enum": ["business", "family", "career"],
+            "type": "string"
+          },
+          "title": "Wealth Sources",
+          "type": "array"
+        },
+        "came_into_money": {
+          "default": false,
+          "description": "The money event came in the last 12 months, or is due within three months.",
+          "title": "Came Into Money",
+          "type": "boolean"
+        },
+        "checks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ExportedCheck"
+          },
+          "description": "Each check: pass, fail or open, and why.",
+          "propertyNames": {
+            "enum": ["domicile", "pep", "adverse_news", "family_office", "banking"]
+          },
+          "title": "Checks",
+          "type": "object"
+        },
+        "works_in_banking": {
+          "default": false,
+          "description": "The banking check failed: they work in banking or wealth management.",
+          "title": "Works In Banking",
+          "type": "boolean"
+        },
+        "disqualified": {
+          "default": [],
+          "description": "One reason per failed check. Any failed check means the RM may not take them on.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Disqualified",
+          "type": "array"
+        },
+        "prospect_id": {
+          "default": "",
+          "description": "The id of their research page, when one is published.",
+          "title": "Prospect Id",
+          "type": "string"
+        },
+        "sources": {
+          "default": [],
+          "description": "What their row rests on, a fact a row: what it says, where it is from and which part of the row it was used for.",
+          "items": {
+            "$ref": "#/$defs/Source"
+          },
+          "title": "Sources",
+          "type": "array"
+        },
+        "rank": {
+          "default": 0,
+          "description": "1 is the best lead. 0 for a person with no rank: disqualified, or family.",
+          "minimum": 0,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "band": {
+          "default": "",
+          "description": "The ring of the radar; empty with no rank.",
+          "enum": ["ask_first", "worth_a_look", "further_out", ""],
+          "title": "Band",
+          "type": "string"
+        },
+        "researched": {
+          "default": false,
+          "description": "A research run has looked at them.",
+          "title": "Researched",
+          "type": "boolean"
+        }
+      },
+      "required": ["id", "name", "lead_type", "network", "kind"],
+      "title": "NetworkLead",
+      "type": "object"
+    },
+    "NetworkSubject": {
+      "additionalProperties": false,
+      "description": "The person the research runs around.",
+      "properties": {
+        "client_id": {
+          "description": "`cw-…`.",
+          "minLength": 1,
+          "title": "Client Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "location": {
+          "default": "",
+          "title": "Location",
+          "type": "string"
+        },
+        "coverage_countries": {
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "title": "Coverage Countries",
+          "type": "array"
+        },
+        "headline": {
+          "default": "",
+          "title": "Headline",
+          "type": "string"
+        },
+        "summary": {
+          "default": "",
+          "title": "Summary",
+          "type": "string"
+        }
+      },
+      "required": ["client_id", "name"],
+      "title": "NetworkSubject",
+      "type": "object"
+    },
+    "ResearchShown": {
+      "additionalProperties": false,
+      "description": "One research run on one lead.",
+      "properties": {
+        "ran_at": {
+          "title": "Ran At",
+          "type": "string"
+        },
+        "identity": {
+          "description": "How sure the run is it found the person.",
+          "title": "Identity",
+          "type": "string"
+        },
+        "conflict": {
+          "default": "",
+          "title": "Conflict",
+          "type": "string"
+        },
+        "verdicts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/VerdictShown"
+          },
+          "title": "Verdicts",
+          "type": "array"
+        },
+        "pages_opened": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Pages Opened",
+          "type": "integer"
+        }
+      },
+      "required": ["ran_at", "identity"],
+      "title": "ResearchShown",
+      "type": "object"
+    },
+    "Source": {
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "type": {
+          "title": "Type",
+          "type": "string"
+        },
+        "used": {
+          "title": "Used",
+          "type": "string"
+        },
+        "date": {
+          "default": "",
+          "description": "The day the source is of, when it has one.",
+          "title": "Date",
+          "type": "string"
+        },
+        "doc": {
+          "default": "",
+          "description": "A file in the tree the row opens. Empty for an outside source, which opens nothing, or opens its `url`.",
+          "title": "Doc",
+          "type": "string"
+        },
+        "url": {
+          "default": "",
+          "description": "The public page an outside source is, which the row opens; https only.",
+          "title": "Url",
+          "type": "string"
+        }
+      },
+      "required": ["title", "type", "used"],
+      "title": "Source",
+      "type": "object"
+    },
+    "VerdictShown": {
+      "additionalProperties": false,
+      "properties": {
+        "question": {
+          "title": "Question",
+          "type": "string"
+        },
+        "outcome": {
+          "title": "Outcome",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": ["question", "outcome"],
+      "title": "VerdictShown",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a network research request is answered with. Which parts are\nfilled goes by the request and the status; the rest stays empty.",
+  "properties": {
+    "schema": {
+      "const": "network-answer",
+      "default": "network-answer",
+      "title": "Schema",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "status": {
+      "enum": ["needs_choice", "not_found", "done", "partial", "failed"],
+      "title": "Status",
+      "type": "string"
+    },
+    "why": {
+      "default": "",
+      "description": "With `failed`: what went wrong.",
+      "title": "Why",
+      "type": "string"
+    },
+    "asked": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NetworkAsked"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "With `needs_choice` and `not_found`: the name and the place that were asked for."
+    },
+    "candidates": {
+      "default": [],
+      "description": "With `needs_choice`: who the name could mean.",
+      "items": {
+        "$ref": "#/$defs/CandidateShown"
+      },
+      "title": "Candidates",
+      "type": "array"
+    },
+    "client": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NetworkSubject"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "generated_at": {
+      "default": "",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "leads_generated_at": {
+      "default": "",
+      "description": "When the assessment the answer shows was made.",
+      "title": "Leads Generated At",
+      "type": "string"
+    },
+    "narrative": {
+      "default": "",
+      "description": "The text for a reader, Markdown: who the client is, what was researched and the ranked list with a reason per lead.",
+      "title": "Narrative",
+      "type": "string"
+    },
+    "counts": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NetworkCounts"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "discovery": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/DiscoveryShown"
+      },
+      "title": "Discovery",
+      "type": "array"
+    },
+    "people": {
+      "default": [],
+      "description": "On file, everyone on the leads export: the ranked leads by rank, then the people with no rank. In the final message, the best ranked leads that fit, without their `sources`.",
+      "items": {
+        "$ref": "#/$defs/NetworkLead"
+      },
+      "title": "People",
+      "type": "array"
+    },
+    "people_left_out": {
+      "default": 0,
+      "description": "In the final message: the ranked leads it has no room for. `get_lead` gives any of them in full.",
+      "minimum": 0,
+      "title": "People Left Out",
+      "type": "integer"
+    },
+    "lead": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/NetworkLead"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For a lead request: the one lead asked for."
+    },
+    "research": {
+      "default": [],
+      "description": "For a lead request: the research runs on them.",
+      "items": {
+        "$ref": "#/$defs/ResearchShown"
+      },
+      "title": "Research",
+      "type": "array"
+    },
+    "files": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AnswerFile"
+      },
+      "description": "`result` (this answer in full, with the text and the people), `leads` (the leads export), `radar_png`, `radar_svg`, `page` and `narrative`.",
+      "title": "Files",
+      "type": "object"
+    },
+    "radar_png_missing": {
+      "default": "",
+      "description": "Why there is no PNG of the radar, if so.",
+      "title": "Radar Png Missing",
+      "type": "string"
+    }
+  },
+  "required": ["status"],
+  "title": "NetworkAnswer",
+  "type": "object"
+}
