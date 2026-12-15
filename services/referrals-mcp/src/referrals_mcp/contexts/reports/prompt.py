@@ -1,3 +1,4 @@
+from string import Formatter
 from typing import ClassVar
 
 from pydantic import BaseModel
@@ -5,10 +6,37 @@ from pydantic import ConfigDict
 from pydantic import Field
 
 
-def build_prompt(subject: Subject) -> str:
-    return _PROMPT.format(
+def build_prompt(template: str, subject: Subject) -> str:
+    """`template` with the subject's fields in place of its placeholders. `check_prompt` has
+    accepted it, so it names nothing but the three fields.
+    """
+    return template.format(
         first_name=subject.first_name, last_name=subject.last_name, location=subject.location
     )
+
+
+def check_prompt(template: str) -> str:
+    """Accepts a prompt template that names each of the subject's fields at least once, as
+    `{first_name}`, `{last_name}` and `{location}`, and nothing else in braces. A literal brace
+    is doubled, `{{` or `}}`.
+
+    A template comes from the deployment, which may override the built-in one, so a mistake
+    fails the server's start rather than a report. An attribute, an index, a conversion or a
+    format spec is refused: `str.format` would otherwise read attributes of the field's value.
+    """
+    named: set[str] = set()
+    for _, field, spec, conversion in Formatter().parse(template):
+        if field is None:
+            continue
+        if field not in _FIELDS or spec or conversion:
+            raise ValueError(
+                f"The prompt may only name {_PLACEHOLDERS} in braces, as they are, "
+                "and doubles a literal brace."
+            )
+        named.add(field)
+    if _FIELDS - named:
+        raise ValueError(f"The prompt has to name each of {_PLACEHOLDERS}.")
+    return template
 
 
 class Subject(BaseModel):
@@ -21,7 +49,10 @@ class Subject(BaseModel):
     location: str = Field(min_length=1)
 
 
-_PROMPT = """\
+_FIELDS = frozenset(Subject.model_fields)
+_PLACEHOLDERS = ", ".join(f"{{{field}}}" for field in sorted(_FIELDS))
+
+RESEARCH_PERSON_PROMPT = """\
 Act as a senior compliance analyst performing public-source Enhanced Due Diligence (EDD) under \
 FATF/GAFI principles. Using publicly accessible web sources only, research the individual below \
 and write a factual, source-attributed report.

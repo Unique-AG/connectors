@@ -2329,6 +2329,13 @@
               "pattern": "^[^\\s]*$",
               "description": "REPORTS_SPACE_ID. The space (its assistant id) that runs the prompt, with web search on."
             },
+            "prompt": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "REPORTS_PROMPT. Replaces the built-in prompt. It names the person as {first_name}, {last_name} and {location}, each at least once, and doubles a literal brace. App default: the built-in prompt."
+            },
             "maxEntries": {
               "type": [
                 "integer",
