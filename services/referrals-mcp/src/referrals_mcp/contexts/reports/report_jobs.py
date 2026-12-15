@@ -76,6 +76,20 @@ class ReportJobs:
                 ),
             )
         job.read = True
+        return self._done(job, restarted=restarted, running_seconds=running_seconds)
+
+    async def run_to_end(self, *, subject: Subject) -> ReportStatus:
+        """Runs a report and waits for it however long it takes.
+
+        For a caller that is itself a background task, which the client tracks and can cancel:
+        cancelling it cancels the report, and nobody polls the job by its id afterwards.
+        """
+        job = self._start(subject, str(uuid.uuid4()))
+        job.read = True
+        _ = await job.task
+        return self._done(job, restarted=False, running_seconds=int(self._clock() - job.started_at))
+
+    def _done(self, job: _Job, *, restarted: bool, running_seconds: int) -> ReportStatus:
         outcome = job.task.result()
         if isinstance(outcome, _Failure):
             raise ReportFailedError(outcome.reason)

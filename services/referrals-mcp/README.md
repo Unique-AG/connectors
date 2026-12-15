@@ -15,6 +15,13 @@ Hub stops waiting after 30 seconds). So the tool works in rounds:
 2. The client calls again with the `job_id` and the same three fields, and each call waits again,
    until it returns `status: done` with the report.
 
+A client that supports MCP tasks (the `io.modelcontextprotocol/tasks` extension, protocol 2026-07-28
+or later) needs none of that. The tool is declared `task=optional`, so such a client gets a task
+handle straight away, polls `tasks/get` itself and receives the finished report, and can cancel
+the task, which cancels the report and deletes its chat. Any other client keeps the rounds above.
+The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod like the
+reports: a restart loses both.
+
 Each report runs in a new chat of the space, visible to the run user (`visible: true`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
 deleted when the report is in, when it fails, and when the server stops; a failed delete is tried

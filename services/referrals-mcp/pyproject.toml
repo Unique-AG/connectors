@@ -20,6 +20,7 @@ dependencies = [
     "starlette==1.10.0",
     "tenacity==9.2.1",
     "uvicorn[standard]==0.55.0",
+    "fastmcp-tasks==4.2.8",
 ]
 
 [project.scripts]

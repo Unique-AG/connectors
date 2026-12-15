@@ -24,6 +24,14 @@ from referrals_mcp.upstream import UpstreamSettings
 SPACE_ID = "assistant_fake_space"
 
 type McpClient = Client[FastMCPTransport]
+
+
+class PollingClient(Client[FastMCPTransport]):
+    """A client that does not advertise the tasks extension, as one that predates it."""
+
+    _auto_internal_extensions: bool = False
+
+
 _MESSAGES = re.compile(r"^/space/chat/(?P<chat_id>[^/]+)/messages$")
 _CHAT = re.compile(r"^/space/chat/(?P<chat_id>[^/]+)$")
 _BODY = TypeAdapter(dict[str, object])

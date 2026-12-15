@@ -8,6 +8,7 @@ from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.providers import FileSystemProvider
+from fastmcp_tasks import TasksExtension
 import httpx2
 from mcp_observability import mount_ops_routes
 from mcp_observability import observability_mcp_middleware
@@ -58,6 +59,8 @@ def create_server(
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
+    # In memory, like the report store: a restart loses the tasks, as it loses the job ids.
+    mcp.add_extension(TasksExtension(url="memory://"))
     mount_ops_routes(mcp)
     validate_trace_declarations()
     return mcp

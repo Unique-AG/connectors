@@ -27,6 +27,7 @@ from tests.offline_server import fake_report_settings
 from tests.offline_server import fake_upstream_settings
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
+from tests.offline_server import PollingClient
 
 
 @pytest.fixture
@@ -119,8 +120,15 @@ def server(
 
 @pytest.fixture
 async def client(server: FastMCP) -> AsyncIterator[McpClient]:
-    """A real FastMCP client, as the platform uses. One per test, so the reports it starts live
-    for the whole test.
+    """A client that never negotiates the tasks extension, so it polls with a job id as every
+    client did before tasks. One per test, so the reports it starts live for the whole test.
     """
+    async with PollingClient(server) as connected:
+        yield connected
+
+
+@pytest.fixture
+async def task_client(server: FastMCP) -> AsyncIterator[McpClient]:
+    """A FastMCP client as it is by default, which opts in to background tasks."""
     async with Client(server) as connected:
         yield connected

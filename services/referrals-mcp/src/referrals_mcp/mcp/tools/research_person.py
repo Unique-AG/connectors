@@ -1,8 +1,11 @@
 from typing import Annotated
 
+from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
+from fastmcp.server.context import Context
 from fastmcp.tools import tool
+from fastmcp.utilities.tasks import TaskConfig
 from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
@@ -25,6 +28,9 @@ type _NamePart = Annotated[
 @tool(
     title="Research Person in Public Sources",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=False, open_world_hint=True),
+    # A client that negotiated the tasks extension gets a task handle and polls it itself. Any
+    # other client calls the tool as before, so the polling below stays the default.
+    task=TaskConfig(mode="optional"),
 )
 @trace_arguments("job_id")
 async def research_person(
@@ -50,6 +56,7 @@ async def research_person(
         ),
     ] = None,
     jobs: contexts.ReportJobs = Depends(get_report_jobs),
+    ctx: Context = CurrentContext(),
 ) -> contexts.ReportStatus:
     """Research a person in public web sources and get a due-diligence report: identity and
     roles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public
@@ -61,7 +68,9 @@ async def research_person(
     location `Zurich`; middle names go in first_name. When the user names no place, ask them
     for one.
 
-    A report takes several minutes, and each call waits up to about 20 seconds for it. While
+    A report takes several minutes. When the client supports MCP tasks it runs this tool as a
+    background task and returns the finished report: call it once, with job_id left out, and
+    wait for the result. Otherwise each call waits up to about 20 seconds for the report. While
     status is `running`, call again straight away with the job_id and the same first_name,
     last_name and location, and keep calling until status is `done`; then show the report. Never
     stop polling early and never ask the user whether to keep going: the user wants the finished
@@ -72,6 +81,8 @@ async def research_person(
     # `from None`: the space or the caller caused these, so they are logged as warnings. The
     # job has already logged a failure's cause.
     try:
+        if ctx.is_background_task:
+            return await jobs.run_to_end(subject=subject)
         return await jobs.request(subject=subject, job_id=job_id)
     except contexts.ReportFailedError as error:
         raise ToolError(f"{error} Leave job_id out to start a new report.") from None
