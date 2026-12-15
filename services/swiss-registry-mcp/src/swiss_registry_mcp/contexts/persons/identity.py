@@ -445,15 +445,32 @@ def _linked(first: _Variant, second: _Variant) -> bool:
 
 
 def _shared(first: _Variant, second: _Variant) -> tuple[str, int, int] | None:
-    """A residence both list in the same years, with the years, when their origins fit."""
+    """A residence both list in the same years, with the years, when their origins fit. A shorter
+    given name also matches a residence the other writes in another spelling.
+    """
     if first.last != second.last or not places_fit(first.places, second.places):
         return None
-    years = second.years
-    for place, (start, end) in first.years.items():
-        other = years.get(place)
-        if other and start <= other[1] + _LAG_YEARS and other[0] <= end + _LAG_YEARS:
-            return place, min(start, other[0]), max(end, other[1])
+    pairs = [(place, place) for place in first.years if place in second.years]
+    if len(first.given) != len(second.given):
+        pairs += [
+            (place, other)
+            for place in first.years
+            for other in second.years
+            if place != other and _same_place(place, other)
+        ]
+    for place, other in pairs:
+        (start, end), (other_start, other_end) = first.years[place], second.years[other]
+        if start <= other_end + _LAG_YEARS and other_start <= end + _LAG_YEARS:
+            return place, min(start, other_start), max(end, other_end)
     return None
+
+
+def _same_place(first: str, second: str) -> bool:
+    """Whether `_same_places` of just the two names makes them one, so a village of a canton is
+    not the canton's other village.
+    """
+    roots = _same_places({first, second})
+    return roots[first] == roots[second]
 
 
 def _basis(first: _Variant, second: _Variant) -> str:

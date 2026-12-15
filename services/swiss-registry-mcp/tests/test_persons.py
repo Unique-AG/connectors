@@ -1626,6 +1626,42 @@ def test_an_unplaced_incomplete_notice_must_fit_every_name_of_the_group(
     assert [e.notice_id for e in unclaimed] == ([] if joins_the_group else ["3"])
 
 
+@pytest.mark.parametrize(
+    ("short_residence", "long_residence", "one_person"),
+    [
+        ("Neudorf (Bern)", "Bern", True),
+        ("Adorf (Bern)", "Neudorf (Bern)", False),
+        ("Bern", "Bern", True),
+    ],
+)
+def test_a_shorter_given_name_links_across_spellings_of_one_place(
+    short_residence: str, long_residence: str, one_person: bool
+) -> None:
+    events = [
+        placed(1, "2015-01-01", "Muster, Hans", origin="Adorf", residence=short_residence),
+        placed(2, "2016-01-01", "Muster, Hans", origin="Adorf", residence=short_residence),
+        placed(3, "2015-06-01", "Muster, Hans Rudolf", origin="Adorf", residence=long_residence),
+        placed(4, "2016-06-01", "Muster, Hans Rudolf", origin="Adorf", residence=long_residence),
+    ]
+
+    found = candidates(events, "Muster", "Hans")
+
+    assert len(found) == (1 if one_person else 2)
+    if one_person:
+        assert f"residence {short_residence} 2015-2016" in found[0].joins[0]
+
+
+def test_one_given_name_written_at_two_spellings_of_a_place_is_one_person() -> None:
+    events = [
+        placed(1, "2015-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Neudorf (Bern)"),
+        placed(2, "2016-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Neudorf (Bern)"),
+        placed(3, "2015-06-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+        placed(4, "2016-06-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
+    ]
+
+    assert len(candidates(events, "Muster", "Hans Rudolf")) == 1
+
+
 def unplaced(number: int, name: str, residence: str | None) -> PersonEvent:
     event = placed(number, "2019-01-01", f"Muster, {name}", origin="Adorf", residence=residence)
     return event.model_copy(update={"entry": event.entry.model_copy(update={"origin": None})})
