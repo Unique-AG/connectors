@@ -30,9 +30,11 @@ async def get_network(
     them. Quicker than research_network when the research has run before; when it has not, it
     runs the research with the defaults.
 
-    Name the person by the client id an earlier result gave (`{"type": "id", ...}`), or by name
-    and place (`{"type": "name", ...}`). While status is `running`, call get_job with the job_id
-    until status is `done`.
+    Use it when the user asks to see a network or its leads again, e.g. "Show me Jane Smith's
+    network" or "Which leads did we find around Jane Smith?", and before research_lead when you
+    have no client id from this conversation. Name the person by the client id an earlier result
+    gave (`{"type": "id", ...}`), or by name and place (`{"type": "name", ...}`). While status is
+    `running`, call get_job with the job_id until status is `done`.
     """
     request = contexts.GetNetwork(client=client_of(person))
     return await start_job(jobs, request, ctx)

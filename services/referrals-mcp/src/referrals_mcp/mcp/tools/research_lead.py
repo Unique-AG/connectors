@@ -46,8 +46,12 @@ async def research_lead(
     """Research one lead of a network further: who they are, their wealth, the tie to the client
     and the checks, each answer with its sources.
 
-    Use it when the user asks for more on one person of a network result. While status is
-    `running`, call get_job with the job_id until status is `done`.
+    Use it, not a web search, when the user asks for more on one person of a network, e.g.
+    "Tell me more about Ben Example" or "Look into Ben Example's company sale": the client_id
+    and the lead's id come from the network result, the name the user gave will do for lead, and
+    what they want looked into goes in focus. Without a network result in this conversation, call
+    get_network first. While status is `running`, call get_job with the job_id until status is
+    `done`.
     """
     request = contexts.ResearchLead(client=client_id, lead=lead, focus=focus)
     return await start_job(jobs, request, ctx)

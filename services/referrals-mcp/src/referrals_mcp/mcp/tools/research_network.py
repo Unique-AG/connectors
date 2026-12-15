@@ -46,15 +46,18 @@ async def research_network(
     jobs: contexts.Jobs = Depends(get_jobs),
     ctx: Context = CurrentContext(),
 ) -> contexts.JobStatus:
-    """Find out who a person is, then research the people around them as referral leads, ranked
-    by wealth, warmth and propensity, each checked for domicile, PEP, adverse news, family
-    office and banking.
+    """Research a person's network: find out who they are, then research the people around them
+    as referral leads, ranked by wealth, warmth and propensity, each checked for domicile, PEP,
+    adverse news, family office and banking.
 
-    Use it when the user asks who a person knows, for their network, or for referral leads
-    around them. Name the person by name and place (`{"type": "name", ...}`), or by the client
-    id an earlier result gave (`{"type": "id", ...}`). When the name fits several people the
-    result's status is `needs_choice`: ask the user which candidate they mean and call again
-    with that candidate's id.
+    Use it, not a web search, whenever the user asks to research or map a person's network, who
+    they know, their contacts, connections or relationships, or for referral leads or
+    introductions around them: it searches the web itself. "Research the network of Jane Smith
+    in Zurich" is person `{"type": "name", "first_name": "Jane", "last_name": "Smith",
+    "location": "Zurich"}`; when the user names no place, ask them for one. Use
+    `{"type": "id", "client_id": ...}` only with an id an earlier result gave. When the name
+    fits several people the result's status is `needs_choice`: ask the user which candidate
+    they mean and call again with that candidate's id.
 
     The research runs for up to `minutes`, two hours by default. When the client supports MCP
     tasks it runs this tool as a background task and returns the result. Otherwise, while
