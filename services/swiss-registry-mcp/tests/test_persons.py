@@ -1666,7 +1666,22 @@ def test_a_parsed_person_with_other_given_names_does_not_hide_an_unparsed_passag
 
     passages = unparsed_passages([notice_of([parsed], PROSE_TWO_PEOPLE)], "Muster", "Hans Rudolf")
 
-    assert [p.text.startswith("Muster, Hans Peter") for p in passages] == [True]
+    assert ["Muster, Hans Rudolf" in p.text for p in passages] == [True]
+
+
+def test_a_notice_naming_only_another_given_name_gives_no_passage() -> None:
+    text = "Muster, Hans Peter, von Adorf, in Bern, Mitglied."
+    parsed = entered("Hans Peter", residence="Bern", published="2019-05-01")
+
+    assert unparsed_passages([notice_of([parsed], text)], "Muster", "Hans Rudolf") == []
+    assert unparsed_passages([notice_of([], text)], "Muster", "Hans Rudolf") == []
+
+
+def test_a_single_given_name_finds_every_passage_that_starts_with_it() -> None:
+    passages = unparsed_passages([notice_of([], PROSE_TWO_PEOPLE)], "Muster", "Hans")
+
+    assert len(passages) == 1
+    assert passages[0].text.startswith("Muster, Hans Peter")
 
 
 def test_a_parsed_short_name_hides_the_passage_of_the_longer_name_asked_for() -> None:

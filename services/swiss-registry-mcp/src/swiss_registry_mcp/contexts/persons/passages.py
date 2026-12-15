@@ -36,10 +36,10 @@ class UnparsedPassage(BaseModel):
 def unparsed_passages(
     notices: list[ReadNotice], last_name: str, first_name: str
 ) -> list[UnparsedPassage]:
-    """The passages that name `last_name` and the first of `first_name`, as the search does, in
+    """The passages that name `last_name` and `first_name`, as the search does, in
     the notices with no entry for that name whose split the parser is sure of, newest first.
     """
-    pattern = _name(last_name, first_name.split(maxsplit=1)[0])
+    pattern = _name(last_name, first_name)
     return [
         UnparsedPassage(
             notice_id=notice.id,
