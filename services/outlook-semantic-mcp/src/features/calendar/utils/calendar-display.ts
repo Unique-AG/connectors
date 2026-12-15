@@ -2,6 +2,11 @@ import { Temporal } from 'temporal-polyfill';
 import { oneLine } from '~/utils/one-line';
 import { resolveIanaTimezone } from '~/utils/resolve-iana-timezone';
 import type { CalendarDateTime } from './map-graph-date-time';
+import {
+  type GraphEventType,
+  isSeriesOccurrence,
+  type SeriesScope,
+} from './resolve-write-event-id';
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
 const MONTHS = [
@@ -178,4 +183,25 @@ export function describeCalendar(calendar: CalendarDisplay): string {
   return calendar.isDefaultCalendar
     ? `"${name}" — the primary calendar of ${owner}`
     : `"${name}" — shared by ${owner}`;
+}
+
+/** Tells the user which dates a write to a recurring meeting reaches, or that they choose below. */
+export function describeSeriesScope(
+  type: GraphEventType,
+  chosenScope: SeriesScope | undefined,
+  change: 'cancellation' | 'update',
+): string {
+  if (type === 'seriesMaster') {
+    return `This is the series master — the ${change} applies to every date.`;
+  }
+  if (!isSeriesOccurrence(type)) {
+    return 'This is a single event.';
+  }
+  if (chosenScope === 'thisOccurrence') {
+    return `This is one date in a series. The ${change} applies to this date only.`;
+  }
+  if (chosenScope === 'entireSeries') {
+    return `This is one date in a series. The ${change} applies to every date in the series.`;
+  }
+  return 'This is one date in a series. Choose this occurrence or the entire series.';
 }
