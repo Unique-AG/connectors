@@ -322,23 +322,23 @@
         }
       ]
     },
-    "services/public-sources-mcp": {
+    "services/referrals-mcp": {
       "release-type": "python",
-      "component": "public-sources-mcp",
+      "component": "referrals-mcp",
       "extra-files": [
         {
           "type": "yaml",
-          "path": "deploy/helm-charts/public-sources-mcp/Chart.yaml",
+          "path": "deploy/helm-charts/referrals-mcp/Chart.yaml",
           "jsonpath": "$.version"
         },
         {
           "type": "yaml",
-          "path": "deploy/helm-charts/public-sources-mcp/Chart.yaml",
+          "path": "deploy/helm-charts/referrals-mcp/Chart.yaml",
           "jsonpath": "$.appVersion"
         },
         {
           "type": "generic",
-          "path": "deploy/helm-charts/public-sources-mcp/values.yaml"
+          "path": "deploy/helm-charts/referrals-mcp/values.yaml"
         },
         {
           "type": "toml",
