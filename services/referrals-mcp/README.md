@@ -1,67 +1,93 @@
 # Referrals MCP
 
-Researches a person in public web sources for an MCP client that cannot run web searches itself.
-Its one tool, `research_person`, takes a first name, a last name and a location, plus the
-optional `job_id` of a running report. It runs a fixed due-diligence prompt in a preconfigured Unique space, which has web search
-turned on, and returns the space's report in Markdown with the sources it cited.
+Researches people in public web sources for an MCP client that cannot run web searches itself.
+It runs each request in a preconfigured Unique space, which has web search turned on, and
+returns the space's answer as structured output:
 
-## How a report runs
+| Tool | What it does | Space |
+|---|---|---|
+| `research_person` | A due-diligence report on a person by first name, last name and location, in Markdown with the sources it cited | `REPORTS_SPACE_ID` |
+| `research_network` | Finds out who a person is, then researches and ranks the people around them as referral leads | `NETWORK_SPACE_ID` |
+| `get_network` | The network result already on file for a person; the research runs when there is none | `NETWORK_SPACE_ID` |
+| `research_lead` | Researches one lead of a network further | `NETWORK_SPACE_ID` |
+| `get_job` | Waits for a job any of the four started, and returns its result | |
 
-A report takes several minutes, longer than an MCP client waits for one tool call (the Unique MCP
-Hub stops waiting after 30 seconds). So the tool works in rounds:
+## How a request runs
 
-1. The first call starts the report in the background and waits up to `REPORTS_WAIT_SECONDS`.
-   If it is not done by then, the call returns `status: running` and a `job_id`.
-2. The client calls again with the `job_id` and the same three fields, and each call waits again,
-   until it returns `status: done` with the report.
+A report takes several minutes and a network up to a few hours, longer than an MCP client waits
+for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every request is a job:
+
+1. The tool starts the job in the background and waits up to `JOBS_WAIT_SECONDS`. If it is not
+   done by then, the call returns `status: running` and a `job_id`.
+2. The client calls `get_job` with the `job_id`, and each call waits again, until it returns
+   `status: done` with the result: `report` for `research_person`, `network` for the other three.
 
 A client that supports MCP tasks (the `io.modelcontextprotocol/tasks` extension, protocol 2026-07-28
-or later) needs none of that. The tool is declared `task=optional`, so such a client gets a task
-handle straight away, polls `tasks/get` itself and receives the finished report, and can cancel
-the task, which cancels the report and deletes its chat. Any other client keeps the rounds above.
-The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod like the
-reports: a restart loses both.
+or later) needs none of that. The four tools are declared `task=optional`, so such a client gets
+a task handle straight away, polls `tasks/get` itself and receives the finished result, and can
+cancel the task, which cancels the job and deletes its chat. Any other client keeps the rounds
+above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod like
+the jobs: a restart loses both.
 
-Each report runs in a new chat of the space, visible to the run user (`visible: true`), titled without the
+Each job runs in a new chat of its space, visible to the run user (`visible: true`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
-deleted when the report is in, when it fails, and when the server stops; a failed delete is tried
-once more. The report is in once the space has written a complete answer: an answer split into
+deleted when the job ends, when it fails, and when the server stops; a failed delete is tried
+once more. The answer is in once the space has written a complete answer: an answer split into
 segments is done when its last answer segment is complete and no segment after it is still open,
 so an interim answer between searches is never returned. A turn that pauses at an approval or a
-search step with no answer segment keeps the report running until an answer arrives or
-`REPORTS_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
+search step with no answer segment keeps the job running until an answer arrives or its space's
+`*_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
 deleted. They are removed for good by the company's data-retention job, so set its retention to
 match what you promise about keeping data.
 
-Reports are kept only in memory, at most `REPORTS_MAX_ENTRIES` of them (1000 by default),
-running ones included. A large report (60 KB of text, 60 sources) takes about 110 KB, so a full
-store takes about 110 MB. The server itself needs about 150 MiB, which the chart's 512Mi memory
-limit holds with the store. Raise `resources.limits.memory` with `REPORTS_MAX_ENTRIES`.
-When a new report needs room, the store evicts:
+### The network answer
 
-1. a report the client has already read, oldest first;
-2. otherwise the oldest finished report nobody has read yet. If it is younger than
-   `REPORTS_UNREAD_WARN_SECONDS`, a warning is logged, since the store is too small for the
-   load;
-3. never a running report. A store full of running reports refuses a new one with a "try again"
-   error.
+The network space runs the `remy-referral-network-research` skill. The MCP sends it the request
+as the skill reads it, one `Label: value` a line (`Request: research_network`, `First name: …`,
+`Client: cw-…`, `Coverage: …`, `Leads: …`, `Minutes: …`), and the skill ends every answer with
+one ```` ```json ```` block of its `network-answer` shape. The MCP reads the last such block. An
+answer without one gets a follow-up in the same chat, at most twice, asking the space to finish
+with the block; after that the job fails. A block whose status is `failed` fails the job with the
+space's reason.
 
-A `job_id` the store no longer knows, because it was evicted or the server restarted, starts the
-report again under that same `job_id`, with `restarted: true`, so a client that repeats the id
-finds the new run instead of starting another. That is why the client sends the
-three fields on every call. A report that runs longer than `REPORTS_MAX_RUN_SECONDS` fails, and
-so does one whose status could not be read three times in a row.
+A finished network's block only counts the people: its leads and its narrative are in the result
+file the block names, `network-result.json` in the run user's knowledge base. The MCP reads it
+through `GET /content/{id}/file`. When it cannot, it logs a warning and returns the block with the
+answer's own text as the narrative and no leads. A lead keeps only the sources with a public
+https link.
+
+A name that fits several people returns `status: needs_choice` with the candidates; the client
+asks the user which one is meant and repeats the request with that candidate's `nc-…` id as
+`client_id`. Later requests about the same person use the `cw-…` id the result gives.
+
+### The job store
+
+Jobs are kept only in memory, at most `JOBS_MAX_ENTRIES` of them (1000 by default), running ones
+included. A large report (60 KB of text, 60 sources) takes about 110 KB, as does a network of 30
+leads, so a full store takes about 110 MB. The server itself needs about 150 MiB, which the
+chart's 512Mi memory limit holds with the store. Raise `resources.limits.memory` with
+`JOBS_MAX_ENTRIES`. When a new job needs room, the store evicts:
+
+1. a job the client has already read, oldest first;
+2. otherwise the oldest finished job nobody has read yet. If it is younger than
+   `JOBS_UNREAD_WARN_SECONDS`, a warning is logged, since the store is too small for the load;
+3. never a running job. A store full of running jobs refuses a new one with a "try again" error.
+
+`get_job` with an id the store no longer knows, because it was evicted or the server restarted,
+fails and asks the client to make the request again. A job fails when it runs longer than its
+space's `*_MAX_RUN_SECONDS`, and when its chat could not be read three times in a row.
 Because the store is in memory, the chart runs one replica: its schema caps `replicaCount` at 1,
 `autoscaling` and `keda` must stay off, and `strategy` is `Recreate`, so a rollout stops the old
-pod before the new one takes calls rather than running reports on both.
+pod before the new one takes calls rather than running jobs on both.
 
-Each report runs in a trace of its own, a `report` span carrying its `job_id`, linked to the tool
-call that started it: the call ends in seconds, the report runs for minutes. The report's log
+Each job runs in a trace of its own, a `job` span carrying its id and kind, linked to the tool
+call that started it: the call ends in seconds, the job runs for minutes or hours. The job's log
 lines carry that trace's id as `correlation_id`.
 
-Logs and spans never carry the person's name, the location or the report: only job ids, ages and
-the names of the arguments. An error from Unique is logged without its message, which quotes
-the start of its body, and the body may echo the request.
+Logs and spans never carry the person's name, the location, the prompt or the answer: only job
+ids, kinds, ages and the names of the arguments. An error from Unique is logged without its
+message, which quotes the start of its body, and the body may echo the request. Neither is a
+failed space answer's message, which may quote the space.
 
 ## How the MCP calls Unique
 
@@ -79,19 +105,22 @@ It calls unique-api at `UPSTREAM_API_URL` as the user `UPSTREAM_USER_ID` of the 
   spec refreshed to a new version needs the route to take it first.
 
 The API refuses `x-service-id` on its space routes, so it is never sent. The user needs USE
-access to the space `REPORTS_SPACE_ID` and the `chat.chat.basic` role. Give it access to nothing
+access to the spaces `REPORTS_SPACE_ID` and `NETWORK_SPACE_ID`, read access to the files the
+network space writes, and the `chat.chat.basic` role. Give it access to nothing
 else: whoever has a token for this MCP acts as that user.
 
 It needs unique-api 2026.44.0 or later: earlier releases refuse the chat's `visible` field and the poll's
-`excludeGptRequest`, so every report fails.
+`excludeGptRequest`, so every job fails.
 
 It calls API version `2026-03-01` through a client generated from
 `src/referrals_mcp/upstream/openapi.yml`, unique-api's spec trimmed to the four space
-operations a report uses. Besides the trimming, the operations' `security` is dropped (inside the
+operations a job uses and `GET /content/{id}/file`, which reads the network's result file.
+The codegen refuses that route's binary response, so `upstream/content.py` declares it by hand
+and the client parses the file as JSON. Besides the trimming, the operations' `security` is dropped (inside the
 cluster the API trusts `x-company-id` and `x-user-id`), `CreateSpaceMessageRequestDto` loses
 `modelChoice` and `scopeRules`, free-form fields this MCP never sends, `MessageDto` loses
-`assessment`, which it never reads, and `take` and `skip` are integers, as unique-api validates
-them. unique-api builds its spec at runtime, so the file is refreshed from a built unique-api
+`assessment`, which it never reads, `take` and `skip` are integers, as unique-api validates
+them, and the file route's `chatId` is optional, as unique-api reads it. unique-api builds its spec at runtime, so the file is refreshed from a built unique-api
 folder that also has the local env the uq stack writes (`.env.cache`, then `.env.local`), since
 unique-api checks its config as it boots:
 
@@ -154,7 +183,8 @@ not a secret from `mcpConfig` in its `values.yaml`, and its schema refuses to re
 deployment sets:
 
 - `mcpConfig.server.baseUrl`, the public https origin;
-- `mcpConfig.unique.companyId`, `mcpConfig.unique.userId` and `mcpConfig.reports.spaceId`;
+- `mcpConfig.unique.companyId`, `mcpConfig.unique.userId`, `mcpConfig.reports.spaceId` and
+  `mcpConfig.network.spaceId`;
 - `mcpConfig.auth.client.clientId` and `mcpConfig.auth.client.redirectUris`, the id the caller
   enters and its OAuth callback URLs.
 
@@ -164,20 +194,28 @@ The secrets `MCP_AUTH_CLIENT_SECRET`, `MCP_AUTH_TOKEN_SIGNING_KEY` and, through 
 turn on `internalServices.dependencies.otelTraces` to
 send traces to the cluster's collector.
 
-### The prompt
+### The prompts
 
-The prompt lives in `contexts/reports/prompt.py`. To try a change without a release, set
-`REPORTS_PROMPT` (`mcpConfig.reports.prompt`) to a whole prompt of your own. It names the person
-as `{first_name}`, `{last_name}` and `{location}`, each at least once, and writes a literal
-brace twice, `{{` or `}}`. Anything else in braces, including `{first_name.upper}` or
-`{location!r}`, stops the server from starting, as does a placeholder left out. The chart passes
-the prompt on as it is, line breaks included, and never as a Helm template. Remove the setting
-to go back to the built-in prompt, and move a change that works into `prompt.py`.
+Each space's prompt lives in the code and can be overridden by a deployment, to try a change
+without a release:
+
+- `REPORTS_PROMPT` (`mcpConfig.reports.prompt`) replaces the due-diligence prompt in
+  `contexts/reports/prompt.py`. It names the person as `{first_name}`, `{last_name}` and
+  `{location}`, each at least once.
+- `NETWORK_PROMPT` (`mcpConfig.network.prompt`) replaces the message the network space is sent,
+  in `contexts/networks/requests.py`. It names `{request}`, where the request's lines go, at
+  least once.
+
+A prompt writes a literal brace twice, `{{` or `}}`. Anything else in braces, including
+`{first_name.upper}` or `{location!r}`, stops the server from starting, as does a placeholder
+left out. The chart passes a prompt on as it is, line breaks included, and never as a Helm
+template. Remove the setting to go back to the built-in prompt, and move a change that works into
+the code.
 
 ## Run it locally
 
 ```bash
-cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_ID and REPORTS_SPACE_ID
+cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_ID and both space ids
 uv sync
 uv run referrals-mcp
 ```

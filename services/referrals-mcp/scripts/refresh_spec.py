@@ -27,6 +27,7 @@ _KEEP = {
     ("/space/message", "post"),
     ("/space/chat/{chatId}/messages", "get"),
     ("/space/chat/{chatId}", "delete"),
+    ("/content/{id}/file", "get"),
 }
 _SCHEMA_REF = "#/components/schemas/"
 _HEADER = """\
@@ -103,6 +104,11 @@ def trim(dumped: Json) -> Json:
     for parameter in cast(list[Json], poll["parameters"]):
         if parameter["name"] in ("take", "skip"):
             cast(Json, parameter["schema"])["type"] = "integer"
+    # unique-api reads it as `chatId?: string`; Nest lists an undecorated query as required.
+    file = cast(Json, paths["/content/{id}/file"]["get"])
+    for parameter in cast(list[Json], file["parameters"]):
+        if parameter["name"] == "chatId":
+            parameter["required"] = False
 
     used = _referenced(paths, schemas)
     return {

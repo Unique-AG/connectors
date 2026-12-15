@@ -14,36 +14,47 @@ from mcp_observability import mount_ops_routes
 from mcp_observability import observability_mcp_middleware
 from mcp_observability import validate_trace_declarations
 
-from referrals_mcp.contexts import ReportJobs
+from referrals_mcp.contexts import Jobs
+from referrals_mcp.contexts import JobSettings
+from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
-    "Researches people in public sources and returns a due-diligence report with its sources. "
-    "Use research_person, not a web search, whenever the user asks to research, look up, check, "
-    "screen or vet a named person: it searches the web itself, so do not search the web before "
-    "it or beside it. 'Research Jane Smith from Zurich' is first_name Jane, last_name Smith and "
-    "location Zurich; when the user names no place, ask them for one. Keep calling it with the "
-    "job_id until the report is done, without stopping or asking the user whether to continue."
+    "Researches people and their networks in public sources, each finding with its source. "
+    "Use these tools, not a web search, whenever the user asks to research, look up, check, "
+    "screen or vet a named person (research_person), asks about a person's network, who they "
+    "know or the referral leads around them (research_network), wants a network researched "
+    "before (get_network), or wants more on one lead of it (research_lead). They search the web "
+    "themselves, so do not search the web before them or beside them. 'Research Jane Smith from "
+    "Zurich' is research_person with first_name Jane, last_name Smith and location Zurich; "
+    "'Research the network of Jane Smith in Zurich' is research_network for the same person. "
+    "When the user names no place, ask them for one. Each runs for minutes or hours: unless the "
+    "client runs the tool as an MCP task, keep calling get_job with the job_id until the result "
+    "is done, without stopping or asking the user whether to continue."
 )
 
 
 def create_server(
     upstream: UpstreamSettings,
-    reports: ReportSettings,
     *,
+    jobs: JobSettings,
+    reports: ReportSettings,
+    network: NetworkSettings,
     auth: AuthProvider | None,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> FastMCP:
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
         async with open_upstream(upstream, transport) as upstream_resource:
-            report_jobs = ReportJobs(upstream=upstream_resource, settings=reports)
+            store = Jobs(
+                upstream=upstream_resource, settings=jobs, reports=reports, network=network
+            )
             try:
-                yield {"report_jobs": report_jobs}
+                yield {"jobs": store}
             finally:
-                await report_jobs.close()
+                await store.close()
 
     mcp = FastMCP(
         name="Referrals MCP",
@@ -59,7 +70,7 @@ def create_server(
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
-    # In memory, like the report store: a restart loses the tasks, as it loses the job ids.
+    # In memory, like the job store: a restart loses the tasks, as it loses the job ids.
     mcp.add_extension(TasksExtension(url="memory://"))
     mount_ops_routes(mcp)
     validate_trace_declarations()

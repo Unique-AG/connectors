@@ -6,6 +6,8 @@ from mcp_configs import ServerSettings
 from mcp_observability import configure_observability
 from mcp_observability import SecretRedaction
 
+from referrals_mcp.contexts import JobSettings
+from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.mcp import AuthMode
 from referrals_mcp.mcp import AuthSettings
@@ -35,7 +37,13 @@ def main() -> None:
         if client is not None
         else None
     )
-    server = create_server(upstream, from_environment(ReportSettings), auth=auth)
+    server = create_server(
+        upstream,
+        jobs=from_environment(JobSettings),
+        reports=from_environment(ReportSettings),
+        network=from_environment(NetworkSettings),
+        auth=auth,
+    )
     run_server(server, server_settings)
 
 

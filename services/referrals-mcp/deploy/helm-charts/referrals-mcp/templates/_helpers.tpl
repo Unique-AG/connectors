@@ -15,6 +15,8 @@ other value when not null, so 0 and false still render.
 {{- $unique := $config.unique | default dict }}
 {{- $retry := $unique.retry | default dict }}
 {{- $reports := $config.reports | default dict }}
+{{- $network := $config.network | default dict }}
+{{- $jobs := $config.jobs | default dict }}
 {{- $logging := $config.logging | default dict }}
 {{- $client := dict }}
 {{- if ne ($auth.mode | default "client") "none" }}
@@ -29,6 +31,7 @@ other value when not null, so 0 and false still render.
   (list $unique.userId "UPSTREAM_USER_ID")
   (list $unique.appId "UPSTREAM_APP_ID")
   (list $reports.spaceId "REPORTS_SPACE_ID")
+  (list $network.spaceId "NETWORK_SPACE_ID")
   (list $logging.level "LOG_LEVEL")
   (list $logging.diagnosticsDataPolicy "LOGS_DIAGNOSTICS_DATA_POLICY")
   (list $logging.errorDetailsPolicy "ERROR_DETAILS_POLICY")
@@ -45,11 +48,12 @@ other value when not null, so 0 and false still render.
   (list $unique.timeoutSeconds "UPSTREAM_TIMEOUT_SECONDS")
   (list $retry.maxAttempts "UPSTREAM_RETRY_MAX_ATTEMPTS")
   (list $retry.maxWaitSeconds "UPSTREAM_RETRY_MAX_WAIT_SECONDS")
-  (list $reports.maxEntries "REPORTS_MAX_ENTRIES")
-  (list $reports.waitSeconds "REPORTS_WAIT_SECONDS")
-  (list $reports.pollIntervalSeconds "REPORTS_POLL_INTERVAL_SECONDS")
   (list $reports.maxRunSeconds "REPORTS_MAX_RUN_SECONDS")
-  (list $reports.unreadWarnSeconds "REPORTS_UNREAD_WARN_SECONDS")
+  (list $network.maxRunSeconds "NETWORK_MAX_RUN_SECONDS")
+  (list $jobs.maxEntries "JOBS_MAX_ENTRIES")
+  (list $jobs.waitSeconds "JOBS_WAIT_SECONDS")
+  (list $jobs.pollIntervalSeconds "JOBS_POLL_INTERVAL_SECONDS")
+  (list $jobs.unreadWarnSeconds "JOBS_UNREAD_WARN_SECONDS")
 }}
 {{- range $pair := $values }}
 {{- if not (kindIs "invalid" (first $pair)) }}
@@ -61,6 +65,10 @@ other value when not null, so 0 and false still render.
 {{- if $reports.prompt }}
 - name: REPORTS_PROMPT
   value: {{ toJson $reports.prompt }}
+{{- end }}
+{{- if $network.prompt }}
+- name: NETWORK_PROMPT
+  value: {{ toJson $network.prompt }}
 {{- end }}
 {{- if $client.redirectUris }}
 - name: MCP_AUTH_REDIRECT_URIS

@@ -5,8 +5,8 @@ from typing import cast
 from fastmcp.dependencies import CurrentContext
 from fastmcp.server.context import Context
 
-from referrals_mcp.contexts import ReportJobs
+from referrals_mcp.contexts import Jobs
 
 
-def get_report_jobs(ctx: Context = CurrentContext()) -> ReportJobs:
-    return cast(ReportJobs, ctx.lifespan_context["report_jobs"])
+def get_jobs(ctx: Context = CurrentContext()) -> Jobs:
+    return cast(Jobs, ctx.lifespan_context["jobs"])

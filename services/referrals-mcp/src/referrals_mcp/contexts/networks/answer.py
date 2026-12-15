@@ -1,0 +1,226 @@
+"""The answer of the network research space, and what of it a caller gets.
+
+Every answer ends with one ```json block in the skill's `network-answer` shape. The models read
+it leniently, ignoring keys they do not show, so a field the skill adds later breaks nothing.
+"""
+
+import re
+from typing import Annotated, cast, ClassVar, Literal
+
+from pydantic import AfterValidator
+from pydantic import BaseModel
+from pydantic import ConfigDict
+from pydantic import Field
+from pydantic import ValidationError
+
+_BLOCK = re.compile(r"```json[ \t]*\n(.*?)\n[ \t]*```", re.DOTALL)
+
+
+def read_answer(text: str) -> SpaceNetworkAnswer | None:
+    """The answer's last ```json block, or None when it has none the models can read."""
+    # One group in the pattern, so each match is the block's text.
+    blocks = cast(list[str], _BLOCK.findall(text))
+    if not blocks:
+        return None
+    try:
+        return SpaceNetworkAnswer.model_validate_json(blocks[-1])
+    except ValidationError:
+        return None
+
+
+def prose(text: str) -> str:
+    """The answer's text for a reader: everything but its JSON blocks."""
+    return _BLOCK.sub("", text).strip()
+
+
+def _with_links(sources: list[LeadSource]) -> list[LeadSource]:
+    """Only a source a reader can open: a public https page. A file in the research user's
+    knowledge base opens nothing for the caller.
+    """
+    return [source for source in sources if source.url.startswith("https://")]
+
+
+class _Read(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="ignore", frozen=True)
+
+
+class Candidate(_Read):
+    """One person the name could mean."""
+
+    id: str = Field(description="What to pass as client_id to choose them: `nc-…`.")
+    name: str = Field(description="Their full name.")
+    headline: str = Field(default="", description="Role and organisation, one line.")
+    summary: str = Field(default="", description="Who this is, career first.")
+    town: str = Field(default="", description="Where they are based.")
+    country: str = Field(default="", description="The country they are based in.")
+    evidence: list[str] = Field(default=[], description="Pages that show this person.")
+
+
+class NetworkClient(_Read):
+    """The person the network is researched around."""
+
+    client_id: str = Field(description="Their id for later requests: `cw-…`.")
+    name: str = Field(description="Their full name.")
+    location: str = Field(default="", description="Where they are based.")
+    coverage_countries: list[str] = Field(
+        default=[], description="The countries a lead must live in to pass the domicile check."
+    )
+    headline: str = Field(default="", description="Role and organisation, one line.")
+    summary: str = Field(default="", description="Who this is, career first.")
+
+
+class NetworkCounts(_Read):
+    """How many people the network holds, by where they stand."""
+
+    people: int = Field(default=0, description="Everyone found around the client.")
+    leads: int = Field(default=0, description="People who are not family.")
+    ranked: int = Field(default=0, description="Leads with a rank.")
+    ask_first: int = Field(default=0, description="Ranked leads in the `ask_first` band.")
+    worth_a_look: int = Field(default=0, description="Ranked leads in the `worth_a_look` band.")
+    further_out: int = Field(default=0, description="Ranked leads in the `further_out` band.")
+    disqualified: int = Field(default=0, description="Leads a failed check rules out.")
+    researched: int = Field(default=0, description="Leads a research run has looked at.")
+    waiting: int = Field(default=0, description="Leads no research run has looked at yet.")
+
+
+class LeadScores(_Read):
+    """The parts the lead's score adds up from."""
+
+    wealth: int = Field(description="0 to 3.")
+    propensity: int = Field(description="How likely they are to move money now.")
+    warmth: int = Field(description="0 to 3: how close and how recent the tie is.")
+
+
+class LeadWhy(_Read):
+    """What each part of the score rests on, one line each."""
+
+    wealth: str = Field(default="", description="Why the wealth score.")
+    warmth: str = Field(default="", description="The tie, with the years it began and was active.")
+    interest: str = Field(default="", description="The money event or the interest in a new bank.")
+
+
+class MoneyEvent(_Read):
+    """The event the lead's propensity is read from."""
+
+    event: str = Field(description="What happened or will happen, e.g. the sale of a company.")
+    date: str = Field(default="", description="A day, a month or a year; empty when unknown.")
+    expected: bool = Field(default=False, description="It has not happened yet.")
+
+
+class LeadCheck(_Read):
+    """One check that may rule the lead out."""
+
+    result: str = Field(description="`pass`, `fail` or `open`.")
+    why: str = Field(default="", description="What the result rests on.")
+
+
+class LeadSource(_Read):
+    """A public page the lead's row rests on."""
+
+    title: str = Field(description="The page's title.")
+    url: str = Field(default="", description="Where the page can be opened.")
+    used: str = Field(default="", description="Which part of the row it was used for.")
+    date: str = Field(default="", description="The day the page is of, when it has one.")
+
+
+class Lead(_Read):
+    """One person around the client."""
+
+    id: str = Field(description="The lead's id, for research_lead: `cn-…`.")
+    name: str = Field(description="Their full name.")
+    rank: int = Field(default=0, description="1 is the best lead; 0 when unranked.")
+    band: str = Field(
+        default="",
+        description="`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
+    )
+    lead_type: str = Field(
+        default="",
+        description=(
+            "`qualified`: every check passed. `potential`: none failed, some open. "
+            "`disqualified`: a check failed. `family`: a relative, shown for context only."
+        ),
+    )
+    relation: str = Field(default="", description="How they know the client, then where.")
+    network: str = Field(default="", description="The kind of network the tie belongs to.")
+    kind: str = Field(default="", description="The tie, finer: board, acquisition, alumni…")
+    strength: int = Field(default=2, description="How close the tie is, 1 to 3.")
+    company: str = Field(default="", description="Where they work.")
+    role: str = Field(default="", description="What they do there.")
+    town: str = Field(default="", description="Where they live.")
+    country: str = Field(default="", description="The country they live in.")
+    score: int | None = Field(default=None, description="Their priority, 0 to 9; null for family.")
+    scores: LeadScores | None = None
+    why: LeadWhy | None = None
+    money_event: MoneyEvent | None = None
+    checks: dict[str, LeadCheck] = Field(
+        default={},
+        description=("By name: `domicile`, `pep`, `adverse_news`, `family_office` and `banking`."),
+    )
+    disqualified: list[str] = Field(default=[], description="One reason per failed check.")
+    researched: bool = Field(default=False, description="A research run has looked at them.")
+    sources: Annotated[list[LeadSource], AfterValidator(_with_links)] = Field(
+        default=[], description="The public pages their row rests on."
+    )
+
+
+class Verdict(_Read):
+    """One question a lead's research answered."""
+
+    question: str = Field(description="What was asked.")
+    outcome: str = Field(description="What the research found.")
+    why: str = Field(default="", description="What the outcome rests on.")
+
+
+class LeadResearch(_Read):
+    """One research run on a lead."""
+
+    ran_at: str = Field(default="", description="When it ran, ISO 8601.")
+    identity: str = Field(default="", description="How sure the run is it found the person.")
+    conflict: str = Field(default="", description="What contradicts the lead's row, if anything.")
+    verdicts: list[Verdict] = Field(default=[], description="The questions it answered.")
+    pages_opened: int = Field(default=0, description="How many pages it read.")
+
+
+class _File(_Read):
+    content_id: str
+
+
+class SpaceNetworkAnswer(_Read):
+    """The JSON block the space ends an answer with, and the result file it points to."""
+
+    status: Literal["needs_choice", "not_found", "done", "partial", "failed"]
+    why: str = ""
+    candidates: list[Candidate] = []
+    client: NetworkClient | None = None
+    generated_at: str = ""
+    narrative: str = ""
+    counts: NetworkCounts | None = None
+    people: list[Lead] = []
+    lead: Lead | None = None
+    research: list[LeadResearch] = []
+    files: dict[str, _File] = {}
+
+
+class NetworkResult(BaseModel):
+    """What the network research answered. Which parts are filled goes by the status."""
+
+    status: Literal["needs_choice", "not_found", "done", "partial"] = Field(
+        description=(
+            "`needs_choice`: the name fits several people, see candidates. `not_found`: nobody "
+            "fits. `done`: the research finished. `partial`: it stopped before covering "
+            "everyone, for example at its time limit."
+        )
+    )
+    narrative: str = Field(
+        description="The answer for a reader, in Markdown: who the client is, what was "
+        "researched and the ranked leads with a reason for each."
+    )
+    candidates: list[Candidate] = Field(description="With `needs_choice`: who the name could mean.")
+    client: NetworkClient | None = Field(description="The person the research runs around.")
+    counts: NetworkCounts | None = Field(description="How many people the network holds.")
+    generated_at: str = Field(description="When the result was drawn, ISO 8601.")
+    leads: list[Lead] = Field(
+        description="The ranked leads by rank, then everybody else. For research_lead, the "
+        "one lead asked about."
+    )
+    research: list[LeadResearch] = Field(description="For research_lead: the runs on the lead.")

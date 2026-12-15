@@ -17,11 +17,14 @@ from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import TypeAdapter
 
+from referrals_mcp.contexts import JobSettings
+from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.mcp import create_server
 from referrals_mcp.upstream import UpstreamSettings
 
 SPACE_ID = "assistant_fake_space"
+NETWORK_SPACE_ID = "assistant_fake_network_space"
 
 type McpClient = Client[FastMCPTransport]
 
@@ -34,6 +37,7 @@ class PollingClient(Client[FastMCPTransport]):
 
 _MESSAGES = re.compile(r"^/space/chat/(?P<chat_id>[^/]+)/messages$")
 _CHAT = re.compile(r"^/space/chat/(?P<chat_id>[^/]+)$")
+_FILE = re.compile(r"^/content/(?P<content_id>[^/]+)/file$")
 _BODY = TypeAdapter(dict[str, object])
 # unique-api sends every field of a message, null when it has no value.
 _UNSET_MESSAGE: dict[str, object] = {
@@ -73,28 +77,43 @@ def fake_upstream_settings() -> UpstreamSettings:
 
 
 def fake_report_settings() -> ReportSettings:
-    """Polls without waiting, and gives up waiting on a tool call quickly."""
     return ReportSettings(
         space_id=SPACE_ID,
+        max_run_seconds=5,
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+
+def fake_network_settings() -> NetworkSettings:
+    return NetworkSettings(
+        space_id=NETWORK_SPACE_ID,
+        max_run_seconds=5,
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+
+def fake_job_settings() -> JobSettings:
+    """Polls without waiting, and gives up waiting on a tool call quickly."""
+    return JobSettings(
         max_entries=10,
         wait_seconds=0.2,
         poll_interval_seconds=0.001,
-        max_run_seconds=5,
         unread_warn_seconds=300,
         _env_file=None,  # pyright: ignore[reportCallIssue]
     )
 
 
 class FakeSpace:
-    """Unique's space API: each chat's assistant has answered its question by the first poll,
-    unless `hold` keeps the answer running.
+    """Unique's space API: each question in a chat has been answered by the first poll, unless
+    `hold` keeps the answer to the latest one running.
 
-    `question` adds fields to the question message, `answer` replaces the fields of the
-    assistant's one message. `segments`, when set, answers
-    with these messages instead, as a turn split into segments, numbered from 0 unless a segment
-    gives its own `segmentIndex`. The next polls answer with the statuses in `poll_errors`, in
-    order, with `error_body`, and the next deletes with the statuses in `delete_errors`. Every
-    request is kept in `requests`.
+    `question` adds fields to the question messages, `answer` replaces the fields of the
+    assistant's message. A question takes the next of `answers` when there is one, and `answer`
+    otherwise. `segments`, when set, answers the latest question with these messages instead, as
+    a turn split into segments, numbered from 0 unless a segment gives its own `segmentIndex`.
+    The next polls answer with the statuses in `poll_errors`, in order, with `error_body`, and
+    the next deletes with the statuses in `delete_errors`. `files` holds the knowledge base's
+    files by content id. Every request is kept in `requests`.
     """
 
     def __init__(self) -> None:
@@ -113,12 +132,15 @@ class FakeSpace:
                 {"name": "Uploaded file", "sequenceNumber": 3},
             ],
         }
+        self.answers: list[dict[str, object]] = []
         self.segments: list[dict[str, object]] | None = None
         self.question: dict[str, object] = {}
         self.requests: list[httpx2.Request] = []
         self.deleted: list[str] = []
         self.delete_errors: list[int] = []
-        self._questions: dict[str, str | None] = {}
+        self.files: dict[str, str] = {}
+        # Each chat's questions in order, with the answer each took from `answers`, if any.
+        self._questions: dict[str, list[tuple[str, dict[str, object] | None]]] = {}
         self.error_body: dict[str, object] = {}
 
     def transport(self) -> httpx2.MockTransport:
@@ -137,12 +159,13 @@ class FakeSpace:
         path = request.url.path
         if request.method == "POST" and path == "/space/chat":
             chat_id = f"chat_{len(self._questions) + 1}"
-            self._questions[chat_id] = None
+            self._questions[chat_id] = []
             return httpx2.Response(201, json={"id": chat_id, "object": "chat"})
         if request.method == "POST" and path == "/space/message":
             chat_id = str(_BODY.validate_json(request.content)["chatId"])
-            question_id = f"{chat_id}_question"
-            self._questions[chat_id] = question_id
+            asked = self._questions[chat_id]
+            question_id = f"{chat_id}_question" + (f"_{len(asked) + 1}" if asked else "")
+            asked.append((question_id, self.answers.pop(0) if self.answers else None))
             question = _message(id=question_id, chatId=chat_id, role="USER", text="The prompt")
             return httpx2.Response(201, json=question)
         if request.method == "GET" and (listed := _MESSAGES.match(path)):
@@ -155,38 +178,49 @@ class FakeSpace:
                 return httpx2.Response(self.delete_errors.pop(0), json=self.error_body)
             self.deleted.append(chat["chat_id"])
             return httpx2.Response(200, json={"id": chat["chat_id"], "object": "deleted-chat"})
+        if request.method == "GET" and (file := _FILE.match(path)):
+            content = self.files.get(file["content_id"])
+            if content is None:
+                return httpx2.Response(404, json={"message": "Not found"})
+            return httpx2.Response(200, text=content)
         return httpx2.Response(404)
 
     def _messages(self, chat_id: str) -> list[dict[str, object]]:
-        question_id = self._questions[chat_id]
-        if question_id is None:
-            return []
-        question = _message(id=question_id, role="USER", text="The prompt", **self.question)
+        asked = self._questions[chat_id]
+        messages: list[dict[str, object]] = []
+        for position, (question_id, answer) in enumerate(asked):
+            latest = position == len(asked) - 1
+            messages.append(
+                _message(id=question_id, role="USER", text="The prompt", **self.question)
+            )
+            messages.extend(self._answer(question_id, answer, latest=latest))
+        return messages
+
+    def _answer(
+        self, question_id: str, answer: dict[str, object] | None, *, latest: bool
+    ) -> list[dict[str, object]]:
         running = _message(
-            id=f"{chat_id}_answer",
+            id=f"{question_id}_answer",
             role="ASSISTANT",
             previousMessageId=question_id,
             text="Searching",
         )
-        if self.hold:
-            return [question, running]
-        if self.segments is None:
-            return [question, {**running, **self.answer}]
+        if latest and self.hold:
+            return [running]
+        if not latest or self.segments is None:
+            return [{**running, **(self.answer if answer is None else answer)}]
         return [
-            question,
-            *(
-                _message(
-                    **{
-                        "id": f"{chat_id}_segment_{position}",
-                        "role": "ASSISTANT",
-                        "previousMessageId": question_id,
-                        "responseTurnId": question_id,
-                        "segmentIndex": position,
-                        **segment,
-                    }
-                )
-                for position, segment in enumerate(self.segments)
-            ),
+            _message(
+                **{
+                    "id": f"{question_id}_segment_{position}",
+                    "role": "ASSISTANT",
+                    "previousMessageId": question_id,
+                    "responseTurnId": question_id,
+                    "segmentIndex": position,
+                    **segment,
+                }
+            )
+            for position, segment in enumerate(self.segments)
         ]
 
 
@@ -202,7 +236,12 @@ def build_server(
     auth: AuthProvider | None = None,
 ) -> FastMCP:
     return create_server(
-        upstream_settings, report_settings, auth=auth, transport=upstream_transport
+        upstream_settings,
+        jobs=fake_job_settings(),
+        reports=report_settings,
+        network=fake_network_settings(),
+        auth=auth,
+        transport=upstream_transport,
     )
 
 

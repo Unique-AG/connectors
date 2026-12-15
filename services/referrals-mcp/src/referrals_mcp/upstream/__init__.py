@@ -8,6 +8,7 @@ from mcp_openapi.upstream import UpstreamError
 
 from referrals_mcp.upstream.client import open_upstream
 from referrals_mcp.upstream.client import Upstream
+from referrals_mcp.upstream.content import content_file
 from referrals_mcp.upstream.generated.operations import SPACE_CONTROLLER_CREATE_CHAT
 from referrals_mcp.upstream.generated.operations import SPACE_CONTROLLER_CREATE_MESSAGE
 from referrals_mcp.upstream.generated.operations import SPACE_CONTROLLER_DELETE_CHAT
@@ -42,5 +43,6 @@ __all__ = [
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",
+    "content_file",
     "open_upstream",
 ]

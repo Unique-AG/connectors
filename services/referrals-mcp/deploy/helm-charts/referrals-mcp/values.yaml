@@ -58,27 +58,39 @@ mcpConfig:
       # UPSTREAM_RETRY_MAX_WAIT_SECONDS. App default: 30.
       maxWaitSeconds: null
   reports:
-    # REPORTS_SPACE_ID, the space (its assistant id) that runs the prompt, with web search on.
-    # Required.
+    # REPORTS_SPACE_ID, the space (its assistant id) that runs the research_person prompt, with
+    # web search on. Required.
     spaceId: ""
     # REPORTS_PROMPT. Replaces the built-in prompt, to try a change without a release. It names
     # the person as {first_name}, {last_name} and {location}, each at least once, and doubles a
     # literal brace; anything else in braces fails the server's start. App default: the built-in
     # prompt.
     prompt: null
-    # REPORTS_MAX_ENTRIES. Reports kept in memory, running ones included; size the memory limit as
-    # the README says. App default: 1000.
-    maxEntries: null
-    # REPORTS_WAIT_SECONDS. How long one tool call waits for a report, at most 25: the Unique MCP
-    # Hub ends a tool call after 30 seconds. App default: 20.
-    waitSeconds: null
-    # REPORTS_POLL_INTERVAL_SECONDS. How often a running report asks unique-api whether it is done.
-    # App default: 2.
-    pollIntervalSeconds: null
     # REPORTS_MAX_RUN_SECONDS. A report running longer fails. App default: 900.
     maxRunSeconds: null
-    # REPORTS_UNREAD_WARN_SECONDS. Evicting an unread report finished less than this long ago
-    # logs a warning: the store is too small for the load. App default: 300.
+  network:
+    # NETWORK_SPACE_ID, the space (its assistant id) with the remy-referral-network-research
+    # skill and web search on, for research_network, get_network and research_lead. Required.
+    spaceId: ""
+    # NETWORK_PROMPT. Replaces the message the space is sent, to try a change without a release.
+    # It names {request}, where the request's lines go, at least once, and doubles a literal
+    # brace. App default: the line that names the skill, then {request}.
+    prompt: null
+    # NETWORK_MAX_RUN_SECONDS. A network request running longer fails. A request may ask for up
+    # to 180 minutes of research. App default: 14400.
+    maxRunSeconds: null
+  jobs:
+    # JOBS_MAX_ENTRIES. Jobs kept in memory, running ones included; size the memory limit as the
+    # README says. App default: 1000.
+    maxEntries: null
+    # JOBS_WAIT_SECONDS. How long one tool call waits for a job, at most 25: the Unique MCP Hub
+    # ends a tool call after 30 seconds. App default: 20.
+    waitSeconds: null
+    # JOBS_POLL_INTERVAL_SECONDS. How often a running job asks unique-api whether the space has
+    # answered. App default: 2.
+    pollIntervalSeconds: null
+    # JOBS_UNREAD_WARN_SECONDS. Evicting an unread job finished less than this long ago logs a
+    # warning: the store is too small for the load. App default: 300.
     unreadWarnSeconds: null
   logging:
     # LOG_LEVEL, the level of referrals-mcp's own loggers.
@@ -111,7 +123,7 @@ env:
 # UPSTREAM_API_KEY: in extraEnvSecrets or as secretKeyRef entries here. See the README.
 envVars: []
 
-# Reports live in this pod's memory: one replica, and a rollout never runs two pods at once.
+# Jobs live in this pod's memory: one replica, and a rollout never runs two pods at once.
 replicaCount: 1
 strategy:
   type: Recreate
@@ -125,7 +137,7 @@ image:
 ports:
   application: 8000
 
-# Sized for mcpConfig.reports.maxEntries, as the README says.
+# Sized for mcpConfig.jobs.maxEntries, as the README says.
 resources:
   limits:
     memory: 512Mi

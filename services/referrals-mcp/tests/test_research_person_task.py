@@ -2,7 +2,7 @@ import asyncio
 
 from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
 
-from referrals_mcp.contexts import ReportStatus
+from referrals_mcp.contexts import JobStatus
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
 from tests.test_research_person import error_text
@@ -19,7 +19,7 @@ async def test_a_task_client_gets_the_finished_report_from_one_call(
     still_working = (await task.status()).status
     space.hold = False
 
-    report = ReportStatus.model_validate((await task.result()).structured_content)
+    report = JobStatus.model_validate((await task.result()).structured_content)
 
     assert still_working == "working"
     assert report.status == "done"
@@ -30,7 +30,7 @@ async def test_a_task_client_gets_the_finished_report_from_one_call(
 async def test_the_transparent_client_call_returns_the_finished_report(
     task_client: McpClient,
 ) -> None:
-    report = ReportStatus.model_validate(
+    report = JobStatus.model_validate(
         (await task_client.call_tool(TOOL, PERSON)).structured_content
     )
 
@@ -40,7 +40,7 @@ async def test_the_transparent_client_call_returns_the_finished_report(
 async def test_a_polling_client_is_not_given_a_task(client: McpClient, space: FakeSpace) -> None:
     space.hold = True
 
-    report = ReportStatus.model_validate((await client.call_tool(TOOL, PERSON)).structured_content)
+    report = JobStatus.model_validate((await client.call_tool(TOOL, PERSON)).structured_content)
 
     assert report.status == "running"
 

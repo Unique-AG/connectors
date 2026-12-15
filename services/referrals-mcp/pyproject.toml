@@ -2,7 +2,7 @@
 [project]
 name = "referrals-mcp"
 version = "0.0.0"
-description = "Researches a person in public sources: runs a fixed due-diligence prompt in a preconfigured Unique space and returns the report."
+description = "Researches people in public sources through preconfigured Unique spaces: a due-diligence report on a person, and the referral network around them."
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [

@@ -13,3 +13,5 @@ mcpConfig:
     userId: user-ci
   reports:
     spaceId: space-ci
+  network:
+    spaceId: network-space-ci
