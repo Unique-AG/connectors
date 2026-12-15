@@ -50,10 +50,8 @@ other value when not null, so 0 and false still render.
   (list $retry.maxWaitSeconds "UPSTREAM_RETRY_MAX_WAIT_SECONDS")
   (list $reports.maxRunSeconds "REPORTS_MAX_RUN_SECONDS")
   (list $network.maxRunSeconds "NETWORK_MAX_RUN_SECONDS")
-  (list $jobs.maxEntries "JOBS_MAX_ENTRIES")
   (list $jobs.waitSeconds "JOBS_WAIT_SECONDS")
   (list $jobs.pollIntervalSeconds "JOBS_POLL_INTERVAL_SECONDS")
-  (list $jobs.unreadWarnSeconds "JOBS_UNREAD_WARN_SECONDS")
 }}
 {{- range $pair := $values }}
 {{- if not (kindIs "invalid" (first $pair)) }}

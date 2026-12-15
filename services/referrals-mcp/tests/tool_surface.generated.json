@@ -1,17 +1,19 @@
 [
   {
     "annotations": {
-      "idempotentHint": true,
-      "openWorldHint": false,
-      "readOnlyHint": true
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
     },
-    "description": "Wait for a job research_person, research_network, get_network or research_lead started,\nand get its result once it is done.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going.",
+    "description": "Wait for a job research_person, research_network, get_network or research_lead started,\nand get its result once it is done.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its job_id would make the request again.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "job_id": {
-          "description": "The job_id a research tool returned.",
-          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The job_id a research tool or an earlier get_job returned.",
+          "maxLength": 16384,
+          "pattern": "^[A-Za-z0-9_-]+={0,2}$",
           "type": "string"
         }
       },
@@ -25,7 +27,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running.",
+          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
           "type": "string"
         },
         "kind": {
@@ -48,6 +50,19 @@
                   "items": {
                     "description": "One person the name could mean.",
                     "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
                       "country": {
                         "default": "",
                         "description": "The country they are based in.",
@@ -67,7 +82,7 @@
                         "type": "string"
                       },
                       "id": {
-                        "description": "What to pass as client_id to choose them: `nc-\u2026`.",
+                        "description": "Their `nc-\u2026` id, to pass as client_id to choose them.",
                         "type": "string"
                       },
                       "name": {
@@ -375,22 +390,32 @@
                       },
                       "sources": {
                         "default": [],
-                        "description": "The public pages their row rests on.",
+                        "description": "What their row rests on.",
                         "items": {
-                          "description": "A public page the lead's row rests on.",
+                          "description": "What a fact of the lead's row rests on, as the research recorded it.",
                           "properties": {
                             "date": {
                               "default": "",
-                              "description": "The day the page is of, when it has one.",
+                              "description": "The day the source is of, when it has one.",
+                              "type": "string"
+                            },
+                            "doc": {
+                              "default": "",
+                              "description": "A file in the research's knowledge base, for a source kept there.",
                               "type": "string"
                             },
                             "title": {
-                              "description": "The page's title.",
+                              "description": "What the source is or says.",
+                              "type": "string"
+                            },
+                            "type": {
+                              "default": "",
+                              "description": "The kind of source, as the research named it.",
                               "type": "string"
                             },
                             "url": {
                               "default": "",
-                              "description": "Where the page can be opened.",
+                              "description": "The public page an outside source is.",
                               "type": "string"
                             },
                             "used": {
@@ -453,6 +478,10 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "leads_missing": {
+                  "description": "True when the research finished but its leads could not be read. get_network with the client's id reads them again.",
+                  "type": "boolean"
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -535,6 +564,7 @@
                 "counts",
                 "generated_at",
                 "leads",
+                "leads_missing",
                 "research"
               ],
               "type": "object"
@@ -598,6 +628,10 @@
           ],
           "description": "For research_person, once status is done; otherwise null."
         },
+        "restarted": {
+          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, any other request runs again.",
+          "type": "boolean"
+        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -615,6 +649,7 @@
         "status",
         "job_id",
         "kind",
+        "restarted",
         "running_seconds",
         "report",
         "network",
@@ -631,69 +666,79 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Get the network research already on file for a person: the ranked referral leads around\nthem. Quicker than research_network when the research has run before; when it has not, it\nruns the research with the defaults.\n\nName the person by client_id, as an earlier result gave it, or by first_name, last_name and\nlocation. While status is `running`, call get_job with the job_id until status is `done`.",
+    "description": "Get the network research already on file for a person: the ranked referral leads around\nthem. Quicker than research_network when the research has run before; when it has not, it\nruns the research with the defaults.\n\nName the person by the client id an earlier result gave (`{\"type\": \"id\", ...}`), or by name\nand place (`{\"type\": \"name\", ...}`). While status is `running`, call get_job with the job_id\nuntil status is `done`.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "client_id": {
-          "anyOf": [
+        "person": {
+          "description": "Who the request is about: `{\"type\": \"name\", \"first_name\": \u2026, \"last_name\": \u2026, \"location\": \u2026}`, or `{\"type\": \"id\", \"client_id\": \u2026}` once an earlier result gave an id.",
+          "oneOf": [
             {
-              "description": "An id an earlier network result gave: a client's `cw-\u2026`, or the `nc-\u2026` of the candidate the user chose.",
-              "pattern": "^(cw|nc)-[a-z0-9]{6}$",
-              "type": "string"
+              "additionalProperties": false,
+              "description": "The person by name and place, for a first request.",
+              "properties": {
+                "first_name": {
+                  "description": "The person's first name, with any middle names, e.g. `Jane`.",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "last_name": {
+                  "description": "The person's last name, e.g. `Smith`.",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "location": {
+                  "description": "Where the person lives or works, as the user gave it: a city, a region or a country, e.g. `Zurich, Switzerland`.",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "name",
+                  "description": "`name`: the person by name and place.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "first_name",
+                "last_name",
+                "location"
+              ],
+              "type": "object"
             },
             {
-              "type": "null"
+              "additionalProperties": false,
+              "description": "The person by an id an earlier network result gave.",
+              "properties": {
+                "client_id": {
+                  "description": "A client's `cw-\u2026` id, or the `nc-\u2026` id of the candidate the user chose.",
+                  "pattern": "^(cw|nc)-[a-z0-9]{6}$",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "id",
+                  "description": "`id`: the person by an earlier result's id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "client_id"
+              ],
+              "type": "object"
             }
-          ],
-          "default": null
-        },
-        "first_name": {
-          "anyOf": [
-            {
-              "description": "The person's first name, with any middle names, e.g. `Jane`.",
-              "maxLength": 100,
-              "minLength": 1,
-              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "last_name": {
-          "anyOf": [
-            {
-              "description": "The person's last name, e.g. `Smith`.",
-              "maxLength": 100,
-              "minLength": 1,
-              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "location": {
-          "anyOf": [
-            {
-              "description": "Where the person lives or works, as the user gave it: a city, a region or a country, e.g. `Zurich, Switzerland`.",
-              "maxLength": 100,
-              "minLength": 1,
-              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
+          ]
         }
       },
+      "required": [
+        "person"
+      ],
       "type": "object"
     },
     "name": "get_network",
@@ -701,7 +746,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running.",
+          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
           "type": "string"
         },
         "kind": {
@@ -724,6 +769,19 @@
                   "items": {
                     "description": "One person the name could mean.",
                     "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
                       "country": {
                         "default": "",
                         "description": "The country they are based in.",
@@ -743,7 +801,7 @@
                         "type": "string"
                       },
                       "id": {
-                        "description": "What to pass as client_id to choose them: `nc-\u2026`.",
+                        "description": "Their `nc-\u2026` id, to pass as client_id to choose them.",
                         "type": "string"
                       },
                       "name": {
@@ -1051,22 +1109,32 @@
                       },
                       "sources": {
                         "default": [],
-                        "description": "The public pages their row rests on.",
+                        "description": "What their row rests on.",
                         "items": {
-                          "description": "A public page the lead's row rests on.",
+                          "description": "What a fact of the lead's row rests on, as the research recorded it.",
                           "properties": {
                             "date": {
                               "default": "",
-                              "description": "The day the page is of, when it has one.",
+                              "description": "The day the source is of, when it has one.",
+                              "type": "string"
+                            },
+                            "doc": {
+                              "default": "",
+                              "description": "A file in the research's knowledge base, for a source kept there.",
                               "type": "string"
                             },
                             "title": {
-                              "description": "The page's title.",
+                              "description": "What the source is or says.",
+                              "type": "string"
+                            },
+                            "type": {
+                              "default": "",
+                              "description": "The kind of source, as the research named it.",
                               "type": "string"
                             },
                             "url": {
                               "default": "",
-                              "description": "Where the page can be opened.",
+                              "description": "The public page an outside source is.",
                               "type": "string"
                             },
                             "used": {
@@ -1129,6 +1197,10 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "leads_missing": {
+                  "description": "True when the research finished but its leads could not be read. get_network with the client's id reads them again.",
+                  "type": "boolean"
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -1211,6 +1283,7 @@
                 "counts",
                 "generated_at",
                 "leads",
+                "leads_missing",
                 "research"
               ],
               "type": "object"
@@ -1274,6 +1347,10 @@
           ],
           "description": "For research_person, once status is done; otherwise null."
         },
+        "restarted": {
+          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, any other request runs again.",
+          "type": "boolean"
+        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -1291,6 +1368,7 @@
         "status",
         "job_id",
         "kind",
+        "restarted",
         "running_seconds",
         "report",
         "network",
@@ -1350,7 +1428,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running.",
+          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
           "type": "string"
         },
         "kind": {
@@ -1373,6 +1451,19 @@
                   "items": {
                     "description": "One person the name could mean.",
                     "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
                       "country": {
                         "default": "",
                         "description": "The country they are based in.",
@@ -1392,7 +1483,7 @@
                         "type": "string"
                       },
                       "id": {
-                        "description": "What to pass as client_id to choose them: `nc-\u2026`.",
+                        "description": "Their `nc-\u2026` id, to pass as client_id to choose them.",
                         "type": "string"
                       },
                       "name": {
@@ -1700,22 +1791,32 @@
                       },
                       "sources": {
                         "default": [],
-                        "description": "The public pages their row rests on.",
+                        "description": "What their row rests on.",
                         "items": {
-                          "description": "A public page the lead's row rests on.",
+                          "description": "What a fact of the lead's row rests on, as the research recorded it.",
                           "properties": {
                             "date": {
                               "default": "",
-                              "description": "The day the page is of, when it has one.",
+                              "description": "The day the source is of, when it has one.",
+                              "type": "string"
+                            },
+                            "doc": {
+                              "default": "",
+                              "description": "A file in the research's knowledge base, for a source kept there.",
                               "type": "string"
                             },
                             "title": {
-                              "description": "The page's title.",
+                              "description": "What the source is or says.",
+                              "type": "string"
+                            },
+                            "type": {
+                              "default": "",
+                              "description": "The kind of source, as the research named it.",
                               "type": "string"
                             },
                             "url": {
                               "default": "",
-                              "description": "Where the page can be opened.",
+                              "description": "The public page an outside source is.",
                               "type": "string"
                             },
                             "used": {
@@ -1778,6 +1879,10 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "leads_missing": {
+                  "description": "True when the research finished but its leads could not be read. get_network with the client's id reads them again.",
+                  "type": "boolean"
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -1860,6 +1965,7 @@
                 "counts",
                 "generated_at",
                 "leads",
+                "leads_missing",
                 "research"
               ],
               "type": "object"
@@ -1923,6 +2029,10 @@
           ],
           "description": "For research_person, once status is done; otherwise null."
         },
+        "restarted": {
+          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, any other request runs again.",
+          "type": "boolean"
+        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -1940,6 +2050,7 @@
         "status",
         "job_id",
         "kind",
+        "restarted",
         "running_seconds",
         "report",
         "network",
@@ -1956,23 +2067,10 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Find out who a person is, then research the people around them as referral leads, ranked\nby wealth, warmth and propensity, each checked for domicile, PEP, adverse news, family\noffice and banking.\n\nUse it when the user asks who a person knows, for their network, or for referral leads\naround them. Name the person by first_name, last_name and location, or by client_id once\nan earlier result gave one. When the name fits several people the result's status is\n`needs_choice`: ask the user which candidate they mean and call again with client_id set to\nthat candidate's id.\n\nThe research runs for up to `minutes`, two hours by default. When the client supports MCP\ntasks it runs this tool as a background task and returns the result. Otherwise, while\nstatus is `running`, call get_job with the job_id straight away, and keep calling until\nstatus is `done`, without asking the user whether to go on.",
+    "description": "Find out who a person is, then research the people around them as referral leads, ranked\nby wealth, warmth and propensity, each checked for domicile, PEP, adverse news, family\noffice and banking.\n\nUse it when the user asks who a person knows, for their network, or for referral leads\naround them. Name the person by name and place (`{\"type\": \"name\", ...}`), or by the client\nid an earlier result gave (`{\"type\": \"id\", ...}`). When the name fits several people the\nresult's status is `needs_choice`: ask the user which candidate they mean and call again\nwith that candidate's id.\n\nThe research runs for up to `minutes`, two hours by default. When the client supports MCP\ntasks it runs this tool as a background task and returns the result. Otherwise, while\nstatus is `running`, call get_job with the job_id straight away, and keep calling until\nstatus is `done`, without asking the user whether to go on.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
-        "client_id": {
-          "anyOf": [
-            {
-              "description": "An id an earlier network result gave: a client's `cw-\u2026`, or the `nc-\u2026` of the candidate the user chose.",
-              "pattern": "^(cw|nc)-[a-z0-9]{6}$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "coverage": {
           "default": [],
           "description": "The countries a lead must live in, e.g. `[\"Switzerland\"]`. Leave it empty to keep every country.",
@@ -1984,36 +2082,6 @@
           },
           "maxItems": 20,
           "type": "array"
-        },
-        "first_name": {
-          "anyOf": [
-            {
-              "description": "The person's first name, with any middle names, e.g. `Jane`.",
-              "maxLength": 100,
-              "minLength": 1,
-              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "last_name": {
-          "anyOf": [
-            {
-              "description": "The person's last name, e.g. `Smith`.",
-              "maxLength": 100,
-              "minLength": 1,
-              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
         },
         "leads": {
           "anyOf": [
@@ -2029,21 +2097,6 @@
           "default": null,
           "description": "How many leads to research. 30 when left out."
         },
-        "location": {
-          "anyOf": [
-            {
-              "description": "Where the person lives or works, as the user gave it: a city, a region or a country, e.g. `Zurich, Switzerland`.",
-              "maxLength": 100,
-              "minLength": 1,
-              "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "minutes": {
           "anyOf": [
             {
@@ -2057,8 +2110,76 @@
           ],
           "default": null,
           "description": "How long the research may run. 120 when left out."
+        },
+        "person": {
+          "description": "Who the request is about: `{\"type\": \"name\", \"first_name\": \u2026, \"last_name\": \u2026, \"location\": \u2026}`, or `{\"type\": \"id\", \"client_id\": \u2026}` once an earlier result gave an id.",
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "description": "The person by name and place, for a first request.",
+              "properties": {
+                "first_name": {
+                  "description": "The person's first name, with any middle names, e.g. `Jane`.",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "last_name": {
+                  "description": "The person's last name, e.g. `Smith`.",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "location": {
+                  "description": "Where the person lives or works, as the user gave it: a city, a region or a country, e.g. `Zurich, Switzerland`.",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "name",
+                  "description": "`name`: the person by name and place.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "first_name",
+                "last_name",
+                "location"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The person by an id an earlier network result gave.",
+              "properties": {
+                "client_id": {
+                  "description": "A client's `cw-\u2026` id, or the `nc-\u2026` id of the candidate the user chose.",
+                  "pattern": "^(cw|nc)-[a-z0-9]{6}$",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "id",
+                  "description": "`id`: the person by an earlier result's id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "client_id"
+              ],
+              "type": "object"
+            }
+          ]
         }
       },
+      "required": [
+        "person"
+      ],
       "type": "object"
     },
     "name": "research_network",
@@ -2066,7 +2187,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running.",
+          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
           "type": "string"
         },
         "kind": {
@@ -2089,6 +2210,19 @@
                   "items": {
                     "description": "One person the name could mean.",
                     "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
                       "country": {
                         "default": "",
                         "description": "The country they are based in.",
@@ -2108,7 +2242,7 @@
                         "type": "string"
                       },
                       "id": {
-                        "description": "What to pass as client_id to choose them: `nc-\u2026`.",
+                        "description": "Their `nc-\u2026` id, to pass as client_id to choose them.",
                         "type": "string"
                       },
                       "name": {
@@ -2416,22 +2550,32 @@
                       },
                       "sources": {
                         "default": [],
-                        "description": "The public pages their row rests on.",
+                        "description": "What their row rests on.",
                         "items": {
-                          "description": "A public page the lead's row rests on.",
+                          "description": "What a fact of the lead's row rests on, as the research recorded it.",
                           "properties": {
                             "date": {
                               "default": "",
-                              "description": "The day the page is of, when it has one.",
+                              "description": "The day the source is of, when it has one.",
+                              "type": "string"
+                            },
+                            "doc": {
+                              "default": "",
+                              "description": "A file in the research's knowledge base, for a source kept there.",
                               "type": "string"
                             },
                             "title": {
-                              "description": "The page's title.",
+                              "description": "What the source is or says.",
+                              "type": "string"
+                            },
+                            "type": {
+                              "default": "",
+                              "description": "The kind of source, as the research named it.",
                               "type": "string"
                             },
                             "url": {
                               "default": "",
-                              "description": "Where the page can be opened.",
+                              "description": "The public page an outside source is.",
                               "type": "string"
                             },
                             "used": {
@@ -2494,6 +2638,10 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "leads_missing": {
+                  "description": "True when the research finished but its leads could not be read. get_network with the client's id reads them again.",
+                  "type": "boolean"
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -2576,6 +2724,7 @@
                 "counts",
                 "generated_at",
                 "leads",
+                "leads_missing",
                 "research"
               ],
               "type": "object"
@@ -2639,6 +2788,10 @@
           ],
           "description": "For research_person, once status is done; otherwise null."
         },
+        "restarted": {
+          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, any other request runs again.",
+          "type": "boolean"
+        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -2656,6 +2809,7 @@
         "status",
         "job_id",
         "kind",
+        "restarted",
         "running_seconds",
         "report",
         "network",
@@ -2709,7 +2863,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running.",
+          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
           "type": "string"
         },
         "kind": {
@@ -2732,6 +2886,19 @@
                   "items": {
                     "description": "One person the name could mean.",
                     "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
                       "country": {
                         "default": "",
                         "description": "The country they are based in.",
@@ -2751,7 +2918,7 @@
                         "type": "string"
                       },
                       "id": {
-                        "description": "What to pass as client_id to choose them: `nc-\u2026`.",
+                        "description": "Their `nc-\u2026` id, to pass as client_id to choose them.",
                         "type": "string"
                       },
                       "name": {
@@ -3059,22 +3226,32 @@
                       },
                       "sources": {
                         "default": [],
-                        "description": "The public pages their row rests on.",
+                        "description": "What their row rests on.",
                         "items": {
-                          "description": "A public page the lead's row rests on.",
+                          "description": "What a fact of the lead's row rests on, as the research recorded it.",
                           "properties": {
                             "date": {
                               "default": "",
-                              "description": "The day the page is of, when it has one.",
+                              "description": "The day the source is of, when it has one.",
+                              "type": "string"
+                            },
+                            "doc": {
+                              "default": "",
+                              "description": "A file in the research's knowledge base, for a source kept there.",
                               "type": "string"
                             },
                             "title": {
-                              "description": "The page's title.",
+                              "description": "What the source is or says.",
+                              "type": "string"
+                            },
+                            "type": {
+                              "default": "",
+                              "description": "The kind of source, as the research named it.",
                               "type": "string"
                             },
                             "url": {
                               "default": "",
-                              "description": "Where the page can be opened.",
+                              "description": "The public page an outside source is.",
                               "type": "string"
                             },
                             "used": {
@@ -3137,6 +3314,10 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "leads_missing": {
+                  "description": "True when the research finished but its leads could not be read. get_network with the client's id reads them again.",
+                  "type": "boolean"
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -3219,6 +3400,7 @@
                 "counts",
                 "generated_at",
                 "leads",
+                "leads_missing",
                 "research"
               ],
               "type": "object"
@@ -3282,6 +3464,10 @@
           ],
           "description": "For research_person, once status is done; otherwise null."
         },
+        "restarted": {
+          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, any other request runs again.",
+          "type": "boolean"
+        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -3299,6 +3485,7 @@
         "status",
         "job_id",
         "kind",
+        "restarted",
         "running_seconds",
         "report",
         "network",

@@ -5,9 +5,8 @@ it leniently, ignoring keys they do not show, so a field the skill adds later br
 """
 
 import re
-from typing import Annotated, cast, ClassVar, Literal
+from typing import cast, ClassVar, Literal
 
-from pydantic import AfterValidator
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
@@ -28,16 +27,21 @@ def read_answer(text: str) -> SpaceNetworkAnswer | None:
         return None
 
 
+def follow_up(text: str) -> str | None:
+    """What to send when the answer has no block the models can read, else None. A long run
+    sometimes ends on a step rather than on its answer.
+    """
+    if read_answer(text) is not None:
+        return None
+    return (
+        "Continue the request where you stopped, and end with the answer the skill describes, "
+        "its JSON block last."
+    )
+
+
 def prose(text: str) -> str:
     """The answer's text for a reader: everything but its JSON blocks."""
     return _BLOCK.sub("", text).strip()
-
-
-def _with_links(sources: list[LeadSource]) -> list[LeadSource]:
-    """Only a source a reader can open: a public https page. A file in the research user's
-    knowledge base opens nothing for the caller.
-    """
-    return [source for source in sources if source.url.startswith("https://")]
 
 
 class _Read(BaseModel):
@@ -47,13 +51,21 @@ class _Read(BaseModel):
 class Candidate(_Read):
     """One person the name could mean."""
 
-    id: str = Field(description="What to pass as client_id to choose them: `nc-…`.")
+    id: str = Field(description="Their `nc-…` id, to pass as client_id to choose them.")
     name: str = Field(description="Their full name.")
     headline: str = Field(default="", description="Role and organisation, one line.")
     summary: str = Field(default="", description="Who this is, career first.")
     town: str = Field(default="", description="Where they are based.")
     country: str = Field(default="", description="The country they are based in.")
+    career: list[str] = Field(
+        default=[], description="Facts about them, one sentence each, to tell them apart."
+    )
     evidence: list[str] = Field(default=[], description="Pages that show this person.")
+    client_id: str = Field(
+        default="",
+        description="Their `cw-…` id when the network around them was researched before; "
+        "empty otherwise.",
+    )
 
 
 class NetworkClient(_Read):
@@ -115,12 +127,16 @@ class LeadCheck(_Read):
 
 
 class LeadSource(_Read):
-    """A public page the lead's row rests on."""
+    """What a fact of the lead's row rests on, as the research recorded it."""
 
-    title: str = Field(description="The page's title.")
-    url: str = Field(default="", description="Where the page can be opened.")
+    title: str = Field(description="What the source is or says.")
+    type: str = Field(default="", description="The kind of source, as the research named it.")
     used: str = Field(default="", description="Which part of the row it was used for.")
-    date: str = Field(default="", description="The day the page is of, when it has one.")
+    date: str = Field(default="", description="The day the source is of, when it has one.")
+    doc: str = Field(
+        default="", description="A file in the research's knowledge base, for a source kept there."
+    )
+    url: str = Field(default="", description="The public page an outside source is.")
 
 
 class Lead(_Read):
@@ -158,9 +174,7 @@ class Lead(_Read):
     )
     disqualified: list[str] = Field(default=[], description="One reason per failed check.")
     researched: bool = Field(default=False, description="A research run has looked at them.")
-    sources: Annotated[list[LeadSource], AfterValidator(_with_links)] = Field(
-        default=[], description="The public pages their row rests on."
-    )
+    sources: list[LeadSource] = Field(default=[], description="What their row rests on.")
 
 
 class Verdict(_Read):
@@ -222,5 +236,9 @@ class NetworkResult(BaseModel):
     leads: list[Lead] = Field(
         description="The ranked leads by rank, then everybody else. For research_lead, the "
         "one lead asked about."
+    )
+    leads_missing: bool = Field(
+        description="True when the research finished but its leads could not be read. "
+        "get_network with the client's id reads them again."
     )
     research: list[LeadResearch] = Field(description="For research_lead: the runs on the lead.")

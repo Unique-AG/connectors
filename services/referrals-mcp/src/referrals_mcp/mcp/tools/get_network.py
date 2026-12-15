@@ -8,10 +8,7 @@ from mcp_types import ToolAnnotations
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.person import client_of
-from referrals_mcp.mcp.inputs.person import ClientId
-from referrals_mcp.mcp.inputs.person import FirstName
-from referrals_mcp.mcp.inputs.person import LastName
-from referrals_mcp.mcp.inputs.person import Location
+from referrals_mcp.mcp.inputs.person import Person
 from referrals_mcp.mcp.jobs import start_job
 
 
@@ -25,10 +22,7 @@ from referrals_mcp.mcp.jobs import start_job
 )
 async def get_network(
     *,
-    client_id: ClientId | None = None,
-    first_name: FirstName | None = None,
-    last_name: LastName | None = None,
-    location: Location | None = None,
+    person: Person,
     jobs: contexts.Jobs = Depends(get_jobs),
     ctx: Context = CurrentContext(),
 ) -> contexts.JobStatus:
@@ -36,12 +30,9 @@ async def get_network(
     them. Quicker than research_network when the research has run before; when it has not, it
     runs the research with the defaults.
 
-    Name the person by client_id, as an earlier result gave it, or by first_name, last_name and
-    location. While status is `running`, call get_job with the job_id until status is `done`.
+    Name the person by the client id an earlier result gave (`{"type": "id", ...}`), or by name
+    and place (`{"type": "name", ...}`). While status is `running`, call get_job with the job_id
+    until status is `done`.
     """
-    request = contexts.GetNetwork(
-        client=client_of(
-            client_id=client_id, first_name=first_name, last_name=last_name, location=location
-        )
-    )
+    request = contexts.GetNetwork(client=client_of(person))
     return await start_job(jobs, request, ctx)

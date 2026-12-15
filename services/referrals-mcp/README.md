@@ -17,8 +17,8 @@ returns the space's answer as structured output:
 A report takes several minutes and a network up to a few hours, longer than an MCP client waits
 for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every request is a job:
 
-1. The tool starts the job in the background and waits up to `JOBS_WAIT_SECONDS`. If it is not
-   done by then, the call returns `status: running` and a `job_id`.
+1. The tool asks the space in a new chat and waits up to `JOBS_WAIT_SECONDS`. If the space has
+   not answered by then, the call returns `status: running` and a `job_id`.
 2. The client calls `get_job` with the `job_id`, and each call waits again, until it returns
    `status: done` with the result: `report` for `research_person`, `network` for the other three.
 
@@ -26,13 +26,14 @@ A client that supports MCP tasks (the `io.modelcontextprotocol/tasks` extension,
 or later) needs none of that. The four tools are declared `task=optional`, so such a client gets
 a task handle straight away, polls `tasks/get` itself and receives the finished result, and can
 cancel the task, which cancels the job and deletes its chat. Any other client keeps the rounds
-above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod like
-the jobs: a restart loses both.
+above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod and a
+restart loses them, while a `job_id` outlives it. A finished task's result is kept for the
+longest `*_MAX_RUN_SECONDS` plus an hour, rather than the engine's 15 minutes.
 
 Each job runs in a new chat of its space, visible to the run user (`visible: true`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
-deleted when the job ends, when it fails, and when the server stops; a failed delete is tried
-once more. The answer is in once the space has written a complete answer: an answer split into
+deleted when the job ends, when it fails, and when its task is cancelled; a failed delete is
+tried once more. The answer is in once the space has written a complete answer: an answer split into
 segments is done when its last answer segment is complete and no segment after it is still open,
 so an interim answer between searches is never returned. A turn that pauses at an approval or a
 search step with no answer segment keeps the job running until an answer arrives or its space's
@@ -53,38 +54,48 @@ space's reason.
 A finished network's block only counts the people: its leads and its narrative are in the result
 file the block names, `network-result.json` in the run user's knowledge base. The MCP reads it
 through `GET /content/{id}/file`. When it cannot, it logs a warning and returns the block with the
-answer's own text as the narrative and no leads. A lead keeps only the sources with a public
-https link.
+answer's own text as the narrative, no leads and `leads_missing: true`, and tells the client to
+read the leads with `get_network`. A lead's sources are returned as the space gave them.
 
 A name that fits several people returns `status: needs_choice` with the candidates; the client
-asks the user which one is meant and repeats the request with that candidate's `nc-…` id as
-`client_id`. Later requests about the same person use the `cw-…` id the result gives.
+asks the user which one is meant and repeats the request with that candidate's `nc-…` id,
+`{"type": "id", "client_id": "nc-…"}`. Later requests about the same person use the `cw-…` id
+the result gives. `research_network` and `get_network` name the person in one `person` field,
+either `{"type": "name", "first_name": …, "last_name": …, "location": …}` or that id.
 
-### The job store
+### Job ids
 
-Jobs are kept only in memory, at most `JOBS_MAX_ENTRIES` of them (1000 by default), running ones
-included. A large report (60 KB of text, 60 sources) takes about 110 KB, as does a network of 30
-leads, so a full store takes about 110 MB. The server itself needs about 150 MiB, which the
-chart's 512Mi memory limit holds with the store. Raise `resources.limits.memory` with
-`JOBS_MAX_ENTRIES`. When a new job needs room, the store evicts:
+The server keeps nothing about a job. A `job_id` is the job's state, sealed with Fernet: the
+request, the chat it runs in, when it started and whether it was restarted. A caller can neither read the person's name in
+it nor make one up for another chat. Each `get_job` opens the id and reads the chat, so any pod,
+or the same pod after a restart, carries on with the job.
 
-1. a job the client has already read, oldest first;
-2. otherwise the oldest finished job nobody has read yet. If it is younger than
-   `JOBS_UNREAD_WARN_SECONDS`, a warning is logged, since the store is too small for the load;
-3. never a running job. A store full of running jobs refuses a new one with a "try again" error.
+- The key is derived from `MCP_AUTH_TOKEN_SIGNING_KEY` under a label of its own, so no new secret
+  is needed. A new signing key ends every job id, as it ends every token: the client makes the
+  request again. With `MCP_AUTH_MODE=none` each process draws a key of its own.
+- An id is refused a day after it was last returned, as is one this server did not seal.
+- The chat is deleted once the job has its result or fails. `get_job` with the id of a job whose
+  chat is gone, because the job already ended or the chat was cleared, makes the request again
+  and says so with `restarted: true` from then on. A network request is read back with
+  `get_network` rather than researched again; when nothing is on file, that runs the research
+  with the defaults, without the first request's `coverage`, `leads` and `minutes`. A report and
+  a lead's research run again. Calls of one process that poll a job at the same time share
+  what becomes of it: its result, its failure or its new chat.
+- A job fails when it runs longer than its space's `*_MAX_RUN_SECONDS` without an answer, when
+  Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
+  the client cannot read. A request that fails while unique-api restarts or is busy (a
+  timeout, 429 or 5xx) or the connection fails leaves the run alone; the job is read again
+  next time.
+- A call cancelled while it waits deletes the chat it opened, whose id nobody has yet. A client
+  that stops polling leaves its chat behind until the company's data-retention job removes it.
 
-`get_job` with an id the store no longer knows, because it was evicted or the server restarted,
-fails and asks the client to make the request again. A job fails when it runs longer than its
-space's `*_MAX_RUN_SECONDS`, and when its chat could not be read three times in a row.
-Because the store is in memory, the chart runs one replica: its schema caps `replicaCount` at 1,
-`autoscaling` and `keda` must stay off, and `strategy` is `Recreate`, so a rollout stops the old
-pod before the new one takes calls rather than running jobs on both.
+The chart still runs one replica, since MCP tasks live in the pod: its schema caps
+`replicaCount` at 1, `autoscaling` and `keda` must stay off, and `strategy` is `Recreate`.
 
-Each job runs in a trace of its own, a `job` span carrying its id and kind, linked to the tool
-call that started it: the call ends in seconds, the job runs for minutes or hours. The job's log
-lines carry that trace's id as `correlation_id`.
+Each call that starts a job marks its span with `job.kind` and `job.chat_id`, and the job's log
+lines carry `chat_id`.
 
-Logs and spans never carry the person's name, the location, the prompt or the answer: only job
+Logs and spans never carry the person's name, the location, the prompt or the answer: only chat
 ids, kinds, ages and the names of the arguments. An error from Unique is logged without its
 message, which quotes the start of its body, and the body may echo the request. Neither is a
 failed space answer's message, which may quote the space.
@@ -152,8 +163,9 @@ without dynamic client registration does it:
 - `/token` takes the id and secret either way OAuth allows: by Basic auth, as the Unique MCP Hub
   sends them, with or without the id in the form, or in the form, as Claude does. A request
   that sends the secret both ways is refused.
-- `MCP_AUTH_TOKEN_SIGNING_KEY`: signs the tokens. Only this server uses it; the caller never
-  sees it. A new value ends every token, so it stays the same between rotations.
+- `MCP_AUTH_TOKEN_SIGNING_KEY`: signs the tokens, and a key derived from it seals the job ids.
+  Only this server uses it; the caller never sees it. A new value ends every token and every job
+  id, so it stays the same between rotations.
 
 The Terraform module `deploy/terraform/azure/referrals-mcp-secrets` generates the client
 secret and the signing key into Key Vault. Turn either off with `create_client_secret` or

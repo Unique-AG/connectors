@@ -2,6 +2,7 @@
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from mcp_observability import mount_ops_routes
 from mcp_observability import observability_mcp_middleware
 from mcp_observability import validate_trace_declarations
 
+from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
@@ -43,18 +45,21 @@ def create_server(
     reports: ReportSettings,
     network: NetworkSettings,
     auth: AuthProvider | None,
+    handle_key: bytes,
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> FastMCP:
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
         async with open_upstream(upstream, transport) as upstream_resource:
-            store = Jobs(
-                upstream=upstream_resource, settings=jobs, reports=reports, network=network
-            )
-            try:
-                yield {"jobs": store}
-            finally:
-                await store.close()
+            yield {
+                "jobs": Jobs(
+                    upstream=upstream_resource,
+                    settings=jobs,
+                    handles=Handles(handle_key),
+                    reports=reports,
+                    network=network,
+                )
+            }
 
     mcp = FastMCP(
         name="Referrals MCP",
@@ -70,8 +75,13 @@ def create_server(
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
-    # In memory, like the job store: a restart loses the tasks, as it loses the job ids.
-    mcp.add_extension(TasksExtension(url="memory://"))
+    # In memory: a restart loses the tasks, while a job id outlives it. A task's result is kept for
+    # `execution_ttl` after it ends, and the 15-minute default is shorter than a run, so it is
+    # kept for the longest run and an hour more.
+    longest_run = max(reports.max_run_seconds, network.max_run_seconds)
+    mcp.add_extension(
+        TasksExtension(url="memory://", execution_ttl=timedelta(seconds=longest_run + 3600))
+    )
     mount_ops_routes(mcp)
     validate_trace_declarations()
     return mcp

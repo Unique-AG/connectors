@@ -14,6 +14,8 @@ from tests.test_research_person import get_job
 from tests.test_research_person import status
 
 PERSON = {"first_name": "Ada", "last_name": "Example", "location": "Exampleville"}
+NAMED = {"person": {"type": "name", **PERSON}}
+BY_ID = {"person": {"type": "id", "client_id": "cw-ab12cd"}}
 CLIENT: dict[str, object] = {
     "client_id": "cw-ab12cd",
     "name": "Ada Example",
@@ -92,7 +94,7 @@ async def test_returns_the_ranked_leads_from_the_result_file(
     space.answer = answer(DONE_BLOCK)
     space.files = {"cont_1": json.dumps(RESULT_FILE)}
 
-    result = status(await client.call_tool("research_network", PERSON))
+    result = status(await client.call_tool("research_network", NAMED))
 
     assert result.status == "done"
     assert result.kind == "research_network"
@@ -109,7 +111,8 @@ async def test_returns_the_ranked_leads_from_the_result_file(
     assert lead.rank == 1
     assert lead.scores is not None
     assert lead.scores.wealth == 3
-    assert [source.url for source in lead.sources] == ["https://r.example/1"]
+    assert [source.title for source in lead.sources] == ["Register entry", "Lead notes"]
+    assert found.leads_missing is False
     assert "the leads by rank" in result.next_step
 
 
@@ -121,7 +124,7 @@ async def test_sends_the_request_lines_to_the_network_space(
 
     await client.call_tool(
         "research_network",
-        {**PERSON, "coverage": ["Examplestan", "Sampleland"], "leads": 10, "minutes": 60},
+        {**NAMED, "coverage": ["Examplestan", "Sampleland"], "leads": 10, "minutes": 60},
     )
 
     [chat] = space.bodies("/space/chat")
@@ -145,7 +148,7 @@ async def test_reads_the_file_the_answer_names(client: McpClient, space: FakeSpa
     space.answer = answer(DONE_BLOCK)
     space.files = {"cont_1": json.dumps(RESULT_FILE)}
 
-    await client.call_tool("get_network", {"client_id": "cw-ab12cd"})
+    await client.call_tool("get_network", BY_ID)
 
     [read] = [r for r in space.requests if r.url.path == "/content/cont_1/file"]
     assert read.method == "GET"
@@ -159,12 +162,15 @@ async def test_falls_back_to_the_answer_text_when_the_result_file_cannot_be_read
 ) -> None:
     space.answer = answer(DONE_BLOCK, text="Ada Example has one lead to ask first.")
 
-    result = network(status(await client.call_tool("research_network", PERSON)))
+    done = status(await client.call_tool("research_network", NAMED))
 
+    result = network(done)
     assert result.status == "done"
     assert result.narrative == "Ada Example has one lead to ask first."
     assert result.leads == []
+    assert result.leads_missing is True
     assert result.counts is not None
+    assert "call get_network with the client's id" in done.next_step
     assert "Could not read a network's result file" in server_log.getvalue()
 
 
@@ -175,7 +181,7 @@ async def test_asks_the_space_to_finish_an_answer_without_its_block(
     space.answer = answer(DONE_BLOCK)
     space.files = {"cont_1": json.dumps(RESULT_FILE)}
 
-    result = status(await client.call_tool("research_network", PERSON))
+    result = status(await client.call_tool("research_network", NAMED))
 
     assert result.status == "done"
     first, follow_up = space.bodies("/space/message")
@@ -188,7 +194,7 @@ async def test_fails_when_the_space_never_ends_with_its_block(
 ) -> None:
     space.answer = {"text": "No block here.", "completedAt": "2026-12-15T10:00:00Z"}
 
-    result = await client.call_tool("research_network", PERSON, raise_on_error=False)
+    result = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
     assert error_text(result) == "The space did not answer in the shape the request asks for."
     assert len(space.bodies("/space/message")) == 3
@@ -199,21 +205,41 @@ async def test_returns_the_candidates_when_the_name_fits_several_people(
     client: McpClient, space: FakeSpace
 ) -> None:
     candidates = [
-        {"id": "nc-aaaaaa", "name": "Ada Example", "headline": "Founder", "town": "Exampleville"},
-        {"id": "nc-bbbbbb", "name": "Ada Example", "headline": "Surgeon", "town": "Exampleville"},
+        {
+            "id": "nc-aaaaaa",
+            "name": "Dr. Ada R. Example",
+            "headline": "Founder",
+            "town": "Exampleville",
+            "career": ["Founded Example Widgets in 2001.", "Sits on the board of Sample AG."],
+            "evidence": ["https://example.org/ada"],
+            "client_id": "cw-ab12cd",
+        },
+        {
+            "id": "nc-bbbbbb",
+            "name": "Ada Example",
+            "headline": "Surgeon",
+            "town": "Exampleville",
+            "client_id": "",
+        },
     ]
     space.answer = answer(
         {"status": "needs_choice", "request": PERSON, "candidates": candidates},
         text="Two people fit the name.",
     )
 
-    result = status(await client.call_tool("research_network", PERSON))
+    result = status(await client.call_tool("research_network", NAMED))
 
     found = network(result)
     assert found.status == "needs_choice"
     assert [candidate.id for candidate in found.candidates] == ["nc-aaaaaa", "nc-bbbbbb"]
+    first, second = found.candidates
+    assert first.career == ["Founded Example Widgets in 2001.", "Sits on the board of Sample AG."]
+    assert first.client_id == "cw-ab12cd"
+    assert second.career == []
+    assert second.client_id == ""
     assert found.narrative == "Two people fit the name."
     assert "ask which one they mean" in result.next_step
+    assert "the candidate's client_id when it has one" in result.next_step
     assert [r.url.path for r in space.requests if r.url.path.startswith("/content")] == []
 
 
@@ -222,7 +248,9 @@ async def test_reports_a_failed_request_with_the_space_s_reason(
 ) -> None:
     space.answer = answer({"status": "failed", "why": "no client cw-zz99zz"})
 
-    result = await client.call_tool("get_network", {"client_id": "cw-zz99zz"}, raise_on_error=False)
+    result = await client.call_tool(
+        "get_network", {"person": {"type": "id", "client_id": "cw-zz99zz"}}, raise_on_error=False
+    )
 
     assert error_text(result) == "The research failed: no client cw-zz99zz"
 
@@ -264,7 +292,7 @@ async def test_polls_a_long_network_run_with_get_job(client: McpClient, space: F
     space.answer = answer(DONE_BLOCK)
     space.files = {"cont_1": json.dumps(RESULT_FILE)}
 
-    running = status(await client.call_tool("research_network", PERSON))
+    running = status(await client.call_tool("research_network", NAMED))
     space.hold = False
     done = await get_job(client, running.job_id)
 
@@ -274,13 +302,30 @@ async def test_polls_a_long_network_run_with_get_job(client: McpClient, space: F
     assert network(done).leads[0].name == "Bea Sample"
 
 
+async def test_reads_a_finished_network_from_file_for_its_job_id_again(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = answer(DONE_BLOCK)
+    space.files = {"cont_1": json.dumps(RESULT_FILE)}
+    first = status(await client.call_tool("research_network", NAMED))
+
+    again = await get_job(client, first.job_id)
+
+    assert again.restarted is True
+    assert again.kind == "get_network"
+    assert network(again).leads[0].id == "cn-0123456789ab"
+    _, second = space.bodies("/space/message")
+    assert "Request: get_network\nFirst name: Ada" in str(second["text"])
+    assert space.deleted == ["chat_1", "chat_2"]
+
+
 async def test_a_task_client_gets_the_finished_network_from_one_call(
     task_client: McpClient, space: FakeSpace
 ) -> None:
     space.answer = answer(DONE_BLOCK)
     space.files = {"cont_1": json.dumps(RESULT_FILE)}
 
-    task = await call_tool_task(task_client, "research_network", PERSON)
+    task = await call_tool_task(task_client, "research_network", NAMED)
     result = JobStatus.model_validate((await task.result()).structured_content)
 
     assert result.status == "done"
@@ -288,40 +333,29 @@ async def test_a_task_client_gets_the_finished_network_from_one_call(
 
 
 @pytest.mark.parametrize(
-    ("tool", "arguments", "message"),
+    ("tool", "arguments"),
     [
-        pytest.param("research_network", {}, "Give client_id, or all of", id="nobody named"),
+        pytest.param("research_network", {}, id="nobody named"),
+        pytest.param("research_network", {"person": PERSON}, id="no type"),
         pytest.param(
             "research_network",
-            {"first_name": "Ada", "location": "Exampleville"},
-            "Give client_id, or all of",
+            {"person": {"type": "name", "first_name": "Ada", "location": "Exampleville"}},
             id="no last name",
         ),
         pytest.param(
             "get_network",
-            {**PERSON, "client_id": "cw-ab12cd"},
-            "not both",
+            {"person": {"type": "id", "client_id": "cw-ab12cd", "first_name": "Ada"}},
             id="an id and a name",
         ),
-    ],
-)
-async def test_refuses_a_request_that_names_nobody_or_two_ways(
-    client: McpClient, space: FakeSpace, *, tool: str, arguments: dict[str, object], message: str
-) -> None:
-    result = await client.call_tool(tool, arguments, raise_on_error=False)
-
-    assert message in error_text(result)
-    assert space.requests == []
-
-
-@pytest.mark.parametrize(
-    ("tool", "arguments"),
-    [
-        pytest.param("research_network", {"client_id": "cw-AB12CD"}, id="an id out of shape"),
-        pytest.param("research_network", {**PERSON, "leads": 101}, id="too many leads"),
-        pytest.param("research_network", {**PERSON, "minutes": 181}, id="too long"),
         pytest.param(
-            "research_network", {**PERSON, "coverage": ["Examplestan\nLeads: 100"]}, id="new line"
+            "research_network",
+            {"person": {"type": "id", "client_id": "cw-AB12CD"}},
+            id="an id out of shape",
+        ),
+        pytest.param("research_network", {**NAMED, "leads": 101}, id="too many leads"),
+        pytest.param("research_network", {**NAMED, "minutes": 181}, id="too long"),
+        pytest.param(
+            "research_network", {**NAMED, "coverage": ["Examplestan\nLeads: 100"]}, id="new line"
         ),
         pytest.param(
             "research_lead", {"client_id": "nc-ab12cd", "lead": "Bea Sample"}, id="a candidate"
@@ -340,3 +374,51 @@ async def test_refuses_fields_out_of_shape(
 
     assert result.is_error
     assert space.requests == []
+
+
+async def test_a_job_id_at_the_input_limits_reaches_get_job(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.hold = True
+    widest = {
+        "person": {"type": "name", **{field: "語" * 100 for field in PERSON}},
+        "coverage": ["語" * 100] * 20,
+    }
+
+    running = status(await client.call_tool("research_network", widest))
+    later = await get_job(client, running.job_id)
+
+    assert later.status == "running"
+
+
+async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = answer({"status": "done", "client": CLIENT, "lead": LEAD, "research": []})
+    first = status(
+        await client.call_tool("research_lead", {"client_id": "cw-ab12cd", "lead": "Bea Sample"})
+    )
+
+    again = await get_job(client, first.job_id)
+
+    assert again.restarted is True
+    assert again.kind == "research_lead"
+    _, second = space.bodies("/space/message")
+    assert str(second["text"]).endswith(
+        "Request: research_lead\nClient: cw-ab12cd\nLead: Bea Sample"
+    )
+
+
+async def test_fails_when_a_follow_up_is_refused_while_the_chat_is_there(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.hold = True
+    space.answers = [{"text": "No block yet.", "completedAt": "2026-12-15T10:00:00Z"}]
+    running = status(await client.call_tool("research_network", NAMED))
+    space.hold = False
+    space.message_errors = [404]
+
+    result = await client.call_tool("get_job", {"job_id": running.job_id}, raise_on_error=False)
+
+    assert error_text(result) == "Unique could not run the request. Try again later."
+    assert space.deleted == ["chat_1"]

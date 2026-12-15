@@ -1,6 +1,7 @@
-from typing import Annotated
+from typing import Annotated, ClassVar, Literal
 
-from fastmcp.exceptions import ToolError
+from pydantic import BaseModel
+from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import StringConstraints
 
@@ -29,29 +30,45 @@ type Location = Annotated[
         "a country, e.g. `Zurich, Switzerland`."
     ),
 ]
-type ClientId = Annotated[
-    str,
-    Field(
+
+
+class PersonByName(BaseModel):
+    """The person by name and place, for a first request."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+
+    type: Literal["name"] = Field(description="`name`: the person by name and place.")
+    first_name: FirstName
+    last_name: LastName
+    location: Location
+
+
+class PersonById(BaseModel):
+    """The person by an id an earlier network result gave."""
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
+
+    type: Literal["id"] = Field(description="`id`: the person by an earlier result's id.")
+    client_id: str = Field(
         pattern=r"^(cw|nc)-[a-z0-9]{6}$",
-        description="An id an earlier network result gave: a client's `cw-…`, or the `nc-…` of "
-        "the candidate the user chose.",
+        description="A client's `cw-…` id, or the `nc-…` id of the candidate the user chose.",
+    )
+
+
+type Person = Annotated[
+    PersonByName | PersonById,
+    Field(
+        discriminator="type",
+        description='Who the request is about: `{"type": "name", "first_name": …, '
+        '"last_name": …, "location": …}`, or `{"type": "id", "client_id": …}` once '
+        "an earlier result gave an id.",
     ),
 ]
 
 
-def client_of(
-    *,
-    client_id: str | None,
-    first_name: str | None,
-    last_name: str | None,
-    location: str | None,
-) -> contexts.Subject | str:
-    """The person a network request names: by id, or by name and place, never both."""
-    names = (first_name, last_name, location)
-    if client_id is not None:
-        if any(part is not None for part in names):
-            raise ToolError("Give client_id, or first_name, last_name and location, not both.")
-        return client_id
-    if first_name is None or last_name is None or location is None:
-        raise ToolError("Give client_id, or all of first_name, last_name and location.")
-    return contexts.Subject(first_name=first_name, last_name=last_name, location=location)
+def client_of(person: PersonByName | PersonById) -> contexts.Subject | str:
+    if isinstance(person, PersonById):
+        return person.client_id
+    return contexts.Subject(
+        first_name=person.first_name, last_name=person.last_name, location=person.location
+    )

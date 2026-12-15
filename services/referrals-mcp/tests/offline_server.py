@@ -17,6 +17,7 @@ from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import TypeAdapter
 
+from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
@@ -25,6 +26,8 @@ from referrals_mcp.upstream import UpstreamSettings
 
 SPACE_ID = "assistant_fake_space"
 NETWORK_SPACE_ID = "assistant_fake_network_space"
+# Fixed, so a test can seal a job id of its own.
+HANDLE_KEY = handle_key("a-fake-signing-key-of-32-characters")
 
 type McpClient = Client[FastMCPTransport]
 
@@ -95,10 +98,8 @@ def fake_network_settings() -> NetworkSettings:
 def fake_job_settings() -> JobSettings:
     """Polls without waiting, and gives up waiting on a tool call quickly."""
     return JobSettings(
-        max_entries=10,
         wait_seconds=0.2,
         poll_interval_seconds=0.001,
-        unread_warn_seconds=300,
         _env_file=None,  # pyright: ignore[reportCallIssue]
     )
 
@@ -112,7 +113,9 @@ class FakeSpace:
     otherwise. `segments`, when set, answers the latest question with these messages instead, as
     a turn split into segments, numbered from 0 unless a segment gives its own `segmentIndex`.
     The next polls answer with the statuses in `poll_errors`, in order, with `error_body`, and
-    the next deletes with the statuses in `delete_errors`. `files` holds the knowledge base's
+    the next deletes with the statuses in `delete_errors`, the next questions with those in
+    `message_errors`, and the next `garbled_polls` polls with a body of another shape. A deleted
+    chat's messages are not found, as unique-api answers. `files` holds the knowledge base's
     files by content id. Every request is kept in `requests`.
     """
 
@@ -138,6 +141,8 @@ class FakeSpace:
         self.requests: list[httpx2.Request] = []
         self.deleted: list[str] = []
         self.delete_errors: list[int] = []
+        self.message_errors: list[int] = []
+        self.garbled_polls: int = 0
         self.files: dict[str, str] = {}
         # Each chat's questions in order, with the answer each took from `answers`, if any.
         self._questions: dict[str, list[tuple[str, dict[str, object] | None]]] = {}
@@ -162,6 +167,8 @@ class FakeSpace:
             self._questions[chat_id] = []
             return httpx2.Response(201, json={"id": chat_id, "object": "chat"})
         if request.method == "POST" and path == "/space/message":
+            if self.message_errors:
+                return httpx2.Response(self.message_errors.pop(0), json=self.error_body)
             chat_id = str(_BODY.validate_json(request.content)["chatId"])
             asked = self._questions[chat_id]
             question_id = f"{chat_id}_question" + (f"_{len(asked) + 1}" if asked else "")
@@ -171,6 +178,11 @@ class FakeSpace:
         if request.method == "GET" and (listed := _MESSAGES.match(path)):
             if self.poll_errors:
                 return httpx2.Response(self.poll_errors.pop(0), json=self.error_body)
+            if self.garbled_polls:
+                self.garbled_polls -= 1
+                return httpx2.Response(200, json={"unexpected": True})
+            if listed["chat_id"] in self.deleted:
+                return httpx2.Response(404, json={"message": "Chat not found"})
             messages = self._messages(listed["chat_id"])
             return httpx2.Response(200, json={"messages": messages, "totalCount": len(messages)})
         if request.method == "DELETE" and (chat := _CHAT.match(path)):
@@ -241,6 +253,7 @@ def build_server(
         reports=report_settings,
         network=fake_network_settings(),
         auth=auth,
+        handle_key=HANDLE_KEY,
         transport=upstream_transport,
     )
 

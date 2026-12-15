@@ -46,4 +46,4 @@ async def research_person(
     keep going: only answer them once you have the report or a tool returns an error.
     """
     subject = contexts.Subject(first_name=first_name, last_name=last_name, location=location)
-    return await start_job(jobs, subject, ctx)
+    return await start_job(jobs, contexts.ResearchPerson(subject=subject), ctx)

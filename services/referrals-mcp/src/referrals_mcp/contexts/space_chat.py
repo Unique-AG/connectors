@@ -1,9 +1,11 @@
-"""Asking a Unique space something through a chat of its own, which is deleted afterwards."""
+"""A Unique space asked through a chat of its own, which is the run's only state until it is
+deleted.
+"""
 
 import asyncio
-from collections.abc import Callable
 from datetime import datetime
 from datetime import UTC
+from http import HTTPStatus
 import logging
 
 from pydantic import BaseModel
@@ -27,114 +29,78 @@ from referrals_mcp.upstream import Upstream
 from referrals_mcp.upstream import UpstreamError
 
 _LOGGER = logging.getLogger(__name__)
-# The API's largest page. The chat holds a question or two and their answers' segments.
+# The API's largest page. The chat holds a question or three and their answers' segments.
 _PAGE_SIZE = 1000
-# Polls that may fail in a row, for example while unique-api restarts, before the run gives up.
-_MAX_FAILED_POLLS = 3
 
 
-async def ask_space(
-    *,
-    upstream: Upstream,
-    space_id: str,
-    title: str,
-    text: str,
-    follow_up: Callable[[str], str | None],
-    follow_ups: int,
-    poll_interval_seconds: float,
-    max_run_seconds: float,
-    job_id: str,
-) -> SpaceAnswer:
-    """Asks `text` in a new chat of the space and returns the answer it settles on. The chat is
-    deleted afterwards whatever happens.
+async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
+    """Where the chat's latest question stands: how many questions it holds, and the answer to
+    the latest once the space has settled on one.
 
-    `follow_up` reads each answer and returns what to send next in the same chat, or None to take
-    the answer. After `follow_ups` such messages an answer it still refuses fails the run. The
-    chat is visible to the run user until it is deleted, so `title` never names the subject. A
-    run needs a chat: the API has no way to run a space without one. `max_run_seconds` bounds the
-    run but not the chat's deletion. `job_id` only goes on log lines.
+    The chat is the job's only state, so a deleted chat (`ChatGoneError`) means the job ended or
+    was cleared. A stopped turn, or one that settled without text, raises `SpaceAnswerError`.
     """
-    log_fields = {"job_id": job_id}
+    poll = SpaceControllerGetAllMessagesRequest(
+        path=SpaceControllerGetAllMessagesPath(chat_id=chat_id),
+        query=SpaceControllerGetAllMessagesQuery(take=_PAGE_SIZE, exclude_gpt_request=True),
+    )
+    try:
+        page = await upstream.call(SPACE_CONTROLLER_GET_ALL_MESSAGES, poll)
+    except UpstreamError as error:
+        if error.status_code == HTTPStatus.NOT_FOUND:
+            raise ChatGoneError from None
+        raise
+    questions = [message for message in page.messages if message.role == "USER"]
+    if not questions:
+        return ChatState(questions=0, answer=None)
+    # The API lists a chat's messages oldest first.
+    question = questions[-1]
+    turn = [message for message in page.messages if _answers(message, question.id)]
+    # node-chat marks an aborted or interrupted turn on its question, and an aborted segment on
+    # the segment itself.
+    if any(m.user_aborted_at is not None or m.turn_interruption_reason for m in [*turn, question]):
+        raise SpaceAnswerError("The space stopped before it finished its answer.")
+    answer = _settled_answer(turn)
+    return ChatState(
+        questions=len(questions),
+        answer=None
+        if answer is None
+        else SpaceAnswer(
+            text=answer.text or "",
+            sources=[
+                Source(number=int(ref.sequence_number), title=ref.name, url=ref.url)
+                for ref in sorted(answer.references or [], key=lambda ref: ref.sequence_number)
+                if ref.url
+            ],
+        ),
+    )
+
+
+async def open_chat(upstream: Upstream, question: Question) -> str:
+    """Opens a chat of the question's space, asks the question in it and returns the chat's id.
+
+    The chat is visible to the run user until it is deleted, so its title never names the
+    subject. A run needs a chat: the API has no way to run a space without one.
+    """
     chat = await upstream.call(
         SPACE_CONTROLLER_CREATE_CHAT,
         SpaceControllerCreateChatRequest(
             body=CreateSpaceChatRequestDtoInput(
-                assistant_id=space_id, title=title, source="AGENT", visible=True
+                assistant_id=question.space_id, title=question.title, source="AGENT", visible=True
             )
         ),
     )
-    log_fields = {**log_fields, "chat_id": chat.id}
     try:
-        async with asyncio.timeout(max_run_seconds):
-            answer = await _conversation(
-                log_fields=log_fields,
-                upstream=upstream,
-                space_id=space_id,
-                chat_id=chat.id,
-                text=text,
-                follow_up=follow_up,
-                follow_ups=follow_ups,
-                poll_interval_seconds=poll_interval_seconds,
-            )
-    except TimeoutError:
-        raise SpaceAnswerError("The space did not finish in time.") from None
-    finally:
-        await _delete_chat(
-            log_fields=log_fields,
-            upstream=upstream,
-            chat_id=chat.id,
-            retry_after_seconds=poll_interval_seconds,
-        )
-    return SpaceAnswer(
-        text=answer.text or "",
-        sources=[
-            Source(number=int(reference.sequence_number), title=reference.name, url=reference.url)
-            for reference in sorted(answer.references or [], key=lambda ref: ref.sequence_number)
-            if reference.url
-        ],
-    )
+        await send(upstream, space_id=question.space_id, chat_id=chat.id, text=question.text)
+    except BaseException:
+        await delete_chat(upstream, chat_id=chat.id, retry_after_seconds=0)
+        raise
+    return chat.id
 
 
-async def _conversation(
-    *,
-    log_fields: dict[str, str],
-    upstream: Upstream,
-    space_id: str,
-    chat_id: str,
-    text: str,
-    follow_up: Callable[[str], str | None],
-    follow_ups: int,
-    poll_interval_seconds: float,
-) -> MessageDto:
-    asked = text
-    for sent in range(follow_ups + 1):
-        answer = await _ask(
-            log_fields=log_fields,
-            upstream=upstream,
-            space_id=space_id,
-            chat_id=chat_id,
-            text=asked,
-            poll_interval_seconds=poll_interval_seconds,
-        )
-        next_message = follow_up(answer.text or "")
-        if next_message is None:
-            return answer
-        if sent < follow_ups:
-            _LOGGER.info("Asked the space to finish its answer", extra=log_fields)
-        asked = next_message
-    raise SpaceAnswerError("The space did not answer in the shape the request asks for.")
-
-
-async def _ask(
-    *,
-    log_fields: dict[str, str],
-    upstream: Upstream,
-    space_id: str,
-    chat_id: str,
-    text: str,
-    poll_interval_seconds: float,
-) -> MessageDto:
-    question = await upstream.call(
+async def send(upstream: Upstream, *, space_id: str, chat_id: str, text: str) -> None:
+    """Asks `text` in the chat, after whatever it already holds."""
+    _ = await upstream.call(
         SPACE_CONTROLLER_CREATE_MESSAGE,
         SpaceControllerCreateMessageRequest(
             body=CreateSpaceMessageRequestDtoInput(
@@ -147,31 +113,6 @@ async def _ask(
             )
         ),
     )
-    poll = SpaceControllerGetAllMessagesRequest(
-        path=SpaceControllerGetAllMessagesPath(chat_id=chat_id),
-        query=SpaceControllerGetAllMessagesQuery(take=_PAGE_SIZE, exclude_gpt_request=True),
-    )
-    failed_polls = 0
-    while True:
-        await asyncio.sleep(poll_interval_seconds)
-        try:
-            page = await upstream.call(SPACE_CONTROLLER_GET_ALL_MESSAGES, poll)
-        except UpstreamError:
-            failed_polls += 1
-            if failed_polls >= _MAX_FAILED_POLLS:
-                raise
-            _LOGGER.warning("A poll of a space chat failed", extra=log_fields, exc_info=True)
-            continue
-        failed_polls = 0
-        turn = [message for message in page.messages if _answers(message, question.id)]
-        # node-chat marks an aborted or interrupted turn on its question, and an aborted segment
-        # on the segment itself.
-        marked = [*turn, *(message for message in page.messages if message.id == question.id)]
-        if any(m.user_aborted_at is not None or m.turn_interruption_reason for m in marked):
-            raise SpaceAnswerError("The space stopped before it finished its answer.")
-        answer = _settled_answer(turn)
-        if answer is not None:
-            return answer
 
 
 def _answers(message: MessageDto, question_id: str) -> bool:
@@ -226,15 +167,14 @@ def _position(message: MessageDto) -> tuple[int, datetime]:
     )
 
 
-async def _delete_chat(
-    *, log_fields: dict[str, str], upstream: Upstream, chat_id: str, retry_after_seconds: float
-) -> None:
+async def delete_chat(upstream: Upstream, *, chat_id: str, retry_after_seconds: float) -> None:
     """Deletes the chat, which the API only marks deleted until its retention job removes it.
 
     A chat left behind keeps the prompt, so a failed delete is tried once more after
     `retry_after_seconds`, or at once while the run is being cancelled, as at shutdown. A
     failure is logged rather than raised, so it does not hide the run's own result or error.
     """
+    log_fields = {"chat_id": chat_id}
     request = SpaceControllerDeleteChatRequest(path=SpaceControllerDeleteChatPath(chat_id=chat_id))
     try:
         _ = await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
@@ -261,6 +201,15 @@ async def _delete_chat(
         raise cancelled
 
 
+class Question(BaseModel):
+    """What a job asks a space first, and how long the space may take to answer."""
+
+    space_id: str
+    title: str
+    text: str
+    max_run_seconds: float
+
+
 class Source(BaseModel):
     """A public source an answer cites."""
 
@@ -274,6 +223,17 @@ class SpaceAnswer(BaseModel):
 
     text: str
     sources: list[Source]
+
+
+class ChatState(BaseModel):
+    """The chat's questions so far, and the answer to the latest once it is settled."""
+
+    questions: int
+    answer: SpaceAnswer | None
+
+
+class ChatGoneError(Exception):
+    """The chat no longer exists: it was deleted when its job ended, or cleared."""
 
 
 class SpaceAnswerError(Exception):

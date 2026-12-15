@@ -1,11 +1,13 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
+from cryptography.fernet import Fernet
 from mcp_configs import from_environment
 from mcp_configs import LoggingSettings
 from mcp_configs import ServerSettings
 from mcp_observability import configure_observability
 from mcp_observability import SecretRedaction
 
+from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
@@ -43,6 +45,10 @@ def main() -> None:
         reports=from_environment(ReportSettings),
         network=from_environment(NetworkSettings),
         auth=auth,
+        # Without sign-in the server is on loopback, and its job ids last as long as the process.
+        handle_key=Fernet.generate_key()
+        if client is None
+        else handle_key(client.token_signing_key.get_secret_value()),
     )
     run_server(server, server_settings)
 

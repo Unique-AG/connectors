@@ -11,11 +11,8 @@ from pydantic import Field
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.person import client_of
-from referrals_mcp.mcp.inputs.person import ClientId
-from referrals_mcp.mcp.inputs.person import FirstName
-from referrals_mcp.mcp.inputs.person import LastName
-from referrals_mcp.mcp.inputs.person import Location
 from referrals_mcp.mcp.inputs.person import OneLine
+from referrals_mcp.mcp.inputs.person import Person
 from referrals_mcp.mcp.jobs import start_job
 
 
@@ -29,10 +26,7 @@ from referrals_mcp.mcp.jobs import start_job
 )
 async def research_network(
     *,
-    client_id: ClientId | None = None,
-    first_name: FirstName | None = None,
-    last_name: LastName | None = None,
-    location: Location | None = None,
+    person: Person,
     coverage: Annotated[
         tuple[OneLine, ...],
         Field(
@@ -57,10 +51,10 @@ async def research_network(
     office and banking.
 
     Use it when the user asks who a person knows, for their network, or for referral leads
-    around them. Name the person by first_name, last_name and location, or by client_id once
-    an earlier result gave one. When the name fits several people the result's status is
-    `needs_choice`: ask the user which candidate they mean and call again with client_id set to
-    that candidate's id.
+    around them. Name the person by name and place (`{"type": "name", ...}`), or by the client
+    id an earlier result gave (`{"type": "id", ...}`). When the name fits several people the
+    result's status is `needs_choice`: ask the user which candidate they mean and call again
+    with that candidate's id.
 
     The research runs for up to `minutes`, two hours by default. When the client supports MCP
     tasks it runs this tool as a background task and returns the result. Otherwise, while
@@ -68,9 +62,7 @@ async def research_network(
     status is `done`, without asking the user whether to go on.
     """
     request = contexts.ResearchNetwork(
-        client=client_of(
-            client_id=client_id, first_name=first_name, last_name=last_name, location=location
-        ),
+        client=client_of(person),
         coverage=coverage,
         leads=leads,
         minutes=minutes,

@@ -2,7 +2,6 @@ from typing import Annotated
 
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
 
@@ -13,16 +12,19 @@ from referrals_mcp.mcp.dependencies import get_jobs
 
 @tool(
     title="Get a Job's Result",
-    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=False),
+    # A job id whose run already ended makes the request again.
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
+    ),
 )
-@trace_arguments("job_id")
 async def get_job(
     *,
     job_id: Annotated[
         str,
         Field(
-            pattern=r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-            description="The job_id a research tool returned.",
+            pattern=r"^[A-Za-z0-9_-]+={0,2}$",
+            max_length=16384,
+            description="The job_id a research tool or an earlier get_job returned.",
         ),
     ],
     jobs: contexts.Jobs = Depends(get_jobs),
@@ -32,6 +34,7 @@ async def get_job(
 
     Each call waits up to about 20 seconds. While status is `running`, call it again straight
     away, and keep calling until status is `done`; then follow the result's next_step. Never
-    stop early and never ask the user whether to keep going.
+    stop early and never ask the user whether to keep going. Do not call it again once status is
+    `done`: the job has ended, and its job_id would make the request again.
     """
     return await job_calls.get_job(jobs, job_id)

@@ -163,13 +163,8 @@
         },
         "jobs": {
           "type": "object",
-          "description": "The in-memory store of the research jobs every tool starts.",
+          "description": "How a tool call waits for the research job it starts.",
           "properties": {
-            "maxEntries": {
-              "type": ["integer", "null"],
-              "description": "JOBS_MAX_ENTRIES. Jobs kept in memory, running ones included. A large report or network result takes about 110 KB; keep resources.limits.memory above that times this, plus about 150 MiB. App default: 1000.",
-              "minimum": 1
-            },
             "waitSeconds": {
               "type": ["number", "null"],
               "description": "JOBS_WAIT_SECONDS. How long one tool call waits for a job, at most 25. App default: 20.",
@@ -178,13 +173,8 @@
             },
             "pollIntervalSeconds": {
               "type": ["number", "null"],
-              "description": "JOBS_POLL_INTERVAL_SECONDS. How often a running job asks unique-api whether the space has answered. App default: 2.",
+              "description": "JOBS_POLL_INTERVAL_SECONDS. How often a call asks unique-api whether the space has answered. App default: 2.",
               "exclusiveMinimum": 0
-            },
-            "unreadWarnSeconds": {
-              "type": ["number", "null"],
-              "description": "JOBS_UNREAD_WARN_SECONDS. Evicting an unread job finished less than this long ago logs a warning. App default: 300.",
-              "minimum": 0
             }
           },
           "additionalProperties": false
@@ -345,7 +335,7 @@
     },
     "replicaCount": {
       "type": "integer",
-      "description": "Number of replicas, at most 1: reports live in the pod's memory, so another replica would not know their job ids.",
+      "description": "Number of replicas, at most 1: MCP tasks live in the pod's memory, so another replica would not know them.",
       "minimum": 0,
       "maximum": 1
     },

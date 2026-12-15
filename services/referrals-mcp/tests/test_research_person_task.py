@@ -3,6 +3,7 @@ import asyncio
 from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
 
 from referrals_mcp.contexts import JobStatus
+from tests.offline_server import fake_network_settings
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
 from tests.test_research_person import error_text
@@ -67,3 +68,17 @@ async def test_a_failed_report_fails_the_task_with_the_reason(
     result = await task.result()
 
     assert error_text(result).startswith("The space")
+
+
+async def test_keeps_a_task_s_result_for_longer_than_the_longest_run(
+    task_client: McpClient, space: FakeSpace
+) -> None:
+    """The tasks engine keeps a result for 15 minutes by default, less than a network run."""
+    space.hold = True
+    task = await call_tool_task(task_client, TOOL, PERSON)
+
+    ttl_ms = (await task.status()).ttl_ms
+
+    assert ttl_ms is not None
+    assert ttl_ms >= (fake_network_settings().max_run_seconds + 3600) * 1000
+    await task.cancel()

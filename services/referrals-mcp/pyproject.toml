@@ -6,6 +6,7 @@ description = "Researches people in public sources through preconfigured Unique 
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
+    "cryptography==50.0.2",
     "fastmcp==4.2.8",
     "httpx2==2.18.0",
     "joserfc==1.8.0",

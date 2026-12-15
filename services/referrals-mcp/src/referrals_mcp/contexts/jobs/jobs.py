@@ -1,47 +1,66 @@
 import asyncio
 from collections.abc import Callable
-import contextvars
+from http import HTTPStatus
 import logging
 import time
-from typing import Literal
-import uuid
+from typing import Literal, NoReturn
+import weakref
 
 from opentelemetry import trace
-from opentelemetry.trace import Link
-from opentelemetry.trace import SpanContext
-from opentelemetry.trace import Status
-from opentelemetry.trace import StatusCode
 from pydantic import BaseModel
 from pydantic import Field
+from pydantic import ValidationError
 
+from referrals_mcp.contexts.jobs.handles import Handles
+from referrals_mcp.contexts.jobs.handles import JobRequest
+from referrals_mcp.contexts.jobs.handles import JobState
+from referrals_mcp.contexts.jobs.handles import ResearchPerson
 from referrals_mcp.contexts.jobs.settings import JobSettings
 from referrals_mcp.contexts.networks import ask_network
-from referrals_mcp.contexts.networks import NetworkRequest
+from referrals_mcp.contexts.networks import follow_up
+from referrals_mcp.contexts.networks import GetNetwork
 from referrals_mcp.contexts.networks import NetworkResult
 from referrals_mcp.contexts.networks import NetworkSettings
+from referrals_mcp.contexts.networks import read_network
+from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.reports import Report
 from referrals_mcp.contexts.reports import ReportSettings
 from referrals_mcp.contexts.reports import research_person
+from referrals_mcp.contexts.space_chat import ChatGoneError
+from referrals_mcp.contexts.space_chat import delete_chat
+from referrals_mcp.contexts.space_chat import open_chat
+from referrals_mcp.contexts.space_chat import Question
+from referrals_mcp.contexts.space_chat import read_chat
+from referrals_mcp.contexts.space_chat import send
 from referrals_mcp.contexts.space_chat import SpaceAnswerError
-from referrals_mcp.contexts.subjects import Subject
 from referrals_mcp.upstream import Upstream
 from referrals_mcp.upstream import UpstreamError
 
 _LOGGER = logging.getLogger(__name__)
-_TRACER = trace.get_tracer(__name__)
+# The request and up to two follow-ups, for an answer that lacks the JSON block it asks for.
+_MAX_QUESTIONS = 3
+# Statuses unique-api may answer while it restarts or is busy.
+_PASSING_STATUSES = frozenset(
+    {
+        HTTPStatus.REQUEST_TIMEOUT,
+        HTTPStatus.TOO_MANY_REQUESTS,
+        *(status for status in HTTPStatus if status >= HTTPStatus.INTERNAL_SERVER_ERROR),
+    }
+)
+_UNIQUE_FAILED = "Unique could not run the request. Try again later."
 
-type JobRequest = Subject | NetworkRequest
 type JobKind = Literal["research_person", "research_network", "get_network", "research_lead"]
-type _Outcome = Report | NetworkResult | _Failure
+type JobResult = Report | NetworkResult
 
 
 class Jobs:
-    """Runs requests to the spaces in the background and keeps their results in memory only.
+    """Runs requests in the spaces and reports where they stand, holding nothing between calls.
 
-    A request takes minutes or hours, longer than a client waits for one tool call. A call
-    starts a job, or asks after one by its id, and waits up to `wait_seconds` for it. The jobs
-    are kept in the order they started, at most `max_entries` of them. Making room evicts a job
-    the client has read first, then the oldest unread one, and never a running one.
+    A request takes minutes or hours, longer than a client waits for one tool call. Starting
+    one opens a chat in its space and returns a job id, the job's sealed state (`Handles`).
+    Asking after it reads that chat: the space keeps the run, so a restart of this server loses
+    nothing. The chat is deleted once the job has its result or fails. A job id whose chat is
+    gone, because the job already ended or the chat was cleared, makes the request again.
     """
 
     def __init__(
@@ -49,186 +68,271 @@ class Jobs:
         *,
         upstream: Upstream,
         settings: JobSettings,
+        handles: Handles,
         reports: ReportSettings,
         network: NetworkSettings,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         self._upstream: Upstream = upstream
         self._settings: JobSettings = settings
+        self._handles: Handles = handles
         self._reports: ReportSettings = reports
         self._network: NetworkSettings = network
         self._clock: Callable[[], float] = clock
-        self._jobs: dict[str, _Job] = {}
+        # The chats calls of this process are waiting on, each kept while a call waits on it.
+        self._chats: weakref.WeakValueDictionary[str, _Chat] = weakref.WeakValueDictionary()
 
     async def start(self, request: JobRequest, *, to_end: bool) -> JobStatus:
         """Starts a job for `request` and waits for it a while, or with `to_end` until it ends.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
-        can cancel: cancelling it cancels the job, and nobody polls the job afterwards.
+        can cancel: cancelling it deletes the job's chat, which stops the space's run.
         """
-        job = self._start(request)
-        if not to_end:
-            return await self._wait(job)
-        job.read = True
-        _ = await job.task
-        return self._done(job)
+        deadline = self._wait_deadline()
+        state = await self._open(request, restarted=False)
+        return await self._follow(state, opened=True, to_end=to_end, deadline=deadline)
 
     async def get(self, job_id: str) -> JobStatus:
         """Waits a while for the job, and returns where it stands."""
-        job = self._jobs.get(job_id)
-        if job is None:
+        state = self._handles.open(job_id)
+        if state is None:
             raise UnknownJobError(
-                "No job has this id any more: it was cleared, or the server restarted. Make "
-                "the request again."
+                "This is not a job id this server gave, or it is more than a day old. Make the "
+                "request again."
             )
-        return await self._wait(job)
+        return await self._follow(state, opened=False, to_end=False, deadline=self._wait_deadline())
 
-    async def close(self) -> None:
-        """Cancels every running job, each of which deletes its chat as it stops."""
-        running = [job.task for job in self._jobs.values() if not job.task.done()]
-        for task in running:
-            _ = task.cancel()
-        _ = await asyncio.gather(*running, return_exceptions=True)
-        self._jobs.clear()
+    def _wait_deadline(self) -> float:
+        return asyncio.get_running_loop().time() + self._settings.wait_seconds
 
-    async def _wait(self, job: _Job) -> JobStatus:
-        _ = await asyncio.wait({job.task}, timeout=self._settings.wait_seconds)
-        if not job.task.done():
-            return JobStatus(
-                status="running",
-                job_id=job.id,
-                kind=job.kind,
-                running_seconds=self._running_seconds(job),
-                report=None,
-                network=None,
-                next_step=(
-                    f"The job is still running. Call get_job now with job_id {job.id}, and keep "
-                    "calling it until status is done. Do not stop, and do not ask the user "
-                    "whether to go on: they asked for the result, not for progress."
-                ),
-            )
-        job.read = True
-        return self._done(job)
-
-    def _done(self, job: _Job) -> JobStatus:
-        outcome = job.task.result()
-        if isinstance(outcome, _Failure):
-            raise JobFailedError(outcome.reason)
-        report = outcome if isinstance(outcome, Report) else None
-        network = outcome if isinstance(outcome, NetworkResult) else None
-        return JobStatus(
-            status="done",
-            job_id=job.id,
-            kind=job.kind,
-            running_seconds=self._running_seconds(job),
-            report=report,
-            network=network,
-            next_step=_next_step(job.kind, network),
-        )
-
-    def _running_seconds(self, job: _Job) -> int:
-        ended_at = self._clock() if job.finished_at is None else job.finished_at
-        return int(ended_at - job.started_at)
-
-    def _start(self, request: JobRequest) -> _Job:
-        if len(self._jobs) >= self._settings.max_entries:
-            self._evict_one()
-        job_id = str(uuid.uuid4())
-        kind: JobKind = "research_person" if isinstance(request, Subject) else request.kind
-        caller = trace.get_current_span().get_span_context()
-        # In the tool call's context, so this line joins the call's id to the job's: the job's
-        # own lines carry the job id and their own trace, if tracing is on.
-        _LOGGER.info("Job started", extra={"job_id": job_id, "job_kind": kind})
-        job = _Job(
-            job_id=job_id,
-            kind=kind,
-            started_at=self._clock(),
-            # An empty context: the job outlives the call, so it gets a trace of its own, linked
-            # to the call.
-            task=asyncio.create_task(
-                self._run(job_id, request, caller=caller, kind=kind),
-                name=f"job-{job_id}",
-                context=contextvars.Context(),
-            ),
-        )
-        job.task.add_done_callback(lambda _task: job.finish(self._clock()))
-        self._jobs[job_id] = job
-        return job
-
-    def _evict_one(self) -> None:
-        finished = [job for job in self._jobs.values() if job.finished_at is not None]
-        victim = next((job for job in finished if job.read), None) or next(iter(finished), None)
-        if victim is None or victim.finished_at is None:
-            raise JobsBusyError("Too many jobs are running. Try again in a few minutes.")
-        unread_seconds = self._clock() - victim.finished_at
-        if not victim.read and unread_seconds < self._settings.unread_warn_seconds:
-            _LOGGER.warning(
-                "Evicted a job nobody read yet: the store is too small for the load",
-                extra={"job_id": victim.id, "unread_seconds": int(unread_seconds)},
-            )
-        del self._jobs[victim.id]
-
-    async def _run(
-        self, job_id: str, request: JobRequest, *, caller: SpanContext, kind: JobKind
-    ) -> _Outcome:
-        with _TRACER.start_as_current_span(
-            "job",
-            links=[Link(caller)] if caller.is_valid else [],
-            attributes={"job.id": job_id, "job.kind": kind},
-        ) as span:
-            try:
-                outcome = await self._outcome(job_id, request)
-            except asyncio.CancelledError:
-                _LOGGER.warning("A job was cancelled", extra={"job_id": job_id})
-                span.set_status(Status(StatusCode.ERROR))
-                span.set_attribute("job.cancelled", True)
-                raise
-            if isinstance(outcome, _Failure):
-                span.set_status(Status(StatusCode.ERROR))
-            return outcome
-
-    async def _outcome(self, job_id: str, request: JobRequest) -> _Outcome:
+    async def _open(self, request: JobRequest, *, restarted: bool) -> JobState:
         try:
-            return await self._work(job_id, request)
-        except SpaceAnswerError as error:
-            # Its message may quote the space's answer, so it is not logged.
-            _LOGGER.warning("The space gave no usable answer", extra={"job_id": job_id})
-            return _Failure(reason=str(error))
+            chat_id = await open_chat(self._upstream, self._question(request))
         except UpstreamError:
-            # Its message names Unique's URL and quotes the error body: neither reaches the caller.
-            _LOGGER.warning(
-                "Unique failed a job's request", extra={"job_id": job_id}, exc_info=True
-            )
-            return _Failure(reason="Unique could not run the request. Try again later.")
-        except Exception:
-            _LOGGER.exception("A job failed unexpectedly", extra={"job_id": job_id})
-            return _Failure(reason="The request failed unexpectedly.")
+            # Its message names Unique's URL and quotes the error body, which may echo the
+            # request.
+            _LOGGER.warning("Could not start a job", exc_info=True)
+            raise JobFailedError(_UNIQUE_FAILED) from None
+        span = trace.get_current_span()
+        span.set_attribute("job.kind", request.kind)
+        span.set_attribute("job.chat_id", chat_id)
+        _LOGGER.info("Job started", extra={"chat_id": chat_id, "job_kind": request.kind})
+        return JobState(
+            request=request, chat_id=chat_id, started_at=self._clock(), restarted=restarted
+        )
 
-    async def _work(self, job_id: str, request: JobRequest) -> Report | NetworkResult:
-        if isinstance(request, Subject):
-            return await research_person(
-                upstream=self._upstream,
-                settings=self._reports,
-                subject=request,
-                poll_interval_seconds=self._settings.poll_interval_seconds,
-                job_id=job_id,
+    async def _follow(
+        self, state: JobState, *, opened: bool, to_end: bool, deadline: float
+    ) -> JobStatus:
+        """Waits for the job, following it to a new chat once when its chat is gone.
+
+        A cancelled call deletes the chat it is waiting on when it opened that chat, since no
+        caller holds its job id yet, and in `to_end` mode, where cancelling means stop.
+        """
+        moved = False
+        try:
+            while True:
+                # Held for the whole call, so calls that wait on one chat share what becomes
+                # of it: one call reads it at a time, and the others get the result it took,
+                # its failure or the chat it moved to.
+                chat = self._chats.setdefault(state.chat_id, _Chat())
+                step = await self._wait(state, chat, moved=moved, to_end=to_end, deadline=deadline)
+                if isinstance(step, JobStatus):
+                    return step
+                state, opened, moved = step.state, step.opened, True
+        except asyncio.CancelledError:
+            if to_end or opened:
+                _LOGGER.warning("A job was cancelled", extra={"chat_id": state.chat_id})
+                await delete_chat(self._upstream, chat_id=state.chat_id, retry_after_seconds=0)
+            raise
+
+    async def _wait(
+        self, state: JobState, chat: _Chat, *, moved: bool, to_end: bool, deadline: float
+    ) -> JobStatus | _Moved:
+        while True:
+            step = await self._step(state, chat, moved=moved)
+            if isinstance(step, _Moved):
+                return step
+            if step is not None or (not to_end and asyncio.get_running_loop().time() >= deadline):
+                return self._status(state, step)
+            await asyncio.sleep(self._settings.poll_interval_seconds)
+
+    async def _step(
+        self, state: JobState, chat: _Chat, *, moved: bool
+    ) -> JobResult | _Moved | None:
+        """Moves the job on once, or takes what another call made of it."""
+        async with chat.lock:
+            if chat.result is not None:
+                return chat.result
+            if chat.failure is not None:
+                raise JobFailedError(chat.failure)
+            if chat.moved_to is not None:
+                return _Moved(state=chat.moved_to, opened=False)
+            try:
+                return await self._advance(state, chat)
+            except ChatGoneError:
+                if moved:
+                    chat.failure = "The job's chat was deleted while it ran."
+                    raise JobFailedError(chat.failure) from None
+                _LOGGER.info("Job restarted", extra={"chat_id": state.chat_id})
+                try:
+                    chat.moved_to = await self._open(_again(state.request), restarted=True)
+                except JobFailedError as error:
+                    chat.failure = str(error)
+                    raise
+                return _Moved(state=chat.moved_to, opened=True)
+            except JobFailedError:
+                raise
+            except SpaceAnswerError as error:
+                # Its message may quote the space's answer, so it is not logged.
+                _LOGGER.warning("The space gave no usable answer", extra={"chat_id": state.chat_id})
+                await self._fail(state, chat, str(error))
+            except UpstreamError as error:
+                # Its message names Unique's URL and quotes the error body.
+                _LOGGER.warning(
+                    "A poll of a space chat failed", extra={"chat_id": state.chat_id}, exc_info=True
+                )
+                if not _passing(error):
+                    await self._fail(state, chat, _UNIQUE_FAILED)
+                await self._check_run_time(state, chat)
+                return None
+            except Exception:
+                _LOGGER.exception("A job failed unexpectedly", extra={"chat_id": state.chat_id})
+                await self._fail(state, chat, "The request failed unexpectedly.")
+
+    async def _advance(self, state: JobState, chat: _Chat) -> JobResult | None:
+        """Reads the chat once and moves the job on: the result once the answer is in the shape
+        asked for, else a follow-up asking for that shape.
+        """
+        read = await read_chat(self._upstream, state.chat_id)
+        next_question = (
+            None
+            if read.answer is None or isinstance(state.request, ResearchPerson)
+            else follow_up(read.answer.text)
+        )
+        if read.answer is not None and next_question is None:
+            chat.result = (
+                Report.from_answer(read.answer)
+                if isinstance(state.request, ResearchPerson)
+                else await read_network(
+                    self._upstream, text=read.answer.text, chat_id=state.chat_id
+                )
             )
-        return await ask_network(
-            upstream=self._upstream,
-            settings=self._network,
-            request=request,
-            poll_interval_seconds=self._settings.poll_interval_seconds,
-            job_id=job_id,
+            await delete_chat(
+                self._upstream,
+                chat_id=state.chat_id,
+                retry_after_seconds=self._settings.poll_interval_seconds,
+            )
+            return chat.result
+        await self._check_run_time(state, chat)
+        if next_question is None:
+            return None
+        if read.questions >= _MAX_QUESTIONS:
+            await self._fail(
+                state, chat, "The space did not answer in the shape the request asks for."
+            )
+        try:
+            await send(
+                self._upstream,
+                space_id=self._question(state.request).space_id,
+                chat_id=state.chat_id,
+                text=next_question,
+            )
+        except UpstreamError as error:
+            if error.status_code == HTTPStatus.NOT_FOUND:
+                # Raises ChatGoneError when the chat was deleted meanwhile.
+                _ = await read_chat(self._upstream, state.chat_id)
+            raise
+        _LOGGER.info("Asked the space to finish its answer", extra={"chat_id": state.chat_id})
+        return None
+
+    async def _check_run_time(self, state: JobState, chat: _Chat) -> None:
+        """Fails the job once it has run longer than its space may take."""
+        if self._clock() - state.started_at > self._question(state.request).max_run_seconds:
+            await self._fail(state, chat, "The space did not finish in time.")
+
+    async def _fail(self, state: JobState, chat: _Chat, reason: str) -> NoReturn:
+        chat.failure = reason
+        await delete_chat(
+            self._upstream,
+            chat_id=state.chat_id,
+            retry_after_seconds=self._settings.poll_interval_seconds,
+        )
+        raise JobFailedError(reason)
+
+    def _question(self, request: JobRequest) -> Question:
+        if isinstance(request, ResearchPerson):
+            return research_person(self._reports, request.subject)
+        return ask_network(self._network, request)
+
+    def _status(self, state: JobState, result: JobResult | None) -> JobStatus:
+        kind = state.request.kind
+        network = result if isinstance(result, NetworkResult) else None
+        return JobStatus(
+            status="running" if result is None else "done",
+            job_id=self._handles.seal(state),
+            kind=kind,
+            restarted=state.restarted,
+            running_seconds=int(self._clock() - state.started_at),
+            report=result if isinstance(result, Report) else None,
+            network=network,
+            next_step=_next_step(kind, result, network),
         )
 
 
-def _next_step(kind: JobKind, network: NetworkResult | None) -> str:
+def _again(request: JobRequest) -> JobRequest:
+    """The request to make again once its chat is gone. A network already researched is on
+    file, so it is read rather than researched again.
+    """
+    if isinstance(request, ResearchNetwork):
+        return GetNetwork(client=request.client)
+    return request
+
+
+def _passing(error: UpstreamError) -> bool:
+    """Whether a request may succeed when tried again later, so the run is left alone: unique-api
+    restarting or busy, or the connection failing. A response the client cannot read fails the
+    job, as does any other error status.
+    """
+    if error.status_code is None:
+        return not isinstance(error.__cause__, ValidationError)
+    return error.status_code in _PASSING_STATUSES
+
+
+class _Chat:
+    """A chat calls of this process wait on, read by one at a time, and what became of it: the
+    result, the failure, or the chat its job moved to.
+    """
+
+    def __init__(self) -> None:
+        self.lock: asyncio.Lock = asyncio.Lock()
+        self.result: JobResult | None = None
+        self.failure: str | None = None
+        self.moved_to: JobState | None = None
+
+
+class _Moved(BaseModel):
+    """The job moved to a new chat, which `opened` says whether this call opened."""
+
+    state: JobState
+    opened: bool
+
+
+def _next_step(kind: JobKind, result: JobResult | None, network: NetworkResult | None) -> str:
+    if result is None:
+        return (
+            "The job is still running. Call get_job now with this job_id, and keep calling it "
+            "until status is done. Do not stop, and do not ask the user whether to go on: they "
+            "asked for the result, not for progress."
+        )
     if network is None:
         return "Show the user the report text, keeping its numbered citations and sources."
     if network.status == "needs_choice":
         return (
-            "The name fits more than one person. Show the user the candidates, ask which one "
-            "they mean, then make the same request with client_id set to that candidate's id."
+            "The name fits more than one person. Show the user the candidates with what tells "
+            "them apart, ask which one they mean, then make the same request with person set "
+            'to {"type": "id", "client_id": ...}: the candidate\'s client_id when it has one, '
+            "else its id."
         )
     if network.status == "not_found":
         return (
@@ -237,39 +341,18 @@ def _next_step(kind: JobKind, network: NetworkResult | None) -> str:
         )
     if kind == "research_lead":
         return "Show the user what the research found on the lead, with its sources."
+    if network.leads_missing:
+        return (
+            "The research finished, but its leads could not be read. Show the user the "
+            "narrative, then call get_network with the client's id to read the leads."
+        )
     shown = (
         "Show the user the narrative, then the leads by rank with the reason for each. Keep the "
-        "client_id: get_network reads this result again and research_lead takes it."
+        "client's id: get_network reads this result again and research_lead takes it."
     )
     if network.status == "partial":
         return f"{shown} Say that the research stopped before it covered everyone."
     return shown
-
-
-class _Job:
-    __slots__: tuple[str, ...] = ("finished_at", "id", "kind", "read", "started_at", "task")
-
-    def __init__(
-        self,
-        *,
-        job_id: str,
-        kind: JobKind,
-        started_at: float,
-        task: asyncio.Task[_Outcome],
-    ) -> None:
-        self.id: str = job_id
-        self.kind: JobKind = kind
-        self.started_at: float = started_at
-        self.task: asyncio.Task[_Outcome] = task
-        self.read: bool = False
-        self.finished_at: float | None = None
-
-    def finish(self, at: float) -> None:
-        self.finished_at = at
-
-
-class _Failure(BaseModel):
-    reason: str
 
 
 class JobStatus(BaseModel):
@@ -278,8 +361,15 @@ class JobStatus(BaseModel):
     status: Literal["running", "done"] = Field(
         description="`running`: call get_job with job_id. `done`: see report or network."
     )
-    job_id: str = Field(description="Pass it to get_job while the job is running.")
+    job_id: str = Field(
+        description="Pass it to get_job while the job is running. Once it is done, passing it "
+        "makes the request again."
+    )
     kind: JobKind = Field(description="The request the job runs.")
+    restarted: bool = Field(
+        description="True when the job had already ended or its run was lost, so its request "
+        "was made again: a network is read from file, any other request runs again."
+    )
     running_seconds: int = Field(description="Seconds the job has run, or took once it is done.")
     report: Report | None = Field(
         description="For research_person, once status is done; otherwise null."
@@ -295,8 +385,4 @@ class JobFailedError(Exception):
 
 
 class UnknownJobError(Exception):
-    """No job has the id asked about."""
-
-
-class JobsBusyError(Exception):
-    """The store is full of running jobs."""
+    """The job id is not one this server sealed, or it has expired."""
