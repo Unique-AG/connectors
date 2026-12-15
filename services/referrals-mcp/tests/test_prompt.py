@@ -33,24 +33,46 @@ def test_fills_a_template_and_keeps_its_doubled_braces_as_one() -> None:
     )
 
 
+MISSING = "The prompt has to name each of {first_name}, {last_name}, {location}."
+NOT_ALLOWED = "The prompt may only name {first_name}, {last_name}, {location} in braces"
+
+
 @pytest.mark.parametrize(
-    "template",
+    ("template", "refusal"),
     [
-        pytest.param("Research {first_name} {last_name}.", id="a field left out"),
-        pytest.param("{first_name} {last_name} {location} {age}", id="an unknown field"),
-        pytest.param("{first_name.__class__} {last_name} {location}", id="an attribute"),
-        pytest.param("{first_name[0]} {last_name} {location}", id="an index"),
-        pytest.param("{first_name!r} {last_name} {location}", id="a conversion"),
-        pytest.param("{first_name:>20} {last_name} {location}", id="a format spec"),
-        pytest.param("{} {first_name} {last_name} {location}", id="a positional field"),
-        pytest.param("{first_name} {last_name} {location} {", id="a single open brace"),
-        pytest.param("{first_name} {last_name} {location} }", id="a single close brace"),
-        pytest.param("", id="an empty prompt"),
+        pytest.param("Research {first_name} {last_name}.", MISSING, id="a field left out"),
+        pytest.param("", MISSING, id="an empty prompt"),
+        pytest.param(
+            "{first_name} {last_name} {location} {age}", NOT_ALLOWED, id="an unknown field"
+        ),
+        pytest.param(
+            "{first_name.__class__} {last_name} {location}", NOT_ALLOWED, id="an attribute"
+        ),
+        pytest.param("{first_name[0]} {last_name} {location}", NOT_ALLOWED, id="an index"),
+        pytest.param("{first_name!r} {last_name} {location}", NOT_ALLOWED, id="a conversion"),
+        pytest.param("{first_name:>20} {last_name} {location}", NOT_ALLOWED, id="a format spec"),
+        pytest.param(
+            "{} {first_name} {last_name} {location}", NOT_ALLOWED, id="a positional field"
+        ),
+        pytest.param(
+            "{first_name} {last_name} {location} {",
+            "Single '{' encountered in format string",
+            id="a single open brace",
+        ),
+        pytest.param(
+            "{first_name} {last_name} {location} }",
+            "Single '}' encountered in format string",
+            id="a single close brace",
+        ),
     ],
 )
-def test_refuses_a_template_that_does_not_name_exactly_the_three_fields(template: str) -> None:
-    with pytest.raises(ValueError, match="prompt|brace|Single"):
+def test_refuses_a_template_that_does_not_name_exactly_the_three_fields(
+    template: str, refusal: str
+) -> None:
+    with pytest.raises(ValueError) as refused:
         _ = check_prompt(template)
+
+    assert str(refused.value).startswith(refusal)
 
 
 def test_reads_the_override_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
