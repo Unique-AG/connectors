@@ -19,10 +19,12 @@ from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
-    "Researches a named person in public sources and returns a due-diligence report with its "
-    "sources. Use research_person when the user asks to research, check or screen someone, "
-    "e.g. 'Research Jane Smith from Zurich, Switzerland'. Keep calling it with the job_id until "
-    "the report is done, without stopping or asking the user whether to continue."
+    "Researches people in public sources and returns a due-diligence report with its sources. "
+    "Use research_person, not a web search, whenever the user asks to research, look up, check, "
+    "screen or vet a named person: it searches the web itself, so do not search the web before "
+    "it or beside it. 'Research Jane Smith from Zurich' is first_name Jane, last_name Smith and "
+    "location Zurich; when the user names no place, ask them for one. Keep calling it with the "
+    "job_id until the report is done, without stopping or asking the user whether to continue."
 )
 
 

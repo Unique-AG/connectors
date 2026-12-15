@@ -55,9 +55,11 @@ async def research_person(
     roles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public
     profiles, each finding with its source.
 
-    Use it whenever the user asks to research, check, screen or vet a named person, e.g.
-    "Research Jane Smith from Zurich, Switzerland". Split the name into first_name and last_name
-    and pass the place as location.
+    Use it, not a web search, whenever the user asks to research, look up, check, screen or vet
+    a named person, or asks whether they are a PEP, sanctioned or in the news: it searches the
+    web itself. "Research Jane Smith from Zurich" is first_name `Jane`, last_name `Smith` and
+    location `Zurich`; middle names go in first_name. When the user names no place, ask them
+    for one.
 
     A report takes several minutes, and each call waits up to about 20 seconds for it. While
     status is `running`, call again straight away with the job_id and the same first_name,
