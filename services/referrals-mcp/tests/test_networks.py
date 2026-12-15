@@ -201,6 +201,25 @@ async def test_fails_when_the_space_never_ends_with_its_block(
     assert space.deleted == ["chat_1"]
 
 
+async def test_fails_at_once_when_the_answer_ends_with_a_block_of_another_shape(
+    client: McpClient, space: FakeSpace
+) -> None:
+    own_layout = json.dumps({"request": "research_network", "connections": []})
+    space.answer = {
+        "text": f"Ada Example's network.\n\n```json\n{own_layout}\n```",
+        "completedAt": "2026-12-15T10:00:00Z",
+    }
+
+    result = await client.call_tool("research_network", NAMED, raise_on_error=False)
+
+    assert error_text(result) == (
+        "The space answered without its network research skill. Check that the skill is "
+        "installed in the space."
+    )
+    assert len(space.bodies("/space/message")) == 1
+    assert space.deleted == ["chat_1"]
+
+
 async def test_returns_the_candidates_when_the_name_fits_several_people(
     client: McpClient, space: FakeSpace
 ) -> None:

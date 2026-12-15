@@ -48,8 +48,10 @@ as the skill reads it, one `Label: value` a line (`Request: research_network`, `
 `Client: cw-…`, `Coverage: …`, `Leads: …`, `Minutes: …`), and the skill ends every answer with
 one ```` ```json ```` block of its `network-answer` shape. The MCP reads the last such block. An
 answer without one gets a follow-up in the same chat, at most twice, asking the space to finish
-with the block; after that the job fails. A block whose status is `failed` fails the job with the
-space's reason.
+with the block; after that the job fails. An answer whose last block is of another shape fails
+the job at once: the space answered without the skill, most often because the skill is not
+installed in it, and asking again gets the same answer. A block whose status is `failed` fails
+the job with the space's reason.
 
 A finished network's block only counts the people: its leads and its narrative are in the result
 file the block names, `network-result.json` in the run user's knowledge base. The MCP reads it

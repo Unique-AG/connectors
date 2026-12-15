@@ -12,6 +12,8 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import ValidationError
 
+from referrals_mcp.contexts.space_chat import SpaceAnswerError
+
 _BLOCK = re.compile(r"```json[ \t]*\n(.*?)\n[ \t]*```", re.DOTALL)
 
 
@@ -28,15 +30,23 @@ def read_answer(text: str) -> SpaceNetworkAnswer | None:
 
 
 def follow_up(text: str) -> str | None:
-    """What to send when the answer has no block the models can read, else None. A long run
-    sometimes ends on a step rather than on its answer.
+    """What to send when the answer has no ```json block, else None. A long run sometimes ends
+    on a step rather than on its answer.
+
+    A block the models cannot read is no such step: the space answered without the skill, most
+    often because the skill is not installed, and asking again gets the same answer.
     """
-    if read_answer(text) is not None:
-        return None
-    return (
-        "Continue the request where you stopped, and end with the answer the skill describes, "
-        "its JSON block last."
-    )
+    if not _BLOCK.search(text):
+        return (
+            "Continue the request where you stopped, and end with the answer the skill "
+            "describes, its JSON block last."
+        )
+    if read_answer(text) is None:
+        raise SpaceAnswerError(
+            "The space answered without its network research skill. Check that the skill is "
+            "installed in the space."
+        )
+    return None
 
 
 def prose(text: str) -> str:
