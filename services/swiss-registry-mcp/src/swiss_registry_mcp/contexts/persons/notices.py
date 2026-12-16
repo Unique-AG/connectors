@@ -316,7 +316,9 @@ async def _live_rows(
                     date_to=date_to,
                 )
         except (UpstreamError, TimeoutError) as error:
-            _LOGGER.warning("A listing failed", extra={"source": "live", "reason": str(error)})
+            _LOGGER.warning(
+                "A listing failed", extra={"source": "live", "reason": log_reason(error)}
+            )
             return _Listing(source="live", rows=rows, more=0, failed=True)
         total = found.total
         rows += [
@@ -349,7 +351,9 @@ async def _archive_rows(
                     keyword, page=page, size=_ARCHIVE_PAGE, date_to=date_to
                 )
         except (UpstreamError, TimeoutError) as error:
-            _LOGGER.warning("A listing failed", extra={"source": "archive", "reason": str(error)})
+            _LOGGER.warning(
+                "A listing failed", extra={"source": "archive", "reason": log_reason(error)}
+            )
             return _Listing(source="archive", rows=rows, more=0, failed=True)
         total, seen = found.total, seen + len(found.content)
         rows += [

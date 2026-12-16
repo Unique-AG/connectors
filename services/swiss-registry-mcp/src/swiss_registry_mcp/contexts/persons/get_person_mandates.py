@@ -133,7 +133,9 @@ async def get_person_mandates(
 
 
 class PersonNotFoundError(Exception):
-    """No candidate in the notices read has the name, origin and residence asked for."""
+    """No one of the name and origin asked for passes the lookback, several do and the notices do
+    not say which, or the one chosen has no role active since the cutoff once Zefix's data applies.
+    """
 
 
 def _choose(
