@@ -1103,6 +1103,18 @@ def test_a_short_name_shares_a_residence_written_with_or_without_diacritics(
     )
 
 
+def test_one_name_two_companies_write_with_and_without_diacritics_stays_one_person() -> None:
+    events = [
+        entered("Hans", residence=place, published=day, uid=uid)
+        for uid, place in (("000000001", "Zürich"), ("000000002", "Zurich"))
+        for day in ("2015-01-01", "2016-01-01")
+    ]
+
+    found = candidates(events, "Muster", "Hans")
+
+    assert [[r.place for r in c.residences] for c in found] == [["Zürich", "Zurich"]]
+
+
 def test_a_short_name_inside_the_long_one_s_years_but_no_notice_near_stays_apart() -> None:
     events = [
         entered("Hans Rudolf", residence="Bern", published="2010-01-01"),

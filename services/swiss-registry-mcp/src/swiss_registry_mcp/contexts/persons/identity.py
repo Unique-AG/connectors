@@ -647,9 +647,9 @@ def _split_by_residence(events: list[PersonEvent]) -> list[list[PersonEvent]]:
     listed: dict[str, list[_Listing]] = {}
     ids: dict[str, set[str]] = {}
     names: dict[str, set[str]] = {}
-    same_place = _same_places({plain(event.entry.residence or "") for event in events})
+    same_place = _same_places({fold(event.entry.residence or "") for event in events})
     for event in events:
-        place = same_place[plain(event.entry.residence or "")]
+        place = same_place[fold(event.entry.residence or "")]
         listed.setdefault(place, []).append(
             (event.published, event.company_id, event.entry.change == "left", event.notice_id)
         )
@@ -673,7 +673,7 @@ def _split_by_residence(events: list[PersonEvent]) -> list[list[PersonEvent]]:
         else:
             clusters.append([place])
     return [
-        [event for event in events if same_place[plain(event.entry.residence or "")] in cluster]
+        [event for event in events if same_place[fold(event.entry.residence or "")] in cluster]
         for cluster in clusters
     ]
 
