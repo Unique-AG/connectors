@@ -564,10 +564,16 @@ def _owns_name(group: _Group, entry: PersonEntry) -> bool:
 
 
 def _is_shorter(group: _Group, entry: PersonEntry) -> bool:
-    """Whether the entry's given names are fewer than the group's longest and none of its own."""
+    """Whether the entry's given names are none of the group's and say less than one of them:
+    fewer names, or an initial where it writes the name.
+    """
     names = tuple(_given_names(entry.first_name))
-    return len(names) < max(len(v.given) for v in group.variants) and all(
-        names != v.given for v in group.variants
+    return all(names != v.given for v in group.variants) and any(
+        len(names) < len(v.given)
+        or any(
+            n.endswith(".") and not g.endswith(".") for n, g in zip(names, v.given, strict=False)
+        )
+        for v in group.variants
     )
 
 

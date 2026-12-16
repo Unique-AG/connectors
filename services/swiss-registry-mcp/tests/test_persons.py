@@ -1377,6 +1377,36 @@ def test_an_exit_without_origin_matches_a_residence_as_joins_do(
 
 
 @pytest.mark.parametrize(
+    ("held", "leaving", "claimed"),
+    [
+        (("Hans Rudolf",), ("Hans R.", None), False),
+        (("Hans Rudolf",), ("Hans R.", "Bern"), True),
+        (("Hans Rudolf",), ("Hans Rudolf", None), True),
+        (("Hans Rudolf", "Hans R."), ("Hans R.", None), True),
+    ],
+)
+def test_an_unplaced_exit_written_with_an_initial_needs_a_residence_or_that_variant(
+    held: tuple[str, ...], leaving: tuple[str, str | None], claimed: bool
+) -> None:
+    name, residence = leaving
+    holders = [
+        entered(name, residence="Bern", published=f"{year}-01-01")
+        for name in held
+        for year in (2010, 2011)
+    ]
+    left = entered(name, residence="Bern", published="2015-01-01", left=True)
+    left = left.model_copy(
+        update={"entry": left.entry.model_copy(update={"origin": None, "residence": residence})}
+    )
+
+    groups, unclaimed = people([*holders, left])
+
+    assert ([len(group) for group in groups if left in group], unclaimed) == (
+        ([2 * len(held) + 1], []) if claimed else ([], [left])
+    )
+
+
+@pytest.mark.parametrize(
     ("names", "count"),
     [
         (("H.-R.", "P.-S."), 2),
