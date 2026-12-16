@@ -131,13 +131,13 @@ def create_app(
             GraphAdviceMiddleware(graph_advice(selection)),
             SpendAnsweredState(),
             TraceContextRestoreMiddleware(),
+            McpCallMetricsMiddleware(),
             *(
                 [RateLimitMiddleware(rate_limit, get_request_key=access_token_subject)]
                 if rate_limit is not None
                 else []
             ),
             GraphOperationMiddleware(),
-            McpCallMetricsMiddleware(),
         ],
         lifespan=lifespan,
     )

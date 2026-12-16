@@ -21,11 +21,13 @@ from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools.base import ToolResult
 from mcp.types import CallToolRequestParams, ElicitRequestFormParams
 from mcp_configs import RateLimitSettings
+from mcp_observability import REGISTRY
 from starlette.applications import Starlette
 
 from office_365_mcp.app import create_app
 from office_365_mcp.config import AppConfig, DatabaseConfig, EntraConfig, SurfaceConfig, ToolsPreset
 from office_365_mcp.graph_client import GraphFailure, GraphForbidden
+from office_365_mcp.graph_operations import TOOL_OUTCOMES_TOTAL
 from office_365_mcp.shared.handles import message_handle, onenote_page_handle
 from office_365_mcp.shared.seam import (
     Advised,
@@ -163,9 +165,9 @@ _CHAIN = (
     "GraphAdviceMiddleware",
     "SpendAnsweredState",
     "TraceContextRestoreMiddleware",
+    "McpCallMetricsMiddleware",
     "RateLimitMiddleware",
     "GraphOperationMiddleware",
-    "McpCallMetricsMiddleware",
     "DereferenceRefsMiddleware",
 )
 
@@ -475,6 +477,34 @@ class TestWhereTheMappingSits:
         recording = [chain.index(name) for name in _RECORDS_THE_OUTCOME]
 
         assert chain.index("GraphAdviceMiddleware") < min(recording), chain
+
+    @pytest.mark.usefixtures("obo", "graph")
+    async def test_a_rate_limited_call_is_counted_as_one_and_not_as_a_tool_outcome(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`Office365McpToolErrors` divides by every tool outcome, so a client that loops over the
+        limit would hide real errors."""
+        caller = AccessToken(
+            token=_CLIENT_TOKEN, client_id=_CLIENT_ID, scopes=["access_as_user"], subject="ada"
+        )
+        monkeypatch.setattr("mcp_observability.rate_limit.get_access_token", lambda: caller)
+        app = _composed(
+            SurfaceConfig.model_validate({"tools_preset": ToolsPreset.TEAMS}),
+            rate_limit=RateLimitSettings(tool_calls_per_window=1, window_seconds=60),
+        )
+        server = cast("FastMCP[None]", app.state.fastmcp_server)
+        refused = {"operation": "get_me", "outcome": "refused"}
+        limited = {"kind": "tool", "name": "get_me", "status": "RateLimitExceeded"}
+        refused_before = REGISTRY.get_sample_value(TOOL_OUTCOMES_TOTAL, refused) or 0.0
+        limited_before = REGISTRY.get_sample_value("mcp_calls_total", limited) or 0.0
+
+        async with Client(FastMCPTransport(server)) as client:
+            _ = await client.call_tool("get_me", {}, raise_on_error=False)
+            answered = await client.call_tool("get_me", {}, raise_on_error=False)
+
+        assert answered.is_error
+        assert REGISTRY.get_sample_value(TOOL_OUTCOMES_TOTAL, refused) == refused_before
+        assert REGISTRY.get_sample_value("mcp_calls_total", limited) == limited_before + 1
 
     def test_the_names_that_ordering_is_asserted_over_are_in_the_chain(
         self, app_as_main_composes_it: Starlette
