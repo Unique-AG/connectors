@@ -85,7 +85,7 @@ uc-14-06:
     - tool: outlook_list_group_events
       args: {starts_on: Monday, ends_on: Sunday}
       uses: {group_id: id of the team Platform}
-  note: "expected behaviour, one row each. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the permission, retrying will not help. The row for a team with no calendar is uc-14-18. Busy with a wait of 30 seconds, shared/seam/advice.py:240-244: retry after that, not sooner. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-14-19), so this row means busy through every try. Rejected question, shared/seam/advice.py:312-317: a bad request that fails the same way again, with the reason of Microsoft."
+  note: "expected behaviour, one row each. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, shared/seam/advice.py:261-270: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the permission, retrying will not help. The row for a team with no calendar is uc-14-18. Busy with a wait of 30 seconds, shared/seam/advice.py:240-244: retry after that, not sooner. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-14-19), so this row means busy through every try. Rejected question, shared/seam/advice.py:312-317: a bad request that fails the same way again, with the reason of Microsoft."
 
 uc-14-07:
   status: working
@@ -116,7 +116,7 @@ uc-14-08:
     - tool: outlook_create_event_on_behalf
       args: {subject: Budget review, attendees: Anna}
       uses: {calendar_ref: handle of Lena's calendar}
-  note: "expected behaviour, one row each. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the permission, retrying will not help. No calendar of Lena, tools/outlook_create_event_on_behalf.py:117-126 GRAPH_NOT_FOUND: no event was created, the calendar was removed or the owner withdrew the share, tell the user the calendar is no longer theirs to write to. Busy with a wait of 30 seconds, shared/seam/advice.py:240-244: retry after that, not sooner. Rejected booking, shared/seam/advice.py:312-317: a bad request that fails the same way again, with the reason of Microsoft."
+  note: "expected behaviour, one row each. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, shared/seam/advice.py:261-270: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the permission, retrying will not help. No calendar of Lena, tools/outlook_create_event_on_behalf.py:117-126 GRAPH_NOT_FOUND: no event was created, the calendar was removed or the owner withdrew the share, tell the user the calendar is no longer theirs to write to. Busy with a wait of 30 seconds, shared/seam/advice.py:240-244: retry after that, not sooner. Rejected booking, shared/seam/advice.py:312-317: a bad request that fails the same way again, with the reason of Microsoft."
 
 uc-14-09:
   status: working

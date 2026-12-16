@@ -158,15 +158,26 @@ class TestTheTwoRemediesGraphCannotTellApart:
         assert "sign in" in message
         assert _PERMISSION not in message, "a 401 is not a missing-permission problem"
 
-    async def test_a_missing_permission_names_the_permission_and_who_must_grant_it(self) -> None:
+    async def test_a_refusal_blames_this_users_access_before_the_permission(self) -> None:
+        """Entra issued a token for the permission before Graph refused, so a missing grant is the
+        less likely cause. Without it, the call ends as `TokenExchangeFailed`."""
+        message = await _message(
+            GraphForbidden("nope", status=403, code="Forbidden", request_id=None)
+        )
+
+        no_access = message.index("this user has no access to what this call asked for")
+        administrator = message.index("Ask a Microsoft 365 administrator to grant")
+        assert no_access < administrator
+        assert "no other arguments will succeed" not in message
+
+    async def test_a_refusal_still_names_the_permission_and_who_must_grant_it(self) -> None:
         """Graph never says which permission was missing, so the tool has to."""
         message = await _message(
             GraphForbidden("nope", status=403, code="Authorization_RequestDenied", request_id=None)
         )
 
-        assert message.count(_PERMISSION) >= 1
-        assert "administrator" in message
-        assert "Retrying will not help" in message
+        assert _PERMISSION in message
+        assert "only if Microsoft 365 refuses every call of this tool" in message
 
     async def test_the_transcript_tenant_switch_is_neither_of_those_and_says_so(self) -> None:
         """A third remedy behind the same status and outer code, and not a permission at all:

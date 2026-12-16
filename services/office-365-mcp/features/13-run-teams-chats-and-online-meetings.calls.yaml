@@ -218,7 +218,7 @@ uc-13-14:
     - tool: teams_create_chat
       args: {chat_type: group, topic: Launch}
       uses: {members: user id and name of Anna and Tom from the member rows}
-  note: "The failing step is teams_create_chat, after Mia agrees. Expected behaviour from src/office_365_mcp/shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the delegated permissions; retrying will not help."
+  note: "The failing step is teams_create_chat, after Mia agrees. Expected behaviour from src/office_365_mcp/shared/seam/advice.py:261-270: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permissions; retrying will not help."
 
 uc-13-15:
   status: working
