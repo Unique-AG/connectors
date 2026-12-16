@@ -1,10 +1,10 @@
 from datetime import date
-import time
 
 import pytest
 
 from swiss_registry_mcp.contexts.persons import LiveCompany
 from swiss_registry_mcp.contexts.persons import parse_person_entries
+from swiss_registry_mcp.contexts.persons import parse_prose
 from swiss_registry_mcp.contexts.persons import PersonEntry
 from swiss_registry_mcp.contexts.persons.notices import ReadNotice
 from swiss_registry_mcp.contexts.persons.passages import unparsed_passages
@@ -465,12 +465,19 @@ def test_reads_french_role_changes_and_lists_without_origin(
     assert sorted(read(f"{HEAD_FR} {body}", "fr")) == sorted(expected)
 
 
-def test_a_sentence_too_long_to_parse_in_time_stays_unparsed() -> None:
+def test_a_sentence_too_long_to_parse_stays_unparsed(monkeypatch: pytest.MonkeyPatch) -> None:
+    dispatched: list[str] = []
+    sentence_entries = parse_prose._sentence_entries  # noqa: SLF001 - spy on the dispatch
+
+    def spy(sentence: str) -> list[PersonEntry]:
+        dispatched.append(sentence)
+        return sentence_entries(sentence)
+
+    monkeypatch.setattr(parse_prose, "_sentence_entries", spy)
     names = "Exemple Jean " * 2000
-    text = (
-        f"{HEAD_FR} Muster Hans, de Adorf, à Bdorf, est nommé administrateur et {names}, de Adorf, "
-        "à Bdorf, est nommé administrateur."
-    )
+    supported = "Muster Hans, de Adorf, à Bdorf, est nommé administrateur"
+    oversized = f"Muster Hans, de Adorf, à Bdorf, est nommé administrateur et {names}"
+    text = f"{HEAD_FR} {supported}. {oversized}, de Adorf, à Bdorf, est nommé administrateur."
     notice = ReadNotice(
         id="1",
         published=date(2020, 1, 1),
@@ -479,9 +486,9 @@ def test_a_sentence_too_long_to_parse_in_time_stays_unparsed() -> None:
         events=[],
     )
 
-    start = time.perf_counter()
     entries = parse_person_entries(text, "fr")
 
-    assert time.perf_counter() - start < 0.5
-    assert entries == []
+    assert supported in dispatched
+    assert max(map(len, dispatched)) <= parse_prose.MAX_SENTENCE
+    assert [(e.last_name, e.first_name) for e in entries] == [("Muster", "Hans")]
     assert [p.notice_id for p in unparsed_passages([notice], "Muster", "Hans")] == ["1"]

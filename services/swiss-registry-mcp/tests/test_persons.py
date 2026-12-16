@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import Callable, Coroutine
+from collections.abc import AsyncGenerator, Callable, Coroutine
+from contextlib import asynccontextmanager
 from datetime import date
 import importlib
 import json
@@ -1490,29 +1491,42 @@ async def test_board_history_drops_archive_rows_after_date_to_even_if_the_archiv
 async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 2)
+    running: set[asyncio.Timeout] = set()
+    real_timeout = Budget.timeout
 
-    async def slow(request: httpx2.Request) -> httpx2.Response:
+    @asynccontextmanager
+    async def watched(budget: Budget) -> AsyncGenerator[None]:
+        async with real_timeout(budget) as cut:
+            running.add(cut)
+            try:
+                yield
+            finally:
+                running.discard(cut)
+
+    monkeypatch.setattr(Budget, "timeout", watched)
+
+    async def expire_at_the_first_zefix_request(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith("/firm/search.json"):
+            for cut in running:
+                cut.reschedule(asyncio.get_running_loop().time())
             await asyncio.sleep(30)
         return fake(request)
 
-    start = time.perf_counter()
-    result = await call(
-        "get_person_mandates",
-        {
-            "last_name": "Muster",
-            "first_name": "Hans",
-            "origin": "Musterdorf",
-            "residence": "Zuerich",
-        },
-        handler=slow,
-    )
+    async with asyncio.timeout(30):
+        result = await call(
+            "get_person_mandates",
+            {
+                "last_name": "Muster",
+                "first_name": "Hans",
+                "origin": "Musterdorf",
+                "residence": "Zuerich",
+            },
+            handler=expire_at_the_first_zefix_request,
+        )
 
     mandates = contexts.PersonMandates.model_validate(result.structured_content)
-    assert time.perf_counter() - start < 10
     assert (
-        "The cap of 250 requests and 2 seconds per call left 4 companies unchecked in Zefix: no "
+        "The cap of 250 requests and 45 seconds per call left 4 companies unchecked in Zefix: no "
         "deletion ends their roles, and their notices by CH-ID and by UID may show as two "
         "companies." in mandates.notes
     )
