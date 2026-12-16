@@ -157,6 +157,113 @@
       "idempotentHint": true,
       "readOnlyHint": true
     },
+    "description": "Show what differs between a snapshot and the current space. Changes nothing.\n\nCall it before revert_space, to see what a revert would undo, and after a change, to\ncheck what it did. Each difference says whether revert_space would restore it:\naccess, scope rules and MCP server bindings are not restored. IDs and timestamps are\nignored. The values are cut to 300 characters; get_snapshot returns the whole config.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "snapshot_id": {
+          "description": "Snapshot ID returned by list_snapshots.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "snapshot_id"
+      ],
+      "type": "object"
+    },
+    "name": "diff_snapshot",
+    "outputSchema": {
+      "description": "What differs between a snapshot and the space as it is now.",
+      "properties": {
+        "changes": {
+          "description": "The differences, at most 100, field by field in the snapshot's order.",
+          "items": {
+            "description": "One place where a snapshot and the live space differ.",
+            "properties": {
+              "current_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The value in the space now, as JSON text cut to 300 characters, ending in `\u2026` when cut. Null for `only_in_snapshot`."
+              },
+              "kind": {
+                "description": "`changed`: both have a value and the values differ. `only_in_snapshot`: the space has lost it since the snapshot. `only_in_current`: the space has gained it.",
+                "enum": [
+                  "changed",
+                  "only_in_snapshot",
+                  "only_in_current"
+                ],
+                "type": "string"
+              },
+              "path": {
+                "description": "Where the difference is, such as `name`, `settings.sidePanel.contentId` or `modules[SwappableIntelligence].configuration.maxTurns`. A module, prompt, MCP server binding or access entry is named by its name, title, server ID or user or group ID, not by its position.",
+                "type": "string"
+              },
+              "restored_by_revert": {
+                "description": "Whether `revert_space` with this snapshot would put the snapshot's value back. False for access, scope rules, MCP server bindings, and a module that was added or removed: reverting leaves those as they are now.",
+                "type": "boolean"
+              },
+              "snapshot_value": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The value in the snapshot, as JSON text cut to 300 characters, ending in `\u2026` when cut. Null for `only_in_current`."
+              }
+            },
+            "required": [
+              "path",
+              "kind",
+              "snapshot_value",
+              "current_value",
+              "restored_by_revert"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "identical": {
+          "description": "True when nothing differs. IDs and timestamps are not compared, since the API changes them without anyone editing the space.",
+          "type": "boolean"
+        },
+        "snapshot_id": {
+          "description": "The snapshot compared.",
+          "type": "string"
+        },
+        "total_changes": {
+          "description": "How many differences there are in all.",
+          "type": "integer"
+        },
+        "truncated": {
+          "description": "True when there are more differences than `changes` lists.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "snapshot_id",
+        "identical",
+        "total_changes",
+        "truncated",
+        "changes"
+      ],
+      "type": "object"
+    },
+    "title": "Diff Snapshot"
+  },
+  {
+    "annotations": {
+      "idempotentHint": true,
+      "readOnlyHint": true
+    },
     "description": "Return the current space config as a portable JSON string. No storage side-effects.\n\nReflects live config at call time. Use snapshot_space to persist a named version.",
     "inputSchema": {
       "additionalProperties": false,

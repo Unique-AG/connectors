@@ -128,6 +128,40 @@ async def get_snapshot(
 
 
 @tool(
+    title="Diff Snapshot",
+    meta=_META,
+    annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True),
+)
+async def diff_snapshot(
+    *,
+    snapshot_id: Annotated[str, Field(description="Snapshot ID returned by list_snapshots.")],
+    upstream: Upstream = Depends(get_upstream),
+    persistence: Persistence = Depends(get_persistence),
+    caller: tuple[str, str] = Depends(get_caller),
+    space_id: str = Depends(get_space_id),
+) -> contexts.SnapshotDiff:
+    """Show what differs between a snapshot and the current space. Changes nothing.
+
+    Call it before revert_space, to see what a revert would undo, and after a change, to
+    check what it did. Each difference says whether revert_space would restore it:
+    access, scope rules and MCP server bindings are not restored. IDs and timestamps are
+    ignored. The values are cut to 300 characters; get_snapshot returns the whole config.
+    """
+    user_id, company_id = caller
+    try:
+        return await contexts.diff_snapshot(
+            upstream=upstream,
+            persistence=persistence,
+            user_id=user_id,
+            company_id=company_id,
+            space_id=space_id,
+            snapshot_id=snapshot_id,
+        )
+    except SpaceConfigError as exc:
+        raise ToolError(str(exc)) from exc
+
+
+@tool(
     title="Revert Space",
     meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),

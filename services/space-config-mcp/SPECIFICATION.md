@@ -69,11 +69,13 @@ When MCP Hub sends `skip-confirmation`, no person has to confirm and the tool go
 > knowledge base and can be used to revert if the change produces unintended effects.
 > The write proceeds even when the snapshot storage fails (best-effort).
 
-> **Known limitation — snapshots do not include access entries.**
-> A snapshot captures space metadata and module configuration. It does **not** capture the
-> access list (users and groups). `revert_space` therefore cannot restore access after an
-> `add_space_access` or `delete_space_access` call. Use `get_space_access` to record
-> the access list before making access changes if restoration might be needed.
+> **Known limitation — `revert_space` does not restore access entries.**
+> It writes back space metadata, `settings`, preset prompts and module configuration. It does
+> **not** write back the access list (users and groups), scope rules or MCP server bindings.
+> `revert_space` therefore cannot undo an `add_space_access` or `delete_space_access` call.
+> `diff_snapshot` marks each difference with whether a revert would restore it. Use
+> `get_space_access` to record the access list before making access changes if restoration
+> might be needed.
 
 > **Known limitation — concurrent updates.**
 > Two concurrent calls to `update_magic_table_config` (or `update_module_config`) may each
@@ -140,6 +142,7 @@ panel unchanged and reaches the agent as "not approved", not as an error to retr
 | `snapshot_space` | Write | Capture the current full config as a named snapshot |
 | `list_snapshots` | Read | List all stored snapshots for the space, newest first |
 | `get_snapshot` | Read | Retrieve the full config JSON for a specific snapshot |
+| `diff_snapshot` | Read | Compare a snapshot with the live space, field by field, and say which differences `revert_space` would restore |
 | `revert_space` | Write | Apply a snapshot's config back to the live space |
 | `delete_snapshots` | Write | Delete all snapshots for the space (irreversible) |
 | `export_space_config` | Read | Return the current config as a JSON string (no KB write) |
@@ -317,7 +320,7 @@ Feature: Side panel
 | Action | Why it is excluded |
 |---|---|
 | Read or modify other spaces | Space ID is locked to the calling assistant; Magic Table cross-space is the sole exception |
-| Restore access entries via revert | Snapshots capture config and modules, not the access list |
+| Restore access entries via revert | Revert writes back config and modules, not the access list |
 | Create or delete spaces | Out of scope; requires platform-level admin, not tool-level calls |
 | Manage company-level settings | No company-scoped write tools |
 | Delete individual snapshot versions | The KB API does not support per-version deletion; only full history deletion is exposed |
@@ -335,7 +338,7 @@ Feature: Side panel
 | **Transport** | Streamable HTTP (`https://`), stateful |
 | **Auth** | Zitadel OIDC — authorization code + PKCE S256, public client, dynamic client registration |
 | **Tested client** | Unique AI platform (node-chat SDK `@modelcontextprotocol/sdk` 1.3x, up to `2025-11-25`) |
-| **Tool count** | 26 |
+| **Tool count** | 27 |
 | **Definition size** | ~40 KB |
 
 ### Security model

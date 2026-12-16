@@ -55,9 +55,9 @@ Reads follow the same path without the asking and snapshot steps. Three details 
 
 ## What each tool is checked for
 
-Fourteen tools only read: `get_space`, `list_language_models`, `list_mcp_servers`,
+Fifteen tools only read: `get_space`, `list_language_models`, `list_mcp_servers`,
 `get_mcp_server_status`, `get_space_access`, `list_modules`, `get_module`, `get_conduct_config`,
-`get_translator_config`, `get_magic_table_config`, `list_snapshots`, `get_snapshot`,
+`get_translator_config`, `get_magic_table_config`, `list_snapshots`, `get_snapshot`, `diff_snapshot`,
 `export_space_config` and `get_side_panel`. They are marked read-only, so the platform does not ask the
 user to confirm them.
 
@@ -79,8 +79,10 @@ The twelve that write:
 | `delete_snapshots` | Deletes every snapshot of the space and its versions | None here | No | Always | None |
 
 "Undo" is `revert_space` with the snapshot ID from `list_snapshots`, and only works if the snapshot was
-saved. A snapshot holds the space's metadata and module configuration. It does not hold the access
-list, so access changes cannot be reverted. Call `get_space_access` first if you may want to restore them.
+saved. A revert writes back the space's metadata, `settings`, preset prompts and module configuration.
+It does not restore access, scope rules or MCP server bindings, so those changes cannot be reverted.
+`diff_snapshot` lists what differs from a snapshot and marks each difference a revert would leave.
+Call `get_space_access` first if you may want to restore access.
 
 ## When the user is asked
 
@@ -157,7 +159,7 @@ Some checks look like boundaries and are not. They make an agent's mistake less 
 - **Asking the user.** It puts a person in front of a change the agent proposed. The answer comes from
   the client, so it cannot tell a person from a client that answers for them. `skip-confirmation` also
   comes from the client: any client can send it, so it is the Hub's setting to honour, not a check here.
-- **Snapshots.** They are a way back, not a guard. They are best effort and exclude the access list.
+- **Snapshots.** They are a way back, not a guard. They are best effort, and a revert does not restore access.
   They are stored in a knowledge base folder, so that folder's permissions decide who can read every
   space's configuration.
 

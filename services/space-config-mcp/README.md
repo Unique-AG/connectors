@@ -18,14 +18,14 @@ making a mistake, and keeps a way back. It is not the place that decides who may
 
 ## What it can do
 
-26 tools in five groups. Fourteen only read.
+27 tools in five groups. Fifteen only read.
 
 | Group | Tools | Writes |
 |---|---|---|
 | Space | `get_space`, `update_space`, `list_language_models`, `list_mcp_servers`, `get_mcp_server_status` | `update_space` |
 | Modules | `list_modules`, `get_module`, `get_conduct_config`, `get_translator_config`, `get_magic_table_config`, and the matching `update_*` tools | `update_conduct_config`, `update_translator_config`, `update_magic_table_config`, `update_module_config` |
 | Access | `get_space_access`, `add_space_access`, `delete_space_access` | both |
-| Snapshots | `snapshot_space`, `list_snapshots`, `get_snapshot`, `revert_space`, `delete_snapshots`, `export_space_config`, `import_space_config` | all but the three reads |
+| Snapshots | `snapshot_space`, `list_snapshots`, `get_snapshot`, `diff_snapshot`, `revert_space`, `delete_snapshots`, `export_space_config`, `import_space_config` | all but the four reads |
 | Side panel | `get_side_panel`, `set_side_panel` | `set_side_panel` |
 
 An agent can only act on the space it runs in. The space comes from the request the platform sends,
@@ -89,12 +89,12 @@ behaviour.
 
 | Area | State |
 |---|---|
-| Tools | 26 built and covered by 184 tests |
+| Tools | 27 built and covered by 208 tests |
 | Caller identity | Taken from the sign-in token, never from the request metadata |
 | Side panel | Built. Switching asks the user |
 | Asking the user | Nine tools ask first, on both protocol eras, through the shared `mcp-elicitation` package |
 | Deployment | The server is stateful, so a client on 2025-11-25 can be asked mid-call. The chart runs one replica. More than one needs the gateway to keep a session on one pod |
-| Snapshots and revert | Built. The access list is not part of a snapshot, so access changes cannot be reverted |
+| Snapshots and revert | Built. A revert does not restore access, scope rules or MCP server bindings. `diff_snapshot` shows beforehand which differences it would leave |
 | Threat model | Written. Its open items are the work still to do: [`docs/threat-model.md`](docs/threat-model.md) |
 
 ## Configuration

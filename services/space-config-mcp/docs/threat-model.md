@@ -47,7 +47,7 @@ flowchart LR
         client["Chat or Conduct<br/>MCP client"]
     end
     subgraph mcp["space-config-mcp"]
-        tools["26 tools"]
+        tools["27 tools"]
     end
     subgraph services["Unique services"]
         api["Public API"]
@@ -105,7 +105,7 @@ Severity combines how much is lost with how easy it is. "Read" means confirmed i
 | T2 | A signed-in request with no identity in its metadata acts as a fixed service user | **Fixed.** A request with a token never falls back to `UNIQUE_AUTH_*`. A request with no token is refused when sign-in is configured | None | Low |
 | T3 | One company-wide key can be used to act for any user | The owner confirms an app can act for all users. A secret in the cluster, checked by the gateway | Read: the services trust the gateway's headers, and no check was found that the user exists or belongs to the company. Whether "all users" reaches other companies, and how keys are scoped and rotated, are outside the code read | High impact, unknown likelihood |
 | T4 | A steered agent widens its own powers or the space's | The platform confirms non-read-only tools. Snapshots allow a revert. The API requires a manager. **New:** nine tools ask the user first, with a question that says what changes, and MCP Hub drops its own approval for them | A person can still approve what an agent proposes without taking it in. A client can send `skip-confirmation` itself, and the Hub may be set to send it. Read: the API does not gate fields. A manager can attach any unrestricted company MCP server, write module configuration through the space update, and rewrite the instructions | Medium |
-| T5 | Access is granted or removed wrongly | Both access tools ask first. Snapshots are taken | Read: the snapshot excludes the access list. The API check that a space keeps a manager runs only from the admin UI, so the last manager can be removed, inferred | Medium. Low when asked |
+| T5 | Access is granted or removed wrongly | Both access tools ask first. Snapshots are taken | Read: `revert_space` does not restore access. The API check that a space keeps a manager runs only from the admin UI, so the last manager can be removed, inferred | Medium. Low when asked |
 | T6 | Snapshots are missing, readable or altered | Best effort. Stored in one folder | A failed or unconfigured store does not stop the write. The write is made as the user, who may not have write access to the folder, inferred. Everyone who can read the folder can read every space's configuration. Whoever can write it can alter a snapshot that `revert_space` later applies | Medium |
 | T7 | Free-form fields carry something harmful | Known modules are typed. Models are checked. `update_module_config` and `revert_space` ask first | `settings`, `config_patch` and the import JSON pass through. Read: the API validates only a few settings, such as the chat banner, and a module's configuration is a free object | Medium |
 | T8 | A change cannot be traced to the agent (repudiation) | The API's audit record names the user and the URL | Read: no app id is recorded, so a change made through this server looks like the user's own. The server writes no audit line of its own | Medium |
