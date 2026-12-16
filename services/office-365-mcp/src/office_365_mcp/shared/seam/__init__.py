@@ -25,6 +25,7 @@ from office_365_mcp.shared.seam.approved_writes import (
     answered,
     approved_write,
 )
+from office_365_mcp.shared.seam.arguments import ArgumentAdviceMiddleware
 from office_365_mcp.shared.seam.caller import (
     MAILBOX_FIELD,
     GraphToken,
@@ -57,6 +58,7 @@ __all__ = [
     "WRITE_IDEMPOTENT",
     "Advised",
     "Approval",
+    "ArgumentAdviceMiddleware",
     "Confirm",
     "Confirmed",
     "DigestPart",
