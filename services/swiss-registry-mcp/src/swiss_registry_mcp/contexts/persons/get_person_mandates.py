@@ -245,18 +245,15 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
                 if not budget.take(1):
                     return "unchecked"
                 found = await _firm_row(upstream, company_id)
-                if found and found.legal_form_id == _BRANCH:
+                if not isinstance(found, FirmRef):
+                    return found or "missing"
+                if found.legal_form_id == _BRANCH:
                     return await _head_office(upstream, found) if budget.take(1) else "unchecked"
-                if found and found.delete_date and found.uid and len(company_id) != UID_DIGITS:
+                if found.delete_date and found.uid and len(company_id) != UID_DIGITS:
                     # A seat move deletes only the old seat, which its CH-ID names.
                     if not budget.take(1):
                         return "unchecked"
-                    seats, complete = await find_firm_rows(
-                        upstream=upstream, identifier=dotted_uid(digits(found.uid)), field="uid"
-                    )
-                    found = deciding_seat([found, *seats])
-                    if found and found.delete_date and not complete:
-                        return "unchecked"
+                    found = await _uid_seat(upstream, digits(found.uid), found)
         except TimeoutError:
             return "unchecked"
         except Exception as error:  # noqa: BLE001 - one failed lookup must not fail the call
@@ -273,13 +270,24 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
     )
 
 
-async def _firm_row(upstream: Upstream, company_id: str) -> FirmRef | None:
+async def _firm_row(upstream: Upstream, company_id: str) -> FirmRef | Literal["unchecked"] | None:
     if len(company_id) == UID_DIGITS:
-        return await find_firm_row(
-            upstream=upstream, identifier=dotted_uid(company_id), field="uid"
-        )
+        return await _uid_seat(upstream, company_id)
     chid = f"CH-{company_id[:3]}-{company_id[3:10]}-{company_id[10]}"
     return await find_firm_row(upstream=upstream, identifier=chid, field="chid")
+
+
+async def _uid_seat(
+    upstream: Upstream, uid: str, *known: FirmRef
+) -> FirmRef | Literal["unchecked"] | None:
+    """The deciding seat of `known` and the UID's search rows, or unchecked when Zefix cut the
+    rows short and none of them is live.
+    """
+    rows, complete = await find_firm_rows(
+        upstream=upstream, identifier=dotted_uid(uid), field="uid"
+    )
+    seat = deciding_seat([*known, *rows])
+    return "unchecked" if seat and seat.delete_date and not complete else seat
 
 
 async def _head_office(upstream: Upstream, branch: FirmRef) -> FirmRef:

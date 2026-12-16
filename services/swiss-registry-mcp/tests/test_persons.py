@@ -2359,6 +2359,36 @@ async def test_board_history_applies_no_deletion_from_a_seat_list_zefix_cuts_sho
     assert SEATS_CUT_SHORT_NOTE in history.notes
 
 
+@pytest.mark.parametrize("cut_short", [False, True])
+async def test_a_live_seat_decides_a_uid_s_closure_whatever_its_search_row(
+    cut_short: bool,
+) -> None:
+    old = FirmRef(
+        name="Beispiel AG",
+        ehraid=8,
+        uid="CHE000000001",
+        status="GELOESCHT",
+        delete_date=date(2010, 6, 30),
+    )
+    live = FirmRef(name="Beispiel SA", ehraid=9, uid="CHE000000001", status="EXISTIEREND")
+
+    page = SearchPage(firms=[old] if cut_short else [old, live], has_more_results=cut_short)
+    search_firms = AsyncMock(return_value=page)
+    upstream = cast(
+        Upstream,
+        cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search_firms))),
+    )
+    joined = entered("Hans", residence="Bern", published="2005-03-01")
+    with Budget() as budget:
+        firms = await _firms(upstream, ["000000001"], budget)
+        [mandate] = _mandates([joined], firms.found)
+
+    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
+    assert (mandate.company.name, firms.unchecked) == (
+        ("Example AG", 1) if cut_short else ("Beispiel SA", 0)
+    )
+
+
 def test_a_warning_names_only_people_kept_as_candidates() -> None:
     events = [
         entered("Hans Peter", residence="Bern", published="2020-01-01"),
