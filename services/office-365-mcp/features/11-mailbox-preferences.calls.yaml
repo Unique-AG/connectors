@@ -97,7 +97,7 @@ uc-11-08:
       args: {include: replies}
   note: >-
     Expected behaviour per Examples row. Sign-in expired, shared/seam/advice.py:251-256, ask the user to
-    sign in again. Access refused, shared/seam/advice.py:261-270 (the tool has no GRAPH_FORBIDDEN text), this
+    sign in again. Access refused, shared/seam/advice.py _remedy (the tool has no GRAPH_FORBIDDEN text), this
     user most likely has no access. An administrator grants MailboxSettings.Read to the app
     registration only if every call is refused. Retrying will not help.
     Busy, shared/seam/advice.py:240-244, left alone for 30 seconds, retry after that and not sooner. This text
@@ -316,7 +316,7 @@ uc-11-20:
     Expected behaviour per Examples row. Both faults come at the read of the stored reply
     (_read_setting, tools/outlook_set_automatic_reply.py:161), before the question to Mia, so
     asks_user is false and no approval step exists. Sign-in expired, shared/seam/advice.py:251-256, ask the
-    user to sign in again. Access refused, shared/seam/advice.py:261-270, this user most likely has no access, and if every call is refused an administrator grants
+    user to sign in again. Access refused, shared/seam/advice.py _remedy, this user most likely has no access, and if every call is refused an administrator grants
     MailboxSettings.ReadWrite to the app registration, and retrying will not help. No stored reply
     changes.
 
@@ -392,7 +392,7 @@ uc-11-25:
     - tool: outlook_list_focused_overrides
   note: >-
     Expected behaviour per Examples row. Sign-in expired, shared/seam/advice.py:251-256, ask the user to
-    sign in again. Access refused, shared/seam/advice.py:261-270 (the tool has no GRAPH_FORBIDDEN text), this user most likely has no access, and if every call is refused an
+    sign in again. Access refused, shared/seam/advice.py _remedy (the tool has no GRAPH_FORBIDDEN text), this user most likely has no access, and if every call is refused an
     administrator grants Mail.Read to the app registration
     (tools/outlook_list_focused_overrides.py:18), and retrying will not help. Busy, shared/seam/advice.py:240-244,
     left alone for 30 seconds, retry after that and not sooner. This text reaches the assistant only
@@ -413,7 +413,7 @@ uc-11-26:
       args: {sender: ada@acme.example, classify_as: focused}
   note: >-
     Expected behaviour per Examples row. Sign-in expired, shared/seam/advice.py:251-256, ask the user to
-    sign in again. Access refused, shared/seam/advice.py:261-270 (the tool has no GRAPH_FORBIDDEN text), this user most likely has no access, and if every call is refused an
+    sign in again. Access refused, shared/seam/advice.py _remedy (the tool has no GRAPH_FORBIDDEN text), this user most likely has no access, and if every call is refused an
     administrator grants Mail.ReadWrite to the app registration
     (tools/outlook_set_focused_override.py:27), and retrying will not help. Busy, shared/seam/advice.py:240-244,
     left alone for 30 seconds, retry after that and not sooner. The tool never asks Mia

@@ -165,7 +165,7 @@ class TestTheTwoRemediesGraphCannotTellApart:
             GraphForbidden("nope", status=403, code="Forbidden", request_id=None)
         )
 
-        no_access = message.index("this user has no access to what this call asked for")
+        no_access = message.index("this user most likely has no access")
         administrator = message.index("Ask a Microsoft 365 administrator to grant")
         assert no_access < administrator
         assert "no other arguments will succeed" not in message
@@ -177,7 +177,7 @@ class TestTheTwoRemediesGraphCannotTellApart:
         )
 
         assert _PERMISSION in message
-        assert "only if Microsoft 365 refuses every call of this tool" in message
+        assert "only if every call of this tool is refused" in message
 
     async def test_the_transcript_tenant_switch_is_neither_of_those_and_says_so(self) -> None:
         """A third remedy behind the same status and outer code, and not a permission at all:
