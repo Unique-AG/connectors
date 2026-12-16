@@ -1059,6 +1059,28 @@ def test_a_short_name_joins_the_long_one_that_shares_its_residence_in_time() -> 
     assert "'Hans' joined to 'Hans Rudolf': same origin, residence Bern 2015-2020" in person.joins
 
 
+@pytest.mark.parametrize(
+    ("short", "long", "people"),
+    [("Zürich", "Zurich", 1), ("Adorf (Zürich)", "Zurich", 1), ("Adorf (Bern)", "Bdorf (Bern)", 2)],
+)
+def test_a_short_name_shares_a_residence_written_with_or_without_diacritics(
+    short: str, long: str, people: int
+) -> None:
+    events = [
+        entered("Hans", residence=short, published="2015-01-01"),
+        entered("Hans Rudolf", residence=long, published="2015-06-01"),
+    ]
+
+    found = candidates(events, "Muster", "Hans")
+
+    assert len(found) == people
+    assert [join for c in found for join in c.joins] == (
+        [f"'Hans' joined to 'Hans Rudolf': same origin, residence {short} 2015-2015"]
+        if people == 1
+        else []
+    )
+
+
 def test_a_short_name_inside_the_long_one_s_years_but_no_notice_near_stays_apart() -> None:
     events = [
         entered("Hans Rudolf", residence="Bern", published="2010-01-01"),

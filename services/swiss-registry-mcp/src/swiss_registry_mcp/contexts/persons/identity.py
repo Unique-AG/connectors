@@ -451,13 +451,18 @@ def _shared(
     """
     if first.last != second.last or not places_fit(first.places, second.places):
         return None
-    pairs = [(place, place) for place in first.years if place in second.years]
+    pairs = [
+        (place, other)
+        for place in first.years
+        for other in second.years
+        if fold(place) == fold(other)
+    ]
     if len(first.given) != len(second.given):
         pairs += [
             (place, other)
             for place in first.years
             for other in second.years
-            if place != other and _same_place(place, other)
+            if fold(place) != fold(other) and _same_place(fold(place), fold(other))
         ]
     for place, other in pairs:
         seen, other_seen = first.years[place], second.years[other]
