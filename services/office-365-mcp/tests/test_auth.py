@@ -131,9 +131,9 @@ class TestAuthProvider:
         assert provider._client_storage is storage  # pyright: ignore[reportPrivateUsage]
 
 
-class TestWhichClientMetadataUrlsAreFetched:
+class TestUrlClientIds:
     @pytest.mark.parametrize("tenant_id", [_TENANT_ID, ORGANIZATIONS])
-    async def test_only_a_trusted_host_is_fetched(
+    async def test_a_url_client_id_is_refused_without_a_request_to_it(
         self, tenant_id: str, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         fetched: list[str] = []
@@ -145,22 +145,22 @@ class TestWhichClientMetadataUrlsAreFetched:
             )
 
         monkeypatch.setattr(CIMDFetcher, "fetch", fetch)
-        entra = _entra_config(tenant_id)
         provider = build_auth(
-            entra, base_url=_BASE_URL, client_storage=MemoryStore(), graph_scopes=_GRAPH_SCOPES
+            _entra_config(tenant_id),
+            base_url=_BASE_URL,
+            client_storage=MemoryStore(),
+            graph_scopes=_GRAPH_SCOPES,
         )
-        claude = "https://claude.ai/oauth/claude-code-client-metadata"
 
         assert await provider.get_client("https://webhook.site/cimdtest1") is None
-        assert await provider.get_client(claude) is not None
-        assert fetched == [claude]
+        assert fetched == []
 
 
 class TestWhichProviderATenantGets:
-    def test_one_tenant_keeps_fastmcps_token_verifier(self) -> None:
+    def test_one_tenant_keeps_fastmcps_provider_untouched(self) -> None:
         provider = _build_auth(_entra_config(_TENANT_ID))
 
-        assert not isinstance(provider, OrganizationsAzureProvider)
+        assert type(provider) is AzureProvider
         validator = _validator_of(provider)
         assert not isinstance(validator, TenantBoundJWTVerifier)
         assert validator.issuer == _issuer(_TENANT_ID)

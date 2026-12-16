@@ -43,7 +43,7 @@ def proxy_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
             received.update(kwargs)
             super().__init__(**kwargs)
 
-    monkeypatch.setattr(zitadel, "ZitadelOIDCProxy", RecordingProxy)
+    monkeypatch.setattr(zitadel, "OIDCProxy", RecordingProxy)
     return received
 
 

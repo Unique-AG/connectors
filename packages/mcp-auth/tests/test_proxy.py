@@ -447,12 +447,9 @@ async def test_a_registered_client_past_its_ttl_is_gone(monkeypatch: pytest.Monk
         assert await auth.get_client(client_id) is None
 
 
-CLAUDE_CLIENT_ID = "https://claude.ai/oauth/claude-code-client-metadata"
-
-
-@pytest.fixture
-def fetched_documents(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Every client metadata URL the proxy fetched, each answered with a valid document."""
+async def test_a_url_client_id_is_refused_without_a_request_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     fetched: list[str] = []
 
     async def fetch(_: CIMDFetcher, client_id_url: str) -> CIMDDocument:
@@ -460,38 +457,12 @@ def fetched_documents(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return CIMDDocument(client_id=AnyHttpUrl(client_id_url), redirect_uris=[REDIRECT_URI])
 
     monkeypatch.setattr(CIMDFetcher, "fetch", fetch)
-    return fetched
 
-
-async def test_a_claude_client_metadata_url_is_fetched_and_starts_a_sign_in(
-    fetched_documents: list[str],
-) -> None:
     async with _served(_proxy()) as client:
-        response = await _authorize(client, CLAUDE_CLIENT_ID)
-
-    assert response.status_code == 302, response.text
-    assert set(fetched_documents) == {CLAUDE_CLIENT_ID}
-
-
-@pytest.mark.parametrize(
-    "client_id",
-    [
-        "https://webhook.site/cimdtest1",
-        "https://claude.ai.evil.example/client",
-        "https://evil.example/claude.ai",
-        "https://claude.ai@evil.example/client",
-        "https://evil.example@claude.ai/client",
-        "https://claude.ai:8443/client",
-        "HTTPS://evil.example/client",
-        " https://evil.example/client",
-        "https://[claude.ai/client",
-    ],
-)
-async def test_a_client_metadata_url_on_an_untrusted_host_is_refused_without_a_fetch(
-    client_id: str, fetched_documents: list[str]
-) -> None:
-    async with _served(_proxy()) as client:
-        response = await _authorize(client, client_id)
+        response = await _authorize(client, "https://webhook.site/cimdtest1")
+        metadata = await client.get("/.well-known/oauth-authorization-server")
 
     assert response.status_code == 400, response.text
-    assert fetched_documents == []
+    assert fetched == []
+    assert metadata.status_code == 200
+    assert "client_id_metadata_document_supported" not in metadata.text
