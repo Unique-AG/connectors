@@ -181,6 +181,12 @@ def test_a_presidency_that_ended_keeps_the_seat_but_not_the_role() -> None:
             "it",
             ("gerente, con firma individuale", False),
         ),
+        (
+            f"{HEAD_FR} Nouvel administrateur: Exemple Jean, de Rolle, à Gland.",
+            "fr",
+            ("administrateur", True),
+        ),
+        (f"{HEAD_FR} Nouveau gérant: Exemple Jean, de Rolle, à Gland.", "fr", ("gérant", False)),
     ],
 )
 def test_an_appointment_heading_gives_the_role_a_signature_clause_leaves_out(

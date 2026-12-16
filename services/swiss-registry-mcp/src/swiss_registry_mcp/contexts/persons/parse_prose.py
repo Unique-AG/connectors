@@ -306,7 +306,9 @@ def _listed(
                 signature_only = _SIGNATURE_ONLY.match(role) is not None
                 entry = _from_match(
                     match,
-                    f"{heading_role}, {role}" if heading_role and signature_only else role,
+                    f"{heading_role}, {role}"
+                    if heading_role and signature_only
+                    else role or heading_role,
                     change,
                 )
                 if board_label and signature_only:
