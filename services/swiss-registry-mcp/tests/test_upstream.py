@@ -622,6 +622,7 @@ async def test_keeps_only_the_notice_of_a_shared_pdf_whose_closing_line_names_th
             "in La Chaux-de-Fonds. Mitglied des Verwaltungsrates.",
         ),
         (["in Bourg-", "en-Bresse."], "in Bourg-en-Bresse."),
+        (["in Basa-", "dingen-Schlattingen."], "in Basadingen-Schlattingen."),
     ],
 )
 async def test_keeps_a_hard_hyphen_and_drops_a_soft_one_at_a_line_end(

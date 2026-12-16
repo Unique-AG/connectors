@@ -23,7 +23,9 @@ _PAGE = TypeAdapter(ArchivePage)
 _ID = r"CHE-\s?\d{3}\.\d{3}\.\d{3}|CH-\s?\d{3}\.\d\.\d{3}\.\d{3}-\d"
 # A notice's closing line: `(00000001 / CH-…)` until 2009, `/ CHE-… / 00000002` after.
 _CLOSING = re.compile(rf"\((\d+) / ({_ID})\)|/ ({_ID}) / (\d+)\b")
-_BROKEN_WORD = re.compile(r"-\n(?=[a-zäöüàâçéèêëîïôû])(?![^\s-]+-\w)")
+_BROKEN_WORD = re.compile(
+    r"-\n(?=[a-zäöüàâçéèêëîïôû])(?!(?:de|du|des|la|le|les|sur|sous|en|aux)-\w)"
+)
 # A long notice runs to about 5 pages; this bounds the text extraction.
 _MAX_PAGES = 20
 
