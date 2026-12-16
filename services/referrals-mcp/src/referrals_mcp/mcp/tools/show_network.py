@@ -1,24 +1,28 @@
-from pathlib import Path
 from typing import Annotated
 
-from fastmcp.apps import app_config_to_meta_dict
-from fastmcp.apps import AppConfig
 from fastmcp.apps.config import UI_EXTENSION_ID
 from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
-from fastmcp.resources import resource
 from fastmcp.server.context import Context
 from fastmcp.tools import tool
 from fastmcp.tools import ToolResult
 from mcp_types import ToolAnnotations
+from pydantic import BaseModel
 from pydantic import Field
 
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_jobs
+from referrals_mcp.mcp.inputs.network import LeadId
+from referrals_mcp.mcp.inputs.network import NetworkId
+from referrals_mcp.mcp.views import tool_view_meta
 
-APP_URI = "ui://referrals/network.html"
-_APP_PATH = Path(__file__).parents[1] / "apps" / "network.html"
+
+class ShownNetwork(BaseModel):
+    """The network the view loads, through get_network_people, and the lead it opens."""
+
+    network_id: str = Field(description="The network shown.")
+    lead_id: str | None = Field(description="The lead the map opens on, if any.")
 
 
 @tool(
@@ -26,36 +30,34 @@ _APP_PATH = Path(__file__).parents[1] / "apps" / "network.html"
     annotations=ToolAnnotations(
         read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
     ),
-    output_schema=contexts.NetworkMap.model_json_schema(),
-    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=APP_URI))},
+    output_schema=ShownNetwork.model_json_schema(),
+    meta=tool_view_meta(),
 )
 async def show_network(
     *,
-    map_id: Annotated[
-        str,
-        Field(
-            pattern=r"^[A-Za-z0-9_-]+={0,2}$",
-            max_length=4096,
-            description="The map_id of a network result research_network, get_network or "
-            "get_job returned.",
-        ),
-    ],
+    network_id: NetworkId,
+    lead_id: Annotated[
+        LeadId | None,
+        Field(description="A lead to open the map on, as after research_lead. Optional."),
+    ] = None,
     jobs: contexts.Jobs = Depends(get_jobs),
     ctx: Context = CurrentContext(),
 ) -> ToolResult:
     """Show the user a researched network as a map: the client in the centre, the leads on
     rings by band and in slices by kind of tie, next to the ranked list. The user can pick a lead
-    on it and ask for more on them.
+    on it, read why they rank and their sources, and ask for more on them.
 
-    Call it once a network result has a map_id, and whenever the user asks to see the network,
-    map it, draw it or picture it. It is the only way to show a network: never draw one yourself,
-    in an artifact, a diagram, code or any other way. The map is for the user; you already have
-    the leads from that result, so do not list them again because of this call.
+    Call it as the last step of your answer once research_network or research_lead is done,
+    with the result's network_id, and the lead's id after research_lead. Call it too whenever
+    the user asks to see the network, map it, draw it or picture it. It is the only way to show
+    a network: never draw one yourself, in an artifact, a diagram, code or any other way. The
+    map is for the user; do not list the leads again because of this call.
     """
     try:
-        network_map = await jobs.network_map(map_id)
-    except (contexts.JobFailedError, contexts.UnknownJobError) as error:
+        _ = jobs.network(network_id)
+    except contexts.UnknownJobError as error:
         raise ToolError(str(error)) from None
+    shown = ShownNetwork(network_id=network_id, lead_id=lead_id)
     return ToolResult(
         # A client may show MCP Apps without declaring them, as Claude does, so only a
         # declaration is taken as a sign that the user sees the map.
@@ -65,15 +67,5 @@ async def show_network(
             else "The map is shown to the user if this client displays MCP Apps. Do not draw the "
             "network yourself; if the user says they see no map, give them the leads as a list."
         ),
-        structured_content=network_map.model_dump(mode="json"),
+        structured_content=shown.model_dump(mode="json"),
     )
-
-
-@resource(
-    APP_URI,
-    name="Network map",
-    mime_type="text/html;profile=mcp-app",
-    meta={"ui": app_config_to_meta_dict(AppConfig(prefers_border=True))},
-)
-def network_app() -> str:
-    return _APP_PATH.read_text()

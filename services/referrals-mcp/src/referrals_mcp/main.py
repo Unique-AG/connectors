@@ -14,7 +14,6 @@ from mcp_observability import SecretRedaction
 from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
-from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.mcp import AuthMode
 from referrals_mcp.mcp import AuthSettings
 from referrals_mcp.mcp import ClientAuthSettings
@@ -53,7 +52,6 @@ def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
     server = create_server(
         upstream,
         jobs=jobs,
-        reports=from_environment(ReportSettings),
         network=from_environment(NetworkSettings),
         auth=auth,
         # Without sign-in the server is on loopback, and its job ids last as long as the process.

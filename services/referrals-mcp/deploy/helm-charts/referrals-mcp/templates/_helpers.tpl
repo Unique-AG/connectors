@@ -14,7 +14,6 @@ other value when not null, so 0 and false still render.
 {{- $auth := $config.auth | default dict }}
 {{- $unique := $config.unique | default dict }}
 {{- $retry := $unique.retry | default dict }}
-{{- $reports := $config.reports | default dict }}
 {{- $network := $config.network | default dict }}
 {{- $jobs := $config.jobs | default dict }}
 {{- $logging := $config.logging | default dict }}
@@ -30,7 +29,6 @@ other value when not null, so 0 and false still render.
   (list $unique.companyId "UPSTREAM_COMPANY_ID")
   (list $unique.userId "UPSTREAM_USER_ID")
   (list $unique.appId "UPSTREAM_APP_ID")
-  (list $reports.spaceId "REPORTS_SPACE_ID")
   (list $network.spaceId "NETWORK_SPACE_ID")
   (list $logging.level "LOG_LEVEL")
   (list $logging.diagnosticsDataPolicy "LOGS_DIAGNOSTICS_DATA_POLICY")
@@ -48,7 +46,6 @@ other value when not null, so 0 and false still render.
   (list $unique.timeoutSeconds "UPSTREAM_TIMEOUT_SECONDS")
   (list $retry.maxAttempts "UPSTREAM_RETRY_MAX_ATTEMPTS")
   (list $retry.maxWaitSeconds "UPSTREAM_RETRY_MAX_WAIT_SECONDS")
-  (list $reports.maxRunSeconds "REPORTS_MAX_RUN_SECONDS")
   (list $network.maxRunSeconds "NETWORK_MAX_RUN_SECONDS")
   (list $jobs.waitSeconds "JOBS_WAIT_SECONDS")
   (list $jobs.pollIntervalSeconds "JOBS_POLL_INTERVAL_SECONDS")
@@ -60,10 +57,6 @@ other value when not null, so 0 and false still render.
 {{- end }}
 {{- end }}
 {{- /* Not through tpl, so braces stay the prompt's; toJson keeps its line breaks. */}}
-{{- if $reports.prompt }}
-- name: REPORTS_PROMPT
-  value: {{ toJson $reports.prompt }}
-{{- end }}
 {{- if $network.prompt }}
 - name: NETWORK_PROMPT
   value: {{ toJson $network.prompt }}

@@ -1,4 +1,4 @@
-"""The person a request names, as the reports and the network research both take them."""
+"""The person a network request names by name and place."""
 
 from typing import ClassVar
 

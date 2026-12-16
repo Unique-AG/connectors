@@ -1,7 +1,6 @@
+from datetime import timedelta
 from typing import Annotated
 
-from fastmcp.apps import app_config_to_meta_dict
-from fastmcp.apps import AppConfig
 from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.server.context import Context
@@ -16,18 +15,17 @@ from referrals_mcp.mcp.inputs.person import client_of
 from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.inputs.person import Person
 from referrals_mcp.mcp.jobs import start_job
-from referrals_mcp.mcp.progress import PROGRESS_APP_URI
 
 
 @tool(
     title="Research a Person's Network",
-    # The space keeps the result, which get_network and research_lead read later.
+    # The space keeps the result, which the network tools and research_lead read later.
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),
-    task=TaskConfig(mode="optional"),
-    # The progress view opens with the call and shows the job's progress until it ends.
-    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=PROGRESS_APP_URI))},
+    # No view: Claude's chat never runs a tool that names one as a task, and show_progress opens
+    # the progress instead. Claude asks for a poll interval of 10 to 30 s for a long job.
+    task=TaskConfig(mode="optional", poll_interval=timedelta(seconds=10)),
 )
 async def research_network(
     *,
@@ -72,12 +70,13 @@ async def research_network(
     fits several people the result's status is `needs_choice`: ask the user which candidate
     they mean and call again with that candidate's id.
 
-    The research runs for up to `minutes`, two hours by default. When the client supports MCP
-    tasks it runs this tool as a background task and returns the result when the task ends. As
-    soon as the call comes back as a task, before its result, call show_progress with
-    `research_network` and the same arguments, so the user sees it run; never after the
-    result. Otherwise, while status is `running`, call get_job with the job_id straight
-    away, and keep calling until status is `done`, without asking the user whether to go on.
+    The research runs for up to `minutes`, two hours by default. As soon as the call comes
+    back, as a background task or with a job_id, call show_progress once with
+    `research_network` and the same arguments, so the user sees it run. With a background task,
+    then end your turn: the result comes when the task ends. With a job_id, call get_job with it
+    straight away, and keep calling until status is `done`, without asking the user whether to
+    go on. Once it is done, answer the user from the result, then call show_network with its
+    network_id as the last step.
     """
     request = contexts.ResearchNetwork(
         client=client_of(person),

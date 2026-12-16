@@ -1,9 +1,8 @@
 from pathlib import Path
 from typing import Annotated
 
-from fastmcp.apps import app_config_to_meta_dict
-from fastmcp.apps import AppConfig
 from fastmcp.dependencies import Depends
+from fastmcp.exceptions import ToolError
 from fastmcp.resources import resource
 from fastmcp.tools import tool
 from fastmcp.tools import ToolResult
@@ -11,13 +10,18 @@ from mcp_types import ToolAnnotations
 from pydantic import Field
 from pydantic import JsonValue
 
+from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_board
-from referrals_mcp.mcp.progress import PROGRESS_APP_URI
+from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.mcp.progress import ProgressView
+from referrals_mcp.mcp.progress import request_of
 from referrals_mcp.mcp.progress import ResearchTool
+from referrals_mcp.mcp.views import RESEARCH_VIEW_URI
+from referrals_mcp.mcp.views import tool_view_meta
+from referrals_mcp.mcp.views import view_resource_meta
 
-_APP_PATH = Path(__file__).parents[1] / "apps" / "progress.html"
+_APP_PATH = Path(__file__).parents[1] / "apps" / "research.html"
 
 
 @tool(
@@ -27,7 +31,7 @@ _APP_PATH = Path(__file__).parents[1] / "apps" / "progress.html"
     ),
     output_schema=ProgressView.model_json_schema(),
     # The model calls it once to open the view; the view then calls it to follow the job.
-    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=PROGRESS_APP_URI))},
+    meta=tool_view_meta(),
 )
 async def show_progress(
     *,
@@ -39,31 +43,36 @@ async def show_progress(
         dict[str, JsonValue],
         Field(description="The arguments you called it with, exactly as you passed them."),
     ],
+    jobs: contexts.Jobs = Depends(get_jobs),
     board: ProgressBoard = Depends(get_board),
 ) -> ToolResult:
-    """Show the user the progress of a research that runs as a background task: a view with
-    its steps and the time it has run, which updates by itself until the research ends.
+    """Show the user the progress of a research: a card with its steps and the time it has run,
+    which updates by itself until the research ends.
 
-    Call it once, as soon as a research tool (research_network, get_network, research_lead or
-    research_person) comes back as a background task, before its result, with that tool's name
-    and the same arguments. Then end your turn: the task's result comes by itself when the
-    research ends. Never call it after the result. A research that returned a job_id needs no
-    call: keep calling get_job until its status is `done`.
+    Call it once, as soon as research_network or research_lead comes back, as a background task
+    or with a job_id, with that tool's name and the same arguments. Never call it after the
+    research's result.
     """
-    view = board.read(tool, arguments)
+    request = request_of(tool, arguments, jobs)
+    if request is None:
+        raise ToolError(
+            f"These are not arguments {tool} takes. Call show_progress with the arguments you "
+            f"called {tool} with, exactly as you passed them."
+        )
+    view = board.read(request)
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "
-        "again; the research's result comes when its task ends. If the research returned a "
-        "job_id instead, keep calling get_job until its status is `done`.",
+        "again. With a background task, end your turn: the research's result comes when its "
+        "task ends. With a job_id, keep calling get_job until its status is `done`.",
         structured_content=view.model_dump(mode="json"),
     )
 
 
 @resource(
-    PROGRESS_APP_URI,
-    name="Research progress",
+    RESEARCH_VIEW_URI,
+    name="Research view",
     mime_type="text/html;profile=mcp-app",
-    meta={"ui": app_config_to_meta_dict(AppConfig(prefers_border=True))},
+    meta=view_resource_meta(),
 )
-def progress_app() -> str:
+def research_view() -> str:
     return _APP_PATH.read_text()
