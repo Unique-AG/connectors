@@ -193,6 +193,18 @@ async def test_fails_when_the_result_file_is_gone_by_then(
     assert error_text(result) == "The network could not be read for its map. Try again later."
 
 
+async def test_fails_when_the_result_file_is_about_another_client_by_then(
+    client: McpClient, space: FakeSpace
+) -> None:
+    map_id = await map_id_of_a_finished_network(client, space)
+    other = {**CLIENT, "client_id": "cw-zz99zz", "name": "Zed Other"}
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "client": other})}
+
+    result = await client.call_tool("show_network", {"map_id": map_id}, raise_on_error=False)
+
+    assert error_text(result) == "The network could not be read for its map. Try again later."
+
+
 async def test_names_its_app_and_serves_it(client: McpClient) -> None:
     [tool] = [tool for tool in await client.list_tools() if tool.name == "show_network"]
     assert tool.meta is not None

@@ -91,9 +91,13 @@ the job with the space's reason.
 
 A finished network's block only counts the people: its leads and its narrative are in the result
 file the block names, `network-result.json` in the run user's knowledge base. The MCP reads it
-through `GET /content/{id}/file`. When it cannot, it logs a warning and returns the block with the
-answer's own text as the narrative, no leads and `leads_missing: true`, and tells the client to
-read the leads with `get_network`. A lead's sources are returned as the space gave them.
+through `GET /content/{id}/file`. The space names the file and the run user may read the files of
+other clients, so the file is used only when its `client_id` is the one the answer's block names,
+and that must be the `cw-…` id the request gave, if it gave one; an answer about another client
+fails the job. When the file cannot be read or is about another client, it logs a warning and
+returns the block with the answer's own text as the narrative, no leads and `leads_missing: true`,
+and tells the client to read the leads with `get_network`. A `map_id` seals that client id too, so
+`show_network` reads the file again only while it is still about that client. A lead's sources are returned as the space gave them.
 
 A name that fits several people returns `status: needs_choice` with the candidates; the client
 asks the user which one is meant and repeats the request with that candidate's `nc-…` id,

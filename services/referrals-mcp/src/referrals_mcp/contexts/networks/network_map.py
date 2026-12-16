@@ -11,7 +11,7 @@ from referrals_mcp.upstream import Upstream
 
 async def read_network_map(upstream: Upstream, source: NetworkMapSource) -> NetworkMap | None:
     """The network in `source`'s result file, for the map, or None when it cannot be read."""
-    answer = await result_file(upstream, source.content_id)
+    answer = await result_file(upstream, source.content_id, source.client_id)
     if answer is None:
         return None
     return NetworkMap(

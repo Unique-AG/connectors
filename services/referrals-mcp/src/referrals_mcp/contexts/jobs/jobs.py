@@ -262,7 +262,9 @@ class Jobs:
             if isinstance(state.request, ResearchPerson):
                 chat.result = Report.from_answer(read.answer)
             else:
-                network, source = await read_network(self._upstream, read.answer.text)
+                network, source = await read_network(
+                    self._upstream, state.request, read.answer.text
+                )
                 chat.result = (
                     network
                     if source is None

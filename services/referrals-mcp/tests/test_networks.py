@@ -217,6 +217,37 @@ async def test_falls_back_to_the_answer_text_when_the_result_file_cannot_be_read
     assert "Could not read a network's result file" in server_log.getvalue()
 
 
+OTHER_CLIENT: dict[str, object] = {**CLIENT, "client_id": "cw-zz99zz", "name": "Zed Other"}
+
+
+async def test_ignores_a_result_file_about_another_client(
+    client: McpClient, space: FakeSpace, server_log: io.StringIO
+) -> None:
+    space.answer = answer(DONE_BLOCK, text="Ada Example has one lead to ask first.")
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "client": OTHER_CLIENT})}
+
+    done = status(await client.call_tool("research_network", NAMED))
+
+    result = network(done)
+    assert result.leads == []
+    assert result.leads_missing is True
+    assert result.map_id is None
+    assert result.narrative == "Ada Example has one lead to ask first."
+    assert "A network's result file is about another client" in server_log.getvalue()
+    assert "Zed Other" not in server_log.getvalue()
+
+
+async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_for(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
+    space.files = {"cont_1": json.dumps(RESULT_FILE)}
+
+    result = await client.call_tool("get_network", BY_ID, raise_on_error=False)
+
+    assert error_text(result) == "The space answered about another client than the one asked for."
+
+
 async def test_asks_the_space_to_finish_an_answer_without_its_block(
     client: McpClient, space: FakeSpace
 ) -> None:
