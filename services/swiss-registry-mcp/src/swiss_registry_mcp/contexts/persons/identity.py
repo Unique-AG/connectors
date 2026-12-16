@@ -288,12 +288,12 @@ class _Variant(BaseModel):
         return self.last, self.given, tuple(sorted(self.places)), self.events[0].published
 
     @property
-    def years(self) -> dict[str, tuple[int, int]]:
-        """The first and last year at each residence."""
+    def years(self) -> dict[str, list[int]]:
+        """The years of its notices at each residence."""
         seen: dict[str, list[int]] = {}
         for event in self.events:
             seen.setdefault(plain(event.entry.residence or ""), []).append(event.published.year)
-        return {place: (min(found), max(found)) for place, found in seen.items()}
+        return seen
 
     @property
     def written(self) -> tuple[str, str]:
@@ -379,7 +379,7 @@ def _ranks(join: tuple[_Group, _Group, str]) -> tuple[tuple[int, int], tuple[int
 
 def _next_join(groups: list[_Group]) -> tuple[_Group, _Group, str] | None:
     for first, second in combinations(groups, 2):
-        link = _link(first, second)
+        link = _link(first, second, observed=True)
         if link and _joinable(first, second, groups):
             return first, second, _basis(*link)
     return None
@@ -413,13 +413,15 @@ def _apart(group: _Group, other: _Group, *, near: bool) -> bool:
     return shared if near else not shared and _fit(group, other)
 
 
-def _link(first: _Group, second: _Group) -> tuple[_Variant, _Variant] | None:
+def _link(
+    first: _Group, second: _Group, *, observed: bool = False
+) -> tuple[_Variant, _Variant] | None:
     return next(
         (
             (one, other)
             for one in first.variants
             for other in second.variants
-            if _linked(one, other)
+            if _linked(one, other, observed=observed)
         ),
         None,
     )
@@ -437,13 +439,18 @@ def _compatible(first: _Variant, second: _Variant) -> bool:
     )
 
 
-def _linked(first: _Variant, second: _Variant) -> bool:
-    return _names_fit(list(first.given), list(second.given)) and _shared(first, second) is not None
+def _linked(first: _Variant, second: _Variant, *, observed: bool) -> bool:
+    return (
+        _names_fit(list(first.given), list(second.given))
+        and _shared(first, second, observed=observed) is not None
+    )
 
 
-def _shared(first: _Variant, second: _Variant) -> tuple[str, int, int] | None:
-    """A residence both list in the same years, with the years, when their origins fit. A shorter
-    given name also matches a residence the other writes in another spelling.
+def _shared(
+    first: _Variant, second: _Variant, *, observed: bool = False
+) -> tuple[str, int, int] | None:
+    """A residence both list in overlapping years, or (`observed`) in two notices a year's lag
+    apart, with its first and last year. A shorter given name also matches another spelling.
     """
     if first.last != second.last or not places_fit(first.places, second.places):
         return None
@@ -456,8 +463,14 @@ def _shared(first: _Variant, second: _Variant) -> tuple[str, int, int] | None:
             if place != other and _same_place(place, other)
         ]
     for place, other in pairs:
-        (start, end), (other_start, other_end) = first.years[place], second.years[other]
-        if start <= other_end + _LAG_YEARS and other_start <= end + _LAG_YEARS:
+        seen, other_seen = first.years[place], second.years[other]
+        start, end, other_start, other_end = min(seen), max(seen), min(other_seen), max(other_seen)
+        near = (
+            any(abs(one - two) <= _LAG_YEARS for one in seen for two in other_seen)
+            if observed
+            else start <= other_end + _LAG_YEARS and other_start <= end + _LAG_YEARS
+        )
+        if near:
             return place, min(start, other_start), max(end, other_end)
     return None
 

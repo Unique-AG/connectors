@@ -57,7 +57,8 @@ The person tools read those changes on demand, from no index of their own:
   shares a company with, matched by name when an old notice gives only the CH-ID, and else
   stays apart. A part split off this way never joins another, and a variant that
   fits two parts joins neither. A variant joins only when it also
-  shares a residence in the same years, a year's lag allowed: a shorter list of given names
+  shares a residence in the same years, one notice of each there at most a year apart: a
+  shorter list of given names
   (`Hans` fits `Hans Rudolf`, an initial fits its name, `Hans Peter` never fits `Hans Rudolf`)
   or an origin whose places are all among the other's (`Zürich` fits `Lumnezia und Zürich`).
   A variant that could belong to two people joins neither. Each candidate lists its `joins` with their basis, `possible_conflation` for

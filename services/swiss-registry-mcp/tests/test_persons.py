@@ -888,6 +888,21 @@ def test_a_short_name_joins_the_long_one_that_shares_its_residence_in_time() -> 
     assert "'Hans' joined to 'Hans Rudolf': same origin, residence Bern 2015-2020" in person.joins
 
 
+def test_a_short_name_inside_the_long_one_s_years_but_no_notice_near_stays_apart() -> None:
+    events = [
+        entered("Hans Rudolf", residence="Bern", published="2010-01-01"),
+        entered("Hans Rudolf", residence="Bern", published="2020-01-01"),
+        entered("Hans", residence="Bern", published="2015-01-01"),
+    ]
+
+    found = {c.first_names: c.possible_conflation for c in candidates(events, "Muster", "Hans")}
+
+    assert found == {
+        "Hans Rudolf": ["Hans, of Adorf, in Bern 2015-2015"],
+        "Hans": ["Hans Rudolf, of Adorf, in Bern 2010-2020"],
+    }
+
+
 def test_origins_are_sets_of_places_and_a_subset_joins_only_in_a_shared_residence() -> None:
     events = [
         entered("Hans", residence="Bern", published="2015-01-01", origin="Adorf und Bdorf"),
