@@ -350,4 +350,3 @@ def test_a_person_event_tells_a_live_company_from_an_archive_search() -> None:
 
     assert live.company == LiveCompany(uid="123456789", name="Example AG")
     assert archive.company == ArchiveCompany(register_id="123456789", title="Example AG, Bern")
-    assert (live.source, archive.source) == ("live", "archive")

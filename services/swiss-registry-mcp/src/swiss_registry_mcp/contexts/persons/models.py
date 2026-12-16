@@ -96,10 +96,6 @@ class PersonEvent(BaseModel):
     )
 
     @property
-    def source(self) -> NoticeSource:
-        return self.company.source
-
-    @property
     def company_name(self) -> str:
         return self.company.name
 
