@@ -2456,6 +2456,34 @@ async def test_a_live_sibling_seat_decides_a_deleted_ch_id_seat_s_closure(budget
     assert search.await_count == 1 + budgeted
 
 
+async def test_a_seat_list_zefix_cuts_short_leaves_a_deleted_ch_id_seat_unchecked() -> None:
+    old = FirmRef(
+        name="Beispiel AG",
+        ehraid=8,
+        uid="CHE000000001",
+        chid=f"CH{CHID}",
+        status="GELOESCHT",
+        delete_date=date(2010, 6, 30),
+    )
+
+    async def search_firms(query: SearchQuery) -> SearchPage:
+        cut = (query.name or "").startswith("CHE")
+        return SearchPage(firms=[old], has_more_results=cut)
+
+    upstream = zefix_stub(search_firms=search_firms)
+    joined = entered(
+        "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
+    )
+    with Budget() as budget:
+        firms = await _firms(upstream, [CHID], budget)
+        notes = _firm_notes(firms, budget)
+        [mandate] = _mandates([joined], firms.found)
+
+    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
+    assert firms.unchecked == 1
+    assert [n for n in notes if "unchecked" in n] == notes
+
+
 async def test_board_history_applies_no_deletion_from_a_seat_list_zefix_cuts_short(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
