@@ -7,6 +7,10 @@
     {
       "name": "kb-mcp",
       "source": "./services/kb-mcp/src/kb_mcp"
+    },
+    {
+      "name": "space-config-mcp",
+      "source": "./services/space-config-mcp/src/space_config_mcp"
     }
   ]
 }

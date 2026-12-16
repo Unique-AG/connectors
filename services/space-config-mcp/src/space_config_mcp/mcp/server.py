@@ -6,6 +6,7 @@ from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.providers import FileSystemProvider
+from fastmcp.skills.provider import SkillsDirectoryProvider
 from key_value.aio.stores.memory import MemoryStore
 from mcp_configs import ElicitationSettings
 from mcp_elicitation import create_request_state_security
@@ -18,7 +19,13 @@ from space_config_mcp.persistence import PersistenceSettings
 from space_config_mcp.upstream import open_upstream
 from space_config_mcp.upstream import UpstreamSettings
 
-INSTRUCTIONS = "Read and update Unique AI space and module configuration"
+INSTRUCTIONS = (
+    "Read and update Unique AI space and module configuration. This server also serves an MCP "
+    "resource, skill://unique-space-config-mcp/SKILL.md, on reading before writing, what asks "
+    "the user, previewing and undoing a change, and showing an app in the side panel. List and "
+    "read it before your first change if your client supports MCP resources: it is not loaded "
+    "automatically."
+)
 
 
 def create_server(
@@ -57,4 +64,5 @@ def create_server(
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
+    mcp.add_provider(SkillsDirectoryProvider(Path(__file__).parent.parent / "skills"))
     return mcp

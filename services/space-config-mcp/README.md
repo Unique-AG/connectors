@@ -28,6 +28,11 @@ making a mistake, and keeps a way back. It is not the place that decides who may
 | Snapshots | `snapshot_space`, `list_snapshots`, `get_snapshot`, `diff_snapshot`, `revert_space`, `delete_snapshots`, `export_space_config`, `import_space_config` | all but the four reads |
 | Side panel | `get_side_panel`, `set_side_panel` | `set_side_panel` |
 
+The server also serves a skill, `skill://unique-space-config-mcp/SKILL.md`, which teaches an agent the order
+to call these in: read before writing, what the user is asked, how to preview and undo a change, and how to
+show an app in the side panel. [`src/space_config_mcp/skills/`](src/space_config_mcp/skills/unique-space-config-mcp/SKILL.md)
+holds it.
+
 An agent can only act on the space it runs in. The space comes from the request the platform sends,
 not from a tool argument. The one exception is the Magic Table tools, which take an optional
 `target_space_id` so a Conduct space can configure a Magic Table space that has no chat of its own.
@@ -95,6 +100,7 @@ behaviour.
 | Asking the user | Nine tools ask first, on both protocol eras, through the shared `mcp-elicitation` package |
 | Deployment | The server is stateful, so a client on 2025-11-25 can be asked mid-call. The chart runs one replica. More than one needs the gateway to keep a session on one pod |
 | Snapshots and revert | Built. A revert does not restore access, scope rules or MCP server bindings. `diff_snapshot` shows beforehand which differences it would leave |
+| Skill | Served as `skill://unique-space-config-mcp/SKILL.md`, and installable with `npx skills add Unique-AG/connectors` |
 | Threat model | Written. Its open items are the work still to do: [`docs/threat-model.md`](docs/threat-model.md) |
 
 ## Configuration
