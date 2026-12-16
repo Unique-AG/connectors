@@ -46,7 +46,9 @@ class _HttpOptions(TypedDict):
 def _http_options(mcp: FastMCP, settings: ServerSettings) -> _HttpOptions:
     return {
         "path": "/mcp",
-        "stateless_http": True,
+        # A client on 2025-11-25, which includes MCP Hub, is asked mid-call, so the server must
+        # keep the session that holds its elicitation capability. A stateless server refuses it.
+        "stateless_http": False,
         # The guard in http_middleware replaces it, so the ops routes can skip it.
         "host_origin_protection": False,
         "middleware": http_middleware(mcp, settings),

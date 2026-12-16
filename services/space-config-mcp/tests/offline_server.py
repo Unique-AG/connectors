@@ -8,7 +8,6 @@ from contextlib import asynccontextmanager
 
 from fastmcp import FastMCP
 from mcp_configs import ElicitationSettings
-from mcp_configs import Toggle
 from pydantic import AnyHttpUrl
 from pydantic import HttpUrl
 from pydantic import SecretStr
@@ -46,13 +45,7 @@ def fake_auth_settings() -> AuthSettings:
 
 def fake_elicitation_settings() -> ElicitationSettings:
     """Every field given, so neither the environment nor `.env` changes what the tests see."""
-    return ElicitationSettings(
-        for_disambiguation=Toggle.ENABLED,
-        for_data_modification=Toggle.ENABLED,
-        for_data_removal=Toggle.ENABLED,
-        timeout_before_cancel_seconds=120,
-        request_state_keys=[],
-    )
+    return ElicitationSettings(timeout_before_cancel_seconds=120, request_state_keys=[])
 
 
 def build_server(

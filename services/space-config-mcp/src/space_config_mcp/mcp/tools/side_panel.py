@@ -4,7 +4,8 @@ from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from fastmcp.tools import tool
-from mcp_configs import ElicitationSettings
+from mcp_elicitation import ASKS_CONFIRMATION
+from mcp_elicitation import Elicitation
 from mcp_types import InputRequiredResult
 from mcp_types import ToolAnnotations
 from pydantic import Field
@@ -13,8 +14,7 @@ from unique_mcp.meta.keys import MetaKeys
 from unique_mcp.meta.part import merge_tool_meta
 
 from space_config_mcp import contexts
-from space_config_mcp.mcp.confirmation import approval_digest
-from space_config_mcp.mcp.confirmation import ask_first
+from space_config_mcp.mcp.confirm import confirm_change
 from space_config_mcp.mcp.dependencies import get_caller
 from space_config_mcp.mcp.dependencies import get_elicitation
 from space_config_mcp.mcp.dependencies import get_persistence
@@ -30,6 +30,7 @@ _META = merge_tool_meta(
     {},
     ContextRequirements(required=[MetaKeys.USER_ID, MetaKeys.COMPANY_ID, MetaKeys.ASSISTANT_ID]),
 )
+_META_ASKS = {**_META, **ASKS_CONFIRMATION}
 
 
 @tool(
@@ -57,7 +58,7 @@ async def get_side_panel(
 
 @tool(
     title="Set Side Panel",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(destructive_hint=True, idempotent_hint=True),
 )
 async def set_side_panel(
@@ -86,9 +87,9 @@ async def set_side_panel(
         ),
     ] = False,
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> SidePanel | InputRequiredResult:
@@ -98,9 +99,10 @@ async def set_side_panel(
     `unique-cli upload` first and pass the content ID it prints. Re-uploading the same file name
     to the same folder adds a version under the same content ID, which the panel follows, so
     updating the page needs no call to this tool. Only switching to a different file does.
-    A client that supports it asks the user to approve the switch first. If the user declines,
-    nothing is changed: do not call again unless they ask. The chat opens the panel with the
-    new file after a reload. Captures a pre-update snapshot before applying the change.
+    The user is asked to approve a switch first. If the user declines, nothing is changed: do not
+    call again unless they ask. A call that would change nothing is not asked and writes nothing.
+    The chat opens the panel with the new file after a reload. Captures a pre-update snapshot
+    before applying the change.
     """
     user_id, company_id = caller
     try:
@@ -112,22 +114,13 @@ async def set_side_panel(
             content_id=content_id,
             clear_file_path=clear_file_path,
         )
-        if switch.changes_panel:
-            asked = await ask_first(
-                ctx,
-                toggle=elicitation.for_data_modification,
-                about=approval_digest(
-                    tool="set_side_panel",
-                    user_id=user_id,
-                    space_id=space_id,
-                    content_id=content_id,
-                    fullscreen=fullscreen,
-                    clear_file_path=clear_file_path,
-                ),
-                question=side_panel_question(switch),
+        if not switch.changes_panel and fullscreen is None:
+            return await contexts.get_side_panel(
+                upstream=upstream, user_id=user_id, company_id=company_id, space_id=space_id
             )
-            if asked is not None:
-                return asked
+        answer = await confirm_change(ctx, elicitation, side_panel_question(switch))
+        if isinstance(answer, InputRequiredResult):
+            return answer
         return await contexts.set_side_panel(
             upstream=upstream,
             persistence=persistence,

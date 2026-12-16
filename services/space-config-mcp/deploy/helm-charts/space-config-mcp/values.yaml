@@ -35,9 +35,10 @@ mcpConfig:
 #   - ZITADEL_JWT_SIGNING_KEY          openssl rand -hex 32 (local to FastMCP, never sent to Zitadel)
 # For QA with ephemeral OAuth storage, set ALLOW_EPHEMERAL_OAUTH_STORAGE=true in envVars.
 # For prod, set DATABASE_URL and ENCRYPTION_KEY (openssl rand -hex 32) for durable storage.
-# ELICITATION_REQUEST_STATE_KEYS does not block startup: unset, each process seals the question
-#   set_side_panel asks under a key of its own, so an answer that reaches another replica fails.
-#   Set it from a secret to a JSON list of 32+ character secrets shared by every replica.
+# The server is stateful, and the records that make an answer single-use are in memory, so run one
+#   replica, or have the gateway keep a session on one pod. ELICITATION_REQUEST_STATE_KEYS, a JSON
+#   list of 32+ character secrets from a secret, lets any replica open a 2026-07-28 answer's state,
+#   but not take the answer, so it does not lift that limit.
 envVars: []
 
 image:

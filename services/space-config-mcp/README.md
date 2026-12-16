@@ -44,26 +44,27 @@ sequenceDiagram
     participant K as Knowledge base
 
     U->>P: asks the agent to change the space
-    Note over U,P: The platform asks the user to confirm any tool<br/>that is not marked read-only
     P->>M: tools/call with the sign-in token and request metadata
     M->>M: check the token, resolve who is calling and which space
-    opt the tool asks first and the client is on protocol 2026-07-28 or later
-        M-->>P: question: what changes, and for whom
-        P-->>U: shows the question
-        U-->>P: approves or declines
-        P->>M: retries the call with the answer
-    end
-    M->>A: read the current space
+    M->>A: read what the question needs to say
+    M-->>P: question: what changes, and for whom
+    P-->>U: shows the question
+    U-->>P: confirms, or keeps it as it is
+    P->>M: the answer, on the open call or on a retry
     M->>K: save a snapshot of the current configuration
     M->>A: apply the change as the user
     A-->>M: allowed, or refused
     M-->>P: the result
 ```
 
-The second step is the platform's own control, not this server's. The Unique client treats every tool
-that is not marked `readOnlyHint` as one to confirm, and it keeps a new tool disabled until an
-administrator approves it. The reference for that behaviour is
-[`agentic/skills/mcp-server-review/references/unique-client.md`](../../agentic/skills/mcp-server-review/references/unique-client.md).
+The nine tools that ask say so in their definition (`unique.app/mcp-server/asks-confirmation`), so
+MCP Hub drops its own generic approval and the person confirms once, on a question that says what
+changes. When no person has to confirm a call, the Hub says so (`skip-confirmation`) and the tool goes
+ahead. Every other tool that is not read-only is still confirmed by the Hub, which keeps a new tool
+disabled until an administrator approves it. [`packages/mcp-elicitation`](../../packages/mcp-elicitation/README.md)
+describes the protocol, and
+[`unique-client.md`](../../agentic/skills/mcp-server-review/references/unique-client.md) the Hub's
+behaviour.
 
 ## Safety nets, in the order a call meets them
 
@@ -74,8 +75,8 @@ administrator approves it. The reference for that behaviour is
    space, which is checked to exist and be readable for that user.
 3. **Validation.** Tool arguments are typed. Model IDs are checked against the company's list. A module
    must belong to the space. A side panel file must exist, be HTML and be at most 7 MiB.
-4. **Asking.** The writes that widen what an agent may do, change who has access, or cannot be undone
-   ask the user first, on a client that can be asked. See
+4. **Asking.** Nine tools ask the user first, through `mcp-elicitation`, on every protocol version
+   a client may speak. A client that cannot ask is refused and nothing changes. See
    [when the user is asked](docs/guardrails.md#when-the-user-is-asked).
 5. **Snapshot.** Every write but the snapshot tools takes a snapshot of the current configuration first,
    so `revert_space` can undo it. This needs `SPACE_CONFIG_MCP_KB_SCOPE_ID`. Without it the write goes
@@ -88,10 +89,11 @@ administrator approves it. The reference for that behaviour is
 
 | Area | State |
 |---|---|
-| Tools | 26 built and covered by 168 tests |
+| Tools | 26 built and covered by 184 tests |
 | Caller identity | Taken from the sign-in token, never from the request metadata |
-| Side panel | Built. Switching asks the user on a `2026-07-28` client |
-| Asking the user | Nine tools ask first. Older clients, which include the Unique platform's today, are not asked and rely on the platform's confirmation |
+| Side panel | Built. Switching asks the user |
+| Asking the user | Nine tools ask first, on both protocol eras, through the shared `mcp-elicitation` package |
+| Deployment | The server is stateful, so a client on 2025-11-25 can be asked mid-call. The chart runs one replica. More than one needs the gateway to keep a session on one pod |
 | Snapshots and revert | Built. The access list is not part of a snapshot, so access changes cannot be reverted |
 | Threat model | Written. Its open items are the work still to do: [`docs/threat-model.md`](docs/threat-model.md) |
 
@@ -106,9 +108,8 @@ Settings come from `packages/mcp-configs` where they are shared, and are listed 
 | `SPACE_CONFIG_MCP_KB_SCOPE_ID` | The knowledge base folder snapshots are written to. Unset means no snapshots |
 | `ZITADEL_*`, `UNIQUE_MCP_PUBLIC_BASE_URL` | Sign-in. Required to serve beyond loopback |
 | `ALLOW_EPHEMERAL_OAUTH_STORAGE` | Dev and QA only. Also lets the `UNIQUE_AUTH_*` identity stand in for a request that has no token, and never for a signed-in one |
-| `ELICITATION_FOR_DATA_MODIFICATION` | `disabled` stops the tools that change configuration or access from asking |
-| `ELICITATION_FOR_DATA_REMOVAL` | `disabled` stops `delete_space_access` and `delete_snapshots` from asking |
-| `ELICITATION_REQUEST_STATE_KEYS` | Must be shared by every replica, or an answer that reaches another replica fails |
+| `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` | How long a client on 2025-11-25 has to answer. Default 120 |
+| `ELICITATION_REQUEST_STATE_KEYS` | Lets a 2026-07-28 answer be opened by any replica, but the record that makes it single-use is in memory, so keep one replica or one pod per session |
 
 ## Run it
 

@@ -9,7 +9,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from fastmcp.server.dependencies import get_access_token
 import httpx
-from mcp_configs import ElicitationSettings
+from mcp_elicitation import Elicitation
 from unique_mcp.meta.keys import MetaKeys
 from unique_mcp.unique_injectors import get_request_meta
 from unique_mcp.unique_injectors import get_unique_userinfo
@@ -31,8 +31,8 @@ def get_persistence(ctx: Context = CurrentContext()) -> Persistence:
     return cast(Persistence, ctx.lifespan_context["persistence"])
 
 
-def get_elicitation(ctx: Context = CurrentContext()) -> ElicitationSettings:
-    return cast(ElicitationSettings, ctx.lifespan_context["elicitation"])
+def get_elicitation(ctx: Context = CurrentContext()) -> Elicitation:
+    return cast(Elicitation, ctx.lifespan_context["elicitation"])
 
 
 def _auth_configured() -> bool:

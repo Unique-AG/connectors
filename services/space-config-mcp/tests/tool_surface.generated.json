@@ -3,7 +3,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Grant access to a user or group on the current space.\n\nA client that supports it asks the user to approve first. If the user declines, nothing is\nchanged: do not call again unless they ask.",
+    "description": "Grant access to a user or group on the current space.\n\nThe user is asked to approve first. If the user declines, nothing is changed: do not call\nagain unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -115,7 +115,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Revoke access entries from the current space.\n\nA client that supports it asks the user to approve first. If the user declines, nothing is\nchanged: do not call again unless they ask. A snapshot does not hold the access list, so\nreverting cannot restore what is removed here.",
+    "description": "Revoke access entries from the current space.\n\nThe user is asked to approve first. If the user declines, nothing is changed: do not call\nagain unless they ask. A snapshot does not hold the access list, so\nreverting cannot restore what is removed here.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -593,7 +593,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nA client that supports it asks the user to approve first. If the user declines, nothing is\nchanged: do not call again unless they ask.",
+    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nThe user is asked to approve first. If the user declines, nothing is changed: do not call\nagain unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -824,7 +824,7 @@
       "destructiveHint": true,
       "idempotentHint": true
     },
-    "description": "Make the current space's side panel show an uploaded knowledge-base HTML file.\n\nEvery user of the space sees the new file, in every chat. Upload the HTML file with\n`unique-cli upload` first and pass the content ID it prints. Re-uploading the same file name\nto the same folder adds a version under the same content ID, which the panel follows, so\nupdating the page needs no call to this tool. Only switching to a different file does.\nA client that supports it asks the user to approve the switch first. If the user declines,\nnothing is changed: do not call again unless they ask. The chat opens the panel with the\nnew file after a reload. Captures a pre-update snapshot before applying the change.",
+    "description": "Make the current space's side panel show an uploaded knowledge-base HTML file.\n\nEvery user of the space sees the new file, in every chat. Upload the HTML file with\n`unique-cli upload` first and pass the content ID it prints. Re-uploading the same file name\nto the same folder adds a version under the same content ID, which the panel follows, so\nupdating the page needs no call to this tool. Only switching to a different file does.\nThe user is asked to approve a switch first. If the user declines, nothing is changed: do not\ncall again unless they ask. A call that would change nothing is not asked and writes nothing.\nThe chat opens the panel with the new file after a reload. Captures a pre-update snapshot\nbefore applying the change.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1023,7 +1023,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Update the current space's SwappableIntelligence harness configuration.\n\nEach parameter targets a specific key in the stored configuration. Only provided\n(non-None) parameters are written; everything else in the existing config is preserved.\nUse get_conduct_config first to inspect the current state.\nCreates a pre-update snapshot before applying changes. A client that supports it asks the\nuser to approve first when `custom_instructions`, `system_prompt_override`,\n`agent_md_instructions`, `enable_code_execution`, `enable_browser_control` or\n`claude_permission_mode` is set, because they change what the agent may do for every user\nof the space. If the user declines, nothing is changed: do not call again unless they ask.",
+    "description": "Update the current space's SwappableIntelligence harness configuration.\n\nEach parameter targets a specific key in the stored configuration. Only provided\n(non-None) parameters are written; everything else in the existing config is preserved.\nUse get_conduct_config first to inspect the current state.\nCreates a pre-update snapshot before applying changes. The user is asked to approve every\nchange first, because it changes what the agent does for every user of the space. If the\nuser declines, nothing is changed: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1644,7 +1644,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Update metadata and configuration of the current space. Only provided fields are changed.\n\nCreates a pre-update snapshot before applying changes. A client that supports it asks the\nuser to approve first when `explanation` or `mcp_servers` is set, because they steer the\nagent for every user of the space. If the user declines, nothing is changed: do not call\nagain unless they ask.",
+    "description": "Update metadata and configuration of the current space. Only provided fields are changed.\n\nCreates a pre-update snapshot before applying changes. The user is asked to approve every\nchange first, because it applies to every user of the space. If the user declines, nothing\nis changed: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

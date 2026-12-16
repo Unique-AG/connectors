@@ -3,7 +3,8 @@ from typing import Annotated
 from fastmcp.dependencies import Depends
 from fastmcp.server.context import Context
 from fastmcp.tools import tool
-from mcp_configs import ElicitationSettings
+from mcp_elicitation import ASKS_CONFIRMATION
+from mcp_elicitation import Elicitation
 from mcp_types import InputRequiredResult
 from mcp_types import ToolAnnotations
 from pydantic import Field
@@ -12,8 +13,7 @@ from unique_mcp.meta.keys import MetaKeys
 from unique_mcp.meta.part import merge_tool_meta
 
 from space_config_mcp import contexts
-from space_config_mcp.mcp.confirmation import approval_digest
-from space_config_mcp.mcp.confirmation import ask_first
+from space_config_mcp.mcp.confirm import confirm_change
 from space_config_mcp.mcp.dependencies import get_caller
 from space_config_mcp.mcp.dependencies import get_elicitation
 from space_config_mcp.mcp.dependencies import get_persistence
@@ -31,6 +31,7 @@ _META = merge_tool_meta(
     {},
     ContextRequirements(required=[MetaKeys.USER_ID, MetaKeys.COMPANY_ID, MetaKeys.ASSISTANT_ID]),
 )
+_META_ASKS = {**_META, **ASKS_CONFIRMATION}
 
 
 @tool(
@@ -54,7 +55,7 @@ async def get_space_access(
 
 @tool(
     title="Add Space Access",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def add_space_access(
@@ -64,28 +65,21 @@ async def add_space_access(
         Field(max_length=200, description="Access entries to add."),
     ],
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> SpaceAccessResponse | InputRequiredResult:
     """Grant access to a user or group on the current space.
 
-    A client that supports it asks the user to approve first. If the user declines, nothing is
-    changed: do not call again unless they ask.
+    The user is asked to approve first. If the user declines, nothing is changed: do not call
+    again unless they ask.
     """
     user_id, company_id = caller
-    asked = await ask_first(
-        ctx,
-        toggle=elicitation.for_data_modification,
-        about=approval_digest(
-            tool="add_space_access", user_id=user_id, space_id=space_id, access=access
-        ),
-        question=access_grant_question(access),
-    )
-    if asked is not None:
-        return asked
+    answer = await confirm_change(ctx, elicitation, access_grant_question(access))
+    if isinstance(answer, InputRequiredResult):
+        return answer
     raw = await contexts.add_space_access(
         upstream=upstream,
         persistence=persistence,
@@ -99,7 +93,7 @@ async def add_space_access(
 
 @tool(
     title="Delete Space Access",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def delete_space_access(
@@ -109,16 +103,16 @@ async def delete_space_access(
         Field(min_length=1, max_length=100, description="List of access entry IDs to remove."),
     ],
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> DeleteSpaceAccessResponse | InputRequiredResult:
     """Revoke access entries from the current space.
 
-    A client that supports it asks the user to approve first. If the user declines, nothing is
-    changed: do not call again unless they ask. A snapshot does not hold the access list, so
+    The user is asked to approve first. If the user declines, nothing is changed: do not call
+    again unless they ask. A snapshot does not hold the access list, so
     reverting cannot restore what is removed here.
     """
     user_id, company_id = caller
@@ -135,19 +129,9 @@ async def delete_space_access(
             unknown_ids=[entry_id for entry_id in access_ids if entry_id not in by_id],
         )
 
-    asked = await ask_first(
-        ctx,
-        toggle=elicitation.for_data_removal,
-        about=approval_digest(
-            tool="delete_space_access",
-            user_id=user_id,
-            space_id=space_id,
-            access_ids=access_ids,
-        ),
-        question=question,
-    )
-    if asked is not None:
-        return asked
+    answer = await confirm_change(ctx, elicitation, question)
+    if isinstance(answer, InputRequiredResult):
+        return answer
     raw = await contexts.delete_space_access(
         upstream=upstream,
         persistence=persistence,

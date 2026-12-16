@@ -24,14 +24,14 @@ from being enough, and the work in this change addresses both.
    which fields a manager may write. An agent acting for a manager inherits all of that, and an agent can
    be steered by text it reads. Only a person in the loop covers that, and the API cannot provide one.
    **Mitigated:** the writes that widen what an agent may do, or cannot be undone, now ask the user
-   first. That reaches clients on the `2026-07-28` protocol or later, which does not yet include the
-   Unique platform's client ([T4](#4-threat-register)).
+   first, through the shared `mcp-elicitation` package. That reaches MCP Hub, which speaks
+   `2025-11-25`, and clients on `2026-07-28` ([T4](#4-threat-register)).
 
 | Priority | Finding | Status |
 |---|---|---|
 | P0 | Caller identity is not bound to the token (T1), and the dev identity fallback applies to signed-in requests (T2) | Done in this change |
 | P0 | An app key acts for all users (T3) | Confirmed by the owner. The key is the most valuable secret. Its scoping and rotation are open |
-| P1 | A steered agent can widen its own powers and the space's (T4) | Done for modern clients. The Unique client is not asked yet |
+| P1 | A steered agent can widen its own powers and the space's (T4) | Done, for MCP Hub and `2026-07-28` clients |
 | P1 | Snapshots may silently not be written, and cannot restore access (T6, T5) | Open |
 | P2 | Changes made through the agent cannot be told from a person's (T8) | Open |
 
@@ -104,16 +104,17 @@ Severity combines how much is lost with how easy it is. "Read" means confirmed i
 | T1 | A caller acts as a user they are not (spoofing, elevation) | **Fixed.** The user and company come from the verified token's claims, or from the identity provider's userinfo when the claims lack them. The request metadata is ignored for them, and a mismatch is logged. Tests: `tests/test_identity.py` | Relies on the platform sending a token for the signed-in user, which `kb-mcp` also relies on | Low |
 | T2 | A signed-in request with no identity in its metadata acts as a fixed service user | **Fixed.** A request with a token never falls back to `UNIQUE_AUTH_*`. A request with no token is refused when sign-in is configured | None | Low |
 | T3 | One company-wide key can be used to act for any user | The owner confirms an app can act for all users. A secret in the cluster, checked by the gateway | Read: the services trust the gateway's headers, and no check was found that the user exists or belongs to the company. Whether "all users" reaches other companies, and how keys are scoped and rotated, are outside the code read | High impact, unknown likelihood |
-| T4 | A steered agent widens its own powers or the space's | The platform confirms non-read-only tools. Snapshots allow a revert. The API requires a manager. **New:** nine tools ask the user first, with a question that says what changes | The Unique client is not asked yet, so only the platform's confirmation applies, and it shows arguments rather than their meaning. Read: the API does not gate fields. A manager can attach any unrestricted company MCP server, write module configuration through the space update, and rewrite the instructions | Medium. Low once the client is asked |
-| T5 | Access is granted or removed wrongly | Both access tools ask first on a modern client. Snapshots are taken | Read: the snapshot excludes the access list. The API check that a space keeps a manager runs only from the admin UI, so the last manager can be removed, inferred | Medium. Low on a modern client |
+| T4 | A steered agent widens its own powers or the space's | The platform confirms non-read-only tools. Snapshots allow a revert. The API requires a manager. **New:** nine tools ask the user first, with a question that says what changes, and MCP Hub drops its own approval for them | A person can still approve what an agent proposes without taking it in. A client can send `skip-confirmation` itself, and the Hub may be set to send it. Read: the API does not gate fields. A manager can attach any unrestricted company MCP server, write module configuration through the space update, and rewrite the instructions | Medium |
+| T5 | Access is granted or removed wrongly | Both access tools ask first. Snapshots are taken | Read: the snapshot excludes the access list. The API check that a space keeps a manager runs only from the admin UI, so the last manager can be removed, inferred | Medium. Low when asked |
 | T6 | Snapshots are missing, readable or altered | Best effort. Stored in one folder | A failed or unconfigured store does not stop the write. The write is made as the user, who may not have write access to the folder, inferred. Everyone who can read the folder can read every space's configuration. Whoever can write it can alter a snapshot that `revert_space` later applies | Medium |
 | T7 | Free-form fields carry something harmful | Known modules are typed. Models are checked. `update_module_config` and `revert_space` ask first | `settings`, `config_patch` and the import JSON pass through. Read: the API validates only a few settings, such as the chat banner, and a module's configuration is a free object | Medium |
 | T8 | A change cannot be traced to the agent (repudiation) | The API's audit record names the user and the URL | Read: no app id is recorded, so a change made through this server looks like the user's own. The server writes no audit line of its own | Medium |
 | T9 | The server is flooded | The gateway may rate limit, which is outside the code read | No rate limit here. Every write adds a snapshot upload | Low |
-| T10 | An answer to a question comes from something other than the user | The answer is bound to the tool, the user, the space and every argument | The answer comes from the client. A client that answers for the user cannot be told apart. The API still applies the user's rights | Low |
+| T10 | An answer, or a skip, comes from something other than the user | An answer works once, only for the same tool, arguments, user and question text | The answer and `skip-confirmation` both come from the client. A client that answers or skips for the user cannot be told apart. The API still applies the user's rights | Low |
 | T11 | The agent reaches another space | Space comes from metadata and is checked to be readable for the token's user. `target_space_id` is checked for form and readability | The one-space rule is design intent. Read: the API requires manager rights on the target, and that check is what protects it | Low |
 | T12 | A read tool discloses configuration | The API requires roles for some reads, such as listing MCP servers, and applies them to the token's user | `get_space` returns the instructions. `get_space_access` lists people | Low |
 | T13 | The server runs without sign-in | It binds to loopback only | None | Low |
+| T14 | Sessions use memory, or an answer reaches the wrong pod | The chart runs one replica. The Unique client starts a new session when one is lost | The server is stateful so that MCP Hub can be asked, and the records that make an answer single-use are in memory. More than one replica needs the gateway to keep a session on one pod. Many open sessions use memory | Low |
 
 ## 5. Where the security boundary is
 
@@ -151,7 +152,8 @@ told the right user.
    execution, the agent harness or attaching an MCP server behind a higher role. So "the API will refuse"
    is no answer to an agent acting for a manager. The agent is steered by what it reads, and the user's
    confirmation is the only human gate. That is a risk the API alone does not have, and it is why the
-   server asks and snapshots. This is mitigated, not closed: the Unique client is not asked yet.
+   server asks and snapshots. This is mitigated, not closed: a person can approve without taking the
+   question in, and `skip-confirmation` comes from the client.
 3. **The API cannot tell an agent from a person.** Its audit record names the user and not the app, so a
    change made through this server is attributed to the user. This is open.
 
@@ -167,10 +169,11 @@ now the token's. Because an app key can act for any user, that key is the secret
 |---|---|---|---|
 | P0 | Take user and company from the verified token, as `kb-mcp` does. Keep the metadata only for the space | T1, T2 | Done |
 | P0 | Treat the app key as able to act for any user: restrict who can read it, rotate it, and confirm with the gateway owner whether keys can be scoped to the routes this server calls, and whether "all users" reaches other companies | T3 | Open |
-| P1 | Ask before the writes that widen powers or cannot be undone | T4, T5 | Done for modern clients. Effective for the Unique client once it speaks `2026-07-28`, or if the server becomes stateful |
+| P1 | Ask before the writes that widen powers or cannot be undone | T4, T5 | Done, through `mcp-elicitation`, for MCP Hub and `2026-07-28` clients. The server is stateful for it |
 | P1 | Return `snapshot_saved` in every write result, and refuse the high-impact writes when it is false. Restrict the snapshot folder to the people who may read every space's configuration | T6 | Open |
 | P1 | Add an audit log line per write: the verified user, the space, the tool, the outcome and the snapshot id | T8 | Open |
 | P2 | Add rate limiting, as `world-check-mcp` does with `RateLimitSettings` | T9 | Open |
+| P2 | Keep the single-use answer records in a store the replicas share before scaling past one replica | T14 | Open |
 | P2 | Ask the platform to record the app id in the API's audit record, to gate MCP-server attachment and code execution behind a role, and to run the last-manager check for public calls | T4, T5, T8 | Open |
 
 ## 7. Assumptions
@@ -180,8 +183,11 @@ now the token's. Because an app key can act for any user, that key is the secret
   as that one user.
 - An unauthenticated caller cannot reach the endpoint. Sign-in is required whenever the server is bound
   beyond loopback, and a request with no token is refused when sign-in is configured.
-- The platform keeps its default of confirming tools that are not read-only. An administrator can
-  change it per tool.
+- MCP Hub drops its generic approval for a tool that declares it asks, and sends
+  `skip-confirmation` only when no person has to confirm. This is what the `mcp-elicitation`
+  package states. It was not seen in the Hub's code.
+- The platform keeps its default of confirming the tools that do not declare they ask and are not
+  read-only. An administrator can change it per tool.
 
 ## 8. Not verified
 
@@ -192,15 +198,18 @@ now the token's. Because an app key can act for any user, that key is the secret
 | The ACL filter on `Space.get_spaces` and `get_space`, and the route behind `LLMModels.get_models` | Inferred, or not traced |
 | Whether `Content.upsert` fails for a user without write access to the snapshot folder | Decides how often T6 happens |
 | Whether the token carries the user and company claims in production, or the identity provider's userinfo is needed | The server handles both. Userinfo needs `ZITADEL_BASE_URL` to be reachable from the pod |
-| Which protocol version the Unique client negotiates, and when it will be `2026-07-28` | Decides when the questions reach the user |
+| Whether MCP Hub drops its generic approval for these tools, and when it sends `skip-confirmation` | The package describes it. If the Hub did not drop its approval, a person would confirm twice |
+| How the Unique client behaves when a stateful session is lost, for example on a pod restart | Its reference says it starts a new session on a `404`, which was not exercised here |
 | Whether the findings can be reproduced against a running deployment | Nothing was run against one |
 
 ## Sources
 
-- This service: `mcp/dependencies.py` (`get_caller`, `get_space_id`), `mcp/confirmation.py`,
+- This service: `mcp/dependencies.py` (`get_caller`, `get_space_id`), `mcp/confirm.py`,
   `mcp/questions.py`, `contexts/*`, `persistence/store.py`, `tests/test_identity.py`,
   `tests/test_asking.py`, `tests/tool_surface.generated.json`.
 - `unique_mcp/unique_injectors.py` and `kb-mcp`, which resolve identity from the token.
+- `packages/mcp-elicitation`, read in full, and a probe over HTTP of a stateless and a stateful
+  server with a client on each protocol era.
 - The `unique_sdk` request headers, in `_api_requestor.py`.
 - The monorepo at commit `300772d4b1`, read by a separate reviewer: the `tyk-auth` guard, the
   `unique-api` and `node-chat` public controllers, the assistant, module and content services, and the

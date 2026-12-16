@@ -52,16 +52,15 @@ Manage access on the space, and listing MCP servers needs an admin or manager ro
 [`docs/threat-model.md`](docs/threat-model.md#5-where-the-security-boundary-is) lists them and what is
 not yet verified.
 
-**Approval.** A client on the `2026-07-28` protocol or later is asked to approve, before anything is
-written, the changes that widen what the agent may do, change who has access, or cannot be undone:
-`add_space_access`, `delete_space_access`, `update_module_config`, `revert_space`,
-`import_space_config`, `delete_snapshots`, `set_side_panel` when the panel would change,
-`update_space` when it sets `explanation` or `mcp_servers`, and `update_conduct_config` when it sets
-`custom_instructions`, `system_prompt_override`, `agent_md_instructions`, `enable_code_execution`,
-`enable_browser_control` or `claude_permission_mode`. The question says what changes and for whom. The
-answer is bound to the tool, the user, the space and every argument. An older client is not asked, and
-the Unique platform's own confirmation applies. [`docs/guardrails.md`](docs/guardrails.md) has the
-table and the flow.
+**Approval.** Nine tools ask the user to confirm before they write, through the shared
+`mcp-elicitation` package and Unique's confirmation protocol: `add_space_access`,
+`delete_space_access`, `update_module_config`, `revert_space`, `import_space_config`,
+`delete_snapshots`, `set_side_panel`, `update_space` and `update_conduct_config`. Each says so in its
+definition (`unique.app/mcp-server/asks-confirmation`), so MCP Hub drops its generic approval and the
+person confirms once, on a question that says what changes and for whom. A tool that says it asks
+must ask on every call that writes. A client that cannot show a form is refused and nothing changes.
+When MCP Hub sends `skip-confirmation`, no person has to confirm and the tool goes ahead.
+[`docs/guardrails.md`](docs/guardrails.md) has the table and the flow.
 
 > **Safety guardrail — auto-snapshot before every write.**
 > Every mutating tool (`update_space`, `update_conduct_config`, `update_module_config`,
@@ -128,17 +127,11 @@ same file name to the same folder updates the panel without a tool call, and
 replaces the whole `settings` object on a write, so the tool sends the existing settings back with only
 the `sidePanel` block changed and keeps that block's other keys.
 
-**Approval before the switch.** A switch changes what every user of the space sees, so a client on the
-`2026-07-28` protocol or later is asked to approve it before anything is written. The question names
-the new file and the one it replaces, and the answer is tied to that exact request: an answer given
-for a different file, space or user is refused. The tool checks the file first, so the user is never
-asked to approve a switch that would fail. Nothing is asked when the panel already shows the file.
-A client on an older protocol is not asked, because that needs a stateful server; the Unique
-platform's own confirmation, which it shows for every tool without `readOnlyHint`, applies there.
-A declined question leaves the panel unchanged and reaches the agent as "not approved", not as an
-error to retry. `ELICITATION_FOR_DATA_MODIFICATION=disabled` turns the question off, and
-`ELICITATION_REQUEST_STATE_KEYS` must be shared by every replica, or an answer that reaches another
-replica fails.
+**Approval before the switch.** A switch changes what every user of the space sees, so the user is
+asked to confirm it before anything is written. The question names the new file and the one it
+replaces. The tool checks the file first, so the user is never asked to approve a switch that would
+fail, and a call that would change nothing is neither asked nor written. A declined question leaves the
+panel unchanged and reaches the agent as "not approved", not as an error to retry.
 
 ### Snapshots
 
@@ -207,13 +200,13 @@ Feature: Manage Conduct harness configuration
   Scenario: Agent adds custom instructions to the system prompt
     Given the space has an existing system prompt setup
     When the agent calls update_conduct_config with custom_instructions="Always reply in German."
-    Then a client on protocol 2026-07-28 or later is asked to approve the change first
-     And once approved, or on a client that cannot be asked, the platform records a pre-update snapshot
+    Then the user is asked to approve the change first
+     And once approved, the platform records a pre-update snapshot
      And setup.customInstructions is set to the new value
      And existing setup keys (e.g. enableCodeExecution) are preserved
 
   Scenario: The user declines a change that widens what the agent may do
-    Given the client is on protocol 2026-07-28 or later
+    Given the client can show a form
     When the agent calls update_conduct_config with enable_code_execution=true
      And the user declines the question
     Then nothing is written and no snapshot is taken
@@ -300,7 +293,7 @@ Feature: Side panel
      And the agent receives the file's name, size and older versions
 
   Scenario: The user is asked before a shared panel is switched
-    Given the client is on the 2026-07-28 protocol or later
+    Given the client can show a form
     When the agent calls set_side_panel with a valid content ID
     Then the call returns a question naming the new file and the file it replaces
      And nothing is written until the user approves
@@ -339,7 +332,7 @@ Feature: Side panel
 | Property | Value |
 |---|---|
 | **MCP protocol revision** | `2025-06-18` (FastMCP 4.1.4) |
-| **Transport** | Streamable HTTP (`https://`) |
+| **Transport** | Streamable HTTP (`https://`), stateful |
 | **Auth** | Zitadel OIDC — authorization code + PKCE S256, public client, dynamic client registration |
 | **Tested client** | Unique AI platform (node-chat SDK `@modelcontextprotocol/sdk` 1.3x, up to `2025-11-25`) |
 | **Tool count** | 26 |
@@ -365,8 +358,7 @@ server holds. [`docs/threat-model.md`](docs/threat-model.md) covers what that im
 > `update_conduct_config` accepts `system_prompt_override` and `agent_md_instructions` — fields
 > that fully replace the agent's system prompt or inject AGENT.md content. These are the
 > highest-privilege operations this MCP exposes. The gate is the API's check of the token's user,
-> plus the user's approval, which a client on protocol `2026-07-28` or later is asked for before any
-> of these fields is written. If Unique adds per-action permission tiers in future, these fields are
+> plus the user's approval, which is asked for before any of these fields is written. If Unique adds per-action permission tiers in future, these fields are
 > the first candidates for a MANAGE-level requirement.
 >
 > `update_module_config` is an untyped escape hatch that bypasses the validated paths of
@@ -378,12 +370,10 @@ server holds. [`docs/threat-model.md`](docs/threat-model.md) covers what that im
 
 ## Open questions / potential extensions
 
-- **Ask handshake clients before the writes that ask**: only `2026-07-28` clients are asked today,
-  so this server can stay stateless. A handshake client (the Unique platform's, up to `2025-11-25`)
-  can only be asked mid-call on a stateful transport, which would change every tool's transport and
-  need session affinity across replicas. Until the platform's client speaks `2026-07-28`, its own
-  confirmation for tools without `readOnlyHint` is the check there, and it shows the tool's
-  arguments rather than what they mean.
+- **More than one replica**: the server is stateful and keeps the records that make an answer
+  single-use in memory, so one replica works and more than one needs the gateway to keep a session on
+  one pod. A shared key-value store would lift that, as `ELICITATION_REQUEST_STATE_KEYS` does for the
+  sealed state.
 - **Granular snapshot deletion**: delete a single version rather than all history (depends on KB API support).
 - **Diff view**: show what changed between two snapshots.
 - **Scheduled snapshots**: capture config on a schedule without an agent trigger.

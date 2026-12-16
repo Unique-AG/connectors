@@ -16,6 +16,7 @@ import mcp_types
 import pytest
 import unique_sdk
 
+from tests.answers import approve
 from tests.offline_server import build_server
 
 # ---------------------------------------------------------------------------
@@ -79,7 +80,7 @@ class TestUniqueAISpace:
     async def test_get_space_returns_space_data(self, server: FastMCP) -> None:
         space = _space()
         with patch("unique_sdk.Space.get_space_async", new=AsyncMock(return_value=space)):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("get_space", {})
         assert not result.is_error
         data = _data(result)
@@ -92,7 +93,7 @@ class TestUniqueAISpace:
             "space_config_mcp.upstream.client.LLMModels.get_models_async",
             new=AsyncMock(return_value=raw),
         ):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("list_language_models", {})
         assert not result.is_error
         data = _data(result)
@@ -112,7 +113,7 @@ class TestConductSpace:
             {"strategy": "claude_code", "maxTurns": 10},
         )
         with patch("unique_sdk.Module.list_async", new=AsyncMock(return_value=[mod])):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("get_conduct_config", {})
         assert not result.is_error
         data = _data(result)
@@ -123,7 +124,7 @@ class TestConductSpace:
         self, server: FastMCP
     ) -> None:
         with patch("unique_sdk.Module.list_async", new=AsyncMock(return_value=[])):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("get_conduct_config", {}, raise_on_error=False)
         assert result.is_error
 
@@ -143,7 +144,7 @@ class TestConductSpace:
             patch("unique_sdk.Module.list_async", new=AsyncMock(return_value=[mod])),
             patch("unique_sdk.Module.modify_async", new=AsyncMock(return_value=updated)),
         ):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("update_conduct_config", {"strategy": "pi_agent"})
         assert not result.is_error
         data = _data(result)
@@ -167,7 +168,7 @@ class TestConductSpace:
             patch("unique_sdk.Module.list_async", new=AsyncMock(return_value=[mod])),
             patch("unique_sdk.Module.modify_async", new=AsyncMock(return_value=updated)),
         ):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("update_conduct_config", {"max_turns": 20})
         assert not result.is_error
         data = _data(result)
@@ -183,7 +184,7 @@ class TestMagicTableSpace:
     async def test_get_magic_table_config_returns_config(self, server: FastMCP) -> None:
         mod = _module("mod-rfp-1", "RfpAgent", {"languageModel": "gpt-4o", "columns": []})
         with patch("unique_sdk.Module.list_async", new=AsyncMock(return_value=[mod])):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("get_magic_table_config", {})
         assert not result.is_error
         data = _data(result)
@@ -194,7 +195,7 @@ class TestMagicTableSpace:
         self, server: FastMCP
     ) -> None:
         with patch("unique_sdk.Module.list_async", new=AsyncMock(return_value=[])):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("get_magic_table_config", {}, raise_on_error=False)
         assert result.is_error
 
@@ -210,7 +211,7 @@ class TestMagicTableSpace:
                 new=AsyncMock(return_value={"models": ["gpt-4o", "gpt-4o-mini"]}),
             ),
         ):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool(
                     "update_magic_table_config", {"language_model": "gpt-4o-mini"}
                 )

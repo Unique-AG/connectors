@@ -7,6 +7,7 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 UV_PROJECT_ENV
 WORKDIR /workspace/services/space-config-mcp
 COPY packages/mcp-auth /workspace/packages/mcp-auth
 COPY packages/mcp-configs /workspace/packages/mcp-configs
+COPY packages/mcp-elicitation /workspace/packages/mcp-elicitation
 COPY packages/mcp-observability /workspace/packages/mcp-observability
 COPY packages/mcp-openapi /workspace/packages/mcp-openapi
 RUN --mount=type=cache,target=/root/.cache/uv \

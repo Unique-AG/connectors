@@ -12,6 +12,7 @@ dependencies = [
     "httpx2==2.18.0",
     "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",
+    "mcp-elicitation==0.1.0",
     "mcp-observability==0.1.0",
     "mcp-openapi==0.1.0",
     "mcp-types==2.3.0",
@@ -83,6 +84,7 @@ executionEnvironments = [{ root = "tests", extraPaths = ["."], reportPrivateUsag
 mcp-architecture = { path = "../../packages/mcp-architecture" }
 mcp-auth = { path = "../../packages/mcp-auth" }
 mcp-configs = { path = "../../packages/mcp-configs" }
+mcp-elicitation = { path = "../../packages/mcp-elicitation" }
 mcp-observability = { path = "../../packages/mcp-observability" }
 mcp-openapi = { path = "../../packages/mcp-openapi" }
 

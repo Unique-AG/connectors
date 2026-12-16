@@ -3,7 +3,6 @@
 from collections.abc import Generator
 from contextlib import contextmanager
 import json
-from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
 from unittest.mock import patch
@@ -11,30 +10,22 @@ from unittest.mock import patch
 from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp.client.client import CallToolResult
-from fastmcp.client.elicitation import ElicitResult as FastMCPElicitResult
 from fastmcp.exceptions import ToolError
-from fastmcp.server.context import Context
-from mcp.shared.exceptions import MCPError
-from mcp_configs import ElicitationSettings
-from mcp_configs import Toggle
+from mcp_elicitation import SKIP_CONFIRMATION_KEY
 import mcp_types
-from mcp_types import ElicitRequest
-from mcp_types import ElicitRequestFormParams
-from mcp_types import ElicitResult
-from mcp_types import InputRequiredResult
 from pydantic import BaseModel
 from pydantic import Field
 import pytest
 import unique_sdk
 
 from space_config_mcp import contexts
-from space_config_mcp.mcp.tools import side_panel
-from space_config_mcp.persistence import Persistence
-from space_config_mcp.shared import SidePanel
 from space_config_mcp.upstream import Upstream
+from tests.answers import AGREE
+from tests.answers import answering
+from tests.answers import approve
+from tests.answers import ERAS
+from tests.answers import KEEP
 from tests.offline_server import build_server
-from tests.offline_server import fake_elicitation_settings
-from tests.offline_server import fake_persistence_settings
 
 _SNAPSHOT = "space_config_mcp.contexts.side_panel.set_side_panel.snapshot_space"
 _CONTENT_ID = "cont_dashboard1"
@@ -43,16 +34,7 @@ _MEBIBYTE = 1024 * 1024
 
 @pytest.fixture
 def server() -> FastMCP:
-    """Asking is off, so a test of the write itself is not stopped by the question."""
-    return build_server(
-        auth_settings=None,
-        elicitation_settings=ElicitationSettings(for_data_modification=Toggle.DISABLED),
-    )
-
-
-@pytest.fixture
-def asking_server() -> FastMCP:
-    return build_server(auth_settings=None, elicitation_settings=fake_elicitation_settings())
+    return build_server(auth_settings=None)
 
 
 @pytest.fixture(autouse=True)
@@ -173,7 +155,7 @@ def _error_text(result: CallToolResult) -> str:
 class TestGetSidePanel:
     async def test_reports_an_unset_panel_as_disabled_without_a_file(self, server: FastMCP) -> None:
         with _platform(settings={"chatBanner": {"title": "x"}}):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 data = _data(await client.call_tool("get_side_panel", {}))
         assert data["enabled"] is False
         assert data["content_id"] is None
@@ -189,7 +171,7 @@ class TestGetSidePanel:
             content=_content_info(),
             versions=[_version(1), _version(3), _version(2)],
         ):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 data = _data(await client.call_tool("get_side_panel", {}))
         file = cast(dict[str, object], data["file"])
         versions = cast(list[dict[str, object]], file["archived_versions"])
@@ -204,7 +186,7 @@ class TestGetSidePanel:
     async def test_warns_when_the_file_is_missing(self, server: FastMCP) -> None:
         settings: dict[str, object] = {"sidePanel": {"enabled": True, "contentId": _CONTENT_ID}}
         with _platform(settings=settings, content=None):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 data = _data(await client.call_tool("get_side_panel", {}))
         assert data["file"] is None
         assert any("not found" in warning for warning in cast(list[str], data["warnings"]))
@@ -218,7 +200,7 @@ class TestGetSidePanel:
             }
         }
         with _platform(settings=settings, content=_content_info()):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 data = _data(await client.call_tool("get_side_panel", {}))
         assert data["file_path"] == "$UNIQUE_HOME/a.html"
         assert any("filePath" in warning for warning in cast(list[str], data["warnings"]))
@@ -226,7 +208,7 @@ class TestGetSidePanel:
     async def test_warns_when_a_named_file_is_not_enabled(self, server: FastMCP) -> None:
         settings: dict[str, object] = {"sidePanel": {"enabled": False, "contentId": _CONTENT_ID}}
         with _platform(settings=settings, content=_content_info()):
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 data = _data(await client.call_tool("get_side_panel", {}))
         assert any("enabled" in warning for warning in cast(list[str], data["warnings"]))
 
@@ -238,7 +220,7 @@ class TestSetSidePanel:
             "sidePanel": {"enabled": False, "fullscreen": True, "showHeader": False},
         }
         with _platform(settings=settings, content=_content_info()) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 data = _data(await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID}))
         assert platform.written_settings == [
             {
@@ -256,14 +238,14 @@ class TestSetSidePanel:
 
     async def test_takes_a_snapshot_before_writing(self, server: FastMCP) -> None:
         with _platform(settings={}, content=_content_info()) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID})
         assert platform.events == ["snapshot", "update"]
         assert platform.snapshot_labels == ["pre-set_side_panel"]
 
     async def test_sets_the_fullscreen_choice_when_given(self, server: FastMCP) -> None:
         with _platform(settings={}, content=_content_info()) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 await client.call_tool(
                     "set_side_panel", {"content_id": _CONTENT_ID, "fullscreen": True}
                 )
@@ -272,7 +254,7 @@ class TestSetSidePanel:
 
     async def test_refuses_a_file_that_is_not_html(self, server: FastMCP) -> None:
         with _platform(settings={}, content=_content_info(mime_type="application/pdf")) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool(
                     "set_side_panel", {"content_id": _CONTENT_ID}, raise_on_error=False
                 )
@@ -283,14 +265,14 @@ class TestSetSidePanel:
         with _platform(
             settings={}, content=_content_info(mime_type="text/html; charset=utf-8")
         ) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID})
         assert not result.is_error
         assert len(platform.written_settings) == 1
 
     async def test_refuses_a_file_over_the_seven_mebibyte_cap(self, server: FastMCP) -> None:
         with _platform(settings={}, content=_content_info(byte_size=7 * _MEBIBYTE + 1)) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool(
                     "set_side_panel", {"content_id": _CONTENT_ID}, raise_on_error=False
                 )
@@ -299,7 +281,7 @@ class TestSetSidePanel:
 
     async def test_refuses_a_file_it_cannot_find(self, server: FastMCP) -> None:
         with _platform(settings={}, content=None) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool(
                     "set_side_panel", {"content_id": _CONTENT_ID}, raise_on_error=False
                 )
@@ -311,7 +293,7 @@ class TestSetSidePanel:
         self, server: FastMCP, content_id: str
     ) -> None:
         with _platform(settings={}, content=_content_info()) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 result = await client.call_tool(
                     "set_side_panel", {"content_id": content_id}, raise_on_error=False
                 )
@@ -325,7 +307,7 @@ class TestSetSidePanel:
             "sidePanel": {"enabled": True, "filePath": "$UNIQUE_HOME/remy/dashboard.html"}
         }
         with _platform(settings=settings, content=_content_info()) as platform:
-            async with Client(server) as client:
+            async with Client(server, elicitation_handler=approve) as client:
                 refused = await client.call_tool(
                     "set_side_panel", {"content_id": _CONTENT_ID}, raise_on_error=False
                 )
@@ -340,123 +322,7 @@ class TestSetSidePanel:
         }
 
 
-def _client_context(
-    *,
-    protocol: str = "2026-07-28",
-    answer: ElicitResult | None = None,
-    state: str | None = None,
-) -> Context:
-    responses = None if answer is None else {"confirm": answer}
-    fake = SimpleNamespace(
-        request_context=SimpleNamespace(protocol_version=protocol),
-        input_responses=responses,
-        request_state=state,
-    )
-    return cast(Context, cast(object, fake))
-
-
-async def _set_side_panel(
-    ctx: Context,
-    *,
-    elicitation: ElicitationSettings | None = None,
-    clear_file_path: bool = False,
-) -> SidePanel | InputRequiredResult:
-    return await side_panel.set_side_panel(
-        content_id=_CONTENT_ID,
-        fullscreen=None,
-        clear_file_path=clear_file_path,
-        ctx=ctx,
-        upstream=Upstream(),
-        persistence=Persistence(fake_persistence_settings()),
-        elicitation=elicitation or fake_elicitation_settings(),
-        caller=("user-test", "company-test"),
-        space_id="assistant_testspace",
-    )
-
-
-def _asked(result: SidePanel | InputRequiredResult) -> InputRequiredResult:
-    assert isinstance(result, InputRequiredResult)
-    return result
-
-
-def _question(asked: InputRequiredResult) -> str:
-    request = (asked.input_requests or {})["confirm"]
-    assert isinstance(request, ElicitRequest)
-    assert isinstance(request.params, ElicitRequestFormParams)
-    return request.params.message
-
-
-def _approval() -> ElicitResult:
-    return ElicitResult(action="accept", content={"approve": True})
-
-
 _CURRENT_PANEL: dict[str, object] = {"sidePanel": {"enabled": True, "contentId": "cont_current"}}
-
-
-class TestAskingTheUser:
-    async def test_asks_a_modern_client_and_changes_nothing_until_it_answers(self) -> None:
-        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            asked = _asked(await _set_side_panel(_client_context()))
-        question = _question(asked)
-        assert "'dashboard.html'" in question
-        assert "every user of the space" in question.lower()
-        assert asked.request_state is not None
-        assert platform.events == []
-
-    async def test_switches_once_the_user_approves_the_same_request(self) -> None:
-        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            asked = _asked(await _set_side_panel(_client_context()))
-            result = await _set_side_panel(
-                _client_context(answer=_approval(), state=asked.request_state)
-            )
-        assert isinstance(result, SidePanel)
-        assert result.content_id == _CONTENT_ID
-        assert platform.events == ["snapshot", "update"]
-
-    async def test_leaves_the_panel_alone_when_the_user_declines(self) -> None:
-        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            asked = _asked(await _set_side_panel(_client_context()))
-            with pytest.raises(ToolError, match="not a failure"):
-                await _set_side_panel(
-                    _client_context(
-                        answer=ElicitResult(action="decline"), state=asked.request_state
-                    )
-                )
-        assert platform.events == []
-
-    async def test_refuses_an_approval_given_for_another_request(self) -> None:
-        with (
-            _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform,
-            pytest.raises(ToolError, match="different request"),
-        ):
-            await _set_side_panel(_client_context(answer=_approval(), state="another request"))
-        assert platform.events == []
-
-    async def test_does_not_ask_a_client_that_cannot_be_asked(self) -> None:
-        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            result = await _set_side_panel(_client_context(protocol="2025-11-25"))
-        assert isinstance(result, SidePanel)
-        assert platform.events == ["snapshot", "update"]
-
-    async def test_does_not_ask_when_the_operator_turned_asking_off(self) -> None:
-        settings = ElicitationSettings(for_data_modification=Toggle.DISABLED)
-        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            result = await _set_side_panel(_client_context(), elicitation=settings)
-        assert isinstance(result, SidePanel)
-        assert platform.events == ["snapshot", "update"]
-
-    async def test_does_not_ask_when_the_panel_already_shows_the_file(self) -> None:
-        shown: dict[str, object] = {"sidePanel": {"enabled": True, "contentId": _CONTENT_ID}}
-        with _platform(settings=shown, content=_content_info()):
-            result = await _set_side_panel(_client_context())
-        assert isinstance(result, SidePanel)
-
-    async def test_does_not_ask_about_a_switch_it_would_refuse(self) -> None:
-        with (
-            _platform(settings=_CURRENT_PANEL, content=_content_info(mime_type="image/png")),
-            pytest.raises(ToolError, match="not HTML"),
-        ):
-            await _set_side_panel(_client_context())
 
 
 class TestPlanSidePanelSwitch:
@@ -504,43 +370,74 @@ class TestPlanSidePanelSwitch:
         assert switch.changes_panel is True
 
 
-class TestAskingOverTheProtocol:
-    """A real client on the modern protocol: the question travels, and the answer comes back."""
-
-    async def test_switches_after_the_client_approves(self, asking_server: FastMCP) -> None:
-        asked: list[str] = []
-
-        async def approve(message: str, *_: object) -> dict[str, object]:
-            asked.append(message)
-            return {"approve": True}
-
+@pytest.mark.parametrize("era", ERAS)
+class TestAskingBeforeTheSwitch:
+    async def test_asks_and_switches_when_the_person_agrees(
+        self, server: FastMCP, era: str
+    ) -> None:
+        handler, shown = answering(AGREE)
         with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            async with Client(asking_server, elicitation_handler=approve) as client:
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
                 data = _data(await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID}))
-        assert len(asked) == 1
-        assert "'dashboard.html'" in asked[0]
+        assert len(shown) == 1
+        assert "'dashboard.html'" in shown[0].message
+        assert "every user of the space" in shown[0].message.lower()
         assert data["content_id"] == _CONTENT_ID
         assert platform.events == ["snapshot", "update"]
 
-    async def test_changes_nothing_when_the_client_declines(self, asking_server: FastMCP) -> None:
-        async def decline(*_: object) -> FastMCPElicitResult[dict[str, object]]:
-            return FastMCPElicitResult(action="decline")
-
-        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
-            async with Client(asking_server, elicitation_handler=decline) as client:
-                result = await client.call_tool(
-                    "set_side_panel", {"content_id": _CONTENT_ID}, raise_on_error=False
-                )
-        assert "not a failure" in _error_text(result)
-        assert platform.events == []
-
-    async def test_changes_nothing_when_the_client_cannot_be_asked(
-        self, asking_server: FastMCP
+    async def test_leaves_the_panel_alone_when_the_person_keeps_it_as_it_is(
+        self, server: FastMCP, era: str
     ) -> None:
-        with (
-            _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform,
-            pytest.raises(MCPError, match="Elicitation not supported"),
-        ):
-            async with Client(asking_server) as client:
-                await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID})
+        handler, shown = answering(KEEP)
+        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                with pytest.raises(ToolError, match="not a failure"):
+                    await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID})
+        assert len(shown) == 1
         assert platform.events == []
+
+    async def test_leaves_the_panel_alone_when_the_client_cannot_ask(
+        self, server: FastMCP, era: str
+    ) -> None:
+        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
+            async with Client(server, mode=era) as client:
+                with pytest.raises(ToolError, match="cannot ask"):
+                    await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID})
+        assert platform.events == []
+
+    async def test_switches_without_a_question_when_the_hub_says_nobody_has_to_confirm(
+        self, server: FastMCP, era: str
+    ) -> None:
+        handler, shown = answering(KEEP)
+        with _platform(settings=_CURRENT_PANEL, content=_content_info()) as platform:
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                result = await client.call_tool(
+                    "set_side_panel",
+                    {"content_id": _CONTENT_ID},
+                    meta={SKIP_CONFIRMATION_KEY: True},
+                )
+        assert not result.is_error
+        assert shown == []
+        assert platform.events == ["snapshot", "update"]
+
+    async def test_neither_asks_nor_writes_when_the_panel_already_shows_the_file(
+        self, server: FastMCP, era: str
+    ) -> None:
+        already: dict[str, object] = {"sidePanel": {"enabled": True, "contentId": _CONTENT_ID}}
+        handler, shown = answering(KEEP)
+        with _platform(settings=already, content=_content_info()) as platform:
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                data = _data(await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID}))
+        assert shown == []
+        assert platform.events == []
+        assert data["content_id"] == _CONTENT_ID
+
+    async def test_refuses_a_switch_it_cannot_make_before_asking_anyone(
+        self, server: FastMCP, era: str
+    ) -> None:
+        handler, shown = answering(AGREE)
+        with _platform(settings=_CURRENT_PANEL, content=_content_info(mime_type="image/png")):
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                with pytest.raises(ToolError, match="not HTML"):
+                    await client.call_tool("set_side_panel", {"content_id": _CONTENT_ID})
+        assert shown == []

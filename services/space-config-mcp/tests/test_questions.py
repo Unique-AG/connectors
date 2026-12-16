@@ -76,13 +76,20 @@ class TestConfigurationQuestions:
         assert "…" in question
         assert len(question) < 600
 
-    def test_names_new_instructions_and_the_servers_that_would_be_attached(self) -> None:
-        question = space_question(explanation="Be brief.", mcp_server_ids=["mcp_1", "mcp_2"])
-        assert 'instructions become: "Be brief."' in question
-        assert "attached MCP servers become: mcp_1, mcp_2" in question
+    def test_lists_every_change_the_call_makes(self) -> None:
+        question = space_question(
+            {
+                "explanation": "Be brief.",
+                "mcp_servers": ["mcp_1", "mcp_2"],
+                "settings": {"b": 1, "a": 2},
+            }
+        )
+        assert '- explanation: "Be brief."' in question
+        assert "- mcp_servers: mcp_1, mcp_2" in question
+        assert "- settings: a, b" in question
 
     def test_says_none_when_every_server_would_be_detached(self) -> None:
-        assert "become: none" in space_question(explanation=None, mcp_server_ids=[])
+        assert "- mcp_servers: none" in space_question({"mcp_servers": []})
 
     def test_names_the_module_and_the_keys_written_without_a_schema_check(self) -> None:
         question = module_question(module_name="RfpAgent", module_id="mod_1", keys=["b", "a"])

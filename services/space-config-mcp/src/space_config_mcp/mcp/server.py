@@ -6,11 +6,13 @@ from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.providers import FileSystemProvider
+from key_value.aio.stores.memory import MemoryStore
 from mcp_configs import ElicitationSettings
+from mcp_elicitation import create_request_state_security
+from mcp_elicitation import Elicitation
 
 from space_config_mcp.mcp.auth import build_auth
 from space_config_mcp.mcp.auth.settings import AuthSettings
-from space_config_mcp.mcp.confirmation import request_state_security
 from space_config_mcp.persistence import open_persistence
 from space_config_mcp.persistence import PersistenceSettings
 from space_config_mcp.upstream import open_upstream
@@ -27,6 +29,9 @@ def create_server(
     elicitation: ElicitationSettings,
 ) -> FastMCP:
     oidc_proxy: OIDCProxy | None = build_auth(auth_settings) if auth_settings is not None else None
+    # In memory: an answer on 2026-07-28 returns to the process that asked, so one replica or
+    # sticky sessions. A client on 2025-11-25 is asked on the open call, so one process too.
+    elicitation_resource = Elicitation(elicitation, store=MemoryStore())
 
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
@@ -37,7 +42,7 @@ def create_server(
             yield {
                 "upstream": upstream_resource,
                 "persistence": persistence_resource,
-                "elicitation": elicitation,
+                "elicitation": elicitation_resource,
             }
 
     mcp = FastMCP(
@@ -47,7 +52,7 @@ def create_server(
         auth=oidc_proxy,
         mask_error_details=True,
         lifespan=lifespan,
-        request_state_security=request_state_security(elicitation),
+        request_state_security=create_request_state_security(elicitation),
     )
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"

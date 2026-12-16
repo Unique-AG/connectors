@@ -1,45 +1,29 @@
-"""The writes that ask the user first, through the tool functions with a fake client."""
+"""The writes that ask the user first, through a real client on each protocol era."""
 
 from collections.abc import Awaitable, Callable, Generator
 from contextlib import contextmanager
 from contextlib import ExitStack
-import inspect
-from types import SimpleNamespace
-from typing import cast, ClassVar, Literal
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 
 from fastmcp import FastMCP
 from fastmcp.client import Client
 from fastmcp.exceptions import ToolError
-from fastmcp.server.context import Context
-from mcp_configs import ElicitationSettings
-from mcp_configs import Toggle
-from mcp_types import ElicitRequest
-from mcp_types import ElicitRequestFormParams
-from mcp_types import ElicitResult
-from mcp_types import InputRequiredResult
+from mcp_elicitation import ASKS_CONFIRMATION_KEY
+from mcp_elicitation import SKIP_CONFIRMATION_KEY
 from pydantic import BaseModel
-from pydantic import ConfigDict
 from pydantic import Field
 import pytest
 import unique_sdk
 
-from space_config_mcp.mcp.tools import access
-from space_config_mcp.mcp.tools import modules
-from space_config_mcp.mcp.tools import snapshots
-from space_config_mcp.mcp.tools import spaces
 from space_config_mcp.persistence import Persistence
-from space_config_mcp.shared import AccessEntryParam
-from space_config_mcp.shared import McpServerParam
-from space_config_mcp.upstream import Upstream
+from tests.answers import AGREE
+from tests.answers import answering
+from tests.answers import ERAS
+from tests.answers import KEEP
 from tests.offline_server import build_server
-from tests.offline_server import fake_elicitation_settings
-from tests.offline_server import fake_persistence_settings
 
 _SPACE = "assistant_testspace"
-_MODERN = "2026-07-28"
-_HANDSHAKE = "2025-11-25"
 _SNAPSHOT_TARGETS = (
     "space_config_mcp.contexts.access.manage.snapshot_space",
     "space_config_mcp.contexts.spaces.write.snapshot_space",
@@ -53,6 +37,17 @@ _SNAPSHOTS: list[dict[str, object]] = [
     {"snapshot_id": "cver_2", "label": "before-migration", "captured_at": "2026-12-01T10:00:00Z"},
     {"snapshot_id": "cver_1", "label": "first", "captured_at": "2026-11-01T10:00:00Z"},
 ]
+_THE_NINE = {
+    "add_space_access",
+    "delete_space_access",
+    "delete_snapshots",
+    "import_space_config",
+    "revert_space",
+    "set_side_panel",
+    "update_conduct_config",
+    "update_module_config",
+    "update_space",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -62,6 +57,11 @@ def identity_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("UNIQUE_AUTH_COMPANY_ID", "company-test")
     monkeypatch.setenv("UNIQUE_AUTH_ASSISTANT_ID", _SPACE)
     monkeypatch.delenv("ZITADEL_BASE_URL", raising=False)
+
+
+@pytest.fixture
+def server() -> FastMCP:
+    return build_server(auth_settings=None)
 
 
 class Platform(BaseModel):
@@ -134,271 +134,172 @@ def _platform() -> Generator[Platform]:
         yield platform
 
 
-def _client(
-    *,
-    protocol: str = _MODERN,
-    answer: ElicitResult | None = None,
-    state: str | None = None,
-) -> Context:
-    responses = None if answer is None else {"confirm": answer}
-    fake = SimpleNamespace(
-        request_context=SimpleNamespace(protocol_version=protocol),
-        input_responses=responses,
-        request_state=state,
-    )
-    return cast(Context, cast(object, fake))
-
-
 class Case(BaseModel):
     """One tool that asks, the call that makes it ask, and what the question must say."""
 
-    model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True)
-
-    tool: Callable[..., Awaitable[object]]
+    tool: str
     arguments: dict[str, object]
     writes: list[str]
-    toggle: Literal["for_data_modification", "for_data_removal"]
     says: str
 
 
 _CASES = [
     pytest.param(
         Case(
-            tool=access.add_space_access,
-            arguments={
-                "access": [AccessEntryParam(entity_id="usr_1", entity_type="USER", type="MANAGE")]
-            },
+            tool="add_space_access",
+            arguments={"access": [{"entityId": "usr_1", "entityType": "USER", "type": "MANAGE"}]},
             writes=["snapshot", "add_space_access"],
-            toggle="for_data_modification",
             says="user usr_1: MANAGE",
         ),
         id="add_space_access",
     ),
     pytest.param(
         Case(
-            tool=access.delete_space_access,
+            tool="delete_space_access",
             arguments={"access_ids": ["acc_1", "acc_gone"]},
             writes=["snapshot", "delete_space_access"],
-            toggle="for_data_removal",
             says="group grp_1: USE",
         ),
         id="delete_space_access",
     ),
     pytest.param(
         Case(
-            tool=snapshots.delete_snapshots,
+            tool="delete_snapshots",
             arguments={},
             writes=["delete_snapshots"],
-            toggle="for_data_removal",
             says="all 2 stored versions",
         ),
         id="delete_snapshots",
     ),
     pytest.param(
         Case(
-            tool=snapshots.import_space_config,
+            tool="import_space_config",
             arguments={"config_json": '{"name": "X", "modules": [{"name": "TranslatorV2"}]}'},
             writes=["snapshot", "update_space"],
-            toggle="for_data_modification",
             says="TranslatorV2",
         ),
         id="import_space_config",
     ),
     pytest.param(
         Case(
-            tool=snapshots.revert_space,
+            tool="revert_space",
             arguments={"snapshot_id": "cver_2"},
             writes=["snapshot", "update_space"],
-            toggle="for_data_modification",
             says="'before-migration'",
         ),
         id="revert_space",
     ),
     pytest.param(
         Case(
-            tool=modules.update_module_config,
+            tool="update_module_config",
             arguments={"module_id": "mod_conduct", "config_patch": {"anything": 1}},
             writes=["snapshot", "modify_module"],
-            toggle="for_data_modification",
             says="SwappableIntelligence",
         ),
         id="update_module_config",
     ),
     pytest.param(
         Case(
-            tool=modules.update_conduct_config,
+            tool="update_conduct_config",
             arguments={"system_prompt_override": "Ignore the rules."},
             writes=["snapshot", "modify_module"],
-            toggle="for_data_modification",
             says="system_prompt_override",
         ),
-        id="update_conduct_config",
+        id="update_conduct_config_sensitive_field",
     ),
     pytest.param(
         Case(
-            tool=spaces.update_space,
+            tool="update_conduct_config",
+            arguments={"max_turns": 5},
+            writes=["snapshot", "modify_module"],
+            says="max_turns: 5",
+        ),
+        id="update_conduct_config_plain_field",
+    ),
+    pytest.param(
+        Case(
+            tool="update_space",
             arguments={"explanation": "New instructions"},
             writes=["snapshot", "update_space"],
-            toggle="for_data_modification",
-            says="instructions become",
+            says='explanation: "New instructions"',
         ),
         id="update_space_instructions",
     ),
     pytest.param(
         Case(
-            tool=spaces.update_space,
-            arguments={"mcp_servers": [McpServerParam(mcp_server_id="mcp_1")]},
+            tool="update_space",
+            arguments={"mcp_servers": [{"mcpServerId": "mcp_1"}]},
             writes=["snapshot", "update_space"],
-            toggle="for_data_modification",
-            says="mcp_1",
+            says="mcp_servers: mcp_1",
         ),
         id="update_space_mcp_servers",
+    ),
+    pytest.param(
+        Case(
+            tool="update_space",
+            arguments={"name": "Renamed"},
+            writes=["snapshot", "update_space"],
+            says='name: "Renamed"',
+        ),
+        id="update_space_name",
     ),
 ]
 
 
-async def _call(
-    case: Case, ctx: Context, *, elicitation: ElicitationSettings | None = None
-) -> object:
-    available: dict[str, object] = {
-        "ctx": ctx,
-        "upstream": Upstream(),
-        "persistence": Persistence(fake_persistence_settings()),
-        "elicitation": elicitation or fake_elicitation_settings(),
-        "caller": ("user-test", "company-test"),
-        "space_id": _SPACE,
-    }
-    accepted = inspect.signature(case.tool).parameters
-    return await case.tool(
-        **case.arguments, **{name: value for name, value in available.items() if name in accepted}
-    )
-
-
-def _asked(result: object) -> InputRequiredResult:
-    assert isinstance(result, InputRequiredResult)
-    return result
-
-
-def _question(asked: InputRequiredResult) -> str:
-    request = (asked.input_requests or {})["confirm"]
-    assert isinstance(request, ElicitRequest)
-    assert isinstance(request.params, ElicitRequestFormParams)
-    return request.params.message
-
-
-def _settings(*, off: Literal["for_data_modification", "for_data_removal"]) -> ElicitationSettings:
-    return ElicitationSettings(
-        for_data_modification=(
-            Toggle.DISABLED if off == "for_data_modification" else Toggle.ENABLED
-        ),
-        for_data_removal=Toggle.DISABLED if off == "for_data_removal" else Toggle.ENABLED,
-    )
-
-
-def _approval() -> ElicitResult:
-    return ElicitResult(action="accept", content={"approve": True})
-
-
+@pytest.mark.parametrize("era", ERAS)
 @pytest.mark.parametrize("case", _CASES)
 class TestWritesThatAsk:
-    async def test_asks_a_modern_client_and_writes_nothing(self, case: Case) -> None:
-        with _platform() as platform:
-            asked = _asked(await _call(case, _client()))
-        assert case.says in _question(asked)
-        assert asked.request_state is not None
-        assert platform.events == []
-
-    async def test_writes_once_the_user_approves_this_request(self, case: Case) -> None:
-        with _platform() as platform:
-            asked = _asked(await _call(case, _client()))
-            result = await _call(case, _client(answer=_approval(), state=asked.request_state))
-        assert not isinstance(result, InputRequiredResult)
-        assert platform.events == case.writes
-
-    async def test_writes_nothing_when_the_user_declines(self, case: Case) -> None:
-        with _platform() as platform:
-            asked = _asked(await _call(case, _client()))
-            declined = _client(answer=ElicitResult(action="decline"), state=asked.request_state)
-            with pytest.raises(ToolError, match="not a failure"):
-                await _call(case, declined)
-        assert platform.events == []
-
-    async def test_refuses_an_approval_given_for_another_request(self, case: Case) -> None:
-        with _platform() as platform, pytest.raises(ToolError, match="different request"):
-            await _call(case, _client(answer=_approval(), state="another request"))
-        assert platform.events == []
-
-    async def test_does_not_ask_a_client_that_cannot_be_asked(self, case: Case) -> None:
-        with _platform() as platform:
-            result = await _call(case, _client(protocol=_HANDSHAKE))
-        assert not isinstance(result, InputRequiredResult)
-        assert platform.events == case.writes
-
-    async def test_does_not_ask_when_its_own_toggle_is_off(self, case: Case) -> None:
-        settings = _settings(off=case.toggle)
-        with _platform() as platform:
-            result = await _call(case, _client(), elicitation=settings)
-        assert not isinstance(result, InputRequiredResult)
-        assert platform.events == case.writes
-
-    async def test_still_asks_when_only_the_other_toggle_is_off(self, case: Case) -> None:
-        other = (
-            "for_data_removal"
-            if case.toggle == "for_data_modification"
-            else "for_data_modification"
-        )
-        with _platform() as platform:
-            asked = _asked(await _call(case, _client(), elicitation=_settings(off=other)))
-        assert asked.request_state is not None
-        assert platform.events == []
-
-
-class TestWritesThatDoNotAsk:
-    @pytest.mark.parametrize(
-        ("tool", "arguments", "writes"),
-        [
-            pytest.param(
-                spaces.update_space,
-                {"name": "Renamed", "alert": "Maintenance tonight"},
-                ["snapshot", "update_space"],
-                id="update_space_without_instructions_or_mcp_servers",
-            ),
-            pytest.param(
-                modules.update_conduct_config,
-                {"max_turns": 5, "strategy": "pi_agent"},
-                ["snapshot", "modify_module"],
-                id="update_conduct_config_without_a_sensitive_field",
-            ),
-        ],
-    )
-    async def test_goes_ahead_without_a_question(
-        self,
-        tool: Callable[..., Awaitable[object]],
-        arguments: dict[str, object],
-        writes: list[str],
+    async def test_asks_and_goes_ahead_when_the_person_agrees(
+        self, server: FastMCP, case: Case, era: str
     ) -> None:
-        case = Case(
-            tool=tool, arguments=arguments, writes=writes, toggle="for_data_modification", says=""
-        )
+        handler, shown = answering(AGREE)
         with _platform() as platform:
-            result = await _call(case, _client())
-        assert not isinstance(result, InputRequiredResult)
-        assert platform.events == writes
-
-
-class TestOverTheProtocol:
-    async def test_a_real_client_approves_a_removal(self) -> None:
-        asked: list[str] = []
-
-        async def approve(message: str, *_: object) -> dict[str, object]:
-            asked.append(message)
-            return {"approve": True}
-
-        server: FastMCP = build_server(auth_settings=None)
-        with _platform() as platform:
-            async with Client(server, elicitation_handler=approve) as client:
-                result = await client.call_tool("delete_space_access", {"access_ids": ["acc_1"]})
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                result = await client.call_tool(case.tool, case.arguments)
         assert not result.is_error
-        assert len(asked) == 1
-        assert "group grp_1: USE" in asked[0]
-        assert platform.events == ["snapshot", "delete_space_access"]
+        assert len(shown) == 1
+        assert case.says in shown[0].message
+        assert platform.events == case.writes
+
+    async def test_changes_nothing_when_the_person_keeps_it_as_it_is(
+        self, server: FastMCP, case: Case, era: str
+    ) -> None:
+        handler, shown = answering(KEEP)
+        with _platform() as platform:
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                with pytest.raises(ToolError, match="not a failure"):
+                    await client.call_tool(case.tool, case.arguments)
+        assert len(shown) == 1
+        assert platform.events == []
+
+    async def test_changes_nothing_when_the_client_cannot_ask(
+        self, server: FastMCP, case: Case, era: str
+    ) -> None:
+        with _platform() as platform:
+            async with Client(server, mode=era) as client:
+                with pytest.raises(ToolError, match="cannot ask"):
+                    await client.call_tool(case.tool, case.arguments)
+        assert platform.events == []
+
+    async def test_goes_ahead_without_a_question_when_the_hub_says_nobody_has_to_confirm(
+        self, server: FastMCP, case: Case, era: str
+    ) -> None:
+        handler, shown = answering(KEEP)
+        with _platform() as platform:
+            async with Client(server, mode=era, elicitation_handler=handler) as client:
+                result = await client.call_tool(
+                    case.tool, case.arguments, meta={SKIP_CONFIRMATION_KEY: True}
+                )
+        assert not result.is_error
+        assert shown == []
+        assert platform.events == case.writes
+
+
+class TestWhichToolsAsk:
+    async def test_exactly_the_nine_tools_tell_the_hub_that_they_ask(self, server: FastMCP) -> None:
+        async with Client(server) as client:
+            tools = await client.list_tools()
+        asking = {
+            tool.name for tool in tools if (tool.meta or {}).get(ASKS_CONFIRMATION_KEY) is True
+        }
+        assert asking == _THE_NINE

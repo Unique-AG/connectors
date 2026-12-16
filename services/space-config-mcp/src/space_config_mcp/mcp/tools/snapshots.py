@@ -4,7 +4,8 @@ from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from fastmcp.tools import tool
-from mcp_configs import ElicitationSettings
+from mcp_elicitation import ASKS_CONFIRMATION
+from mcp_elicitation import Elicitation
 from mcp_types import InputRequiredResult
 from mcp_types import ToolAnnotations
 from pydantic import Field
@@ -15,8 +16,7 @@ from unique_mcp.meta.keys import MetaKeys
 from unique_mcp.meta.part import merge_tool_meta
 
 from space_config_mcp import contexts
-from space_config_mcp.mcp.confirmation import approval_digest
-from space_config_mcp.mcp.confirmation import ask_first
+from space_config_mcp.mcp.confirm import confirm_change
 from space_config_mcp.mcp.dependencies import get_caller
 from space_config_mcp.mcp.dependencies import get_elicitation
 from space_config_mcp.mcp.dependencies import get_persistence
@@ -34,6 +34,7 @@ _META = merge_tool_meta(
     ContextRequirements(required=[MetaKeys.USER_ID, MetaKeys.COMPANY_ID, MetaKeys.ASSISTANT_ID]),
 )
 _CONFIG_OBJECT = TypeAdapter(dict[str, object])
+_META_ASKS = {**_META, **ASKS_CONFIRMATION}
 
 
 @tool(
@@ -128,16 +129,16 @@ async def get_snapshot(
 
 @tool(
     title="Revert Space",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def revert_space(
     *,
     snapshot_id: Annotated[str, Field(description="Snapshot ID returned by list_snapshots.")],
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> dict[str, object] | InputRequiredResult:
@@ -163,16 +164,9 @@ async def revert_space(
             captured_at=captured_at if isinstance(captured_at, str) else None,
         )
 
-    asked = await ask_first(
-        ctx,
-        toggle=elicitation.for_data_modification,
-        about=approval_digest(
-            tool="revert_space", user_id=user_id, space_id=space_id, snapshot_id=snapshot_id
-        ),
-        question=question,
-    )
-    if asked is not None:
-        return asked
+    answer = await confirm_change(ctx, elicitation, question)
+    if isinstance(answer, InputRequiredResult):
+        return answer
     try:
         return await contexts.revert_space(
             upstream=upstream,
@@ -188,14 +182,14 @@ async def revert_space(
 
 @tool(
     title="Delete Snapshots",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def delete_snapshots(
     *,
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> dict[str, object] | InputRequiredResult:
@@ -214,14 +208,9 @@ async def delete_snapshots(
         )
         return snapshots_deletion_question(count=len(rows))
 
-    asked = await ask_first(
-        ctx,
-        toggle=elicitation.for_data_removal,
-        about=approval_digest(tool="delete_snapshots", user_id=user_id, space_id=space_id),
-        question=question,
-    )
-    if asked is not None:
-        return asked
+    answer = await confirm_change(ctx, elicitation, question)
+    if isinstance(answer, InputRequiredResult):
+        return answer
     return await contexts.delete_snapshots(
         persistence=persistence,
         user_id=user_id,
@@ -253,7 +242,7 @@ async def export_space_config(
 
 @tool(
     title="Import Space Config",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def import_space_config(
@@ -269,16 +258,16 @@ async def import_space_config(
         ),
     ],
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> dict[str, object] | InputRequiredResult:
     """Apply a previously exported JSON config to the current space, auto-snapshotting first.
 
-    A client that supports it asks the user to approve first. If the user declines, nothing is
-    changed: do not call again unless they ask.
+    The user is asked to approve first. If the user declines, nothing is changed: do not call
+    again unless they ask.
     """
     user_id, company_id = caller
     try:
@@ -287,19 +276,9 @@ async def import_space_config(
         raise ToolError(
             "config_json must be a JSON object, as export_space_config returns it."
         ) from exc
-    asked = await ask_first(
-        ctx,
-        toggle=elicitation.for_data_modification,
-        about=approval_digest(
-            tool="import_space_config",
-            user_id=user_id,
-            space_id=space_id,
-            config_json=config_json,
-        ),
-        question=import_question(config),
-    )
-    if asked is not None:
-        return asked
+    answer = await confirm_change(ctx, elicitation, import_question(config))
+    if isinstance(answer, InputRequiredResult):
+        return answer
     try:
         return await contexts.import_space_config(
             upstream=upstream,

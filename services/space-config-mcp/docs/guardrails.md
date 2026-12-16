@@ -15,7 +15,7 @@ Three parties can stop a call, and this server is only one of them:
 
 ```mermaid
 flowchart TD
-    start(["The agent calls a tool"]) --> approved{"Tool approved by an admin,<br/>and confirmed by the user<br/>if it is not read-only?"}
+    start(["The agent calls a tool"]) --> approved{"Tool approved by an admin?"}
     approved -- "no" --> b1["Blocked by the platform"]
     approved -- "yes" --> token{"Valid sign-in token?"}
     token -- "no" --> b2["Blocked: 401"]
@@ -23,11 +23,17 @@ flowchart TD
     who -- "no" --> b3["Blocked: cannot resolve caller or space"]
     who -- "yes" --> args{"Arguments valid?<br/>types, model IDs, module in the space,<br/>side panel file checks"}
     args -- "no" --> b4["Blocked: the error names the problem"]
-    args -- "yes" --> ask{"Does this call need approval,<br/>and can the client be asked?"}
-    ask -- "yes" --> answer{"User approves<br/>this exact request?"}
-    answer -- "no" --> b5["Blocked: nothing changed"]
-    answer -- "yes" --> snap["Snapshot, if the store is configured"]
-    ask -- "no" --> snap
+    args -- "yes" --> asks{"Is it one of the nine<br/>tools that ask?"}
+    asks -- "no" --> generic{"Read-only, or confirmed<br/>by the user in the Hub?"}
+    generic -- "no" --> b1
+    generic -- "yes" --> snap["Snapshot, if the store is configured"]
+    asks -- "yes" --> skip{"Did the Hub say nobody<br/>has to confirm?"}
+    skip -- "yes" --> snap
+    skip -- "no" --> can{"Can the client ask?"}
+    can -- "no" --> b5["Blocked: nothing changed"]
+    can -- "yes" --> answer{"Does the person confirm?"}
+    answer -- "no" --> b5
+    answer -- "yes" --> snap
     snap --> api{"Does the API allow<br/>this user to do it?"}
     api -- "no" --> b6["Blocked by the API"]
     api -- "yes" --> done(["Change applied"])
@@ -59,14 +65,14 @@ The twelve that write:
 
 | Tool | What it changes | Checked here before writing | Snapshot first | Asks the user | Undo |
 |---|---|---|---|---|---|
-| `update_space` | Name, instructions, model, alert, pinning, upload, `settings`, preset prompts, attached MCP servers | Model IDs exist for the company. `settings` may not hold `magicTableConfig`. Top-level `settings` keys are merged, not replaced | Yes | When it sets the instructions or the MCP servers | `revert_space` |
-| `update_conduct_config` | The Conduct agent: strategy, model, effort, tools, setup including system prompt overrides and code execution | Typed config. Model IDs exist. The Conduct module must be on the space | Yes | When it sets instructions, a system prompt, code execution, browser control or a permission mode | `revert_space` |
+| `update_space` | Name, instructions, model, alert, pinning, upload, `settings`, preset prompts, attached MCP servers | Model IDs exist for the company. `settings` may not hold `magicTableConfig`. Top-level `settings` keys are merged, not replaced | Yes | Always | `revert_space` |
+| `update_conduct_config` | The Conduct agent: strategy, model, effort, tools, setup including system prompt overrides and code execution | Typed config. Model IDs exist. The Conduct module must be on the space | Yes | Always | `revert_space` |
 | `update_translator_config` | Translator module | Typed config. Model IDs exist. The module must be on the space | Yes | No | `revert_space` |
 | `update_magic_table_config` | Magic Table module and its space settings, in this space or a `target_space_id` | Typed config. Model IDs exist. `target_space_id` has the form `assistant_…` and the caller can read that space | Yes | No | `revert_space` |
 | `update_module_config` | Any module's configuration | The module must be on the space. Nothing else: no schema, no model check | Yes | Always | `revert_space` |
 | `add_space_access` | Grants users or groups access | None here | Yes, but it does not hold access | Always | Not by revert |
 | `delete_space_access` | Revokes access entries | None here | Yes, but it does not hold access | Always | Not by revert |
-| `set_side_panel` | The HTML page every user of the space sees beside the chat | The file exists, is HTML, is at most 7 MiB, and no `filePath` would override it | Yes | When the panel would change | `revert_space` |
+| `set_side_panel` | The HTML page every user of the space sees beside the chat | The file exists, is HTML, is at most 7 MiB, and no `filePath` would override it | Yes | Always, unless nothing would change | `revert_space` |
 | `snapshot_space` | Saves a snapshot to the knowledge base | The store must be configured to persist it | n/a | No | `delete_snapshots` |
 | `revert_space` | Applies a snapshot's config to the space | Module configs of known types are validated | Yes | Always | The snapshot it takes first |
 | `import_space_config` | Applies a JSON config, matching modules by name | The JSON is an object. Module configs of known types are validated | Yes | Always | The snapshot it takes first |
@@ -78,58 +84,65 @@ list, so access changes cannot be reverted. Call `get_space_access` first if you
 
 ## When the user is asked
 
-A change that widens what the agent may do, changes who has access, or cannot be undone asks the user
-first. The tools that never ask are the reads, `snapshot_space`, and the typed Translator and Magic
-Table updates, which are validated and can be reverted.
+Nine tools ask the user to confirm before they write, through the shared `mcp-elicitation` package and
+Unique's confirmation protocol. They tell MCP Hub so in their definition, so the Hub drops its generic
+approval and the person confirms once, on a question that says what changes.
 
-| Tool | Asks when | Setting that turns it off | The question says |
-|---|---|---|---|
-| `set_side_panel` | The panel would change | `ELICITATION_FOR_DATA_MODIFICATION` | The new file, the file it replaces, and that every user sees it |
-| `add_space_access` | Always | `ELICITATION_FOR_DATA_MODIFICATION` | Who gets which level |
-| `delete_space_access` | Always | `ELICITATION_FOR_DATA_REMOVAL` | Who loses access, and that a revert cannot restore it |
-| `update_space` | It sets `explanation` or `mcp_servers` | `ELICITATION_FOR_DATA_MODIFICATION` | The new instructions, shortened, and the servers that would be attached |
-| `update_conduct_config` | It sets `custom_instructions`, `system_prompt_override`, `agent_md_instructions`, `enable_code_execution`, `enable_browser_control` or `claude_permission_mode` | `ELICITATION_FOR_DATA_MODIFICATION` | Each of those fields and its new value |
-| `update_module_config` | Always | `ELICITATION_FOR_DATA_MODIFICATION` | The module and the keys written without a schema check |
-| `revert_space` | Always | `ELICITATION_FOR_DATA_MODIFICATION` | The snapshot's label and time, and that access is not restored |
-| `import_space_config` | Always | `ELICITATION_FOR_DATA_MODIFICATION` | The keys it sets and the modules it configures |
-| `delete_snapshots` | Always | `ELICITATION_FOR_DATA_REMOVAL` | How many versions go, and that it cannot be undone |
+| Tool | Asks when | The question says |
+|---|---|---|
+| `set_side_panel` | Always, unless the panel already shows the file, which writes nothing | The new file, the file it replaces, and that every user sees it |
+| `add_space_access` | Always | Who gets which level |
+| `delete_space_access` | Always | Who loses access, and that a revert cannot restore it |
+| `update_space` | Always | Every field the call sets, with long text shortened |
+| `update_conduct_config` | Always | Every field the call sets, with long text shortened |
+| `update_module_config` | Always | The module and the keys written without a schema check |
+| `revert_space` | Always | The snapshot's label and time, and that access is not restored |
+| `import_space_config` | Always | The keys it sets and the modules it configures |
+| `delete_snapshots` | Always | How many versions go, and that it cannot be undone |
 
-Whether the question reaches the user depends on the client.
+The tools that never ask are the reads, `snapshot_space`, and the typed Translator and Magic Table
+updates, which are validated and can be reverted. The Hub's generic confirmation still covers those.
+A tool that declares it asks must ask on every call that writes, which is why a rename or a turn limit
+asks too: the Hub confirms those calls today anyway, so it adds no prompt.
 
 ```mermaid
 flowchart TD
-    call(["A tool that can ask is called"]) --> valid{"Arguments valid, and for set_side_panel<br/>the file can be shown?"}
+    call(["One of the nine tools is called"]) --> valid{"Arguments valid, and for set_side_panel<br/>the file can be shown?"}
     valid -- "no" --> err["Error: nobody is asked"]
-    valid -- "yes" --> needs{"Does this call need approval?<br/>for example update_space only when<br/>it sets instructions or MCP servers"}
-    needs -- "no" --> write["Snapshot, then write"]
-    needs -- "yes" --> toggle{"Is asking enabled for this<br/>kind of change?"}
-    toggle -- "no" --> write
-    toggle -- "yes" --> proto{"Client on protocol<br/>2026-07-28 or later?"}
-    proto -- "no" --> write
-    proto -- "yes" --> got{"Has the user answered<br/>this call?"}
-    got -- "not yet" --> ask["Return the question: what changes<br/>and for whom. Nothing is written"]
-    got -- "yes, for another request" --> err2["Error: nothing written"]
-    got -- "yes, for this request" --> ok{"Did the user tick approve?"}
-    ok -- "no" --> declined["Not approved: nothing written,<br/>the agent is told not to retry"]
+    valid -- "yes" --> noop{"Would it change nothing?<br/>only set_side_panel can"}
+    noop -- "yes" --> same["Return the current state. Nothing is written"]
+    noop -- "no" --> skip{"Did the Hub send<br/>skip-confirmation?"}
+    skip -- "yes" --> write["Snapshot, then write"]
+    skip -- "no" --> can{"Can the client show a form?"}
+    can -- "no" --> refused["Refused: nothing written, and the<br/>agent is told the client cannot ask"]
+    can -- "yes" --> era{"Which protocol does<br/>the client speak?"}
+    era -- "2025-11-25 or earlier" --> wait["Ask on the open call and wait<br/>for the answer timeout"]
+    era -- "2026-07-28" --> back["Return the question. The client calls<br/>again with the answer, once, within 10 minutes"]
+    wait --> ok{"Did the person pick<br/>the agree option?"}
+    back --> ok
+    ok -- "no, or no answer" --> declined["Not confirmed: nothing written,<br/>the agent is told not to retry"]
     ok -- "yes" --> write
 
     classDef blocked fill:#fdecea,stroke:#b42318,color:#1f1f1f
-    class err,err2,declined blocked
+    class err,refused,declined blocked
 ```
 
-| Client | Asked by this server | What protects the user |
-|---|---|---|
-| Protocol `2026-07-28` or later, with elicitation | Yes | The question, and the platform's confirmation |
-| Protocol `2026-07-28` or later, without elicitation | The call fails and nothing is written | Nothing changes |
-| Older protocol, which includes the Unique platform's client today | No | The platform's confirmation only. It shows the tool name and its arguments, not what they mean |
-| Any client, with the matching setting `disabled` | No | Same as the row above |
+| Client | What happens |
+|---|---|
+| MCP Hub today, on 2025-11-25 | The question goes on the open call and the tool waits for the answer, up to `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` (default 120). No answer means not confirmed |
+| A client on 2026-07-28 | The question comes back as a result and the client calls again with the answer. The answer works once, only for the same tool, arguments, user and question text, and for 10 minutes |
+| A client that cannot show a form | Refused. Nothing changes, and the agent is told to say the client cannot ask |
+| The Hub sends `skip-confirmation` | No question. The tool goes ahead |
 
-The answer is bound to the exact request. It is sealed with the tool, the user, the space and every
-argument of the call, so an approval cannot be reused for a different change. An older client cannot be
-asked because that needs a stateful server, which would change the transport of every tool.
+Two things about this design:
 
-Reads that a question needs, such as the current access list or the snapshot's label, are made only
-when a question is going to be shown.
+- **The server has to be stateful.** A client on 2025-11-25 is asked mid-call, and the answer comes
+  back as a separate request. A stateless server never learns the client can show a form, so it
+  refuses every call. This was tested over HTTP: stateful works in both eras, stateless fails on
+  2025-11-25.
+- **Answers are kept in memory.** The record that makes a 2026-07-28 answer single-use lives in the
+  process, so the chart's one replica works, and more than one needs the gateway to keep a session on
+  one pod.
 
 ## What is not a security boundary
 
@@ -142,7 +155,8 @@ Some checks look like boundaries and are not. They make an agent's mistake less 
 - **Typed validation.** It catches mistakes. Free-form fields, such as `settings`, `config_patch` and
   the import JSON, pass through to the API.
 - **Asking the user.** It puts a person in front of a change the agent proposed. The answer comes from
-  the client, so it cannot tell a person from a client that answers for them.
+  the client, so it cannot tell a person from a client that answers for them. `skip-confirmation` also
+  comes from the client: any client can send it, so it is the Hub's setting to honour, not a check here.
 - **Snapshots.** They are a way back, not a guard. They are best effort and exclude the access list.
   They are stored in a knowledge base folder, so that folder's permissions decide who can read every
   space's configuration.

@@ -4,7 +4,8 @@ from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from fastmcp.tools import tool
-from mcp_configs import ElicitationSettings
+from mcp_elicitation import ASKS_CONFIRMATION
+from mcp_elicitation import Elicitation
 from mcp_types import InputRequiredResult
 from mcp_types import ToolAnnotations
 from pydantic import Field
@@ -14,8 +15,7 @@ from unique_mcp.meta.part import merge_tool_meta
 import unique_sdk
 
 from space_config_mcp import contexts
-from space_config_mcp.mcp.confirmation import approval_digest
-from space_config_mcp.mcp.confirmation import ask_first
+from space_config_mcp.mcp.confirm import confirm_change
 from space_config_mcp.mcp.dependencies import get_caller
 from space_config_mcp.mcp.dependencies import get_elicitation
 from space_config_mcp.mcp.dependencies import get_persistence
@@ -52,6 +52,7 @@ _NEW_CHAT_NOTE = (
     "Language model changes take effect in new chat sessions — "
     "existing chats keep the previous model."
 )
+_META_ASKS = {**_META, **ASKS_CONFIRMATION}
 
 
 @tool(
@@ -100,7 +101,7 @@ async def get_module(
 
 @tool(
     title="Update Module Config",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def update_module_config(
@@ -117,9 +118,9 @@ async def update_module_config(
         ),
     ],
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> unique_sdk.Module | InputRequiredResult:
@@ -141,20 +142,9 @@ async def update_module_config(
             keys=list(config_patch),
         )
 
-    asked = await ask_first(
-        ctx,
-        toggle=elicitation.for_data_modification,
-        about=approval_digest(
-            tool="update_module_config",
-            user_id=user_id,
-            space_id=space_id,
-            module_id=module_id,
-            config_patch=config_patch,
-        ),
-        question=question,
-    )
-    if asked is not None:
-        return asked
+    answer = await confirm_change(ctx, elicitation, question)
+    if isinstance(answer, InputRequiredResult):
+        return answer
     return await contexts.update_module_config(
         upstream=upstream,
         persistence=persistence,
@@ -193,7 +183,7 @@ async def get_conduct_config(
 
 @tool(
     title="Update Conduct Config",
-    meta=_META,
+    meta=_META_ASKS,
     annotations=ToolAnnotations(idempotent_hint=False),
 )
 async def update_conduct_config(  # noqa: PLR0913
@@ -340,9 +330,9 @@ async def update_conduct_config(  # noqa: PLR0913
         ),
     ] = None,
     ctx: Context,
+    elicitation: Elicitation = Depends(get_elicitation),
     upstream: Upstream = Depends(get_upstream),
     persistence: Persistence = Depends(get_persistence),
-    elicitation: ElicitationSettings = Depends(get_elicitation),
     caller: tuple[str, str] = Depends(get_caller),
     space_id: str = Depends(get_space_id),
 ) -> dict[str, object] | InputRequiredResult:
@@ -351,11 +341,9 @@ async def update_conduct_config(  # noqa: PLR0913
     Each parameter targets a specific key in the stored configuration. Only provided
     (non-None) parameters are written; everything else in the existing config is preserved.
     Use get_conduct_config first to inspect the current state.
-    Creates a pre-update snapshot before applying changes. A client that supports it asks the
-    user to approve first when `custom_instructions`, `system_prompt_override`,
-    `agent_md_instructions`, `enable_code_execution`, `enable_browser_control` or
-    `claude_permission_mode` is set, because they change what the agent may do for every user
-    of the space. If the user declines, nothing is changed: do not call again unless they ask.
+    Creates a pre-update snapshot before applying changes. The user is asked to approve every
+    change first, because it changes what the agent does for every user of the space. If the
+    user declines, nothing is changed: do not call again unless they ask.
     """
     user_id, company_id = caller
     model_changed = any(m is not None for m in (claude_model, pi_agent_model_name, codex_model))
@@ -421,37 +409,36 @@ async def update_conduct_config(  # noqa: PLR0913
             progress_update_abort_s=progress_update_abort_s,
         )
 
-    sensitive = {
+    changes = {
         name: value
         for name, value in {
+            "strategy": strategy,
+            "max_turns": max_turns,
+            "claude_model": claude_model,
+            "claude_effort": claude_effort,
+            "claude_permission_mode": claude_permission_mode,
+            "claude_max_context_tokens": claude_max_context_tokens,
+            "claude_autocompact_pct": claude_autocompact_pct,
+            "pi_agent_model_name": pi_agent_model_name,
+            "pi_agent_thinking_level": pi_agent_thinking_level,
+            "codex_model": codex_model,
+            "codex_reasoning_effort": codex_reasoning_effort,
             "custom_instructions": custom_instructions,
             "system_prompt_override": system_prompt_override,
             "agent_md_instructions": agent_md_instructions,
             "enable_code_execution": enable_code_execution,
             "enable_browser_control": enable_browser_control,
-            "claude_permission_mode": claude_permission_mode,
+            "mcp_integration_mode": mcp_integration_mode,
+            "max_history_interactions": max_history_interactions,
+            "show_thinking_in_chat": show_thinking_in_chat,
+            "show_tool_calls_in_chat": show_tool_calls_in_chat,
+            "progress_update_abort_s": progress_update_abort_s,
         }.items()
         if value is not None
     }
-    if sensitive:
-        asked = await ask_first(
-            ctx,
-            toggle=elicitation.for_data_modification,
-            about=approval_digest(
-                tool="update_conduct_config",
-                user_id=user_id,
-                space_id=space_id,
-                strategy=strategy,
-                max_turns=max_turns,
-                claude=claude_patch,
-                pi_agent=pi_agent_patch,
-                codex=codex_patch,
-                setup=setup_patch,
-            ),
-            question=conduct_question(sensitive),
-        )
-        if asked is not None:
-            return asked
+    answer = await confirm_change(ctx, elicitation, conduct_question(changes))
+    if isinstance(answer, InputRequiredResult):
+        return answer
     try:
         module = await contexts.update_conduct_config(
             upstream=upstream,
