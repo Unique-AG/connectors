@@ -157,6 +157,16 @@ The secrets `MCP_AUTH_CLIENT_SECRET`, `MCP_AUTH_TOKEN_SIGNING_KEY` and, through 
 turn on `internalServices.dependencies.otelTraces` to
 send traces to the cluster's collector.
 
+### The prompt
+
+The prompt lives in `contexts/reports/prompt.py`. To try a change without a release, set
+`REPORTS_PROMPT` (`mcpConfig.reports.prompt`) to a whole prompt of your own. It names the person
+as `{first_name}`, `{last_name}` and `{location}`, each at least once, and writes a literal
+brace twice, `{{` or `}}`. Anything else in braces, including `{first_name.upper}` or
+`{location!r}`, stops the server from starting, as does a placeholder left out. The chart passes
+the prompt on as it is, line breaks included, and never as a Helm template. Remove the setting
+to go back to the built-in prompt, and move a change that works into `prompt.py`.
+
 ## Run it locally
 
 ```bash

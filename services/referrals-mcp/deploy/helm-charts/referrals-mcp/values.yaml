@@ -61,6 +61,11 @@ mcpConfig:
     # REPORTS_SPACE_ID, the space (its assistant id) that runs the prompt, with web search on.
     # Required.
     spaceId: ""
+    # REPORTS_PROMPT. Replaces the built-in prompt, to try a change without a release. It names
+    # the person as {first_name}, {last_name} and {location}, each at least once, and doubles a
+    # literal brace; anything else in braces fails the server's start. App default: the built-in
+    # prompt.
+    prompt: null
     # REPORTS_MAX_ENTRIES. Reports kept in memory, running ones included; size the memory limit as
     # the README says. App default: 1000.
     maxEntries: null

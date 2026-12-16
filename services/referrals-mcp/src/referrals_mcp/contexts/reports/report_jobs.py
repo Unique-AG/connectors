@@ -155,6 +155,7 @@ class ReportJobs:
                 job_id=job_id,
                 upstream=self._upstream,
                 space_id=self._settings.space_id,
+                prompt=self._settings.prompt,
                 subject=subject,
                 poll_interval_seconds=self._settings.poll_interval_seconds,
                 max_run_seconds=self._settings.max_run_seconds,

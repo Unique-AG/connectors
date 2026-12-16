@@ -57,6 +57,11 @@ other value when not null, so 0 and false still render.
   value: {{ first $pair | toString | quote }}
 {{- end }}
 {{- end }}
+{{- /* Not through tpl, so braces stay the prompt's; toJson keeps its line breaks. */}}
+{{- if $reports.prompt }}
+- name: REPORTS_PROMPT
+  value: {{ toJson $reports.prompt }}
+{{- end }}
 {{- if $client.redirectUris }}
 - name: MCP_AUTH_REDIRECT_URIS
   value: {{ toJson $client.redirectUris | quote }}

@@ -39,12 +39,13 @@ async def run_report(
     job_id: str,
     upstream: Upstream,
     space_id: str,
+    prompt: str,
     subject: Subject,
     poll_interval_seconds: float,
     max_run_seconds: float,
 ) -> Report:
-    """Runs the prompt for `subject` in the space, in a new chat that is deleted afterwards
-    whatever happens, and returns the space's answer.
+    """Runs `prompt`, a template `check_prompt` accepted, for `subject` in the space, in a new
+    chat that is deleted afterwards whatever happens, and returns the space's answer.
 
     A run needs a chat: the API has no way to run a space without one. `max_run_seconds` bounds
     the run but not the chat's deletion. `job_id` only goes on log lines.
@@ -65,7 +66,7 @@ async def run_report(
                 upstream=upstream,
                 space_id=space_id,
                 chat_id=chat.id,
-                subject=subject,
+                text=build_prompt(prompt, subject),
                 poll_interval_seconds=poll_interval_seconds,
             )
     except TimeoutError:
@@ -93,7 +94,7 @@ async def _ask(
     upstream: Upstream,
     space_id: str,
     chat_id: str,
-    subject: Subject,
+    text: str,
     poll_interval_seconds: float,
 ) -> MessageDto:
     question = await upstream.call(
@@ -102,7 +103,7 @@ async def _ask(
             body=CreateSpaceMessageRequestDtoInput(
                 assistant_id=space_id,
                 chat_id=chat_id,
-                text=build_prompt(subject),
+                text=text,
                 auto_approve_elicitation=True,
                 # Each report stands alone: the run user's memory is neither read nor written.
                 disable_user_memory=True,
