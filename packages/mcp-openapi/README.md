@@ -69,7 +69,7 @@ spec = "src/my_mcp/upstream/cards/openapi.yml"
 # ... the same keys, with outputs and modules of its own
 ```
 
-A response model drops the spec's enums, so a model generated from an older version accepts a value a newer version adds. A request model keeps them as a `Literal`.
+A response model drops the spec's enums, so a model generated from an older version accepts a value a newer version adds. A request model keeps them as a `Literal`. In a response model, a required field marked `nullable` takes null, as OpenAPI 3.0 says, and stays required.
 
 Two flags, never together:
 
