@@ -2,8 +2,9 @@ import asyncio
 from datetime import date
 import logging
 import re
-from typing import Literal
+from typing import ClassVar, Literal
 
+from mcp_observability import DeclaresFailureLevel
 from pydantic import BaseModel
 from pydantic import Field
 
@@ -133,10 +134,13 @@ async def get_person_mandates(
         )
 
 
-class PersonNotFoundError(Exception):
+class PersonNotFoundError(Exception, DeclaresFailureLevel):
     """No one of the name and origin asked for passes the lookback, several do and the notices do
     not say which, or the one chosen has no role active since the cutoff once Zefix's data applies.
     """
+
+    # An ordinary answer, logged below ERROR so its message, which quotes names, is never logged.
+    failure_level: ClassVar[int] = logging.WARNING
 
 
 def _choose(

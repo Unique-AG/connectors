@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import date
 import importlib
 import json
+import logging
 import time
 from types import SimpleNamespace
 from typing import cast, Literal
@@ -936,6 +937,21 @@ async def test_mandates_name_the_notices_the_cap_left_unread_when_no_person_fits
         "up to 2 matching notices unread, so they may name them. Call find_persons for the "
         "candidates, their origins and residences."
     )
+
+
+async def test_mandates_log_a_person_not_found_as_a_warning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.WARNING):
+        result = await call(
+            "get_person_mandates",
+            {"last_name": "Muster", "first_name": "Hans", "origin": "Nowhere"},
+        )
+
+    assert error_text(result).startswith("The notices name no Hans Muster of Nowhere.")
+    assert [
+        record.levelno for record in caplog.records if record.getMessage() == "Tool call failed"
+    ] == [logging.WARNING]
 
 
 async def test_mandates_cut_the_unparsed_passages_at_the_maximum_and_say_so(
