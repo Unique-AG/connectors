@@ -2164,6 +2164,49 @@ def test_a_ch_id_zefix_did_not_find_folds_into_its_uid_s_mandate_by_name() -> No
         assert mandate.deleted_on == (firm.delete_date if found else None)
 
 
+@pytest.mark.parametrize(
+    ("chid_row", "uid_row", "ended"),
+    [
+        (
+            FirmRef(name="Beispiel AG", ehraid=8, uid="CHE000000001"),
+            FirmRef(
+                name="Beispiel AG", ehraid=9, uid="CHE000000001", delete_date=date(2020, 6, 30)
+            ),
+            [(date(2005, 3, 1), date(2020, 6, 30), "company_deletion")],
+        ),
+        (
+            FirmRef(
+                name="Beispiel AG",
+                ehraid=8,
+                uid="CHE000000001",
+                status="GELOESCHT",
+                delete_date=date(2010, 6, 30),
+            ),
+            FirmRef(name="Beispiel SA", ehraid=9, uid="CHE000000001", status="EXISTIEREND"),
+            [(date(2005, 3, 1), None, None)],
+        ),
+    ],
+)
+def test_a_uid_s_deletion_comes_from_any_of_its_rows_unless_a_seat_still_exists(
+    chid_row: FirmRef,
+    uid_row: FirmRef,
+    ended: list[tuple[date, date | None, str | None]],
+) -> None:
+    old = at_company(
+        entered("Hans", residence="Bern", published="2005-03-01"),
+        archive_company(CHID, "Beispiel AG"),
+    )
+    new = at_company(
+        entered("Hans", residence="Bern", published="2019-03-01"),
+        LiveCompany(uid="000000001", name="Beispiel AG"),
+    )
+
+    for events in ([old, new], [new, old]):
+        [mandate] = _mandates(events, {CHID: chid_row, "000000001": uid_row})
+
+        assert [(p.from_date, p.to_date, p.ended_by) for p in mandate.periods] == ended
+
+
 def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() -> None:
     found = candidates(
         [
