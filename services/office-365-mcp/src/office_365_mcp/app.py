@@ -40,7 +40,7 @@ from office_365_mcp.server import (
     surface_manifest,
 )
 from office_365_mcp.server_icons import SERVER_ICONS
-from office_365_mcp.shared.seam import ArgumentAdviceMiddleware, GraphAdviceMiddleware
+from office_365_mcp.shared.seam import GraphAdviceMiddleware
 from office_365_mcp.tools import graph_advice, register_tools, resolve
 from office_365_mcp.tracing import TraceContextCaptureMiddleware, TraceContextRestoreMiddleware
 
@@ -129,7 +129,6 @@ def create_app(
             RedactToolCallSecretsMiddleware(),
             ToolCallObservabilityMiddleware(),
             GraphAdviceMiddleware(graph_advice(selection)),
-            ArgumentAdviceMiddleware(),
             SpendAnsweredState(),
             TraceContextRestoreMiddleware(),
             *(

@@ -161,7 +161,6 @@ _CHAIN = (
     "RedactToolCallSecretsMiddleware",
     "ToolCallObservabilityMiddleware",
     "GraphAdviceMiddleware",
-    "ArgumentAdviceMiddleware",
     "SpendAnsweredState",
     "TraceContextRestoreMiddleware",
     "RateLimitMiddleware",
