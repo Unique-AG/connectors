@@ -1,9 +1,9 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from http import HTTPStatus
 import logging
 import time
-from typing import Literal, NoReturn
+from typing import Final, Literal, NoReturn
 import weakref
 
 from opentelemetry import trace
@@ -53,6 +53,14 @@ _UNIQUE_FAILED = "Unique could not run the request. Try again later."
 
 type JobKind = Literal["research_person", "research_network", "get_network", "research_lead"]
 type JobResult = Report | NetworkResult
+type OnProgress = Callable[[JobProgress], Awaitable[None]]
+type JobStage = Literal["running", "done", "failed"]
+_DOING: Final[dict[JobKind, str]] = {
+    "research_person": "Researching the person",
+    "research_network": "Researching the network",
+    "get_network": "Reading the network",
+    "research_lead": "Researching the lead",
+}
 
 
 class Jobs:
@@ -85,18 +93,21 @@ class Jobs:
         # The chats calls of this process are waiting on, each kept while a call waits on it.
         self._chats: weakref.WeakValueDictionary[str, _Chat] = weakref.WeakValueDictionary()
 
-    async def start(self, request: JobRequest, *, to_end: bool, maps: bool) -> JobStatus:
-        """Starts a job for `request` and waits for it a while, or with `to_end` until it ends.
+    async def start(
+        self, request: JobRequest, *, to_end: bool, on_progress: OnProgress | None = None
+    ) -> JobStatus:
+        """Starts a job for `request` and waits for it a while, or with `to_end` until it ends,
+        passing `on_progress` where it stands after each poll that leaves it running.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
         can cancel: cancelling it deletes the job's chat, which stops the space's run. A chat
         `keep_chats` keeps is not deleted, so its run goes on.
         """
-        deadline = self._wait_deadline()
+        wait = self._new_wait(to_end=to_end, on_progress=on_progress)
         state = await self._open(request, restarted=False)
-        return await self._follow(state, opened=True, to_end=to_end, deadline=deadline, maps=maps)
+        return await self._follow(state, opened=True, wait=wait)
 
-    async def get(self, job_id: str, *, maps: bool) -> JobStatus:
+    async def get(self, job_id: str, *, on_progress: OnProgress | None = None) -> JobStatus:
         """Waits a while for the job, and returns where it stands."""
         state = self._handles.open(job_id)
         if state is None:
@@ -105,7 +116,7 @@ class Jobs:
                 "request again."
             )
         return await self._follow(
-            state, opened=False, to_end=False, deadline=self._wait_deadline(), maps=maps
+            state, opened=False, wait=self._new_wait(to_end=False, on_progress=on_progress)
         )
 
     async def network_map(self, map_id: str) -> NetworkMap:
@@ -121,8 +132,14 @@ class Jobs:
             raise JobFailedError("The network could not be read for its map. Try again later.")
         return network_map
 
-    def _wait_deadline(self) -> float:
-        return asyncio.get_running_loop().time() + self._settings.wait_seconds
+    def _new_wait(self, *, to_end: bool, on_progress: OnProgress | None) -> _Wait:
+        now = asyncio.get_running_loop().time()
+        return _Wait(
+            to_end=to_end,
+            started=now,
+            deadline=now + self._settings.wait_seconds,
+            on_progress=on_progress,
+        )
 
     async def _open(self, request: JobRequest, *, restarted: bool) -> JobState:
         try:
@@ -140,9 +157,7 @@ class Jobs:
             request=request, chat_id=chat_id, started_at=self._clock(), restarted=restarted
         )
 
-    async def _follow(
-        self, state: JobState, *, opened: bool, to_end: bool, deadline: float, maps: bool
-    ) -> JobStatus:
+    async def _follow(self, state: JobState, *, opened: bool, wait: _Wait) -> JobStatus:
         """Waits for the job, following it to a new chat once when its chat is gone.
 
         A cancelled call deletes the chat it is waiting on when it opened that chat, since no
@@ -155,34 +170,38 @@ class Jobs:
                 # of it: one call reads it at a time, and the others get the result it took,
                 # its failure or the chat it moved to.
                 chat = self._chats.setdefault(state.chat_id, _Chat())
-                step = await self._wait(
-                    state, chat, moved=moved, to_end=to_end, deadline=deadline, maps=maps
-                )
+                step = await self._wait(state, chat, moved=moved, wait=wait)
                 if isinstance(step, JobStatus):
                     return step
                 state, opened, moved = step.state, step.opened, True
+        except JobFailedError as error:
+            await _report(wait, state, str(error), stage="failed")
+            raise
         except asyncio.CancelledError:
-            if to_end or opened:
+            if wait.to_end or opened:
                 _LOGGER.warning("A job was cancelled", extra={"chat_id": state.chat_id})
                 await self._delete_chat(state.chat_id, retry_after_seconds=0)
             raise
 
     async def _wait(
-        self,
-        state: JobState,
-        chat: _Chat,
-        *,
-        moved: bool,
-        to_end: bool,
-        deadline: float,
-        maps: bool,
+        self, state: JobState, chat: _Chat, *, moved: bool, wait: _Wait
     ) -> JobStatus | _Moved:
         while True:
             step = await self._step(state, chat, moved=moved)
             if isinstance(step, _Moved):
                 return step
-            if step is not None or (not to_end and asyncio.get_running_loop().time() >= deadline):
-                return self._status(state, step, maps=maps)
+            progress = None
+            if step is None:
+                progress = self._progress(state, chat)
+                await _report(wait, state, progress, stage="running")
+            else:
+                await _report(
+                    wait, state, f"Done in {_took(self._clock() - state.started_at)}.", stage="done"
+                )
+            if step is not None or (
+                not wait.to_end and asyncio.get_running_loop().time() >= wait.deadline
+            ):
+                return self._status(state, step, progress)
             await asyncio.sleep(self._settings.poll_interval_seconds)
 
     async def _step(
@@ -233,6 +252,7 @@ class Jobs:
         asked for, else a follow-up asking for that shape.
         """
         read = await read_chat(self._upstream, state.chat_id)
+        chat.questions, chat.steps = read.questions, read.steps
         next_question = (
             None
             if read.answer is None or isinstance(state.request, ResearchPerson)
@@ -297,21 +317,49 @@ class Jobs:
             return research_person(self._reports, request.subject)
         return ask_network(self._network, request)
 
-    def _status(self, state: JobState, result: JobResult | None, *, maps: bool) -> JobStatus:
-        """`maps`: the client shows MCP Apps, so a network's map_id is worth giving it."""
+    def _progress(self, state: JobState, chat: _Chat) -> str:
+        seconds = self._clock() - state.started_at
+        doing = (
+            _DOING[state.request.kind]
+            if chat.questions <= 1
+            else "Asking the space to finish its answer"
+        )
+        steps = {0: "no steps yet", 1: "1 step"}.get(chat.steps, f"{chat.steps} steps")
+        return f"{doing}: {steps}, {_took(seconds)} so far."
+
+    def _status(self, state: JobState, result: JobResult | None, progress: str | None) -> JobStatus:
         kind = state.request.kind
         network = result if isinstance(result, NetworkResult) else None
-        if network is not None and not maps:
-            network = network.model_copy(update={"map_id": None})
         return JobStatus(
             status="running" if result is None else "done",
             job_id=self._handles.seal(state),
             kind=kind,
             restarted=state.restarted,
             running_seconds=int(self._clock() - state.started_at),
+            progress=progress,
             report=result if isinstance(result, Report) else None,
             network=network,
             next_step=_next_step(kind, result, network),
+        )
+
+
+def _took(seconds: float) -> str:
+    return f"{int(seconds)} s" if seconds < 60 else f"{int(seconds // 60)} min"
+
+
+async def _report(wait: _Wait, state: JobState, message: str, *, stage: JobStage) -> None:
+    """Passes the progress on, best effort: a client that misses it still gets the result."""
+    if wait.on_progress is None:
+        return
+    waited = asyncio.get_running_loop().time() - wait.started
+    progress = JobProgress(
+        request=state.request, stage=stage, waited_seconds=waited, message=message
+    )
+    try:
+        await wait.on_progress(progress)
+    except Exception:
+        _LOGGER.warning(
+            "Could not report a job's progress", extra={"chat_id": state.chat_id}, exc_info=True
         )
 
 
@@ -344,6 +392,19 @@ class _Chat:
         self.result: JobResult | None = None
         self.failure: str | None = None
         self.moved_to: JobState | None = None
+        # What the latest read of the chat found, for the progress of a job still running.
+        self.questions: int = 0
+        self.steps: int = 0
+
+
+class _Wait(BaseModel):
+    """How long a call waits for its job, and what it tells while it waits."""
+
+    to_end: bool
+    # The event loop's time when the call began, and when it stops waiting unless `to_end`.
+    started: float
+    deadline: float
+    on_progress: OnProgress | None
 
 
 class _Moved(BaseModel):
@@ -388,7 +449,10 @@ def _next_step(kind: JobKind, result: JobResult | None, network: NetworkResult |
     if network.status == "partial":
         shown = f"{shown} Say that the research stopped before it covered everyone."
     if network.map_id is not None:
-        shown = f"{shown} Then call show_network with map_id to show the network as a map."
+        shown = (
+            f"{shown} Then call show_network with map_id to show the network as a map. Never "
+            "draw the network yourself."
+        )
     return shown
 
 
@@ -408,6 +472,10 @@ class JobStatus(BaseModel):
         "was made again: a network is read from file, any other request runs again."
     )
     running_seconds: int = Field(description="Seconds the job has run, or took once it is done.")
+    progress: str | None = Field(
+        description="While the job runs, where it stands, such as the steps the research has "
+        "taken, in words the user can be shown; null once it is done."
+    )
     report: Report | None = Field(
         description="For research_person, once status is done; otherwise null."
     )
@@ -415,6 +483,20 @@ class JobStatus(BaseModel):
         description="For the network requests, once status is done; otherwise null."
     )
     next_step: str = Field(description="What to do with this result.")
+
+
+class JobProgress(BaseModel):
+    """Where a job stands, for a caller to pass on to its client while it waits: after each poll
+    that leaves it running, and once when it is done or has failed.
+    """
+
+    request: JobRequest
+    stage: JobStage
+    waited_seconds: float = Field(
+        description="Seconds the call has waited, which only grows, unlike the job's running "
+        "time, which starts again when the job moves to a new chat."
+    )
+    message: str
 
 
 class JobFailedError(Exception):

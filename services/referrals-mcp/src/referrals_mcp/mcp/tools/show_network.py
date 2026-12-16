@@ -3,6 +3,7 @@ from typing import Annotated
 
 from fastmcp.apps import app_config_to_meta_dict
 from fastmcp.apps import AppConfig
+from fastmcp.apps.config import UI_EXTENSION_ID
 from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
@@ -15,7 +16,6 @@ from pydantic import Field
 
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_jobs
-from referrals_mcp.mcp.jobs import shows_apps
 
 APP_URI = "ui://referrals/network.html"
 _APP_PATH = Path(__file__).parents[1] / "apps" / "network.html"
@@ -47,19 +47,23 @@ async def show_network(
     rings by band and in slices by kind of tie, next to the ranked list. The user can pick a lead
     on it and ask for more on them.
 
-    Call it once a network result has a map_id, e.g. when the user asks to see the network, map
-    it or draw it. The map is for the user; you already have the leads from that result, so do
-    not list them again because of this call.
+    Call it once a network result has a map_id, and whenever the user asks to see the network,
+    map it, draw it or picture it. It is the only way to show a network: never draw one yourself,
+    in an artifact, a diagram, code or any other way. The map is for the user; you already have
+    the leads from that result, so do not list them again because of this call.
     """
     try:
         network_map = await jobs.network_map(map_id)
     except (contexts.JobFailedError, contexts.UnknownJobError) as error:
         raise ToolError(str(error)) from None
     return ToolResult(
+        # A client may show MCP Apps without declaring them, as Claude does, so only a
+        # declaration is taken as a sign that the user sees the map.
         content=(
-            "The map of the network is shown to the user."
-            if shows_apps(ctx)
-            else "This client does not show MCP Apps, so the user does not see the map."
+            "The map of the network is shown to the user. Do not draw it yourself."
+            if ctx.client_supports_extension(UI_EXTENSION_ID)
+            else "The map is shown to the user if this client displays MCP Apps. Do not draw the "
+            "network yourself; if the user says they see no map, give them the leads as a list."
         ),
         structured_content=network_map.model_dump(mode="json"),
     )

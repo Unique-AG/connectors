@@ -12,6 +12,7 @@ returns the space's answer as structured output:
 | `research_lead` | Researches one lead of a network further | `NETWORK_SPACE_ID` |
 | `get_job` | Waits for a job any of the four started, and returns its result | |
 | `show_network` | Shows the user a finished network as a map, in an MCP App | |
+| `show_progress` | Shows the user a research's progress while it runs as a background task, in an MCP App | |
 
 ## How a request runs
 
@@ -30,6 +31,36 @@ cancel the task, which cancels the job and deletes its chat. Any other client ke
 above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod and a
 restart loses them, while a `job_id` outlives it. A finished task's result is kept for the
 longest `*_MAX_RUN_SECONDS` plus an hour, rather than the engine's 15 minutes.
+
+While a job runs, it says how far it has got after each poll of its chat, such as "Researching the
+network: 12 steps, 8 min so far.", counting the space's process segments (its searches and other
+steps) in the whole chat and never quoting them. A task's `tasks/get` returns it as the
+`statusMessage`, a call that sends a `progressToken` gets it in `notifications/progress` while it
+waits, with the seconds the call has waited as the progress, and a running `get_job` result carries
+it in `progress`. Passing it on is best effort: a failed report is logged and the job goes on.
+
+A client that shows MCP Apps also gets a progress view, `mcp/apps/progress.html`. It is linked to
+the four research tools and to `show_progress`. A host may open no view for a call it runs as a
+background task, as Claude's desktop app did not when we tried it, so the tools tell the model to
+call `show_progress` as soon as the call comes back as a task, before its result, with that tool's
+name and the same arguments: an ordinary call, whose view opens at once. The view shows a timer at
+once, and every 2 seconds calls `show_progress` with the tool and arguments to ask where the job
+stands, since a task's result only comes at its end. The server keeps each job's latest progress on
+a board in memory (`mcp/progress.py`), under a hash of what the job is about (the kind of request
+and the person, or the client and lead), so it holds no names, for a day, with how long the job has
+run. A tool marks its job as starting before the job opens its chat, and the view ignores a finished
+entry until it has seen the job running or has its own result, so it never shows the end of an
+earlier job for the same person. A view opened by `show_progress` never gets the research's result,
+so it also takes the end of a job that started at most two minutes before it opened, which may have
+ended before its first look, and counts its timer from the job's start. An error from
+`show_progress` itself leaves the view polling. A failure is kept as "The research stopped.", since
+its reason may quote the space, and a view opened by the research call shows the reason from its own
+result. Two calls about the same person at once share one entry, so each view shows the latest of
+the two, and when one of them is cancelled or fails, the other view shows "The research stopped."
+until its own result, if it is a task, corrects it. Any caller of the server can ask `show_progress`
+about a person, and learn whether and how long ago a job about them ran, which is fine while one
+company is its only caller. A host that does not pass the view's tool calls on leaves it showing
+only the timer.
 
 Each job runs in a new chat of its space, visible to the run user (`visible: true`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
@@ -72,25 +103,28 @@ either `{"type": "name", "first_name": …, "last_name": …, "location": …}` 
 
 ### The network map
 
-A client that declares MCP Apps (the `io.modelcontextprotocol/ui` extension), such as Claude,
-gets a `map_id` with a network whose result file the MCP read and found people in, and
-`next_step` tells it to call `show_network` with it. `show_network` reads the result file again
-and returns the client and the leads as structured output, with one line of text for the model,
-which already has the leads. Its `_meta.ui.resourceUri` names the MCP App
-`ui://referrals/network.html` (`mcp/apps/network.html`), which the host renders in a sandboxed
-iframe. A client that does not declare MCP Apps, such as the Unique MCP Hub, gets `map_id: null`
-and no word of the map, and should it call `show_network` anyway, the text says the user does
-not see the map.
+A network whose result file the MCP read and found people in comes with a `map_id`, and
+`next_step` tells the model to call `show_network` with it and never to draw the network itself.
+`show_network` reads the result file again and returns the client and the leads as structured
+output, with one line of text for the model, which already has the leads. Its
+`_meta.ui.resourceUri` names the MCP App `ui://referrals/network.html` (`mcp/apps/network.html`),
+which the host renders in a sandboxed iframe. Every client gets the `map_id`, whatever
+extensions it declares: Claude renders MCP Apps without declaring `io.modelcontextprotocol/ui`,
+and with the `map_id` withheld it drew the network itself. A client that does not render MCP Apps
+shows the text alone.
 
-The app draws the network as a radar from the leads, loading nothing from outside: the client in
-the centre, a ring per band (ask first, worth a look, further out, then everyone unranked), and a
-slice per kind of tie. A node is larger for a higher score. An amber ring marks fresh money, a
-dashed outline an unknown domicile, grey someone in banking, and a faded node a lead a check
-rules out. Picking a node or a row of the ranked list shows the lead's details and sources, and
-"Research further" sends the chat a message naming the lead's and the client's ids, on which the
-model calls `research_lead`. It draws the radar itself rather than downloading the space's own
-radar SVG, which the JSON-only upstream client cannot read, and so has no outside markup to
-sanitise.
+The app is Remy's relationship graph (`RelationshipGraph` in the monorepo's html-apps, under
+`remy/pages/client/`) ported to plain JS, loading nothing from outside: the same layout, name
+placement, filters, list, detail panel, wording and colours, so a network looks the same here as
+on a client's page in Remy. The client sits in the centre, the leads on three rings (top,
+qualified, potential, by band) and in a slice per network, nearer the centre the better their
+score; an amber circle marks recent money, a dashed one an unknown location, grey someone in
+banking, and the disqualified and the people outside coverage are listed but not drawn. Pointing
+at a person lights them in both the graph and the list, a network's name filters to it, and
+opening a person shows why they rank, their checks and their sources. "Research further", in
+place of Remy's "Open profile", sends the chat a message naming the lead's and the client's ids,
+on which the model calls `research_lead`. Keep the port in step with Remy's component when it
+changes.
 
 A `map_id` is sealed as a job id is, under the same key and for a day, so a caller cannot point
 `show_network` at any other file. A job id is not a map id, nor the other way round.
@@ -270,9 +304,17 @@ loopback. `UPSTREAM_API_URL` points at unique-api of a local Unique stack.
 
 `JOBS_KEEP_CHATS=true` leaves every space chat in Unique instead of deleting it, so you can open
 it as the run user and read what the space did. A kept chat names the person researched, so the
-server refuses to start with it unless it binds to loopback, and the chart has no value for it.
+server refuses to start with it unless it listens on loopback (`HOST`), and the chart has no
+value for it. `MCP_BASE_URL` may still be a tunnel, so a client such as Claude can reach it.
 A job id whose job is done reads its kept chat again rather than making the request again, and
 cancelling a job's task leaves its run going in the kept chat. A chat whose question could not be
 sent is still deleted, since it holds no run.
+
+`uv run poe serve-mock` serves the same MCP, with the same `.env`, sign-in and tunnel, against a
+fake unique-api (`scripts/serve_mock.py`). Its spaces take 12 research steps over 60 seconds, or
+`--seconds <n> --steps <n>`, so a client sees the job's progress grow, then answer with a
+made-up network of fictional people around whoever is asked about. Use it to try a client, the
+tools' wording, the progress or the map without waiting for a real run. A last name of `Nobody`
+answers `not_found`, and `Twins` `needs_choice`.
 
 `uv run poe ci` runs every check CI runs.

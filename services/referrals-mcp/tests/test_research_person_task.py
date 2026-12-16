@@ -82,3 +82,35 @@ async def test_keeps_a_task_s_result_for_longer_than_the_longest_run(
     assert ttl_ms is not None
     assert ttl_ms >= (fake_network_settings().max_run_seconds + 3600) * 1000
     await task.cancel()
+
+
+async def test_a_task_s_status_message_says_how_far_the_job_has_got(
+    task_client: McpClient, space: FakeSpace
+) -> None:
+    space.hold = True
+    task = await call_tool_task(task_client, TOOL, PERSON)
+
+    async with asyncio.timeout(5):
+        while (message := (await task.status()).status_message) is None:
+            await asyncio.sleep(0.01)
+    await task.cancel()
+
+    assert message is not None
+    assert message.startswith("Researching the person: no steps yet, ")
+
+
+async def test_a_polling_client_gets_progress_notifications_while_the_tool_waits(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.hold = True
+    notified: list[tuple[float, float | None, str | None]] = []
+
+    async def on_progress(progress: float, total: float | None, message: str | None) -> None:
+        notified.append((progress, total, message))
+
+    _ = await client.call_tool(TOOL, PERSON, progress_handler=on_progress)
+
+    assert notified
+    assert [p for p, *_ in notified] == sorted({p for p, *_ in notified})
+    assert all(total is None for _, total, _ in notified)
+    assert all(m is not None and m.startswith("Researching the person: ") for *_, m in notified)

@@ -6,7 +6,12 @@ from fastmcp.dependencies import CurrentContext
 from fastmcp.server.context import Context
 
 from referrals_mcp.contexts import Jobs
+from referrals_mcp.mcp.progress import ProgressBoard
 
 
 def get_jobs(ctx: Context = CurrentContext()) -> Jobs:
     return cast(Jobs, ctx.lifespan_context["jobs"])
+
+
+def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:
+    return cast(ProgressBoard, ctx.lifespan_context["progress"])

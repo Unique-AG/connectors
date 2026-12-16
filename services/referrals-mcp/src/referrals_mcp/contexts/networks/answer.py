@@ -190,6 +190,11 @@ class Lead(_Read):
     role: str = Field(default="", description="What they do there.")
     town: str = Field(default="", description="Where they live.")
     country: str = Field(default="", description="The country they live in.")
+    location: str = Field(
+        default="in",
+        description="The domicile check: `in` when it passed, `out` when it failed, `unknown` "
+        "while it is open.",
+    )
     score: int | None = Field(default=None, description="Their priority, 0 to 9; null for family.")
     scores: LeadScores | None = None
     why: LeadWhy | None = None
@@ -199,6 +204,13 @@ class Lead(_Read):
         description=("By name: `domicile`, `pep`, `adverse_news`, `family_office` and `banking`."),
     )
     disqualified: list[str] = Field(default=[], description="One reason per failed check.")
+    came_into_money: bool = Field(
+        default=False,
+        description="The money event came in the last 12 months, or is due within three months.",
+    )
+    works_in_banking: bool = Field(
+        default=False, description="They work in banking or wealth management."
+    )
     researched: bool = Field(default=False, description="A research run has looked at them.")
     sources: list[LeadSource] = Field(default=[], description="What their row rests on.")
 
@@ -270,6 +282,5 @@ class NetworkResult(BaseModel):
     research: list[LeadResearch] = Field(description="For research_lead: the runs on the lead.")
     map_id: str | None = Field(
         description="Pass it to show_network to show the user the network as a map. Null when "
-        "there are no leads to map, as for research_lead, or when this client does not show "
-        "MCP Apps."
+        "there are no leads to map, as for research_lead."
     )

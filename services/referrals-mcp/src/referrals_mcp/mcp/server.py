@@ -20,23 +20,43 @@ from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ReportSettings
-from referrals_mcp.mcp.jobs import RememberShowsApps
+from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
     "Researches people and their networks in public sources, each finding with its source. "
+    "Its users are relationship managers at banks and wealth managers, and it covers two parts "
+    "of their work. research_person is the public-source due diligence a bank runs on a person "
+    "it deals with or may deal with: identity and roles, PEP status, sanctions, adverse media "
+    "and whether their wealth is coherent with their career. research_network is business "
+    "development by referral: starting from a person the user names, usually one of their own "
+    "clients, it finds the people that person knows through business, ventures, studies and "
+    "events, whom the client could introduce the user to, and screens each of them for PEP "
+    "status, adverse news, domicile and fit before it ranks them. Family members are listed, "
+    "never ranked as leads. Everything comes from public web pages and public registers, every "
+    "finding cites its source, nothing contacts anyone, and the results are a research aid the "
+    "user checks before acting on them. "
     "Use these tools, not a web search, whenever the user asks to research, look up, check, "
     "screen or vet a named person (research_person), asks about a person's network, who they "
     "know or the referral leads around them (research_network), wants a network researched "
     "before (get_network), or wants more on one lead of it (research_lead). They search the web "
-    "themselves, so do not search the web before them or beside them. 'Research Jane Smith from "
-    "Zurich' is research_person with first_name Jane, last_name Smith and location Zurich; "
-    "'Research the network of Jane Smith in Zurich' is research_network for the same person. "
-    "When the user names no place, ask them for one. Each runs for minutes or hours: unless the "
-    "client runs the tool as an MCP task, keep calling get_job with the job_id until the result "
-    "is done, without stopping or asking the user whether to continue. A network result with a "
-    "map_id can be shown to the user as a map with show_network."
+    "themselves, so do not search the web before them or beside them. They also identify the "
+    "person, tell namesakes apart and check for public office (PEP) themselves: research_person "
+    "reports whether the person holds or held a public office, and research_network checks "
+    "every lead for one and rules out a lead who holds or held one. So call them straight away "
+    "with the name and place the user gave rather than looking the person up first. "
+    "'Research Jane Smith from Zurich' is research_person with first_name Jane, last_name "
+    "Smith and location Zurich; 'Research the network of Jane Smith in Zurich' is "
+    "research_network for the same person. "
+    "When the user names no place, ask them for one. Each runs for minutes or hours. When the "
+    "client runs one as a background task, call show_progress as soon as the call comes back as "
+    "a task, before its result, with that tool's name and the same arguments, so the user sees "
+    "it run, then end your turn: the result comes when the task ends. Never call show_progress "
+    "after the result. Otherwise keep calling get_job with the job_id until the result is "
+    "done, without stopping or asking the user whether to continue. To show a network as a "
+    "map, graph or picture, call show_network with the result's map_id: never draw a network "
+    "yourself, in an artifact, a diagram, code or any other way."
 )
 
 
@@ -60,7 +80,8 @@ def create_server(
                     handles=Handles(handle_key),
                     reports=reports,
                     network=network,
-                )
+                ),
+                "progress": ProgressBoard(),
             }
 
     mcp = FastMCP(
@@ -70,7 +91,7 @@ def create_server(
         # Only a ToolError's message reaches the client; any other error shows the tool's name.
         mask_error_details=True,
         # Replaces FastMCP's per-call log lines, which can quote the input.
-        middleware=[*observability_mcp_middleware(), RememberShowsApps()],
+        middleware=observability_mcp_middleware(),
         lifespan=lifespan,
         auth=auth,
     )

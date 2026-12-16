@@ -3,9 +3,11 @@
 import logging
 
 from cryptography.fernet import Fernet
+import httpx2
 from mcp_configs import from_environment
 from mcp_configs import LoggingSettings
 from mcp_configs import ServerSettings
+from mcp_configs.hosts import LOCAL_HOSTS
 from mcp_observability import configure_observability
 from mcp_observability import SecretRedaction
 
@@ -24,7 +26,8 @@ from referrals_mcp.upstream import UpstreamSettings
 _LOGGER = logging.getLogger(__name__)
 
 
-def main() -> None:
+def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
+    """`transport` stands in for unique-api, as `scripts/serve_mock.py` passes one."""
     server_settings = ServerSettings()
     jobs = from_environment(JobSettings)
     _check_keep_chats(server_settings, jobs)
@@ -57,16 +60,19 @@ def main() -> None:
         handle_key=Fernet.generate_key()
         if client is None
         else handle_key(client.token_signing_key.get_secret_value()),
+        transport=transport,
     )
     run_server(server, server_settings)
 
 
 def _check_keep_chats(server: ServerSettings, jobs: JobSettings) -> None:
-    """Kept chats name the people researched, so only a server on loopback keeps them."""
-    if jobs.keep_chats and not server.binds_to_loopback:
+    """Kept chats name the people researched, so only a server that listens on loopback, one
+    on a developer's machine, keeps them. Its MCP_BASE_URL may be a tunnel to a client.
+    """
+    if jobs.keep_chats and server.host not in LOCAL_HOSTS:
         raise RuntimeError(
-            "JOBS_KEEP_CHATS keeps every space chat in Unique, so it only works on a server on "
-            f"loopback, not on HOST={server.host} with MCP_BASE_URL={server.base_url}."
+            "JOBS_KEEP_CHATS keeps every space chat in Unique, so it only works on a server "
+            f"that listens on loopback, not on HOST={server.host}."
         )
 
 

@@ -1,0 +1,327 @@
+[
+  {
+    "name": "Lena Brightwater",
+    "network": "business",
+    "kind": "board",
+    "lead_type": "qualified",
+    "score": 9,
+    "scores": [
+      3,
+      3,
+      3
+    ],
+    "money_event": {
+      "event": "Sale of Brightwater Robotics",
+      "date": "2026-09"
+    },
+    "company": "Brightwater Robotics",
+    "role": "Founder",
+    "town": "Küsnacht",
+    "country": "Switzerland",
+    "relation": "board together · Example Foundation",
+    "came_into_money": true
+  },
+  {
+    "name": "Tobias Fernwood",
+    "network": "entrepreneurship",
+    "kind": "business",
+    "lead_type": "qualified",
+    "score": 8,
+    "scores": [
+      3,
+      2,
+      3
+    ],
+    "money_event": {
+      "event": "Series C of Fernwood Labs",
+      "date": "2026-06"
+    },
+    "company": "Fernwood Labs",
+    "role": "CEO",
+    "town": "Zug",
+    "country": "Switzerland",
+    "relation": "co-founded Mockly together · 2014",
+    "came_into_money": true
+  },
+  {
+    "name": "Mira Oakhart",
+    "network": "business",
+    "kind": "acquisition",
+    "lead_type": "qualified",
+    "score": 7,
+    "scores": [
+      3,
+      2,
+      2
+    ],
+    "money_event": {
+      "event": "Lock-up ends on her Oakhart Systems shares",
+      "date": "2027-02",
+      "expected": true
+    },
+    "company": "Oakhart Systems",
+    "role": "CFO",
+    "town": "Zurich",
+    "country": "Switzerland",
+    "relation": "sold Oakhart Systems to the client's company",
+    "came_into_money": true
+  },
+  {
+    "name": "Jonas Pebble",
+    "network": "education",
+    "kind": "alumni",
+    "lead_type": "potential",
+    "score": 6,
+    "scores": [
+      2,
+      2,
+      2
+    ],
+    "location": "unknown",
+    "company": "Pebble & Partners",
+    "role": "Partner",
+    "relation": "MBA class of 2009 together"
+  },
+  {
+    "name": "Clara Duneway",
+    "network": "events",
+    "kind": "event",
+    "lead_type": "qualified",
+    "score": 6,
+    "scores": [
+      2,
+      2,
+      2
+    ],
+    "company": "Duneway Capital",
+    "role": "Managing partner",
+    "town": "Geneva",
+    "country": "Switzerland",
+    "relation": "spoke on one panel · Fintech Summit 2025"
+  },
+  {
+    "name": "Felix Marlow",
+    "network": "business",
+    "kind": "professional",
+    "lead_type": "qualified",
+    "score": 5,
+    "scores": [
+      2,
+      1,
+      2
+    ],
+    "company": "Marlow Logistics",
+    "role": "Owner",
+    "town": "Basel",
+    "country": "Switzerland",
+    "relation": "supplier of the client's company"
+  },
+  {
+    "name": "Hanna Quillfeather",
+    "network": "other",
+    "kind": "philanthropy",
+    "lead_type": "qualified",
+    "score": 5,
+    "scores": [
+      2,
+      1,
+      2
+    ],
+    "company": "Quillfeather Trust",
+    "role": "Trustee",
+    "town": "Lucerne",
+    "country": "Switzerland",
+    "relation": "both give to the Example Arts Fund"
+  },
+  {
+    "name": "Oskar Wrenfield",
+    "network": "entrepreneurship",
+    "kind": "business",
+    "lead_type": "potential",
+    "score": 4,
+    "scores": [
+      2,
+      1,
+      1
+    ],
+    "money_event": {
+      "event": "Sale of Wrenfield Apps",
+      "date": "2025-03"
+    },
+    "location": "unknown",
+    "company": "Wrenfield Apps",
+    "role": "Founder",
+    "relation": "angel investor in the client's first company"
+  },
+  {
+    "name": "Sofia Lindqvist-Arbor",
+    "network": "education",
+    "kind": "alumni",
+    "lead_type": "qualified",
+    "score": 4,
+    "scores": [
+      1,
+      1,
+      2
+    ],
+    "company": "Arbor Clinics",
+    "role": "Chief medical officer",
+    "town": "Bern",
+    "country": "Switzerland",
+    "relation": "studied together · Example University"
+  },
+  {
+    "name": "Daniel Ashcombe",
+    "network": "events",
+    "kind": "club",
+    "lead_type": "potential",
+    "score": 3,
+    "scores": [
+      1,
+      1,
+      1
+    ],
+    "location": "unknown",
+    "relation": "rowing club together"
+  },
+  {
+    "name": "Greta Holloway",
+    "network": "business",
+    "kind": "board",
+    "lead_type": "qualified",
+    "score": 3,
+    "scores": [
+      1,
+      0,
+      2
+    ],
+    "company": "Holloway Foods",
+    "role": "Board member",
+    "town": "St. Gallen",
+    "country": "Switzerland",
+    "relation": "board together · Holloway Foods"
+  },
+  {
+    "name": "Marco Venturi-Sale",
+    "network": "other",
+    "kind": "mention",
+    "lead_type": "potential",
+    "score": 2,
+    "scores": [
+      1,
+      0,
+      1
+    ],
+    "location": "unknown",
+    "relation": "named together in one article"
+  },
+  {
+    "name": "Paul Kestrel",
+    "network": "business",
+    "kind": "professional",
+    "lead_type": "qualified",
+    "score": 2,
+    "scores": [
+      0,
+      1,
+      1
+    ],
+    "company": "Kestrel Consulting",
+    "role": "Consultant",
+    "town": "Winterthur",
+    "country": "Switzerland",
+    "relation": "advised the client"
+  },
+  {
+    "name": "Iris Pennant",
+    "network": "education",
+    "kind": "alumni",
+    "lead_type": "potential",
+    "score": 1,
+    "scores": [
+      0,
+      0,
+      1
+    ],
+    "location": "unknown",
+    "relation": "same school, two years apart"
+  },
+  {
+    "name": "Erik Thornbury",
+    "network": "business",
+    "kind": "board",
+    "lead_type": "disqualified",
+    "score": 6,
+    "scores": [
+      2,
+      2,
+      2
+    ],
+    "location": "out",
+    "company": "Thornbury Shipping",
+    "role": "Chair",
+    "town": "Oslo",
+    "country": "Norway",
+    "relation": "board together · Nordic Example Fund",
+    "failed": "domicile"
+  },
+  {
+    "name": "Nora Saltmarsh",
+    "network": "business",
+    "kind": "professional",
+    "lead_type": "disqualified",
+    "score": 7,
+    "scores": [
+      3,
+      2,
+      2
+    ],
+    "company": "Example Private Bank",
+    "role": "Relationship manager",
+    "town": "Zurich",
+    "country": "Switzerland",
+    "relation": "former colleague",
+    "failed": "banking"
+  },
+  {
+    "name": "Victor Hale",
+    "network": "events",
+    "kind": "event",
+    "lead_type": "disqualified",
+    "score": 5,
+    "scores": [
+      2,
+      1,
+      2
+    ],
+    "company": "Hale Holdings",
+    "role": "Owner",
+    "town": "Lugano",
+    "country": "Switzerland",
+    "relation": "met at one gala",
+    "failed": "adverse_news"
+  },
+  {
+    "name": "Anna Mockford",
+    "network": "family",
+    "kind": "family",
+    "lead_type": "family",
+    "town": "Küsnacht",
+    "country": "Switzerland",
+    "relation": "spouse"
+  },
+  {
+    "name": "Leo Mockford",
+    "network": "family",
+    "kind": "family",
+    "lead_type": "family",
+    "money_event": {
+      "event": "Inheritance from the family estate",
+      "date": "2026-04"
+    },
+    "town": "Zug",
+    "country": "Switzerland",
+    "relation": "brother",
+    "came_into_money": true
+  }
+]

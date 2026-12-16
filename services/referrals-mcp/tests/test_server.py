@@ -142,6 +142,15 @@ def test_keeps_chats_on_loopback(server_settings: ServerSettings) -> None:
     _check_keep_chats(server_settings, keeping)
 
 
+def test_keeps_chats_on_loopback_behind_a_tunnel(server_settings: ServerSettings) -> None:
+    keeping = JobSettings(keep_chats=True, _env_file=None)  # pyright: ignore[reportCallIssue]
+    tunnelled = server_settings.model_copy(
+        update={"mcp_base_url": AnyHttpUrl("https://tunnel.example.com")}
+    )
+
+    _check_keep_chats(tunnelled, keeping)
+
+
 def test_deletes_chats_beyond_loopback_by_default() -> None:
     jobs = JobSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
 

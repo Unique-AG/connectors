@@ -131,15 +131,8 @@ async def client(server: FastMCP) -> AsyncIterator[McpClient]:
 
 @pytest.fixture
 async def app_client(server: FastMCP) -> AsyncIterator[McpClient]:
-    """A polling client that declares MCP Apps, as Claude does."""
+    """A polling client that declares MCP Apps."""
     async with PollingClient(server, extensions=[advertise(UI_EXTENSION_ID)]) as connected:
-        yield connected
-
-
-@pytest.fixture
-async def app_task_client(server: FastMCP) -> AsyncIterator[McpClient]:
-    """A client that declares MCP Apps and opts in to background tasks."""
-    async with Client(server, extensions=[advertise(UI_EXTENSION_ID)]) as connected:
         yield connected
 
 

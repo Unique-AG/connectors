@@ -40,7 +40,7 @@ LEAD: dict[str, object] = {
     "role": "Chair",
     "town": "Exampleville",
     "country": "Examplestan",
-    "location": "in",
+    "location": "unknown",
     "score": 8,
     "scores": {"wealth": 3, "propensity": 2, "warmth": 3},
     "why": {"wealth": "Sold Sample Holdings.", "warmth": "Board since 2019.", "interest": ""},
@@ -48,6 +48,8 @@ LEAD: dict[str, object] = {
     "propensity_source": "money_event",
     "checks": {"pep": {"result": "pass", "why": "No public office."}},
     "disqualified": [],
+    "came_into_money": True,
+    "works_in_banking": False,
     "prospect_id": "",
     "rank": 1,
     "band": "ask_first",
@@ -116,6 +118,7 @@ async def test_returns_the_ranked_leads_from_the_result_file(
     assert lead.rank == 1
     assert lead.scores is not None
     assert lead.scores.wealth == 3
+    assert (lead.location, lead.came_into_money, lead.works_in_banking) == ("unknown", True, False)
     assert [source.title for source in lead.sources] == ["Register entry", "Lead notes"]
     assert found.leads_missing is False
     assert "the leads by rank" in result.next_step

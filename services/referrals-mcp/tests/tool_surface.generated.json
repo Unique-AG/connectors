@@ -230,6 +230,11 @@
                         "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
                         "type": "string"
                       },
+                      "came_into_money": {
+                        "default": false,
+                        "description": "The money event came in the last 12 months, or is due within three months.",
+                        "type": "boolean"
+                      },
                       "checks": {
                         "additionalProperties": {
                           "description": "One check that may rule the lead out.",
@@ -283,6 +288,11 @@
                       "lead_type": {
                         "default": "",
                         "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                        "type": "string"
+                      },
+                      "location": {
+                        "default": "in",
+                        "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
                         "type": "string"
                       },
                       "money_event": {
@@ -469,6 +479,11 @@
                           }
                         ],
                         "default": null
+                      },
+                      "works_in_banking": {
+                        "default": false,
+                        "description": "They work in banking or wealth management.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -492,7 +507,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead, or when this client does not show MCP Apps."
+                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead."
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -591,6 +606,17 @@
           "description": "What to do with this result.",
           "type": "string"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
+        },
         "report": {
           "anyOf": [
             {
@@ -663,6 +689,7 @@
         "kind",
         "restarted",
         "running_seconds",
+        "progress",
         "report",
         "network",
         "next_step"
@@ -678,7 +705,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Get the network research already on file for a person: the ranked referral leads around\nthem. Quicker than research_network when the research has run before; when it has not, it\nruns the research with the defaults.\n\nUse it when the user asks to see a network or its leads again, e.g. \"Show me Jane Smith's\nnetwork\" or \"Which leads did we find around Jane Smith?\", and before research_lead when you\nhave no client id from this conversation. Name the person by the client id an earlier result\ngave (`{\"type\": \"id\", ...}`), or by name and place (`{\"type\": \"name\", ...}`). While status is\n`running`, call get_job with the job_id until status is `done`.",
+    "description": "Get the network research already on file for a person: the ranked referral leads around\nthem. Quicker than research_network when the research has run before; when it has not, it\nruns the research with the defaults.\n\nUse it when the user asks to see a network or its leads again, e.g. \"Show me Jane Smith's\nnetwork\" or \"Which leads did we find around Jane Smith?\", and before research_lead when you\nhave no client id from this conversation. Name the person by the client id an earlier result\ngave (`{\"type\": \"id\", ...}`), or by name and place (`{\"type\": \"name\", ...}`). As soon as it\ncomes back as a background task, before its result, call show_progress with `get_network`\nand the same arguments; never after the result. Otherwise, while status is `running`, call\nget_job with the job_id until status is `done`.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -961,6 +988,11 @@
                         "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
                         "type": "string"
                       },
+                      "came_into_money": {
+                        "default": false,
+                        "description": "The money event came in the last 12 months, or is due within three months.",
+                        "type": "boolean"
+                      },
                       "checks": {
                         "additionalProperties": {
                           "description": "One check that may rule the lead out.",
@@ -1014,6 +1046,11 @@
                       "lead_type": {
                         "default": "",
                         "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                        "type": "string"
+                      },
+                      "location": {
+                        "default": "in",
+                        "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
                         "type": "string"
                       },
                       "money_event": {
@@ -1200,6 +1237,11 @@
                           }
                         ],
                         "default": null
+                      },
+                      "works_in_banking": {
+                        "default": false,
+                        "description": "They work in banking or wealth management.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -1223,7 +1265,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead, or when this client does not show MCP Apps."
+                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead."
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -1322,6 +1364,17 @@
           "description": "What to do with this result.",
           "type": "string"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
+        },
         "report": {
           "anyOf": [
             {
@@ -1394,6 +1447,7 @@
         "kind",
         "restarted",
         "running_seconds",
+        "progress",
         "report",
         "network",
         "next_step"
@@ -1409,7 +1463,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Research one lead of a network further: who they are, their wealth, the tie to the client\nand the checks, each answer with its sources.\n\nUse it, not a web search, when the user asks for more on one person of a network, e.g.\n\"Tell me more about Ben Example\" or \"Look into Ben Example's company sale\": the client_id\nand the lead's id come from the network result, the name the user gave will do for lead, and\nwhat they want looked into goes in focus. Without a network result in this conversation, call\nget_network first. While status is `running`, call get_job with the job_id until status is\n`done`.",
+    "description": "Research one lead of a network further: who they are, their wealth, the tie to the client\nand the checks, each answer with its sources.\n\nUse it, not a web search, when the user asks for more on one person of a network, e.g.\n\"Tell me more about Ben Example\" or \"Look into Ben Example's company sale\": the client_id\nand the lead's id come from the network result, the name the user gave will do for lead, and\nwhat they want looked into goes in focus. Without a network result in this conversation, call\nget_network first. As soon as it comes back as a background task, before its result, call\nshow_progress with `research_lead` and the same arguments; never after the result.\nOtherwise, while status is `running`, call get_job with the job_id until status is `done`.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1655,6 +1709,11 @@
                         "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
                         "type": "string"
                       },
+                      "came_into_money": {
+                        "default": false,
+                        "description": "The money event came in the last 12 months, or is due within three months.",
+                        "type": "boolean"
+                      },
                       "checks": {
                         "additionalProperties": {
                           "description": "One check that may rule the lead out.",
@@ -1708,6 +1767,11 @@
                       "lead_type": {
                         "default": "",
                         "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                        "type": "string"
+                      },
+                      "location": {
+                        "default": "in",
+                        "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
                         "type": "string"
                       },
                       "money_event": {
@@ -1894,6 +1958,11 @@
                           }
                         ],
                         "default": null
+                      },
+                      "works_in_banking": {
+                        "default": false,
+                        "description": "They work in banking or wealth management.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -1917,7 +1986,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead, or when this client does not show MCP Apps."
+                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead."
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -2016,6 +2085,17 @@
           "description": "What to do with this result.",
           "type": "string"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
+        },
         "report": {
           "anyOf": [
             {
@@ -2088,6 +2168,7 @@
         "kind",
         "restarted",
         "running_seconds",
+        "progress",
         "report",
         "network",
         "next_step"
@@ -2103,7 +2184,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Research a person's network: find out who they are, then research the people around them\nas referral leads, ranked by wealth, warmth and propensity, each checked for domicile, PEP,\nadverse news, family office and banking.\n\nUse it, not a web search, whenever the user asks to research or map a person's network, who\nthey know, their contacts, connections or relationships, or for referral leads or\nintroductions around them: it searches the web itself. \"Research the network of Jane Smith\nin Zurich\" is person `{\"type\": \"name\", \"first_name\": \"Jane\", \"last_name\": \"Smith\",\n\"location\": \"Zurich\"}`; when the user names no place, ask them for one. Use\n`{\"type\": \"id\", \"client_id\": ...}` only with an id an earlier result gave. When the name\nfits several people the result's status is `needs_choice`: ask the user which candidate\nthey mean and call again with that candidate's id.\n\nThe research runs for up to `minutes`, two hours by default. When the client supports MCP\ntasks it runs this tool as a background task and returns the result. Otherwise, while\nstatus is `running`, call get_job with the job_id straight away, and keep calling until\nstatus is `done`, without asking the user whether to go on.",
+    "description": "Research a person's network for referral introductions: find out who they are, then\nresearch the people they know through business, ventures, studies and events, whom they\ncould introduce the user to, ranked by wealth, warmth (how close and recent the tie is) and\npropensity, and screened for domicile, PEP status, adverse news, family office and banking.\n\nIt is how a relationship manager at a bank or wealth manager prepares to ask a client for\nan introduction. It reads public web pages and public registers only, every lead cites its\nsources, family members are listed but never ranked as leads, and nothing contacts anyone:\nthe user decides what to do with the result.\n\nUse it, not a web search, whenever the user asks to research or map a person's network, who\nthey know, their contacts, connections or relationships, or for referral leads or\nintroductions around them: it searches the web itself, tells namesakes apart, and checks\nevery lead for public office (PEP), ruling out a lead who holds or held one, so call it\nstraight away rather than looking the person up first. \"Research the network of Jane Smith\nin Zurich\" is person `{\"type\": \"name\", \"first_name\": \"Jane\", \"last_name\": \"Smith\",\n\"location\": \"Zurich\"}`; when the user names no place, ask them for one. Use\n`{\"type\": \"id\", \"client_id\": ...}` only with an id an earlier result gave. When the name\nfits several people the result's status is `needs_choice`: ask the user which candidate\nthey mean and call again with that candidate's id.\n\nThe research runs for up to `minutes`, two hours by default. When the client supports MCP\ntasks it runs this tool as a background task and returns the result when the task ends. As\nsoon as the call comes back as a task, before its result, call show_progress with\n`research_network` and the same arguments, so the user sees it run; never after the\nresult. Otherwise, while status is `running`, call get_job with the job_id straight\naway, and keep calling until status is `done`, without asking the user whether to go on.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2426,6 +2507,11 @@
                         "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
                         "type": "string"
                       },
+                      "came_into_money": {
+                        "default": false,
+                        "description": "The money event came in the last 12 months, or is due within three months.",
+                        "type": "boolean"
+                      },
                       "checks": {
                         "additionalProperties": {
                           "description": "One check that may rule the lead out.",
@@ -2479,6 +2565,11 @@
                       "lead_type": {
                         "default": "",
                         "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                        "type": "string"
+                      },
+                      "location": {
+                        "default": "in",
+                        "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
                         "type": "string"
                       },
                       "money_event": {
@@ -2665,6 +2756,11 @@
                           }
                         ],
                         "default": null
+                      },
+                      "works_in_banking": {
+                        "default": false,
+                        "description": "They work in banking or wealth management.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -2688,7 +2784,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead, or when this client does not show MCP Apps."
+                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead."
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -2787,6 +2883,17 @@
           "description": "What to do with this result.",
           "type": "string"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
+        },
         "report": {
           "anyOf": [
             {
@@ -2859,6 +2966,7 @@
         "kind",
         "restarted",
         "running_seconds",
+        "progress",
         "report",
         "network",
         "next_step"
@@ -2873,7 +2981,7 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Research a person in public web sources and get a due-diligence report: identity and\nroles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public\nprofiles, each finding with its source.\n\nUse it, not a web search, whenever the user asks to research, look up, check, screen or vet\na named person, or asks whether they are a PEP, sanctioned or in the news: it searches the\nweb itself. \"Research Jane Smith from Zurich\" is first_name `Jane`, last_name `Smith` and\nlocation `Zurich`; middle names go in first_name. When the user names no place, ask them\nfor one.\n\nA report takes several minutes. When the client supports MCP tasks it runs this tool as a\nbackground task and returns the finished report. Otherwise the call waits up to about 20\nseconds; while status is `running`, call get_job with the job_id straight away, and keep\ncalling until status is `done`. Never stop polling early and never ask the user whether to\nkeep going: only answer them once you have the report or a tool returns an error.",
+    "description": "Research a person in public web sources and get a due-diligence report: identity and\nroles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public\nprofiles, each finding with its source.\n\nIt is the public-source screening a bank's relationship manager or compliance team runs on\na client or prospect, under FATF principles: neutral and factual, with no risk rating, and a\npreliminary aid to verify against official lists before any decision.\n\nUse it, not a web search, whenever the user asks to research, look up, check, screen or vet\na named person, or asks whether they are a PEP, sanctioned or in the news: it searches the\nweb itself, tells namesakes apart, and checks whether the person holds or held a public\noffice (PEP) or is a family member or close associate of someone who does, so call it\nstraight away rather than looking the person up first. \"Research Jane Smith from Zurich\"\nis first_name `Jane`, last_name `Smith` and location `Zurich`; middle names go in\nfirst_name. When the user names no place, ask them for one.\n\nA report takes several minutes. When the client supports MCP tasks it runs this tool as a\nbackground task and returns the finished report when the task ends. As soon as the call\ncomes back as a task, before its report, call show_progress with `research_person` and the\nsame arguments, so the user sees it run; never after the report. Otherwise the call waits\nup to about 20 seconds; while status is `running`, call get_job with the job_id straight\naway, and keep calling until status is `done`. Never stop polling early and never ask the\nuser whether to keep going: only answer them once you have the report or a tool returns an\nerror.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -3114,6 +3222,11 @@
                         "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
                         "type": "string"
                       },
+                      "came_into_money": {
+                        "default": false,
+                        "description": "The money event came in the last 12 months, or is due within three months.",
+                        "type": "boolean"
+                      },
                       "checks": {
                         "additionalProperties": {
                           "description": "One check that may rule the lead out.",
@@ -3167,6 +3280,11 @@
                       "lead_type": {
                         "default": "",
                         "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                        "type": "string"
+                      },
+                      "location": {
+                        "default": "in",
+                        "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
                         "type": "string"
                       },
                       "money_event": {
@@ -3353,6 +3471,11 @@
                           }
                         ],
                         "default": null
+                      },
+                      "works_in_banking": {
+                        "default": false,
+                        "description": "They work in banking or wealth management.",
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -3376,7 +3499,7 @@
                       "type": "null"
                     }
                   ],
-                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead, or when this client does not show MCP Apps."
+                  "description": "Pass it to show_network to show the user the network as a map. Null when there are no leads to map, as for research_lead."
                 },
                 "narrative": {
                   "description": "The answer for a reader, in Markdown: who the client is, what was researched and the ranked leads with a reason for each.",
@@ -3475,6 +3598,17 @@
           "description": "What to do with this result.",
           "type": "string"
         },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
+        },
         "report": {
           "anyOf": [
             {
@@ -3547,6 +3681,7 @@
         "kind",
         "restarted",
         "running_seconds",
+        "progress",
         "report",
         "network",
         "next_step"
@@ -3562,7 +3697,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Show the user a researched network as a map: the client in the centre, the leads on\nrings by band and in slices by kind of tie, next to the ranked list. The user can pick a lead\non it and ask for more on them.\n\nCall it once a network result has a map_id, e.g. when the user asks to see the network, map\nit or draw it. The map is for the user; you already have the leads from that result, so do\nnot list them again because of this call.",
+    "description": "Show the user a researched network as a map: the client in the centre, the leads on\nrings by band and in slices by kind of tie, next to the ranked list. The user can pick a lead\non it and ask for more on them.\n\nCall it once a network result has a map_id, and whenever the user asks to see the network,\nmap it, draw it or picture it. It is the only way to show a network: never draw one yourself,\nin an artifact, a diagram, code or any other way. The map is for the user; you already have\nthe leads from that result, so do not list them again because of this call.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -3723,6 +3858,12 @@
                 "title": "Band",
                 "type": "string"
               },
+              "came_into_money": {
+                "default": false,
+                "description": "The money event came in the last 12 months, or is due within three months.",
+                "title": "Came Into Money",
+                "type": "boolean"
+              },
               "checks": {
                 "additionalProperties": {
                   "description": "One check that may rule the lead out.",
@@ -3786,6 +3927,12 @@
                 "default": "",
                 "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
                 "title": "Lead Type",
+                "type": "string"
+              },
+              "location": {
+                "default": "in",
+                "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
+                "title": "Location",
                 "type": "string"
               },
               "money_event": {
@@ -4001,6 +4148,12 @@
                   }
                 ],
                 "default": null
+              },
+              "works_in_banking": {
+                "default": false,
+                "description": "They work in banking or wealth management.",
+                "title": "Works In Banking",
+                "type": "boolean"
               }
             },
             "required": [
@@ -4024,5 +4177,81 @@
       "type": "object"
     },
     "title": "Show a Network as a Map"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Show the user the progress of a research that runs as a background task: a view with\nits steps and the time it has run, which updates by itself until the research ends.\n\nCall it once, as soon as a research tool (research_network, get_network, research_lead or\nresearch_person) comes back as a background task, before its result, with that tool's name\nand the same arguments. Then end your turn: the task's result comes by itself when the\nresearch ends. Never call it after the result. A research that returned a job_id needs no\ncall: keep calling get_job until its status is `done`.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "arguments": {
+          "additionalProperties": {},
+          "description": "The arguments you called it with, exactly as you passed them.",
+          "type": "object"
+        },
+        "tool": {
+          "description": "The research tool you called, e.g. `research_network`.",
+          "enum": [
+            "research_network",
+            "get_network",
+            "research_lead",
+            "research_person"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "tool",
+        "arguments"
+      ],
+      "type": "object"
+    },
+    "name": "show_progress",
+    "outputSchema": {
+      "description": "Where the job a research tool call started stands.",
+      "properties": {
+        "message": {
+          "description": "Where it stands, e.g. `Researching the network: 4 steps, 2 min so far.`, or why it failed.",
+          "title": "Message",
+          "type": "string"
+        },
+        "running_seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long ago the job started, so a view can tell this job from an earlier one for the same request; null until it has started.",
+          "title": "Running Seconds"
+        },
+        "stage": {
+          "description": "`unknown` until the job has started.",
+          "enum": [
+            "unknown",
+            "running",
+            "done",
+            "failed"
+          ],
+          "title": "Stage",
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "message"
+      ],
+      "title": "ProgressView",
+      "type": "object"
+    },
+    "title": "Show a Research's Progress"
   }
 ]

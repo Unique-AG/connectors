@@ -34,8 +34,8 @@ _PAGE_SIZE = 1000
 
 
 async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
-    """Where the chat's latest question stands: how many questions it holds, and the answer to
-    the latest once the space has settled on one.
+    """Where the chat's latest question stands: how many questions it holds, the steps the
+    space has taken in it, and the answer to the latest once the space has settled on one.
 
     The chat is the job's only state, so a deleted chat (`ChatGoneError`) means the job ended or
     was cleared. A stopped turn, or one that settled without text, raises `SpaceAnswerError`.
@@ -52,7 +52,7 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
         raise
     questions = [message for message in page.messages if message.role == "USER"]
     if not questions:
-        return ChatState(questions=0, answer=None)
+        return ChatState(questions=0, steps=0, answer=None)
     # The API lists a chat's messages oldest first.
     question = questions[-1]
     turn = [message for message in page.messages if _answers(message, question.id)]
@@ -63,6 +63,8 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
     answer = _settled_answer(turn)
     return ChatState(
         questions=len(questions),
+        # Every turn's, so the count only grows when the space is asked to finish its answer.
+        steps=sum(m.segment_kind == "PROCESS" for m in page.messages),
         answer=None
         if answer is None
         else SpaceAnswer(
@@ -226,9 +228,12 @@ class SpaceAnswer(BaseModel):
 
 
 class ChatState(BaseModel):
-    """The chat's questions so far, and the answer to the latest once it is settled."""
+    """The chat's questions so far, the steps the space has taken in it (its process segments,
+    such as a search), and the answer to the latest once it is settled.
+    """
 
     questions: int
+    steps: int
     answer: SpaceAnswer | None
 
 

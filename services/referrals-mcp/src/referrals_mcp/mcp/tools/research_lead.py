@@ -1,5 +1,7 @@
 from typing import Annotated
 
+from fastmcp.apps import app_config_to_meta_dict
+from fastmcp.apps import AppConfig
 from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.server.context import Context
@@ -13,6 +15,7 @@ from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.person import LongLine
 from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.jobs import start_job
+from referrals_mcp.mcp.progress import PROGRESS_APP_URI
 
 
 @tool(
@@ -22,6 +25,8 @@ from referrals_mcp.mcp.jobs import start_job
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),
     task=TaskConfig(mode="optional"),
+    # The progress view opens with the call and shows the job's progress until it ends.
+    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=PROGRESS_APP_URI))},
 )
 async def research_lead(
     *,
@@ -50,8 +55,9 @@ async def research_lead(
     "Tell me more about Ben Example" or "Look into Ben Example's company sale": the client_id
     and the lead's id come from the network result, the name the user gave will do for lead, and
     what they want looked into goes in focus. Without a network result in this conversation, call
-    get_network first. While status is `running`, call get_job with the job_id until status is
-    `done`.
+    get_network first. As soon as it comes back as a background task, before its result, call
+    show_progress with `research_lead` and the same arguments; never after the result.
+    Otherwise, while status is `running`, call get_job with the job_id until status is `done`.
     """
     request = contexts.ResearchLead(client=client_id, lead=lead, focus=focus)
     return await start_job(jobs, request, ctx)

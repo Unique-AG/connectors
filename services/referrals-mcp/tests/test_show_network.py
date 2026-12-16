@@ -21,7 +21,10 @@ from tests.test_research_person import get_job
 from tests.test_research_person import status
 
 APP_URI = "ui://referrals/network.html"
-SHOW_IT = "Then call show_network with map_id to show the network as a map."
+SHOW_IT = (
+    "Then call show_network with map_id to show the network as a map. Never draw the network "
+    "yourself."
+)
 
 
 def a_finished_network(space: FakeSpace, **result: object) -> None:
@@ -43,50 +46,75 @@ def text_of(content: Sequence[object]) -> str:
 
 
 async def test_shows_the_network_a_finished_result_names(
-    app_client: McpClient, space: FakeSpace
+    client: McpClient, space: FakeSpace
 ) -> None:
-    map_id = await map_id_of_a_finished_network(app_client, space)
+    map_id = await map_id_of_a_finished_network(client, space)
 
-    result = await app_client.call_tool("show_network", {"map_id": map_id})
+    result = await client.call_tool("show_network", {"map_id": map_id})
 
     shown = NetworkMap.model_validate(result.structured_content)
     assert shown.client is not None
     assert shown.client.client_id == CLIENT["client_id"]
     assert [lead.id for lead in shown.leads] == [LEAD["id"]]
     assert shown.generated_at == "2026-12-15T10:00:00+00:00"
-    assert text_of(result.content) == "The map of the network is shown to the user."
 
 
-async def test_tells_a_client_that_shows_apps_to_show_the_map(
+async def test_says_the_map_is_shown_to_a_client_that_declares_apps(
     app_client: McpClient, space: FakeSpace
+) -> None:
+    map_id = await map_id_of_a_finished_network(app_client, space)
+
+    result = await app_client.call_tool("show_network", {"map_id": map_id})
+
+    assert text_of(result.content) == (
+        "The map of the network is shown to the user. Do not draw it yourself."
+    )
+
+
+async def test_claims_no_map_on_screen_to_a_client_that_declares_no_apps(
+    client: McpClient, space: FakeSpace
+) -> None:
+    map_id = await map_id_of_a_finished_network(client, space)
+
+    result = await client.call_tool("show_network", {"map_id": map_id})
+
+    assert text_of(result.content).startswith(
+        "The map is shown to the user if this client displays MCP Apps. Do not draw the network "
+        "yourself"
+    )
+
+
+async def test_tells_a_client_that_declares_no_apps_to_show_the_map(
+    client: McpClient, space: FakeSpace
 ) -> None:
     a_finished_network(space)
 
-    result = status(await app_client.call_tool("research_network", NAMED))
+    result = status(await client.call_tool("research_network", NAMED))
 
+    assert network(result).map_id is not None
     assert result.next_step.endswith(SHOW_IT)
 
 
 async def test_gives_the_map_to_a_client_that_polls_with_get_job(
-    app_client: McpClient, space: FakeSpace
+    client: McpClient, space: FakeSpace
 ) -> None:
     space.hold = True
     a_finished_network(space)
-    running = status(await app_client.call_tool("research_network", NAMED))
+    running = status(await client.call_tool("research_network", NAMED))
     space.hold = False
 
-    done = await get_job(app_client, running.job_id)
+    done = await get_job(client, running.job_id)
 
     assert network(done).map_id is not None
     assert done.next_step.endswith(SHOW_IT)
 
 
 async def test_gives_the_map_to_a_client_that_runs_the_tool_as_a_task(
-    app_task_client: McpClient, space: FakeSpace
+    task_client: McpClient, space: FakeSpace
 ) -> None:
     a_finished_network(space)
 
-    task = await call_tool_task(app_task_client, "research_network", NAMED)
+    task = await call_tool_task(task_client, "research_network", NAMED)
     result = JobStatus.model_validate((await task.result()).structured_content)
 
     assert network(result).map_id is not None
@@ -94,20 +122,22 @@ async def test_gives_the_map_to_a_client_that_runs_the_tool_as_a_task(
 
 
 async def test_says_a_partial_network_is_partial_before_the_map(
-    app_client: McpClient, space: FakeSpace
+    client: McpClient, space: FakeSpace
 ) -> None:
     space.answer = answer({**DONE_BLOCK, "status": "partial"})
     space.files = {"cont_1": json.dumps({**RESULT_FILE, "status": "partial"})}
 
-    result = status(await app_client.call_tool("research_network", NAMED))
+    result = status(await client.call_tool("research_network", NAMED))
 
     assert result.next_step.endswith(
         f"Say that the research stopped before it covered everyone. {SHOW_IT}"
     )
 
 
-async def test_offers_no_map_to_a_client_without_apps(client: McpClient, space: FakeSpace) -> None:
-    a_finished_network(space)
+async def test_gives_no_map_when_the_result_file_cannot_be_read(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = answer(DONE_BLOCK)
 
     result = status(await client.call_tool("research_network", NAMED))
 
@@ -115,44 +145,19 @@ async def test_offers_no_map_to_a_client_without_apps(client: McpClient, space: 
     assert "show_network" not in result.next_step
 
 
-async def test_says_the_map_is_not_seen_by_a_client_without_apps(
-    app_client: McpClient, client: McpClient, space: FakeSpace
-) -> None:
-    map_id = await map_id_of_a_finished_network(app_client, space)
-
-    result = await client.call_tool("show_network", {"map_id": map_id})
-
-    assert text_of(result.content) == (
-        "This client does not show MCP Apps, so the user does not see the map."
-    )
-
-
-async def test_gives_no_map_when_the_result_file_cannot_be_read(
-    app_client: McpClient, space: FakeSpace
-) -> None:
-    space.answer = answer(DONE_BLOCK)
-
-    result = status(await app_client.call_tool("research_network", NAMED))
-
-    assert network(result).map_id is None
-    assert "show_network" not in result.next_step
-
-
-async def test_gives_no_map_for_a_network_of_nobody(
-    app_client: McpClient, space: FakeSpace
-) -> None:
+async def test_gives_no_map_for_a_network_of_nobody(client: McpClient, space: FakeSpace) -> None:
     a_finished_network(space, people=[])
 
-    result = status(await app_client.call_tool("research_network", NAMED))
+    result = status(await client.call_tool("research_network", NAMED))
 
     assert network(result).map_id is None
 
 
-async def test_gives_no_map_for_one_lead(app_client: McpClient, space: FakeSpace) -> None:
+async def test_gives_no_map_for_one_lead(client: McpClient, space: FakeSpace) -> None:
     space.answer = answer({"status": "done", "client": CLIENT, "lead": LEAD})
 
     result = status(
-        await app_client.call_tool(
+        await client.call_tool(
             "research_lead", {"client_id": CLIENT["client_id"], "lead": LEAD["id"]}
         )
     )
@@ -160,30 +165,30 @@ async def test_gives_no_map_for_one_lead(app_client: McpClient, space: FakeSpace
     assert network(result).map_id is None
 
 
-async def test_refuses_a_job_id_as_a_map_id(app_client: McpClient, space: FakeSpace) -> None:
+async def test_refuses_a_job_id_as_a_map_id(client: McpClient, space: FakeSpace) -> None:
     space.hold = True
-    job_id = status(await app_client.call_tool("research_network", NAMED)).job_id
+    job_id = status(await client.call_tool("research_network", NAMED)).job_id
 
-    result = await app_client.call_tool("show_network", {"map_id": job_id}, raise_on_error=False)
+    result = await client.call_tool("show_network", {"map_id": job_id}, raise_on_error=False)
 
     assert error_text(result).startswith("This is not a map_id this server gave")
 
 
-async def test_refuses_a_map_id_as_a_job_id(app_client: McpClient, space: FakeSpace) -> None:
-    map_id = await map_id_of_a_finished_network(app_client, space)
+async def test_refuses_a_map_id_as_a_job_id(client: McpClient, space: FakeSpace) -> None:
+    map_id = await map_id_of_a_finished_network(client, space)
 
-    result = await app_client.call_tool("get_job", {"job_id": map_id}, raise_on_error=False)
+    result = await client.call_tool("get_job", {"job_id": map_id}, raise_on_error=False)
 
     assert error_text(result).startswith("This is not a job id this server gave")
 
 
 async def test_fails_when_the_result_file_is_gone_by_then(
-    app_client: McpClient, space: FakeSpace
+    client: McpClient, space: FakeSpace
 ) -> None:
-    map_id = await map_id_of_a_finished_network(app_client, space)
+    map_id = await map_id_of_a_finished_network(client, space)
     space.files = {}
 
-    result = await app_client.call_tool("show_network", {"map_id": map_id}, raise_on_error=False)
+    result = await client.call_tool("show_network", {"map_id": map_id}, raise_on_error=False)
 
     assert error_text(result) == "The network could not be read for its map. Try again later."
 
