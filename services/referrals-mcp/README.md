@@ -147,7 +147,9 @@ or the same pod after a restart, carries on with the job.
 - The chat is deleted once the job has its result or fails. `get_job` with the id of a job whose
   chat is gone, because the job already ended or the chat was cleared, makes the request again
   and says so with `restarted: true` from then on. A network request is read back with
-  `get_network` rather than researched again; when nothing is on file, that runs the research
+  `get_network` rather than researched again. A finished network's job id asks for the `cw-…`
+  id the space resolved rather than the name, so a restart cannot land on another person of
+  that name, and an answer about another client fails the job. When nothing is on file, that runs the research
   with the defaults, without the first request's `coverage`, `leads` and `minutes`. A report and
   a lead's research run again. Calls of one process that poll a job at the same time share
   what becomes of it: its result, its failure or its new chat.

@@ -334,6 +334,16 @@ class Jobs:
     def _status(self, state: JobState, result: JobResult | None, progress: str | None) -> JobStatus:
         kind = state.request.kind
         network = result if isinstance(result, NetworkResult) else None
+        if (
+            isinstance(state.request, ResearchNetwork | GetNetwork)
+            and network is not None
+            and network.client is not None
+        ):
+            # A restart of this job asks for the client the space resolved, never the name again,
+            # which the space might resolve to someone else.
+            state = state.model_copy(
+                update={"request": GetNetwork(client=network.client.client_id)}
+            )
         return JobStatus(
             status="running" if result is None else "done",
             job_id=self._handles.seal(state),

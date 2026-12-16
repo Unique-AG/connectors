@@ -409,8 +409,21 @@ async def test_reads_a_finished_network_from_file_for_its_job_id_again(
     assert again.kind == "get_network"
     assert network(again).leads[0].id == "cn-0123456789ab"
     _, second = space.bodies("/space/message")
-    assert '{"request": "get_network", "first_name": "Ada"' in str(second["text"])
+    assert str(second["text"]).endswith('{"request": "get_network", "client": "cw-ab12cd"}')
     assert space.deleted == ["chat_1", "chat_2"]
+
+
+async def test_fails_a_restarted_network_the_space_now_resolves_to_another_client(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = answer(DONE_BLOCK)
+    space.files = {"cont_1": json.dumps(RESULT_FILE)}
+    first = status(await client.call_tool("research_network", NAMED))
+    space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
+
+    result = await client.call_tool("get_job", {"job_id": first.job_id}, raise_on_error=False)
+
+    assert error_text(result) == "The space answered about another client than the one asked for."
 
 
 async def test_a_task_client_gets_the_finished_network_from_one_call(
