@@ -156,9 +156,8 @@ async def read_person_notices(
     budget: Budget,
     origin: str | None = None,
 ) -> Reading:
-    """Every notice, live and archived, that writes "`last_name`, `first_name`" with its first
-    given name only, with or without a title, newest first until `budget` runs out. With
-    `origin`, those that also write one of its first few places are searched and read first.
+    """The notices, live and archived, that write "`last_name`, `first_name`" with its first given
+    name only, newest first; those that also write a place of `origin` are read first.
     """
     names = [f'"{last_name}, {title}{first_name.split(maxsplit=1)[0]}"' for title in _TITLES]
     if not origin:

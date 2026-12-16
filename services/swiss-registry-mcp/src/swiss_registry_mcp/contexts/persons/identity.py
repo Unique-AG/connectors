@@ -154,8 +154,8 @@ def _last_name_is(written: str, wanted: str) -> bool:
 
 
 def places_fit(first: frozenset[str], second: frozenset[str]) -> bool:
-    """Whether the places of one origin are all among the other's. Every comparison of origins
-    goes through here.
+    """Whether the places of one origin are all among the other's. `get_person_mandates` also
+    tests an asked-for origin for equality.
     """
     return bool(first and second) and (first <= second or second <= first)
 
@@ -517,8 +517,7 @@ def _claim(
 
 def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
     """The groups that may own an event: by the new name's origin for a rename, else by a notice
-    at the same company. A name and an origin it gives must fit the group's, and a shorter name
-    also needs a residence of the group.
+    at the same company. A shorter name also needs a residence of the group.
     """
     entry, renamed = unplaced.entry, unplaced.renamed_to
     named = [

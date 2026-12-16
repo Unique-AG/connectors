@@ -118,7 +118,8 @@ class PersonCandidate(BaseModel):
 
 class PersonCandidates(BaseModel):
     candidates: list[PersonCandidate] = Field(
-        description=f"The people found, most notices first, at most {MAX_CANDIDATES}."
+        description=f"The people found, most notices first, at most {MAX_CANDIDATES}. One with no "
+        "role active within the lookback is left out; Zefix deletions do not end a role for that."
     )
     total_candidates: int = Field(
         description="How many were found, so `total_candidates - len(candidates)` were cut."

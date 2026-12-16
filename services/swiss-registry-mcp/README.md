@@ -67,7 +67,8 @@ The person tools read those changes on demand, from no index of their own:
   (`[bisher: Old, Name]`) ends the old name's roles of the person whose origin the rename line
   gives, and a company's deletion in Zefix ends every role there. A Swiss branch's notices
   count toward its head office, whose people it lists. `places_fit` in
-  `contexts/persons/identity.py` is the one place origins are compared.
+  `contexts/persons/identity.py` decides whether two origins fit. `get_person_mandates` also tests
+  an asked-for origin for equality, to pick one of several people who fit.
 - `PERSON_LOOKBACK_YEARS` (10 by default) is how far back a person is shown. `find_persons` and
   `get_person_mandates` leave out a person with no role open or ended within that many years,
   and one who passes keeps every older role; `get_board_history` leaves out a holder whose last
@@ -218,6 +219,7 @@ docker build -f services/swiss-registry-mcp/deploy/Dockerfile -t swiss-registry-
 
 ## Tests
 
-`tests/offline_server.py` answers both APIs with fixed placeholder data through one
+`tests/offline_server.py` answers Zefix and SHAB with fixed placeholder data through one
 `httpx2.MockTransport`, which picks the fake by host, so every tool is tested through a real
-FastMCP `Client`. `tests/test_persons.py` adds the archive, whose PDFs `pdf_of` writes.
+FastMCP `Client`. The archive has no fake there: `tests/test_persons.py` routes
+`shab-archive.example.com` to its own, whose PDFs `pdf_of` writes.
