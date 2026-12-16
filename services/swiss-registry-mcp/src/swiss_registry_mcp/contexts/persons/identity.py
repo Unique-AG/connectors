@@ -728,7 +728,8 @@ def _same_given(one: str, other: str) -> bool:
     """Whether two given names agree, `H.-R.` with `Hans-Rudolf` part by part."""
     ones, others = one.split("-"), other.split("-")
     if len(ones) != len(others):
-        ones, others = [one], [other]
+        fewer = min(ones, others, key=len)
+        return len(fewer) == 1 and len(fewer[0]) == 2 and fewer[0][1] == "." and one[0] == other[0]
     return all(
         a == b or (a[:1] == b[:1] and "." in (a[-1:], b[-1:]))
         for a, b in zip(ones, others, strict=True)

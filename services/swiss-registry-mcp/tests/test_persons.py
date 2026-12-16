@@ -1201,7 +1201,14 @@ def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_livin
 
 @pytest.mark.parametrize(
     ("names", "count"),
-    [(("H.-R.", "P.-S."), 2), (("H.-R.", "H.-P."), 2), (("H.-R.", "Hans-Rudolf"), 1)],
+    [
+        (("H.-R.", "P.-S."), 2),
+        (("H.-R.", "H.-P."), 2),
+        (("H.-R.", "Hans-Rudolf"), 1),
+        (("H.-R.", "Heinz"), 2),
+        (("H.-R.", "Hans Peter"), 2),
+        (("H.", "Hans-Rudolf"), 1),
+    ],
 )
 def test_hyphenated_initials_are_compared_part_by_part(names: tuple[str, str], count: int) -> None:
     events = [
