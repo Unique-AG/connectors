@@ -42,6 +42,7 @@ from swiss_registry_mcp.contexts.persons.passages import UNPARSED_DESCRIPTION
 from swiss_registry_mcp.contexts.persons.passages import unparsed_passages
 from swiss_registry_mcp.contexts.persons.passages import UnparsedPassage
 from swiss_registry_mcp.contexts.persons.periods import build_periods
+from swiss_registry_mcp.contexts.persons.periods import deciding_seat
 from swiss_registry_mcp.contexts.persons.periods import is_active_since
 from swiss_registry_mcp.contexts.persons.periods import lookback_cutoff
 from swiss_registry_mcp.contexts.persons.periods import lookback_note
@@ -53,7 +54,6 @@ from swiss_registry_mcp.upstream import Upstream
 
 # A Swiss branch lists its head office's people; a foreign branch's head office is not in Zefix.
 _BRANCH = 9
-_LIVE = {"EXISTIEREND", "IN_AUFLOESUNG"}
 # Kept back from the notices for one Zefix lookup per company, plus what the notices leave.
 _ZEFIX_SHARE = 0.4
 _LOGGER = logging.getLogger(__name__)
@@ -310,22 +310,12 @@ def _mandates(events: list[PersonEvent], found: dict[str, FirmRef]) -> list[Mand
     return sorted(
         (
             _mandate(
-                group, _group_firm([found[e.company_id] for e in group if e.company_id in found])
+                group, deciding_seat([found[e.company_id] for e in group if e.company_id in found])
             )
             for group in by_company.values()
         ),
         key=lambda mandate: mandate.last_notice,
         reverse=True,
-    )
-
-
-def _group_firm(rows: list[FirmRef]) -> FirmRef | None:
-    """A seat Zefix lists as existing, since a seat move deletes only the old one, else the
-    latest deleted.
-    """
-    return next(
-        (row for row in rows if row.status in _LIVE),
-        max(rows, key=lambda row: row.delete_date or date.min, default=None),
     )
 
 

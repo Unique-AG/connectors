@@ -8,11 +8,23 @@ from pydantic import Field
 from swiss_registry_mcp.contexts.persons.models import company_folds
 from swiss_registry_mcp.contexts.persons.models import PersonEntry
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
+from swiss_registry_mcp.upstream import FirmRef
 
+_LIVE = {"EXISTIEREND", "IN_AUFLOESUNG"}
 OPEN_ROLE_NOTE = (
     "A period no notice ends is not proven current: a company may never publish an exit. The "
     "cantonal register excerpt, which get_company_by_uid links, lists who holds a role today."
 )
+
+
+def deciding_seat(rows: list[FirmRef]) -> FirmRef | None:
+    """The seat whose deletion ends a company's roles: one Zefix lists as existing, since a seat
+    move deletes only the old one, else the latest deleted.
+    """
+    return next(
+        (row for row in rows if row.status in _LIVE),
+        max(rows, key=lambda row: row.delete_date or date.min, default=None),
+    )
 
 
 def build_periods(events: list[PersonEvent], deleted_on: date | None) -> list[Period]:

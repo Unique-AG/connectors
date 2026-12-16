@@ -536,6 +536,43 @@ async def test_board_history_reads_the_notices_of_every_seat_of_the_uid(
     ]
 
 
+async def test_board_history_lets_a_live_seat_or_the_latest_deletion_decide_the_uid_s_closure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def moved(
+        other_seat: str, deleted: date | None
+    ) -> Callable[..., Coroutine[None, None, object]]:
+        async def with_the_head_deleted(
+            *, upstream: Upstream, identifier: str, field: Literal["uid", "chid"]
+        ) -> tuple[Firm, list[FirmRef]]:
+            firm, seats = await find_firm(upstream=upstream, identifier=identifier, field=field)
+            old = firm.model_copy(update={"status": "GELOESCHT", "delete_date": date(2011, 1, 1)})
+            return old, [
+                seat.model_copy(update={"status": other_seat, "delete_date": deleted})
+                for seat in seats
+            ]
+
+        return with_the_head_deleted
+
+    shown: list[tuple[date | None, set[date | None], list[str]]] = []
+    for other_seat, deleted in (("EXISTIEREND", None), ("GELOESCHT", date(2012, 1, 1))):
+        monkeypatch.setattr(BOARD_HISTORY, "find_firm", moved(other_seat, deleted))
+        result = await call("get_board_history", {"uid": HEAD_UID})
+        history = contexts.BoardHistory.model_validate(result.structured_content)
+        ends = {
+            p.to_date
+            for h in history.holders
+            for p in h.periods
+            if p.ended_by == "company_deletion"
+        }
+        shown.append((history.deleted_on, ends, [h.last_name for h in history.holders]))
+
+    assert shown == [
+        (None, set(), ["Muster", "Beispiel-Muster"]),
+        (date(2012, 1, 1), {date(2012, 1, 1)}, ["Muster"]),
+    ]
+
+
 async def test_the_request_cap_cuts_the_reading_and_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

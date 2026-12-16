@@ -16,6 +16,7 @@ from swiss_registry_mcp.contexts.persons.notices import coverage_notes
 from swiss_registry_mcp.contexts.persons.notices import digits
 from swiss_registry_mcp.contexts.persons.notices import read_company_notices
 from swiss_registry_mcp.contexts.persons.periods import build_periods
+from swiss_registry_mcp.contexts.persons.periods import deciding_seat
 from swiss_registry_mcp.contexts.persons.periods import is_active_since
 from swiss_registry_mcp.contexts.persons.periods import lookback_cutoff
 from swiss_registry_mcp.contexts.persons.periods import lookback_note
@@ -61,11 +62,12 @@ async def get_board_history(
             date_to=date_to,
             budget=budget,
         )
+        seat = deciding_seat([firm, *seats]) or firm
         since = lookback_cutoff(lookback_years, date.today())
         holders: list[RoleHolder] = []
         hidden = 0
         for events in _by_person(reading.events):
-            every = build_periods(events, firm.delete_date)
+            every = build_periods(events, seat.delete_date)
             if not any(is_active_since(period, since) for period in every):
                 hidden += 1
                 continue
@@ -91,8 +93,8 @@ async def get_board_history(
         if date_to:
             notes.append(AFTER_WINDOW_NOTE)
         return BoardHistory(
-            company=company_ref(firm),
-            deleted_on=firm.delete_date,
+            company=company_ref(seat),
+            deleted_on=seat.delete_date,
             holders=holders[:MAX_HOLDERS],
             total_holders=len(holders),
             notices_read=reading.read,
