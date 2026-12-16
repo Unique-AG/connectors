@@ -173,7 +173,7 @@ prometheus:
       alert: Office365McpToolErrors
       annotations:
         summary: "Office 365 MCP tools fail with unexpected errors in {{ $labels.namespace }}"
-        description: "Unexpected exceptions or returned error results were more than 10% of all recorded tool outcomes in the last hour, with at least 5 of them. Graph failures, refused tokens and deliberate refusals are not in the numerator, but they are in the denominator. Current ratio: {{ humanizePercentage $value }}."
+        description: "Unexpected exceptions or returned error results were more than 10% of all recorded tool outcomes in the last hour, with at least 5 of them. Graph failures, refused tokens, wrong arguments and deliberate refusals are not in the numerator, but they are in the denominator. Current ratio: {{ humanizePercentage $value }}."
         runbook: |
           1. Open the Office 365 MCP dashboard and find the tool in "Tool failures by tool and outcome", outcome error
           2. Search the logs for "Error calling tool" with the tool name. The traceback shows the exception that FastMCP masked
@@ -188,6 +188,28 @@ prometheus:
         ) > 0.1
         and on (namespace)
         sum by (namespace) (increase(tool_outcomes_total{job="office-365-mcp", outcome="error"}[1h])) >= 5
+      for: 15m
+      labels:
+        severity: warning
+        alertGroup: office-365-mcp
+    Office365McpWrongArguments:
+      alert: Office365McpWrongArguments
+      annotations:
+        summary: "Clients call {{ $labels.operation }} with wrong arguments in {{ $labels.namespace }}"
+        description: "{{ humanizePercentage $value }} of the {{ $labels.operation }} calls in the last 6 hours had arguments that do not match the input schema of the tool, with at least 5 of them. The tool did not run."
+        runbook: |
+          1. Search the logs for "Tool call failed" with the tool name. The field failed_fields shows the wrong and the missing arguments
+          2. If the calls use an argument that a release removed or renamed, the client has an old copy of the tools. In Unique, an admin refreshes the tool settings of the MCP server
+          3. If some callers use the new arguments and others use the old ones, the tools are up to date. A scheduled task, a saved prompt or a skill still has the old call. The field subject shows the user. Ask the user to update it
+          4. If the calls have never worked, the description of the argument is not clear enough. Open a ticket with the failed_fields
+      expr: |
+        (
+          sum by (namespace, operation) (increase(tool_outcomes_total{job="office-365-mcp", outcome="arguments"}[6h]))
+          /
+          sum by (namespace, operation) (increase(tool_outcomes_total{job="office-365-mcp"}[6h]))
+        ) > 0.3
+        and on (namespace, operation)
+        sum by (namespace, operation) (increase(tool_outcomes_total{job="office-365-mcp", outcome="arguments"}[6h])) >= 5
       for: 15m
       labels:
         severity: warning
