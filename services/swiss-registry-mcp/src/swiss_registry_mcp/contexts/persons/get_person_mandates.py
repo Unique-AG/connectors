@@ -244,12 +244,12 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
                 if not isinstance(found, FirmRef):
                     return found or "missing"
                 if found.legal_form_id == _BRANCH:
-                    return await _head_office(upstream, found) if budget.take(1) else "unchecked"
-                if found.delete_date and found.uid and len(company_id) != UID_DIGITS:
-                    # A seat move deletes only the old seat, which its CH-ID names.
                     if not budget.take(1):
                         return "unchecked"
-                    found = await _uid_seat(upstream, digits(found.uid), found)
+                    head = await _head_office(upstream, found)
+                    found = await _seat_of_uid(upstream, head, budget) if head else found
+                elif len(company_id) != UID_DIGITS:
+                    found = await _seat_of_uid(upstream, found, budget)
         except TimeoutError:
             return "unchecked"
         except Exception as error:  # noqa: BLE001 - one failed lookup must not fail the call
@@ -286,9 +286,20 @@ async def _uid_seat(
     return "unchecked" if seat and seat.delete_date and not complete else seat
 
 
-async def _head_office(upstream: Upstream, branch: FirmRef) -> FirmRef:
+async def _seat_of_uid(
+    upstream: Upstream, seat: FirmRef, budget: Budget
+) -> FirmRef | Literal["unchecked"] | None:
+    """`seat`, or when it is deleted, its UID's deciding seat: a seat move deletes only the old."""
+    if not (seat.delete_date and seat.uid):
+        return seat
+    if not budget.take(1):
+        return "unchecked"
+    return await _uid_seat(upstream, digits(seat.uid), seat)
+
+
+async def _head_office(upstream: Upstream, branch: FirmRef) -> FirmRef | None:
     detail = await upstream.zefix.get_firm(branch.ehraid)
-    return detail.main_offices[0] if detail and detail.main_offices else branch
+    return detail.main_offices[0] if detail and detail.main_offices else None
 
 
 def _firm_notes(firms: _Firms, budget: Budget) -> list[str]:

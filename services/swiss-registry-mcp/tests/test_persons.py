@@ -2209,6 +2209,45 @@ async def test_a_branch_whose_head_office_is_not_known_does_not_close_the_roles(
     assert get_firm.await_count == int(budgeted)
 
 
+@pytest.mark.parametrize("budgeted", [True, False])
+async def test_a_branch_s_head_office_deleted_by_a_seat_move_does_not_close_the_roles(
+    budgeted: bool,
+) -> None:
+    branch = FirmRef(
+        name="Beispiel AG, Zweigniederlassung", ehraid=5, uid="CHE111222333", legal_form_id=9
+    )
+    old = FirmRef(
+        name="Beispiel AG",
+        ehraid=6,
+        uid="CHE000000001",
+        status="GELOESCHT",
+        delete_date=date(2019, 6, 30),
+    )
+    live = FirmRef(name="Beispiel AG", ehraid=7, uid="CHE000000001", status="EXISTIEREND")
+
+    async def search_firms(query: SearchQuery) -> SearchPage:
+        return SearchPage(firms=[branch] if "111" in (query.name or "") else [old, live])
+
+    search = AsyncMock(side_effect=search_firms)
+    get_firm = AsyncMock(return_value=SimpleNamespace(main_offices=[old]))
+    upstream = cast(
+        Upstream,
+        cast(
+            object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search, get_firm=get_firm))
+        ),
+    )
+    joined = entered("Hans", residence="Bern", published="2015-01-01", uid="111222333")
+    with Budget() as budget:
+        if not budgeted:
+            budget.used = budget.limit - 2
+        firms = await _firms(upstream, ["111222333"], budget)
+        [mandate] = _mandates([joined], firms.found)
+
+    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
+    assert (mandate.company.status, firms.unchecked) == (("active", 0) if budgeted else (None, 1))
+    assert search.await_count == 1 + budgeted
+
+
 def test_a_company_s_deletion_holds_when_only_its_ch_id_lookup_found_it() -> None:
     by_uid = entered("Hans", residence="Bern", published="2010-01-01", uid="111222333")
     by_chid = entered("Hans", residence="Bern", published="2005-01-01").model_copy(
