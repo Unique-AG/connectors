@@ -342,11 +342,8 @@ def _placed(entry: PersonEntry) -> bool:
 
 
 def _cluster(variants: list[_Variant]) -> list[_Group]:
-    """Joins variants that share a residence in time, unless one of them could be another's.
-    No rule joins two last names, so each is joined apart, in the order one list of all would.
-    """
-    # ponytail: each join rescans every pair of one last name, fine for 250 requests' notices;
-    # cache the pair links or move this to a thread if it ever shows.
+    """Joins variants sharing a residence in time, unless one could be another's, per last name."""
+    # ponytail: each join rescans one last name's pairs; cache the pair links if it ever shows.
     lists: dict[str, list[_Group]] = {}
     for index, variant in enumerate(variants):
         lists.setdefault(variant.last, []).append(_Group(variants=[variant], rank=(1, index)))

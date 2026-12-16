@@ -293,8 +293,12 @@ async def call(
     *,
     handler: Callable[[httpx2.Request], httpx2.Response]
     | Callable[[httpx2.Request], Coroutine[None, None, httpx2.Response]] = fake,
+    lookback_years: int = 10,
 ) -> CallToolResult:
-    async with Client(build_server(upstream_transport=httpx2.MockTransport(handler))) as client:
+    server = build_server(
+        upstream_transport=httpx2.MockTransport(handler), lookback_years=lookback_years
+    )
+    async with Client(server) as client:
         return await client.call_tool(name, arguments, raise_on_error=False)
 
 
@@ -509,7 +513,7 @@ async def test_board_history_reads_the_notices_of_every_seat_of_the_uid(
     )
     monkeypatch.setitem(ARCHIVE_SEARCHES, seat_chid, ["1000009"])
 
-    result = await call("get_board_history", {"uid": HEAD_UID})
+    result = await call("get_board_history", {"uid": HEAD_UID}, lookback_years=100)
 
     history = contexts.BoardHistory.model_validate(result.structured_content)
     anna = next(h for h in history.holders if h.last_name == "Beispiel-Muster")
@@ -600,7 +604,7 @@ async def test_board_history_ends_the_old_name_only_of_the_person_renamed(
 ) -> None:
     monkeypatch.setitem(LIVE_SEARCHES, HEAD_UID, RENAMES)
 
-    result = await call("get_board_history", {"uid": HEAD_UID})
+    result = await call("get_board_history", {"uid": HEAD_UID}, lookback_years=100)
 
     history = contexts.BoardHistory.model_validate(result.structured_content)
     assert {

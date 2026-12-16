@@ -113,9 +113,7 @@ def plain(text: str) -> str:
 
 
 def company_folds(events: list[PersonEvent]) -> dict[str, str]:
-    """Each CH-ID mapped to the UID of the same company, when its notices' plain names match
-    exactly one UID's. Notices give no CH-ID and UID pair otherwise.
-    """
+    """Each CH-ID mapped to the one UID whose notices carry the same plain company name."""
     # ponytail: matched by name, so a company renamed between its CH-ID and UID notices stays two.
     uids: dict[str, set[str]] = {}
     for event in events:
