@@ -490,7 +490,7 @@ def _basis(first: _Variant, second: _Variant) -> str:
     """
     short, long = sorted((first, second), key=lambda v: (len(v.given), len(v.places)))
     (short_name, short_origin), (long_name, long_origin) = short.written, long.written
-    shared = _shared(short, long)
+    shared = _shared(short, long, observed=True)
     assert shared is not None, "a join needs a shared residence"
     place = next(
         event.entry.residence or ""

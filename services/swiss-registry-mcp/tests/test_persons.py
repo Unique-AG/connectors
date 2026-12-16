@@ -941,6 +941,20 @@ def test_a_short_name_inside_the_long_one_s_years_but_no_notice_near_stays_apart
     }
 
 
+def test_a_join_names_the_residence_whose_notices_are_a_year_apart() -> None:
+    events = [
+        entered("Hans", residence="Bern", published="2015-01-01"),
+        entered("Hans", residence="Thun", published="2016-01-01"),
+        entered("Hans Rudolf", residence="Bern", published="2010-01-01"),
+        entered("Hans Rudolf", residence="Bern", published="2020-01-01"),
+        entered("Hans Rudolf", residence="Thun", published="2016-06-01"),
+    ]
+
+    [person] = candidates(events, "Muster", "Hans")
+
+    assert person.joins == ["'Hans' joined to 'Hans Rudolf': same origin, residence Thun 2016-2016"]
+
+
 def test_origins_are_sets_of_places_and_a_subset_joins_only_in_a_shared_residence() -> None:
     events = [
         entered("Hans", residence="Bern", published="2015-01-01", origin="Adorf und Bdorf"),
