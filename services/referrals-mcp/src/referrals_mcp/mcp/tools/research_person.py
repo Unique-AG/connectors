@@ -1,79 +1,63 @@
-from typing import Annotated
-
+# mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
+from fastmcp.apps import app_config_to_meta_dict
+from fastmcp.apps import AppConfig
+from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
-from fastmcp.exceptions import ToolError
+from fastmcp.server.context import Context
 from fastmcp.tools import tool
-from mcp_observability import trace_arguments
+from fastmcp.utilities.tasks import TaskConfig
 from mcp_types import ToolAnnotations
-from pydantic import Field
-from pydantic import StringConstraints
 
 from referrals_mcp import contexts
-from referrals_mcp.mcp.dependencies import get_report_jobs
-
-# One line of visible text. A name or a place never needs a control character, a line or
-# paragraph separator, or a bidirectional override, which could hide text from a reviewer.
-_ONE_LINE = r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+$"
-# The ids this server hands out.
-_JOB_ID = r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-
-type _NamePart = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=_ONE_LINE)
-]
+from referrals_mcp.mcp.dependencies import get_jobs
+from referrals_mcp.mcp.inputs.person import FirstName
+from referrals_mcp.mcp.inputs.person import LastName
+from referrals_mcp.mcp.inputs.person import Location
+from referrals_mcp.mcp.jobs import start_job
+from referrals_mcp.mcp.progress import PROGRESS_APP_URI
 
 
 @tool(
     title="Research Person in Public Sources",
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=False, open_world_hint=True),
+    # A client that negotiated the tasks extension gets a task handle and polls it itself. Any
+    # other client polls get_job.
+    task=TaskConfig(mode="optional"),
+    # The progress view opens with the call and shows the job's progress until it ends.
+    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=PROGRESS_APP_URI))},
 )
-@trace_arguments("job_id")
 async def research_person(
     *,
-    first_name: Annotated[
-        _NamePart,
-        Field(description="The person's first name, with any middle names, e.g. `Jane`."),
-    ],
-    last_name: Annotated[_NamePart, Field(description="The person's last name, e.g. `Smith`.")],
-    location: Annotated[
-        _NamePart,
-        Field(
-            description="Where the person lives or works, as the user gave it: a city, a region "
-            "or a country, e.g. `Zurich, Switzerland`."
-        ),
-    ],
-    job_id: Annotated[
-        str | None,
-        Field(
-            pattern=_JOB_ID,
-            description="Leave it out to start a report. While a report is running, pass the "
-            "job_id it returned, with the same three fields, to get it.",
-        ),
-    ] = None,
-    jobs: contexts.ReportJobs = Depends(get_report_jobs),
-) -> contexts.ReportStatus:
+    first_name: FirstName,
+    last_name: LastName,
+    location: Location,
+    jobs: contexts.Jobs = Depends(get_jobs),
+    ctx: Context = CurrentContext(),
+) -> contexts.JobStatus:
     """Research a person in public web sources and get a due-diligence report: identity and
     roles, PEP status, sanctions and watchlists, adverse media, wealth coherence and public
     profiles, each finding with its source.
 
+    It is the public-source screening a bank's relationship manager or compliance team runs on
+    a client or prospect, under FATF principles: neutral and factual, with no risk rating, and a
+    preliminary aid to verify against official lists before any decision.
+
     Use it, not a web search, whenever the user asks to research, look up, check, screen or vet
     a named person, or asks whether they are a PEP, sanctioned or in the news: it searches the
-    web itself. "Research Jane Smith from Zurich" is first_name `Jane`, last_name `Smith` and
-    location `Zurich`; middle names go in first_name. When the user names no place, ask them
-    for one.
+    web itself, tells namesakes apart, and checks whether the person holds or held a public
+    office (PEP) or is a family member or close associate of someone who does, so call it
+    straight away rather than looking the person up first. "Research Jane Smith from Zurich"
+    is first_name `Jane`, last_name `Smith` and location `Zurich`; middle names go in
+    first_name. When the user names no place, ask them for one.
 
-    A report takes several minutes, and each call waits up to about 20 seconds for it. While
-    status is `running`, call again straight away with the job_id and the same first_name,
-    last_name and location, and keep calling until status is `done`; then show the report. Never
-    stop polling early and never ask the user whether to keep going: the user wants the finished
-    report, so only answer them once you have it or the tool returns an error. If the result says
-    `restarted`, the earlier job was lost and started again under the same job_id.
+    A report takes several minutes. When the client supports MCP tasks it runs this tool as a
+    background task and returns the finished report when the task ends. As soon as the call
+    comes back as a task, before its report, call show_progress with `research_person` and the
+    same arguments, so the user sees it run; never after the report. Otherwise the call waits
+    up to about 20 seconds; while status is `running`, call get_job with the job_id straight
+    away, and keep calling until status is `done`. Never stop polling early and never ask the
+    user whether to keep going: only answer them once you have the report or a tool returns an
+    error.
     """
     subject = contexts.Subject(first_name=first_name, last_name=last_name, location=location)
-    # `from None`: the space or the caller caused these, so they are logged as warnings. The
-    # job has already logged a failure's cause.
-    try:
-        return await jobs.request(subject=subject, job_id=job_id)
-    except contexts.ReportFailedError as error:
-        raise ToolError(f"{error} Leave job_id out to start a new report.") from None
-    except (contexts.ReportsBusyError, contexts.JobMismatchError) as error:
-        raise ToolError(str(error)) from None
+    return await start_job(jobs, contexts.ResearchPerson(subject=subject), ctx)

@@ -1,7 +1,7 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 apiVersion: v2
 name: referrals-mcp
-description: "Researches a person in public sources: runs a fixed due-diligence prompt in a preconfigured Unique space and returns the report."
+description: "Researches people in public sources through preconfigured Unique spaces: a due-diligence report on a person, and the referral network around them."
 type: application
 version: 0.0.0
 appVersion: 0.0.0

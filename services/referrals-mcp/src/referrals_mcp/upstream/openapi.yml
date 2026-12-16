@@ -7,6 +7,34 @@ info:
   version: '2026-03-01'
   contact: {}
 paths:
+  /content/{id}/file:
+    get:
+      operationId: ContentController_fileContent
+      parameters:
+      - name: id
+        required: true
+        in: path
+        schema:
+          type: string
+      - name: chatId
+        required: false
+        in: query
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Binary file stream of the content.
+        '400':
+          description: Invalid request parameters
+        '401':
+          description: Missing or invalid authentication
+        '404':
+          description: Content was not found. FAILED_MALWARE_FOUND is returned as
+            not found. Other failed ingestion states still stream the stored file.
+        '422':
+          description: Request could not be processed due to upstream service error
+      tags:
+      - Content
   /space/message:
     post:
       operationId: SpaceController_createMessage

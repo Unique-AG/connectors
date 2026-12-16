@@ -7,6 +7,8 @@ from typing import cast
 
 from fastmcp import Client
 from fastmcp import FastMCP
+from fastmcp.apps.config import UI_EXTENSION_ID
+from mcp.client import advertise
 from mcp_configs import ErrorDetailsPolicy
 from mcp_configs import LogFormat
 from mcp_configs import LoggingSettings
@@ -27,6 +29,7 @@ from tests.offline_server import fake_report_settings
 from tests.offline_server import fake_upstream_settings
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
+from tests.offline_server import PollingClient
 
 
 @pytest.fixture
@@ -119,8 +122,22 @@ def server(
 
 @pytest.fixture
 async def client(server: FastMCP) -> AsyncIterator[McpClient]:
-    """A real FastMCP client, as the platform uses. One per test, so the reports it starts live
-    for the whole test.
+    """A client that never negotiates the tasks extension, so it polls with a job id as every
+    client did before tasks. One per test, so the reports it starts live for the whole test.
     """
+    async with PollingClient(server) as connected:
+        yield connected
+
+
+@pytest.fixture
+async def app_client(server: FastMCP) -> AsyncIterator[McpClient]:
+    """A polling client that declares MCP Apps."""
+    async with PollingClient(server, extensions=[advertise(UI_EXTENSION_ID)]) as connected:
+        yield connected
+
+
+@pytest.fixture
+async def task_client(server: FastMCP) -> AsyncIterator[McpClient]:
+    """A FastMCP client as it is by default, which opts in to background tasks."""
     async with Client(server) as connected:
         yield connected

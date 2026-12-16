@@ -1,0 +1,88 @@
+from typing import Annotated
+
+from fastmcp.apps import app_config_to_meta_dict
+from fastmcp.apps import AppConfig
+from fastmcp.dependencies import CurrentContext
+from fastmcp.dependencies import Depends
+from fastmcp.server.context import Context
+from fastmcp.tools import tool
+from fastmcp.utilities.tasks import TaskConfig
+from mcp_types import ToolAnnotations
+from pydantic import Field
+
+from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import get_jobs
+from referrals_mcp.mcp.inputs.person import client_of
+from referrals_mcp.mcp.inputs.person import OneLine
+from referrals_mcp.mcp.inputs.person import Person
+from referrals_mcp.mcp.jobs import start_job
+from referrals_mcp.mcp.progress import PROGRESS_APP_URI
+
+
+@tool(
+    title="Research a Person's Network",
+    # The space keeps the result, which get_network and research_lead read later.
+    annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
+    ),
+    task=TaskConfig(mode="optional"),
+    # The progress view opens with the call and shows the job's progress until it ends.
+    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=PROGRESS_APP_URI))},
+)
+async def research_network(
+    *,
+    person: Person,
+    coverage: Annotated[
+        tuple[OneLine, ...],
+        Field(
+            max_length=20,
+            description='The countries a lead must live in, e.g. `["Switzerland"]`. Leave it '
+            "empty to keep every country.",
+        ),
+    ] = (),
+    leads: Annotated[
+        int | None,
+        Field(ge=1, le=100, description="How many leads to research. 30 when left out."),
+    ] = None,
+    minutes: Annotated[
+        int | None,
+        Field(ge=1, le=180, description="How long the research may run. 120 when left out."),
+    ] = None,
+    jobs: contexts.Jobs = Depends(get_jobs),
+    ctx: Context = CurrentContext(),
+) -> contexts.JobStatus:
+    """Research a person's network for referral introductions: find out who they are, then
+    research the people they know through business, ventures, studies and events, whom they
+    could introduce the user to, ranked by wealth, warmth (how close and recent the tie is) and
+    propensity, and screened for domicile, PEP status, adverse news, family office and banking.
+
+    It is how a relationship manager at a bank or wealth manager prepares to ask a client for
+    an introduction. It reads public web pages and public registers only, every lead cites its
+    sources, family members are listed but never ranked as leads, and nothing contacts anyone:
+    the user decides what to do with the result.
+
+    Use it, not a web search, whenever the user asks to research or map a person's network, who
+    they know, their contacts, connections or relationships, or for referral leads or
+    introductions around them: it searches the web itself, tells namesakes apart, and checks
+    every lead for public office (PEP), ruling out a lead who holds or held one, so call it
+    straight away rather than looking the person up first. "Research the network of Jane Smith
+    in Zurich" is person `{"type": "name", "first_name": "Jane", "last_name": "Smith",
+    "location": "Zurich"}`; when the user names no place, ask them for one. Use
+    `{"type": "id", "client_id": ...}` only with an id an earlier result gave. When the name
+    fits several people the result's status is `needs_choice`: ask the user which candidate
+    they mean and call again with that candidate's id.
+
+    The research runs for up to `minutes`, two hours by default. When the client supports MCP
+    tasks it runs this tool as a background task and returns the result when the task ends. As
+    soon as the call comes back as a task, before its result, call show_progress with
+    `research_network` and the same arguments, so the user sees it run; never after the
+    result. Otherwise, while status is `running`, call get_job with the job_id straight
+    away, and keep calling until status is `done`, without asking the user whether to go on.
+    """
+    request = contexts.ResearchNetwork(
+        client=client_of(person),
+        coverage=coverage,
+        leads=leads,
+        minutes=minutes,
+    )
+    return await start_job(jobs, request, ctx)
