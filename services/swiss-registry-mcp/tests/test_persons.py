@@ -999,15 +999,19 @@ async def test_mandates_cut_the_unparsed_passages_at_the_maximum_and_say_so(
 def entered(
     first_name: str,
     *,
-    residence: str,
+    residence: str | None,
     published: str,
     uid: str = "000000001",
-    origin: str = "Adorf",
+    origin: str | None = "Adorf",
     left: bool = False,
+    last_name: str = "Muster",
+    notice_id: str | None = None,
+    company_name: str = "Example AG",
+    chid: str | None = None,
 ) -> PersonEvent:
     return PersonEvent(
         entry=PersonEntry(
-            last_name="Muster",
+            last_name=last_name,
             first_name=first_name,
             origin=origin,
             residence=residence,
@@ -1016,9 +1020,11 @@ def entered(
             change="left" if left else "entered",
         ),
         published=date.fromisoformat(published),
-        notice_id=f"{uid}-{published}-{first_name}",
+        notice_id=notice_id or f"{uid}-{published}-{first_name}",
         language="de",
-        company=LiveCompany(uid=uid, name="Example AG"),
+        company=ArchiveCompany(register_id=chid, title=f"{company_name}, Bern")
+        if chid
+        else LiveCompany(uid=uid, name=company_name),
     )
 
 
@@ -1294,8 +1300,12 @@ def test_people_of_one_name_and_origin_left_apart_name_each_other_as_possible_sp
         entered("Hans", residence="Bern", published="2019-04-01", uid="000000001"),
         entered("Hans", residence="Bern", published="2020-01-15", uid="000000002"),
         entered("Hans", residence="Bern", published="2022-07-18", uid="000000001"),
-        entered("Hans", residence="Thun", published="2023-06-20").model_copy(
-            update={"company": LiveCompany(uid="000000005", name="Beispiel Bau AG")}
+        entered(
+            "Hans",
+            residence="Thun",
+            published="2023-06-20",
+            uid="000000005",
+            company_name="Beispiel Bau AG",
         ),
     ]
 
@@ -1367,8 +1377,7 @@ def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_livin
         for place, origin in (("Bern", "Adorf"), ("Zuerich", "Cdorf"))
         for day in ("2010-01-01", "2011-01-01")
     ]
-    left = entered("Hans", residence=residence, published="2015-01-01", left=True)
-    left = left.model_copy(update={"entry": left.entry.model_copy(update={"origin": None})})
+    left = entered("Hans", residence=residence, published="2015-01-01", left=True, origin=None)
 
     groups, unclaimed = people([*held, left])
 
@@ -1395,10 +1404,7 @@ def test_an_exit_without_origin_matches_a_residence_as_joins_do(
         for place, origin in zip(held, ("Adorf", "Cdorf"), strict=False)
         for day in ("2010-01-01", "2011-01-01")
     ]
-    left = entered("Hans", residence="Bern", published="2015-01-01", left=True)
-    left = left.model_copy(
-        update={"entry": left.entry.model_copy(update={"origin": None, "residence": residence})}
-    )
+    left = entered("Hans", residence=residence, published="2015-01-01", left=True, origin=None)
 
     groups, unclaimed = people([*holders, left])
 
@@ -1424,10 +1430,7 @@ def test_an_unplaced_exit_written_with_an_initial_needs_a_residence_or_that_vari
         for name in held
         for year in (2010, 2011)
     ]
-    left = entered(name, residence="Bern", published="2015-01-01", left=True)
-    left = left.model_copy(
-        update={"entry": left.entry.model_copy(update={"origin": None, "residence": residence})}
-    )
+    left = entered(name, residence=residence, published="2015-01-01", left=True, origin=None)
 
     groups, unclaimed = people([*holders, left])
 
@@ -1473,21 +1476,16 @@ def test_a_company_whose_first_notice_is_an_exit_may_keep_printing_the_old_resid
 
 
 def test_an_archive_notice_naming_its_company_by_ch_id_goes_to_that_company_s_person() -> None:
-    cafe = LiveCompany(uid="000000001", name="Beispiel Cafe AG")
-    old_cafe = ArchiveCompany(register_id="02030000000", title="Beispiel Cafe AG, Thun")
+    cafe = "Beispiel Cafe AG"
     events = [
         entered("Hans", residence="Zuerich", published="2012-01-01", uid="000000003"),
         entered("Hans", residence="Zuerich", published="2020-08-27", uid="000000003"),
         entered("Hans", residence="Zuerich", published="2023-05-26", uid="000000004"),
-        entered("Hans", residence="Bern", published="2019-04-01").model_copy(
-            update={"company": cafe}
-        ),
+        entered("Hans", residence="Bern", published="2019-04-01", company_name=cafe),
         entered("Hans", residence="Bern", published="2020-01-15", uid="000000002"),
-        entered("Hans", residence="Bern", published="2022-07-18").model_copy(
-            update={"company": cafe}
-        ),
-        entered("Hans", residence="Thun", published="2010-11-29").model_copy(
-            update={"company": old_cafe}
+        entered("Hans", residence="Bern", published="2022-07-18", company_name=cafe),
+        entered(
+            "Hans", residence="Thun", published="2010-11-29", chid="02030000000", company_name=cafe
         ),
     ]
 
@@ -1544,14 +1542,8 @@ def test_origins_match_without_case_or_diacritics_and_keep_their_spelling() -> N
 
 
 def test_two_exits_on_one_day_are_one_period() -> None:
-    left = entered("Hans", residence="Bern", published="2010-01-01")
     exits = [
-        left.model_copy(
-            update={
-                "entry": left.entry.model_copy(update={"change": "left"}),
-                "notice_id": notice_id,
-            }
-        )
+        entered("Hans", residence="Bern", published="2010-01-01", left=True, notice_id=notice_id)
         for notice_id in ("branch", "head")
     ]
 
@@ -1564,9 +1556,8 @@ def test_two_exits_on_one_day_are_one_period() -> None:
 
 @pytest.mark.parametrize("last_name", ["Beispiel", "Muster", "Beispiel née Muster"])
 def test_a_married_name_with_the_birth_name_is_found_by_either(last_name: str) -> None:
-    event = entered("Anna", residence="Bern", published="2010-01-01")
-    married = event.model_copy(
-        update={"entry": event.entry.model_copy(update={"last_name": "Beispiel née Muster"})}
+    married = entered(
+        "Anna", residence="Bern", published="2010-01-01", last_name="Beispiel née Muster"
     )
 
     [person] = candidates([married], last_name, "Anna")
@@ -1650,16 +1641,9 @@ def test_the_one_person_whose_origin_is_exactly_the_one_asked_for_is_chosen() ->
 def test_the_lookback_keeps_a_person_with_one_recent_role_and_hides_warnings_of_the_others() -> (
     None
 ):
-    old = entered("Hans Peter", residence="Bern", published="2005-01-01")
     events = [
-        old,
-        old.model_copy(
-            update={
-                "entry": old.entry.model_copy(update={"change": "left"}),
-                "published": date(2008, 1, 1),
-                "notice_id": "left",
-            }
-        ),
+        entered("Hans Peter", residence="Bern", published="2005-01-01"),
+        entered("Hans Peter", residence="Bern", published="2008-01-01", left=True),
         entered("Hans Rudolf", residence="Bern", published="2006-01-01", uid="000000002"),
     ]
     found = candidates(events, "Muster", "Hans")
@@ -1685,13 +1669,7 @@ def test_a_deletion_before_a_period_opens_does_not_end_it() -> None:
 def test_a_second_exit_after_a_closed_period_is_an_exit_only_period() -> None:
     joined = entered("Hans", residence="Bern", published="2005-01-01")
     left = [
-        joined.model_copy(
-            update={
-                "entry": joined.entry.model_copy(update={"change": "left"}),
-                "published": date(year, 1, 1),
-                "notice_id": str(year),
-            }
-        )
+        entered("Hans", residence="Bern", published=f"{year}-01-01", left=True)
         for year in (2010, 2015)
     ]
 
@@ -1703,22 +1681,17 @@ def test_a_second_exit_after_a_closed_period_is_an_exit_only_period() -> None:
     ]
 
 
-def placed(number: int, day: str, name: str, *, origin: str, residence: str | None) -> PersonEvent:
+def placed(
+    number: int, day: str, name: str, *, origin: str | None, residence: str | None
+) -> PersonEvent:
     last_name, first_name = name.split(", ")
-    return PersonEvent(
-        entry=PersonEntry(
-            last_name=last_name,
-            first_name=first_name,
-            origin=origin,
-            residence=residence,
-            role="",
-            on_board=True,
-            change="entered",
-        ),
-        published=date.fromisoformat(day),
+    return entered(
+        first_name,
+        residence=residence,
+        published=day,
+        origin=origin,
+        last_name=last_name,
         notice_id=str(number),
-        language="de",
-        company=LiveCompany(uid="000000001", name="Exemple SA"),
     )
 
 
@@ -2021,14 +1994,8 @@ def test_a_role_change_on_one_day_keeps_the_person_in_office_whatever_the_notice
     joined = entered("Hans", residence="Bern", published="2005-01-01")
     same_day = date(2016, 3, 1)
     left, entered_again = (
-        joined.model_copy(
-            update={
-                "entry": joined.entry.model_copy(update={"change": change}),
-                "published": same_day,
-                "notice_id": notice_id,
-            }
-        )
-        for change, notice_id in (("left", exit_id), ("entered", entry_id))
+        entered("Hans", residence="Bern", published="2016-03-01", left=left, notice_id=notice_id)
+        for left, notice_id in ((True, exit_id), (False, entry_id))
     )
 
     periods = build_periods([joined, entered_again, left], None)
@@ -2096,27 +2063,22 @@ def test_one_given_name_written_at_two_spellings_of_a_place_is_one_person() -> N
     assert len(candidates(events, "Muster", "Hans Rudolf")) == 1
 
 
-def at_company(event: PersonEvent, company: LiveCompany | ArchiveCompany) -> PersonEvent:
-    return event.model_copy(update={"company": company})
-
-
-def archive_company(chid: str, name: str) -> ArchiveCompany:
-    return ArchiveCompany(register_id=chid, title=f"{name}, Bern")
-
-
 CHID = "10203004005"
 SINCE = date(2016, 12, 15)
 
 
 def test_a_role_ended_under_the_uid_is_not_kept_open_by_the_ch_id_of_the_same_company() -> None:
     events = [
-        at_company(
-            entered("Hans", residence="Bern", published="2005-03-01"),
-            archive_company(CHID, "Beispiel AG"),
+        entered(
+            "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
         ),
-        at_company(
-            entered("Hans", residence="Bern", published="2016-03-01", left=True),
-            LiveCompany(uid="000000001", name="Beispiel AG"),
+        entered(
+            "Hans",
+            residence="Bern",
+            published="2016-03-01",
+            left=True,
+            uid="000000001",
+            company_name="Beispiel AG",
         ),
     ]
 
@@ -2127,14 +2089,17 @@ def test_a_role_ended_under_the_uid_is_not_kept_open_by_the_ch_id_of_the_same_co
 
 def test_a_ch_id_with_two_uids_of_its_name_stays_a_company_of_its_own() -> None:
     events = [
-        at_company(
-            entered("Hans", residence="Bern", published="2005-03-01"),
-            archive_company(CHID, "Beispiel AG"),
+        entered(
+            "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
         ),
         *(
-            at_company(
-                entered("Hans", residence="Bern", published=published, left=left),
-                LiveCompany(uid=uid, name="Beispiel AG"),
+            entered(
+                "Hans",
+                residence="Bern",
+                published=published,
+                left=left,
+                uid=uid,
+                company_name="Beispiel AG",
             )
             for uid, published, left in (
                 ("000000001", "2014-01-01", False),
@@ -2152,21 +2117,31 @@ def test_a_ch_id_with_two_uids_of_its_name_stays_a_company_of_its_own() -> None:
 
 def test_a_ch_id_whose_names_point_to_two_uids_stays_a_company_of_its_own() -> None:
     events = [
-        at_company(
-            entered("Hans", residence="Bern", published="2005-03-01"),
-            archive_company(CHID, "Beispiel AG"),
+        entered(
+            "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
         ),
-        at_company(
-            entered("Hans", residence="Bern", published="2006-03-01"),
-            archive_company(CHID, "Beispiel AG in Liquidation"),
+        entered(
+            "Hans",
+            residence="Bern",
+            published="2006-03-01",
+            chid=CHID,
+            company_name="Beispiel AG in Liquidation",
         ),
-        at_company(
-            entered("Hans", residence="Bern", published="2016-03-01", left=True),
-            LiveCompany(uid="000000001", name="Beispiel AG"),
+        entered(
+            "Hans",
+            residence="Bern",
+            published="2016-03-01",
+            left=True,
+            uid="000000001",
+            company_name="Beispiel AG",
         ),
-        at_company(
-            entered("Hans", residence="Bern", published="2015-03-01", left=True),
-            LiveCompany(uid="000000002", name="Beispiel AG in Liquidation"),
+        entered(
+            "Hans",
+            residence="Bern",
+            published="2015-03-01",
+            left=True,
+            uid="000000002",
+            company_name="Beispiel AG in Liquidation",
         ),
     ]
 
@@ -2177,13 +2152,11 @@ def test_a_ch_id_whose_names_point_to_two_uids_stays_a_company_of_its_own() -> N
 
 def test_a_company_renamed_keeps_one_entry_under_its_latest_name() -> None:
     events = [
-        at_company(
-            entered("Hans", residence="Bern", published="2010-01-01"),
-            LiveCompany(uid="000000001", name="Alt AG"),
+        entered(
+            "Hans", residence="Bern", published="2010-01-01", uid="000000001", company_name="Alt AG"
         ),
-        at_company(
-            entered("Hans", residence="Bern", published="2018-01-01"),
-            LiveCompany(uid="000000001", name="Neu AG"),
+        entered(
+            "Hans", residence="Bern", published="2018-01-01", uid="000000001", company_name="Neu AG"
         ),
     ]
 
@@ -2194,10 +2167,7 @@ def test_a_company_renamed_keeps_one_entry_under_its_latest_name() -> None:
 
 def test_two_companies_of_one_name_stay_two_entries() -> None:
     events = [
-        at_company(
-            entered("Hans", residence="Bern", published=published),
-            LiveCompany(uid=uid, name="Beispiel AG"),
-        )
+        entered("Hans", residence="Bern", published=published, uid=uid, company_name="Beispiel AG")
         for published, uid in (("2010-01-01", "000000001"), ("2012-01-01", "000000002"))
     ]
 
@@ -2207,8 +2177,7 @@ def test_two_companies_of_one_name_stay_two_entries() -> None:
 
 
 def unplaced(number: int, name: str, residence: str | None) -> PersonEvent:
-    event = placed(number, "2019-01-01", f"Muster, {name}", origin="Adorf", residence=residence)
-    return event.model_copy(update={"entry": event.entry.model_copy(update={"origin": None})})
+    return placed(number, "2019-01-01", f"Muster, {name}", origin=None, residence=residence)
 
 
 @pytest.mark.parametrize(
@@ -2239,15 +2208,11 @@ def test_an_unplaced_shorter_name_joins_only_at_a_residence_of_the_group(
 def test_an_unplaced_shorter_name_at_a_company_of_two_people_stays_unclaimed() -> None:
     elsewhere = "000000002"
     events = [
-        placed(1, "2015-01-01", "Muster, Hans Peter", origin="Adorf", residence="Zürich"),
-        placed(2, "2016-01-01", "Muster, Hans Peter", origin="Adorf", residence="Zürich"),
+        entered("Hans Peter", residence="Zürich", published="2015-01-01", uid=elsewhere),
+        entered("Hans Peter", residence="Zürich", published="2016-01-01", uid=elsewhere),
         placed(3, "2015-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
         placed(4, "2016-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
         unplaced(5, "Hans", None),
-    ]
-    events[:2] = [
-        e.model_copy(update={"company": LiveCompany(uid=elsewhere, name="Exemple SA")})
-        for e in events[:2]
     ]
 
     groups, unclaimed = people(events)
@@ -2400,8 +2365,12 @@ async def test_a_branch_s_head_office_deleted_by_a_seat_move_does_not_close_the_
 
 def test_a_company_s_deletion_holds_when_only_its_ch_id_lookup_found_it() -> None:
     by_uid = entered("Hans", residence="Bern", published="2010-01-01", uid="111222333")
-    by_chid = entered("Hans", residence="Bern", published="2005-01-01").model_copy(
-        update={"company": archive_company("02030000001", "Beispiel AG")}
+    by_chid = entered(
+        "Hans",
+        residence="Bern",
+        published="2005-01-01",
+        chid="02030000001",
+        company_name="Beispiel AG",
     )
     firm = FirmRef(name="Beispiel AG", ehraid=8, uid="CHE111222333", delete_date=date(2016, 6, 30))
 
@@ -2411,13 +2380,16 @@ def test_a_company_s_deletion_holds_when_only_its_ch_id_lookup_found_it() -> Non
 
 
 def test_a_ch_id_zefix_did_not_find_folds_into_its_uid_s_mandate_by_name() -> None:
-    by_chid = at_company(
-        entered("Hans", residence="Bern", published="2005-03-01"),
-        archive_company(CHID, "Beispiel AG"),
+    by_chid = entered(
+        "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
     )
-    by_uid = at_company(
-        entered("Hans", residence="Bern", published="2016-03-01", left=True),
-        LiveCompany(uid="000000001", name="Beispiel AG"),
+    by_uid = entered(
+        "Hans",
+        residence="Bern",
+        published="2016-03-01",
+        left=True,
+        uid="000000001",
+        company_name="Beispiel AG",
     )
     firm = FirmRef(name="Beispiel AG", ehraid=8, uid="CHE000000001", delete_date=date(2017, 6, 30))
 
@@ -2458,13 +2430,15 @@ def test_a_uid_s_deletion_comes_from_any_of_its_rows_unless_a_seat_still_exists(
     uid_row: FirmRef,
     ended: list[tuple[date, date | None, str | None]],
 ) -> None:
-    old = at_company(
-        entered("Hans", residence="Bern", published="2005-03-01"),
-        archive_company(CHID, "Beispiel AG"),
+    old = entered(
+        "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
     )
-    new = at_company(
-        entered("Hans", residence="Bern", published="2019-03-01"),
-        LiveCompany(uid="000000001", name="Beispiel AG"),
+    new = entered(
+        "Hans",
+        residence="Bern",
+        published="2019-03-01",
+        uid="000000001",
+        company_name="Beispiel AG",
     )
 
     for events in ([old, new], [new, old]):
@@ -2492,9 +2466,8 @@ async def test_a_live_sibling_seat_decides_a_deleted_ch_id_seat_s_closure(budget
     upstream = cast(
         Upstream, cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search)))
     )
-    joined = at_company(
-        entered("Hans", residence="Bern", published="2005-03-01"),
-        archive_company(CHID, "Beispiel AG"),
+    joined = entered(
+        "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
     )
     with Budget() as budget:
         if not budgeted:
