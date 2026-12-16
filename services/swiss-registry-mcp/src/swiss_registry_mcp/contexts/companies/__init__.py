@@ -3,6 +3,7 @@ from swiss_registry_mcp.contexts.companies.get_company_structure import CompanyS
 from swiss_registry_mcp.contexts.companies.get_company_structure import get_company_structure
 from swiss_registry_mcp.contexts.companies.lookup import find_firm
 from swiss_registry_mcp.contexts.companies.lookup import find_firm_row
+from swiss_registry_mcp.contexts.companies.lookup import find_firm_rows
 from swiss_registry_mcp.contexts.companies.models import company_ref
 from swiss_registry_mcp.contexts.companies.models import CompanyDetail
 from swiss_registry_mcp.contexts.companies.models import CompanyNotFoundError
@@ -23,6 +24,7 @@ __all__ = [
     "company_ref",
     "find_firm",
     "find_firm_row",
+    "find_firm_rows",
     "get_company",
     "get_company_structure",
     "search_companies",

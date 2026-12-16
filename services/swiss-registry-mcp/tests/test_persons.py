@@ -45,9 +45,11 @@ from swiss_registry_mcp.shared import RETRY_GATE
 from swiss_registry_mcp.upstream import Firm
 from swiss_registry_mcp.upstream import FirmRef
 from swiss_registry_mcp.upstream import NoticeLanguage
+from swiss_registry_mcp.upstream import SearchQuery
 from swiss_registry_mcp.upstream import Upstream
 from swiss_registry_mcp.upstream import UpstreamError
 from swiss_registry_mcp.upstream.http import fetch
+from swiss_registry_mcp.upstream.zefix_models import SearchPage
 from tests.offline_server import BRANCH_UIDS
 from tests.offline_server import build_server
 from tests.offline_server import fake_zefix
@@ -2256,6 +2258,44 @@ def test_a_uid_s_deletion_comes_from_any_of_its_rows_unless_a_seat_still_exists(
         [mandate] = _mandates(events, {CHID: chid_row, "000000001": uid_row})
 
         assert [(p.from_date, p.to_date, p.ended_by) for p in mandate.periods] == ended
+
+
+@pytest.mark.parametrize("budgeted", [True, False])
+async def test_a_live_sibling_seat_decides_a_deleted_ch_id_seat_s_closure(budgeted: bool) -> None:
+    old = FirmRef(
+        name="Beispiel AG",
+        ehraid=8,
+        uid="CHE000000001",
+        chid=f"CH{CHID}",
+        status="GELOESCHT",
+        delete_date=date(2010, 6, 30),
+    )
+    live = FirmRef(name="Beispiel SA", ehraid=9, uid="CHE000000001", status="EXISTIEREND")
+
+    async def search_firms(query: SearchQuery) -> SearchPage:
+        return SearchPage(firms=[old, live] if (query.name or "").startswith("CHE") else [old])
+
+    search = AsyncMock(side_effect=search_firms)
+    upstream = cast(
+        Upstream, cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search)))
+    )
+    joined = at_company(
+        entered("Hans", residence="Bern", published="2005-03-01"),
+        archive_company(CHID, "Beispiel AG"),
+    )
+    with Budget() as budget:
+        if not budgeted:
+            budget.used = budget.limit - 1
+        firms = await _firms(upstream, [CHID], budget)
+        notes = _firm_notes(firms, budget)
+        [mandate] = _mandates([joined], firms.found)
+
+    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
+    assert (mandate.company.name, firms.unchecked) == (
+        ("Beispiel SA", 0) if budgeted else ("Beispiel AG", 1)
+    )
+    assert [n for n in notes if "unchecked" in n] == ([] if budgeted else notes)
+    assert search.await_count == 1 + budgeted
 
 
 def test_a_warning_names_only_people_kept_as_candidates() -> None:

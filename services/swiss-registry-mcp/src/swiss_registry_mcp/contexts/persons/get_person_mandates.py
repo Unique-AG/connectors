@@ -10,6 +10,7 @@ from pydantic import Field
 from swiss_registry_mcp.contexts.companies import company_ref
 from swiss_registry_mcp.contexts.companies import CompanyRef
 from swiss_registry_mcp.contexts.companies import find_firm_row
+from swiss_registry_mcp.contexts.companies import find_firm_rows
 from swiss_registry_mcp.contexts.persons.identity import Candidate
 from swiss_registry_mcp.contexts.persons.identity import candidates
 from swiss_registry_mcp.contexts.persons.identity import JOINS
@@ -246,6 +247,14 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
                 found = await _firm_row(upstream, company_id)
                 if found and found.legal_form_id == _BRANCH:
                     return await _head_office(upstream, found) if budget.take(1) else "unchecked"
+                if found and found.delete_date and found.uid and len(company_id) != UID_DIGITS:
+                    # A seat move deletes only the old seat, which its CH-ID names.
+                    if not budget.take(1):
+                        return "unchecked"
+                    seats = await find_firm_rows(
+                        upstream=upstream, identifier=dotted_uid(digits(found.uid)), field="uid"
+                    )
+                    found = deciding_seat([found, *seats])
         except TimeoutError:
             return "unchecked"
         except Exception as error:  # noqa: BLE001 - one failed lookup must not fail the call
