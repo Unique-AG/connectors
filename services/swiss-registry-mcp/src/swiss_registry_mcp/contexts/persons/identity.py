@@ -6,11 +6,11 @@ from heapq import heappop
 from heapq import heappush
 from itertools import combinations
 import re
-import unicodedata
 
 from pydantic import BaseModel
 from pydantic import Field
 
+from swiss_registry_mcp.contexts.persons.models import fold
 from swiss_registry_mcp.contexts.persons.models import PersonEntry
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
 from swiss_registry_mcp.contexts.persons.models import plain
@@ -167,12 +167,7 @@ def places_fit(first: frozenset[str], second: frozenset[str]) -> bool:
 
 def origin_places(origin: str) -> frozenset[str]:
     """The places of an origin, without case or diacritics: Zurich is Zürich."""
-    bare = "".join(
-        char
-        for char in unicodedata.normalize("NFKD", plain(origin))
-        if not unicodedata.combining(char)
-    )
-    return frozenset(written_places(bare))
+    return frozenset(written_places(fold(origin)))
 
 
 def written_places(origin: str) -> list[str]:

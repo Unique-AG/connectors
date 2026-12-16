@@ -2422,6 +2422,23 @@ def test_a_warning_names_only_people_kept_as_candidates() -> None:
     ]
 
 
+def test_a_residence_without_diacritics_picks_the_person_whose_notices_write_them() -> None:
+    found = candidates(
+        [
+            entered("Hans", residence="Zürich", published="2020-01-01", uid="111111111"),
+            entered("Hans", residence="Zürich", published="2021-01-01", uid="111111111"),
+            entered("Hans", residence="Bdorf", published="2020-01-01", uid="222222222"),
+            entered("Hans", residence="Bdorf", published="2021-01-01", uid="333333333"),
+        ],
+        "Muster",
+        "Hans",
+    )
+
+    chosen = _choose(found, "Hans Muster", origin="Adorf", residence="Zurich", unread=0)
+
+    assert [place.place for place in chosen.residences] == ["Zürich"]
+
+
 def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() -> None:
     found = candidates(
         [

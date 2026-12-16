@@ -1,6 +1,7 @@
 from datetime import date
 import re
 from typing import ClassVar, Literal
+import unicodedata
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
@@ -110,6 +111,15 @@ class PersonEvent(BaseModel):
 
 def plain(text: str) -> str:
     return " ".join(text.casefold().split())
+
+
+def fold(text: str) -> str:
+    """`plain` without diacritics, to compare places: Zurich is Zürich."""
+    return "".join(
+        char
+        for char in unicodedata.normalize("NFKD", plain(text))
+        if not unicodedata.combining(char)
+    )
 
 
 def company_folds(events: list[PersonEvent]) -> dict[str, str]:
