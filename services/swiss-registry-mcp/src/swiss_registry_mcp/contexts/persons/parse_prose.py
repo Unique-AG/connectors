@@ -161,13 +161,16 @@ def prose_entries(text: str, language: NoticeLanguage | None) -> list[PersonEntr
     """
     if language == "de":
         return []
-    unique: dict[tuple[Change, str, str], PersonEntry] = {}
+    unique: dict[tuple[Change, str, str, str | None, str | None], PersonEntry] = {}
     for sentence in _sentences(text):
         if len(sentence) > MAX_SENTENCE:
             continue
         for entry in _sentence_entries(sentence):
-            unique.setdefault((entry.change, entry.last_name, entry.first_name), entry)
-    return list(unique.values())
+            name = (entry.change, entry.last_name, entry.first_name)
+            unique.setdefault((*name, entry.origin, entry.residence), entry)
+    placed = {key[:3] for key in unique if key[3] or key[4]}
+    # A repeat of a name without origin or residence is one of the placed entries of that name.
+    return [entry for key, entry in unique.items() if key[3] or key[4] or key[:3] not in placed]
 
 
 def _sentences(text: str) -> list[str]:

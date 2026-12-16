@@ -80,8 +80,10 @@ The person tools read those changes on demand, from no index of their own:
   name and marks the split as guessed. `find_persons` and `get_person_mandates` then split a
   guessed name where the searched last name ends, when the searched first name follows it, and
   match the last name by its letters, so a hyphen and a space are the same. Identity compares the
-  last name's letters exactly, so a wrong split costs a missed match and never joins two people.
-  `get_board_history` has no searched name and keeps the guess.
+  last name's letters exactly, which keeps two people apart only when their names split
+  differently: `Muster Beispiel, Alpha` and `Muster, Beispiel Alpha` both come out as `Muster`,
+  `Beispiel Alpha`, and join when origin and residence fit too. `get_board_history` has no
+  searched name and keeps the guess.
 - A role no notice ends is not proven current, and a role taken before 2002 that no later notice
   mentions is missing. Notices that name people in running prose rather than under a heading are
   read per language as `PROSE_COVERAGE` in `contexts/persons/notices.py` says; `notes` names the

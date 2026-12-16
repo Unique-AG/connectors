@@ -144,6 +144,17 @@ def test_the_italian_signature_clause_ends_the_residence() -> None:
     assert (entry.residence, entry.role) == ("Massagno", "con firma individuale")
 
 
+def test_two_people_of_one_name_in_one_notice_stay_two_and_a_bare_repeat_does_not_add_one() -> None:
+    text = (
+        "Nouveaux administrateurs: Exemple Jean, de Rolle, à Gland, et Exemple Jean, de Nyon, à "
+        "Morges, avec signature collective à deux. Exemple Jean n'est plus président."
+    )
+
+    entries = parse_prose.prose_entries(text, "fr")
+
+    assert [(e.origin, e.residence) for e in entries] == [("Rolle", "Gland"), ("Nyon", "Morges")]
+
+
 def test_a_presidency_that_ended_keeps_the_seat_but_not_the_role() -> None:
     (entry,) = parse_person_entries(f"{HEAD_FR} Exemple Anne n'est plus présidente.", "fr")
 
