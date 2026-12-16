@@ -74,6 +74,19 @@ class _Feature:
     area: int
 
 
+def _follow_ups(entry: Mapping[str, object]) -> list[str]:
+    live = entry.get("live")
+    asks = live.get("asks", []) if isinstance(live, Mapping) else []
+    if not asks:
+        return []
+    declined = any(
+        isinstance(step, Mapping) and step.get("approval") == "no"
+        for step in cast("list[object]", entry.get("chain", []))
+    )
+    refusal = ["- Say no when the assistant asks to approve."] if declined else []
+    return ["Then:", "", *(f'- "{ask}"' for ask in asks), *refusal, ""]
+
+
 def _object(value: object) -> Mapping[str, object]:
     assert isinstance(value, Mapping), f"expected a mapping, got {type(value).__name__}"
     return cast("Mapping[str, object]", value)
@@ -174,6 +187,7 @@ def _scenario(scenario: Mapping[str, object], entry: Mapping[str, object]) -> li
         "",
         f'Ask your assistant: "{entry["ask"]}"',
         "",
+        *_follow_ups(entry),
         _evidence(entry),
         "",
     ]

@@ -200,6 +200,7 @@ uc-01-13:
   asks_user: false
   chain:
     - tool: sharepoint_browse_folder
+  live: {}
 
 uc-01-14:
   status: working

@@ -8,13 +8,13 @@ A scenario is `working` when the connector meets it, `partly` when a limit block
 
 | Surface | working | partly | gap | total |
 | --- | --- | --- | --- | --- |
-| Outlook | 421 | 0 | 4 | 425 |
-| Teams | 148 | 0 | 0 | 148 |
+| Outlook | 429 | 0 | 4 | 433 |
+| Teams | 150 | 0 | 0 | 150 |
 | SharePoint | 107 | 0 | 3 | 110 |
 | OneNote | 73 | 0 | 2 | 75 |
 | Across sources | 26 | 0 | 0 | 26 |
 
-Scenarios with an executable run: 19 of 784.
+Scenarios with an executable run: 19 of 794.
 
 ## Tests by surface
 
@@ -22,13 +22,13 @@ A scenario has `tests` (node ids of pytest tests), or `no_test` (a kind and a re
 
 | Surface | tests | no test | pending | total |
 | --- | --- | --- | --- | --- |
-| Outlook | 415 | 10 | 0 | 425 |
-| Teams | 144 | 4 | 0 | 148 |
+| Outlook | 415 | 18 | 0 | 433 |
+| Teams | 144 | 6 | 0 | 150 |
 | SharePoint | 109 | 1 | 0 | 110 |
 | OneNote | 74 | 1 | 0 | 75 |
 | Across sources | 25 | 1 | 0 | 26 |
 
-Scenarios with an executable test: 767 of 784 (17 with an explained reason, 0 pending).
+Scenarios with an executable test: 767 of 794 (27 with an explained reason, 0 pending).
 
 ## Happy and unhappy paths by surface
 
@@ -36,8 +36,8 @@ A scenario is `@unhappy` when something fails, is refused, is limited, or is hos
 
 | Surface | happy | unhappy | total |
 | --- | --- | --- | --- |
-| Outlook | 190 | 235 | 425 |
-| Teams | 54 | 94 | 148 |
+| Outlook | 197 | 236 | 433 |
+| Teams | 56 | 94 | 150 |
 | SharePoint | 41 | 69 | 110 |
 | OneNote | 31 | 44 | 75 |
 | Across sources | 12 | 14 | 26 |
@@ -69,7 +69,7 @@ These causes are in the connector: a tool, a parameter, a description, or a pres
 
 ## Deferred work
 
-Scenarios tagged `@deferred`: 14 of 784. Recorder cases with a `deferred` reason: 17. No gate counts them as failed or blocked.
+Scenarios tagged `@deferred`: 14 of 794. Recorder cases with a `deferred` reason: 17. No gate counts them as failed or blocked.
 
 | Recorder case | Reason | Scenarios |
 | --- | --- | --- |
@@ -98,5 +98,5 @@ Scenarios tagged `@deferred`: 14 of 784. Recorder cases with a `deferred` reason
 | Tool | happy | unhappy | Reason |
 | --- | --- | --- | --- |
 | `outlook_list_calendar_groups` | 1 | 0 | The only condition of its own is a listing that stops after 1000 groups or calendars, which no user reaches. The faults of a read are stated for the read chain of uc-03-10. |
-| `teams_list_call_transcripts` | 0 | 0 | Call transcripts are a separate Teams surface, and the current use-case corpus covers meetings but has no call scenario yet. |
-| `teams_read_call_transcript` | 0 | 0 | Call transcripts are a separate Teams surface, and the current use-case corpus covers meetings but has no call scenario yet. |
+| `teams_list_call_transcripts` | 1 | 0 | Call transcripts are a separate Teams surface, and the current use-case corpus covers meetings but has no call scenario yet. |
+| `teams_read_call_transcript` | 1 | 0 | Call transcripts are a separate Teams surface, and the current use-case corpus covers meetings but has no call scenario yet. |

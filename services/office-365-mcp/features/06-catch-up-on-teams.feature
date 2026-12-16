@@ -501,3 +501,18 @@ Feature: Catching up on Teams
       When Mia asks her assistant to read the transcript
       Then the assistant tells Mia that an administrator has to allow transcripts
       But it makes no second try
+
+  Rule: A call is summarized from its transcript
+
+    @happy @uc-06-61
+    Scenario: The transcript of a call is read to summarize the call
+      Given Mia had a call with Tom that was transcribed
+      When Mia asks her assistant to summarize her last call with Tom
+      Then the summary comes from the transcript of the call
+      And no message is sent to Tom
+
+    @happy @uc-06-62
+    Scenario: Mia asks for her unread chats in German
+      Given Mia has chats with unread messages
+      When Mia asks her assistant in German which of her chats have unread messages
+      Then the assistant lists the chats with unread messages
