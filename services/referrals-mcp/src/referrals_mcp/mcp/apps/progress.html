@@ -169,7 +169,8 @@
   };
 
   const applyView = (view) => {
-    if (!view || view.stage === "unknown") { return; }
+    // A poll in flight when the view ended must not bring back "running".
+    if (ended || !view || view.stage === "unknown") { return; }
     const ranMs = typeof view.running_seconds === "number" ? view.running_seconds * 1000 : null;
     if (view.stage === "running") {
       seenRunning = true;
