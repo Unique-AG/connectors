@@ -2,6 +2,7 @@ import { createMeta } from '@unique-ag/mcp-server-module';
 
 export const META = createMeta({
   icon: 'paperclip',
+  asksConfirmation: true,
   systemPrompt: `### When to Use \`remove_attachments_from_draft_email\`
     Use it when the user wants a file taken off a draft — including when a corrected file should replace an old one (remove the old attachment, then add the new one with \`add_attachments_to_draft_email\`).
 

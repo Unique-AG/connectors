@@ -328,7 +328,7 @@ sequenceDiagram
 - The agent opens a draft with `openEmailParams`. That reads the live HTML from Graph. When the object includes `uniqueContentId` and `chunkIds`, the response also carries those matched ingested passages in `chunks`.
 - `update_draft_email` sends only the fields that were passed. `content` is HTML stored unchanged. Body and recipient lists replace the existing ones.
 - Inline attachments are not removed unless `includeInline` is set.
-- Attachment removal waits for the user's confirmation. If the user declines or the client cannot show the prompt, nothing is deleted.
+- Attachment removal waits for the user's confirmation, unless the client already had the user approve the call and sent `skip-confirmation` (see [Confirmation](./tools.md#Confirmation)). If the user declines or the client cannot show the prompt, nothing is deleted.
 - In a shared or delegated mailbox the same calls go to `/users/{mailbox}/messages/...`.
 
 ## Related Documentation
