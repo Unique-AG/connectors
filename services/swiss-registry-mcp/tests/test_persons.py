@@ -1717,6 +1717,31 @@ def test_a_ch_id_with_two_uids_of_its_name_stays_a_company_of_its_own() -> None:
     assert (len(found), hidden) == (1, 0)
 
 
+def test_a_ch_id_whose_names_point_to_two_uids_stays_a_company_of_its_own() -> None:
+    events = [
+        at_company(
+            entered("Hans", residence="Bern", published="2005-03-01"),
+            archive_company(CHID, "Beispiel AG"),
+        ),
+        at_company(
+            entered("Hans", residence="Bern", published="2006-03-01"),
+            archive_company(CHID, "Beispiel AG in Liquidation"),
+        ),
+        at_company(
+            entered("Hans", residence="Bern", published="2016-03-01", left=True),
+            LiveCompany(uid="000000001", name="Beispiel AG"),
+        ),
+        at_company(
+            entered("Hans", residence="Bern", published="2015-03-01", left=True),
+            LiveCompany(uid="000000002", name="Beispiel AG in Liquidation"),
+        ),
+    ]
+
+    found, hidden = within_lookback(candidates(events, "Muster", "Hans"), SINCE)
+
+    assert (len(found), hidden) == (1, 0)
+
+
 def test_a_company_renamed_keeps_one_entry_under_its_latest_name() -> None:
     events = [
         at_company(

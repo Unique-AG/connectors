@@ -114,16 +114,18 @@ def plain(text: str) -> str:
 
 def company_folds(events: list[PersonEvent]) -> dict[str, str]:
     """Each CH-ID of the events mapped to the UID of the same company, when the events hold
-    exactly one UID with the same plain name. Notices give no CH-ID and UID pair otherwise.
+    exactly one UID with the same plain name as any of its notices. Notices give no CH-ID and
+    UID pair otherwise.
     """
     # ponytail: matched by name, so a company renamed between its CH-ID and UID notices stays two.
     uids: dict[str, set[str]] = {}
     for event in events:
         if len(event.company_id) == UID_DIGITS:
             uids.setdefault(plain(event.company_name), set()).add(event.company_id)
-    return {
-        event.company_id: next(iter(same))
-        for event in events
-        if len(event.company_id) != UID_DIGITS
-        and len(same := uids.get(plain(event.company_name), set())) == 1
-    }
+    named: dict[str, set[str]] = {}
+    for event in events:
+        if len(event.company_id) != UID_DIGITS:
+            named.setdefault(event.company_id, set()).update(
+                uids.get(plain(event.company_name), ())
+            )
+    return {chid: next(iter(found)) for chid, found in named.items() if len(found) == 1}
