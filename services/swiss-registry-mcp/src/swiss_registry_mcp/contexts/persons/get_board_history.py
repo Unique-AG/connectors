@@ -29,6 +29,10 @@ from swiss_registry_mcp.upstream import UpstreamError
 _ZEFIX_REQUESTS = 2
 # A large company lists hundreds of signatories, past what a client takes in one result.
 MAX_HOLDERS = 100
+AFTER_WINDOW_NOTE = (
+    "Notices after date_to were not read, so a role shown without an end, and the lookback, "
+    "may miss an exit published later."
+)
 
 
 async def get_board_history(
@@ -84,6 +88,8 @@ async def get_board_history(
             notes.append(lookback_note(hidden, lookback_years, "Holders"))
         if any(period.ended_by is None for holder in holders for period in holder.periods):
             notes.append(OPEN_ROLE_NOTE)
+        if date_to:
+            notes.append(AFTER_WINDOW_NOTE)
         return BoardHistory(
             company=company_ref(firm),
             deleted_on=firm.delete_date,

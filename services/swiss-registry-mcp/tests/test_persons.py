@@ -467,6 +467,17 @@ async def test_board_history_keeps_the_roles_that_overlap_the_window() -> None:
     ]
 
 
+async def test_board_history_says_when_it_did_not_read_past_the_window() -> None:
+    open_window = await call("get_board_history", {"uid": HEAD_UID})
+    closed_window = await call("get_board_history", {"uid": HEAD_UID, "date_to": "2019-01-01"})
+
+    notes = [
+        contexts.BoardHistory.model_validate(result.structured_content).notes
+        for result in (open_window, closed_window)
+    ]
+    assert [BOARD_HISTORY.AFTER_WINDOW_NOTE in found for found in notes] == [False, True]
+
+
 async def test_the_request_cap_cuts_the_reading_and_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
