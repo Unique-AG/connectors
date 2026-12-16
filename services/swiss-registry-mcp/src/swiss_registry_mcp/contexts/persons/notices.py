@@ -248,7 +248,7 @@ def coverage_notes(reading: Reading, budget: Budget) -> list[str]:
     read_outside, unread_outside = reading.outside_origin or (0, 0)
     if unread := reading.unread - unread_outside:
         notes.append(
-            f"{cap(budget)} left {unread} matching notices unread, so roles they record may "
+            f"{cap(budget)} left up to {unread} matching notices unread, so roles they record may "
             "be missing."
         )
     if reading.origin and reading.outside_origin is None:
@@ -261,7 +261,7 @@ def coverage_notes(reading: Reading, budget: Budget) -> list[str]:
             f"Notices naming the origin {reading.origin} were searched and read first; "
             f"{read_outside} that the name search alone found were read after them"
             + (
-                f", and {cap(budget).lower()} left {unread_outside} of those unread: they "
+                f", and {cap(budget).lower()} left up to {unread_outside} of those unread: they "
                 "matter only where a notice leaves out the origin or writes it differently."
                 if unread_outside
                 else "."
@@ -332,7 +332,7 @@ async def _live_rows(
         page += 1
         if len(found.content) < _LIVE_PAGE or len(rows) >= budget.left:
             break
-    return _Listing(source="live", rows=rows, more=max(0, total - len(rows)), failed=False)
+    return _Listing(source="live", rows=rows, more=max(0, total - len(rows)), failed=page == 0)
 
 
 async def _archive_rows(
@@ -366,7 +366,7 @@ async def _archive_rows(
         page += 1
         if len(found.content) < _ARCHIVE_PAGE or len(rows) >= budget.left:
             break
-    return _Listing(source="archive", rows=rows, more=max(0, total - seen), failed=False)
+    return _Listing(source="archive", rows=rows, more=max(0, total - seen), failed=page == 0)
 
 
 async def _read(
@@ -378,7 +378,7 @@ async def _read(
     async def read(row: _Row) -> ReadNotice | Literal["failed", "unattributed", "unread"]:
         try:
             async with budget.timeout(), gate:
-                return await _fetch(upstream, row) or "unattributed"
+                return await _fetch(upstream, row)
         except TimeoutError:
             return "unread"
         except Exception as error:  # noqa: BLE001 - one notice must not fail the call
@@ -399,18 +399,24 @@ async def _read(
     )
 
 
-async def _fetch(upstream: Upstream, row: _Row) -> ReadNotice | None:
-    """One notice and its person entries, or None when it names no company to tie them to."""
+async def _fetch(upstream: Upstream, row: _Row) -> ReadNotice | Literal["failed", "unattributed"]:
+    """One notice and its person entries; "failed" when it is gone, "unattributed" when it names
+    no company to tie them to.
+    """
     if row.source == "live":
         notice = await upstream.shab.get_notice(UUID(row.id))
-        if notice is None or notice.company_uid is None:
-            return None
+        if notice is None:
+            return "failed"
+        if notice.company_uid is None:
+            return "unattributed"
         company = LiveCompany(uid=notice.company_uid, name=notice.company_name or row.title)
         text, language = notice.publication_text or "", notice.language
     else:
         archived = await upstream.shab_archive.get_notice(row.id)
-        if archived is None or archived.register_id is None:
-            return None
+        if archived is None:
+            return "failed"
+        if archived.register_id is None:
+            return "unattributed"
         company = ArchiveCompany(register_id=archived.register_id, title=row.title)
         text, language = archived.text, None
     text = " ".join(text.split())

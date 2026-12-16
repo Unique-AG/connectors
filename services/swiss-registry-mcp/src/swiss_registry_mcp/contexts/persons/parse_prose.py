@@ -10,7 +10,7 @@ _TOKEN = rf"[{_CAPITAL}](?:[\w-]*|['’][{_CAPITAL}][\w-]*)\.?"
 _PARTICLE = r"(?:de|du|des|da|di|del|della|dos|do|van|von|der|den|ter|ten|le|la|el|al|dal|ép\.)"
 _NAME = rf"(?:{_PARTICLE} )*{_TOKEN}(?: (?:{_PARTICLE} )*{_TOKEN})+"
 _ORIGIN_MARK = r"(?:de |du |des |d['’]|ressortissante? |citoyenne? |von |da |cittadin[oa] )"
-_ENDS_FIELD = r"(?= avec | pour |,|;|$)"
+_ENDS_FIELD = r"(?= avec | con | pour |,|;|$)"
 _ABBREVIATION = re.compile(r"\b(?:Dr|Prof|St|Ste|lic|avv|resp|ép|No|Nr|Publ|Pubbl|art|al|let|c/o)$")
 _ORIGIN_PREFIX = re.compile(r"^(?:des |du |de la |de l['’]|de |d['’]|da |di |von )", re.IGNORECASE)
 _COMPANY = re.compile(r"\b(?:SA|(?<!\()AG(?!\))|Sàrl|SARL|Sagl|GmbH|Ltd|Holding)\b|CHE-")
@@ -141,8 +141,9 @@ _LEFT_LABELS = (
 )
 _LABELS: list[tuple[Change, re.Pattern[str]]] = [
     ("left", re.compile(rf"^(?:{_LEFT_LABELS}) ?: (?P<body>.+)$")),
-    ("entered", re.compile(rf"^(?:{_ENTERED_LABELS}) ?: (?P<body>.+)$")),
+    ("entered", re.compile(rf"^(?P<label>{_ENTERED_LABELS}) ?: (?P<body>.+)$")),
 ]
+_APPOINTED_AS = re.compile(rf"^(?:Nouv\w+|Nuov[oi]) (?P<role>{_NOUN}[\w-]*)", re.IGNORECASE)
 
 # The rules above take time quadratic in a sentence's length; a longer one stays unparsed.
 MAX_SENTENCE = 8000
@@ -192,10 +193,13 @@ def _sentence_entries(sentence: str) -> list[PersonEntry]:
     entries: list[PersonEntry] = []
     no_longer = _NO_LONGER.match(sentence)
     if no_longer:
-        keeps_a_seat = _SUBROLE.fullmatch(no_longer["role"].strip()) and "radi" not in sentence
-        entries += _named_in(
-            no_longer["who"], no_longer["role"], "entered" if keeps_a_seat else "left"
-        )
+        if _SUBROLE.fullmatch(no_longer["role"].strip()) and "radi" not in sentence:
+            entries += [
+                entry.model_copy(update={"on_board": True})
+                for entry in _named_in(no_longer["who"], "", "entered")
+            ]
+        else:
+            entries += _named_in(no_longer["who"], no_longer["role"], "left")
     if match := _STRUCK.match(sentence):
         entries += _named_in(match["who"], match["kind"].lower(), "left")
     if match := _GRANT.match(sentence):
@@ -205,7 +209,10 @@ def _sentence_entries(sentence: str) -> list[PersonEntry]:
     for change, pattern in _LABELS:
         if match := pattern.match(sentence):
             entries += _listed(
-                match["body"], change, board_label=bool(match.groupdict().get("board"))
+                match["body"],
+                change,
+                board_label=bool(match.groupdict().get("board")),
+                heading_role=_heading_role(match.groupdict().get("label")),
             )
     if match := _SIGNATURE_OF.match(sentence):
         entries += _listed(match["rest"], "entered", default_role=match["subject"].lower())
@@ -272,8 +279,18 @@ def _named_in(who: str, role: str, change: Change) -> list[PersonEntry]:
     return [_entry(name.group(), role=role, change=change) for name in names if name]
 
 
+def _heading_role(label: str | None) -> str:
+    found = _APPOINTED_AS.match(label or "")
+    return found["role"].lower() if found else ""
+
+
 def _listed(
-    body: str, change: Change, *, default_role: str = "", board_label: bool = False
+    body: str,
+    change: Change,
+    *,
+    default_role: str = "",
+    board_label: bool = False,
+    heading_role: str = "",
 ) -> list[PersonEntry]:
     entries: list[PersonEntry] = []
     for piece in (_LEADING.sub("", part.strip()) for part in body.split(";")):
@@ -283,8 +300,13 @@ def _listed(
             match = _ENTRY.match(part.strip())
             if match is not None and not _COMPANY.search(part):
                 role = (match["tail"] or "").lstrip(" ,") or default_role
-                entry = _from_match(match, role, change)
-                if board_label and _SIGNATURE_ONLY.match(role):
+                signature_only = _SIGNATURE_ONLY.match(role) is not None
+                entry = _from_match(
+                    match,
+                    f"{heading_role}, {role}" if heading_role and signature_only else role,
+                    change,
+                )
+                if board_label and signature_only:
                     entry = entry.model_copy(update={"on_board": True})
                 entries.append(entry)
     return entries

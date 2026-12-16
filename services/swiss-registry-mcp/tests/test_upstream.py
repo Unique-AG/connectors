@@ -614,6 +614,29 @@ async def test_keeps_only_the_notice_of_a_shared_pdf_whose_closing_line_names_th
     )
 
 
+@pytest.mark.parametrize(
+    ("lines", "text"),
+    [
+        (
+            ["in La Chaux-", "de-Fonds. Mitglied des Verwaltungs-", "rates."],
+            "in La Chaux-de-Fonds. Mitglied des Verwaltungsrates.",
+        ),
+        (["in Bourg-", "en-Bresse."], "in Bourg-en-Bresse."),
+    ],
+)
+async def test_keeps_a_hard_hyphen_and_drops_a_soft_one_at_a_line_end(
+    upstream_settings: UpstreamSettings, lines: list[str], text: str
+) -> None:
+    pdf = pdf_of(*lines, "Tagesregister-Nr. 9 / CHE-000.000.000 / 00000042")
+    answers = Answers(httpx2.Response(200, content=pdf))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        notice = await upstream.shab_archive.get_notice("42")
+
+    assert notice is not None
+    assert notice.text.startswith(text)
+
+
 async def test_keeps_the_hyphen_of_a_double_name_broken_at_a_line_end(
     upstream_settings: UpstreamSettings,
 ) -> None:

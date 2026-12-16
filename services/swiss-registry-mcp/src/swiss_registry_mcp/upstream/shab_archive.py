@@ -23,7 +23,7 @@ _PAGE = TypeAdapter(ArchivePage)
 _ID = r"CHE-\s?\d{3}\.\d{3}\.\d{3}|CH-\s?\d{3}\.\d\.\d{3}\.\d{3}-\d"
 # A notice's closing line: `(00000001 / CH-…)` until 2009, `/ CHE-… / 00000002` after.
 _CLOSING = re.compile(rf"\((\d+) / ({_ID})\)|/ ({_ID}) / (\d+)\b")
-_BROKEN_WORD = re.compile(r"-\n(?=[a-zäöüàâçéèêëîïôû])")
+_BROKEN_WORD = re.compile(r"-\n(?=[a-zäöüàâçéèêëîïôû])(?![^\s-]+-\w)")
 # A long notice runs to about 5 pages; this bounds the text extraction.
 _MAX_PAGES = 20
 
@@ -84,7 +84,8 @@ def _pdf_text(content: bytes) -> str:
         raise
     except Exception as error:  # noqa: BLE001 - pypdf raises many types on malformed bytes
         raise UpstreamError(f"Unexpected response: {type(error).__name__}") from error
-    # A hyphen that stays, as in Zihlschlacht-Sitterdorf, joins its two lines without a space.
+    # A hyphen that stays, as in Zihlschlacht-Sitterdorf or La Chaux-de-Fonds, joins its two lines
+    # without a space.
     return " ".join(_BROKEN_WORD.sub("", text).replace("-\n", "-").split())
 
 

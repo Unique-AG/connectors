@@ -489,8 +489,22 @@ async def test_the_request_cap_cuts_the_reading_and_says_so(
     found = contexts.PersonCandidates.model_validate(result.structured_content)
     assert found.notices_read == 2
     assert any(
-        "cap of 6 requests and 45 seconds per call left 7 matching notices" in note
+        "cap of 6 requests and 45 seconds per call left up to 7 matching notices" in note
         for note in found.notes
+    )
+
+
+async def test_a_listing_the_cap_never_starts_is_named_in_the_notes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_REQUESTS", 1)
+
+    result = await call("find_persons", {"last_name": "Muster", "first_name": "Hans"})
+
+    found = contexts.PersonCandidates.model_validate(result.structured_content)
+    assert (
+        "The archived notices from 2002 to August 2018 could not all be listed, so roles "
+        "recorded only there may be missing." in found.notes
     )
 
 
@@ -597,8 +611,13 @@ NO_COMPANY_XML = LIVE[0][2].replace(f"<uid>{HEAD_UID}</uid>".encode(), b"")
         ),
         (
             answering("shab.example.com", f"/publications/{LIVE[0][0]}/xml", 404),
-            "Notices skipped for naming no company to tie them to: 1.",
+            "Notices that could not be fetched, so are missing: 1.",
             [(2005, 2021), (2012, 2017)],
+        ),
+        (
+            answering("shab-archive.example.com", "/archive/1000005/pdf", 404),
+            "Notices that could not be fetched, so are missing: 1.",
+            [(2005, 2021)],
         ),
         (
             answering(
@@ -613,6 +632,7 @@ NO_COMPANY_XML = LIVE[0][2].replace(f"<uid>{HEAD_UID}</uid>".encode(), b"")
         "live_listing_500",
         "notice_xml_500",
         "notice_xml_404",
+        "archive_pdf_404",
         "notice_without_company",
     ],
 )
@@ -809,8 +829,8 @@ async def test_mandates_name_the_notices_the_cap_left_unread_when_no_person_fits
 
     assert error_text(result) == (
         "The notices name no Hans Muster of Nowhere. The cap on requests and time per call left "
-        "2 matching notices unread, so they may name them. Call find_persons for the candidates, "
-        "their origins and residences."
+        "up to 2 matching notices unread, so they may name them. Call find_persons for the "
+        "candidates, their origins and residences."
     )
 
 
@@ -1441,7 +1461,7 @@ async def test_the_time_limit_cuts_a_slow_reading_and_says_so(
     assert time.perf_counter() - start < 10
     assert found.notices_read == 8
     assert (
-        "The cap of 250 requests and 2 seconds per call left 1 matching notices unread, so "
+        "The cap of 250 requests and 2 seconds per call left up to 1 matching notices unread, so "
         "roles they record may be missing." in found.notes
     )
     assert asyncio.all_tasks() == {asyncio.current_task()}

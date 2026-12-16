@@ -136,6 +136,50 @@ def test_reads_italian_prose(body: str, expected: list[tuple[str, str, str]]) ->
     assert read(f"{HEAD_IT} {body}", "it") == expected
 
 
+def test_the_italian_signature_clause_ends_the_residence() -> None:
+    text = f"{HEAD_IT} Titolare: Esempio Marco, da Lugano, in Massagno con firma individuale."
+
+    (entry,) = parse_person_entries(text, "it")
+
+    assert (entry.residence, entry.role) == ("Massagno", "con firma individuale")
+
+
+def test_a_presidency_that_ended_keeps_the_seat_but_not_the_role() -> None:
+    (entry,) = parse_person_entries(f"{HEAD_FR} Exemple Anne n'est plus présidente.", "fr")
+
+    assert (entry.change, entry.role, entry.on_board) == ("entered", "", True)
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "expected"),
+    [
+        (
+            f"{HEAD_FR} Nouvel administrateur: Exemple Jean, de Rolle, à Gland, avec signature "
+            "individuelle.",
+            "fr",
+            ("administrateur, avec signature individuelle", True),
+        ),
+        (
+            f"{HEAD_FR} Nouveau gérant: Exemple Jean, de Rolle, à Gland, avec signature "
+            "individuelle.",
+            "fr",
+            ("gérant, avec signature individuelle", False),
+        ),
+        (
+            f"{HEAD_IT} Nuovo gerente: Esempio Marco, da Lugano, in Lugano, con firma individuale.",
+            "it",
+            ("gerente, con firma individuale", False),
+        ),
+    ],
+)
+def test_an_appointment_heading_gives_the_role_a_signature_clause_leaves_out(
+    text: str, language: NoticeLanguage, expected: tuple[str, bool]
+) -> None:
+    (entry,) = parse_person_entries(text, language)
+
+    assert (entry.role, entry.on_board) == expected
+
+
 def test_reads_the_origin_residence_and_role_of_a_prose_entry() -> None:
     text = (
         f"{HEAD_FR} Titulaire: Exemple Jean, de Genève, à Carouge GE avec signature individuelle."

@@ -162,7 +162,7 @@ def _choose(
     where = f" living in {residence}" if living else ""
     if not matching:
         cut = (
-            f" The cap on requests and time per call left {unread} matching notices unread, "
+            f" The cap on requests and time per call left up to {unread} matching notices unread, "
             "so they may name them."
             if unread
             else ""
