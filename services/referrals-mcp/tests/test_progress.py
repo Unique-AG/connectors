@@ -184,9 +184,9 @@ async def test_the_progress_view_reads_a_running_task_s_progress(
     task = await call_tool_task(task_client, "research_network", NAMED)
 
     async with asyncio.timeout(5):
-        while (
+        while not (
             view := await read_progress(task_client, "research_network", NAMED)
-        ).message.endswith("research."):
+        ).message.startswith("Researching the network"):
             await asyncio.sleep(0.01)
     space.hold = False
     _ = await task.result()
