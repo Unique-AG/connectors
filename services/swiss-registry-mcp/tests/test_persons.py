@@ -27,6 +27,7 @@ from swiss_registry_mcp.contexts.persons import PersonEvent
 from swiss_registry_mcp.contexts.persons.board_role import is_board_role
 from swiss_registry_mcp.contexts.persons.find_persons import _summary
 from swiss_registry_mcp.contexts.persons.get_board_history import AFTER_WINDOW_NOTE
+from swiss_registry_mcp.contexts.persons.get_board_history import SEATS_CUT_SHORT_NOTE
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _choose
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firm_notes
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firms
@@ -53,7 +54,9 @@ from swiss_registry_mcp.upstream.zefix_models import SearchPage
 from tests.offline_server import BRANCH_UIDS
 from tests.offline_server import build_server
 from tests.offline_server import fake_zefix
+from tests.offline_server import HEAD
 from tests.offline_server import HEAD_UID
+from tests.offline_server import OTHER_SEAT
 from tests.offline_server import pdf_of
 from tests.offline_server import row
 from tests.offline_server import uid_of
@@ -510,9 +513,11 @@ async def test_board_history_reads_the_notices_of_every_seat_of_the_uid(
 
     async def with_a_second_seat(
         *, upstream: Upstream, identifier: str, field: Literal["uid", "chid"]
-    ) -> tuple[Firm, list[FirmRef]]:
-        firm, seats = await find_firm(upstream=upstream, identifier=identifier, field=field)
-        return firm, [*seats, FirmRef(name="Example AG", ehraid=99, chid="CH09930000001")]
+    ) -> tuple[Firm, list[FirmRef], bool]:
+        firm, seats, complete = await find_firm(
+            upstream=upstream, identifier=identifier, field=field
+        )
+        return firm, [*seats, FirmRef(name="Example AG", ehraid=99, chid="CH09930000001")], complete
 
     monkeypatch.setattr(BOARD_HISTORY, "find_firm", with_a_second_seat)
     monkeypatch.setitem(
@@ -546,13 +551,16 @@ async def test_board_history_lets_a_live_seat_or_the_latest_deletion_decide_the_
     ) -> Callable[..., Coroutine[None, None, object]]:
         async def with_the_head_deleted(
             *, upstream: Upstream, identifier: str, field: Literal["uid", "chid"]
-        ) -> tuple[Firm, list[FirmRef]]:
-            firm, seats = await find_firm(upstream=upstream, identifier=identifier, field=field)
+        ) -> tuple[Firm, list[FirmRef], bool]:
+            firm, seats, complete = await find_firm(
+                upstream=upstream, identifier=identifier, field=field
+            )
             old = firm.model_copy(update={"status": "GELOESCHT", "delete_date": date(2011, 1, 1)})
-            return old, [
+            moved = [
                 seat.model_copy(update={"status": other_seat, "delete_date": deleted})
                 for seat in seats
             ]
+            return old, moved, complete
 
         return with_the_head_deleted
 
@@ -2296,6 +2304,59 @@ async def test_a_live_sibling_seat_decides_a_deleted_ch_id_seat_s_closure(budget
     )
     assert [n for n in notes if "unchecked" in n] == ([] if budgeted else notes)
     assert search.await_count == 1 + budgeted
+
+
+async def test_a_seat_list_zefix_cuts_short_leaves_a_deleted_ch_id_seat_unchecked() -> None:
+    old = FirmRef(
+        name="Beispiel AG",
+        ehraid=8,
+        uid="CHE000000001",
+        chid=f"CH{CHID}",
+        status="GELOESCHT",
+        delete_date=date(2010, 6, 30),
+    )
+
+    async def search_firms(query: SearchQuery) -> SearchPage:
+        cut = (query.name or "").startswith("CHE")
+        return SearchPage(firms=[old], has_more_results=cut)
+
+    upstream = cast(
+        Upstream,
+        cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search_firms))),
+    )
+    joined = at_company(
+        entered("Hans", residence="Bern", published="2005-03-01"),
+        archive_company(CHID, "Beispiel AG"),
+    )
+    with Budget() as budget:
+        firms = await _firms(upstream, [CHID], budget)
+        notes = _firm_notes(firms, budget)
+        [mandate] = _mandates([joined], firms.found)
+
+    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
+    assert firms.unchecked == 1
+    assert [n for n in notes if "unchecked" in n] == notes
+
+
+async def test_board_history_applies_no_deletion_from_a_seat_list_zefix_cuts_short(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for seat in (HEAD, OTHER_SEAT):
+        monkeypatch.setitem(seat, "status", "GELOESCHT")
+        monkeypatch.setitem(seat, "deleteDate", "2011-01-01")
+
+    def cut_short(request: httpx2.Request) -> httpx2.Response:
+        response = fake(request)
+        if request.url.path.endswith("/firm/search.json"):
+            return httpx2.Response(200, json={**response.json(), "hasMoreResults": True})
+        return response
+
+    result = await call("get_board_history", {"uid": HEAD_UID}, handler=cut_short)
+
+    history = contexts.BoardHistory.model_validate(result.structured_content)
+    ended = [p.ended_by for h in history.holders for p in h.periods]
+    assert (history.deleted_on, "company_deletion" in ended) == (None, False)
+    assert SEATS_CUT_SHORT_NOTE in history.notes
 
 
 def test_a_warning_names_only_people_kept_as_candidates() -> None:

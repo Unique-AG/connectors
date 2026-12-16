@@ -251,10 +251,12 @@ async def _firms(upstream: Upstream, ids: list[str], budget: Budget) -> _Firms:
                     # A seat move deletes only the old seat, which its CH-ID names.
                     if not budget.take(1):
                         return "unchecked"
-                    seats = await find_firm_rows(
+                    seats, complete = await find_firm_rows(
                         upstream=upstream, identifier=dotted_uid(digits(found.uid)), field="uid"
                     )
                     found = deciding_seat([found, *seats])
+                    if found and found.delete_date and not complete:
+                        return "unchecked"
         except TimeoutError:
             return "unchecked"
         except Exception as error:  # noqa: BLE001 - one failed lookup must not fail the call

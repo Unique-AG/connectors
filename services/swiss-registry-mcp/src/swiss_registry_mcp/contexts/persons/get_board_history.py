@@ -34,6 +34,9 @@ AFTER_WINDOW_NOTE = (
     "Notices after date_to were not read, so a role shown without an end, and the lookback, "
     "may miss an exit published later."
 )
+SEATS_CUT_SHORT_NOTE = (
+    "Zefix lists more seats under this UID than one search returns, so no deletion ends a role."
+)
 
 
 async def get_board_history(
@@ -51,7 +54,9 @@ async def get_board_history(
         budget.take(_ZEFIX_REQUESTS)
         try:
             async with budget.timeout():
-                firm, seats = await find_firm(upstream=upstream, identifier=uid, field="uid")
+                firm, seats, complete = await find_firm(
+                    upstream=upstream, identifier=uid, field="uid"
+                )
         except TimeoutError as error:
             raise UpstreamError("Zefix did not answer in the time a call has") from error
         reading = await read_company_notices(
@@ -63,11 +68,12 @@ async def get_board_history(
             budget=budget,
         )
         seat = deciding_seat([firm, *seats]) or firm
+        deleted_on = seat.delete_date if complete else None
         since = lookback_cutoff(lookback_years, date.today())
         holders: list[RoleHolder] = []
         hidden = 0
         for events in _by_person(reading.events):
-            every = build_periods(events, seat.delete_date)
+            every = build_periods(events, deleted_on)
             if not any(is_active_since(period, since) for period in every):
                 hidden += 1
                 continue
@@ -92,9 +98,11 @@ async def get_board_history(
             notes.append(OPEN_ROLE_NOTE)
         if date_to:
             notes.append(AFTER_WINDOW_NOTE)
+        if seat.delete_date and not complete:
+            notes.append(SEATS_CUT_SHORT_NOTE)
         return BoardHistory(
             company=company_ref(seat),
-            deleted_on=seat.delete_date,
+            deleted_on=deleted_on,
             holders=holders[:MAX_HOLDERS],
             total_holders=len(holders),
             notices_read=reading.read,
