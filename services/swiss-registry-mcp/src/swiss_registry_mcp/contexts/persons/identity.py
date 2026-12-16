@@ -571,7 +571,10 @@ def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
             index
             for index in named
             if any(event.company_id == unplaced.company_id for event in groups[index].events)
-            and (not _is_shorter(groups[index], entry) or _lives_where(groups[index], residence))
+            and (
+                not _is_shorter(groups[index], entry)
+                or _lives_where(groups[index], residence, near=unplaced.published.year)
+            )
         ]
     else:
         residence = renamed.residence
@@ -606,8 +609,17 @@ def _is_shorter(group: _Group, entry: PersonEntry) -> bool:
     )
 
 
-def _lives_where(group: _Group, residence: str | None) -> bool:
-    return lives_in([place for variant in group.variants for place in variant.years], residence)
+def _lives_where(group: _Group, residence: str | None, *, near: int | None = None) -> bool:
+    """Whether the group lives at `residence`, in a notice a year's lag from `near` if given."""
+    return lives_in(
+        [
+            place
+            for variant in group.variants
+            for place, seen in variant.years.items()
+            if near is None or any(abs(year - near) <= _LAG_YEARS for year in seen)
+        ],
+        residence,
+    )
 
 
 def lives_in(places: list[str], residence: str | None) -> bool:

@@ -1480,7 +1480,7 @@ def test_an_exit_without_origin_matches_a_residence_as_joins_do(
         for place, origin in zip(held, ("Adorf", "Cdorf"), strict=False)
         for day in ("2010-01-01", "2011-01-01")
     ]
-    left = entered("Hans", residence=residence, published="2015-01-01", left=True, origin=None)
+    left = entered("Hans", residence=residence, published="2012-01-01", left=True, origin=None)
 
     groups, unclaimed = people([*holders, left])
 
@@ -1506,7 +1506,7 @@ def test_an_unplaced_exit_written_with_an_initial_needs_a_residence_or_that_vari
         for name in held
         for year in (2010, 2011)
     ]
-    left = entered(name, residence=residence, published="2015-01-01", left=True, origin=None)
+    left = entered(name, residence=residence, published="2012-01-01", left=True, origin=None)
 
     groups, unclaimed = people([*holders, left])
 
@@ -2235,27 +2235,30 @@ def test_two_companies_of_one_name_stay_two_entries() -> None:
     assert [c.name for c in _summary(found).companies] == ["Beispiel AG", "Beispiel AG"]
 
 
-def unplaced(number: int, name: str, residence: str | None) -> PersonEvent:
-    return placed(number, "2019-01-01", f"Muster, {name}", origin=None, residence=residence)
+def unplaced(
+    number: int, name: str, residence: str | None, *, published: str = "2019-01-01"
+) -> PersonEvent:
+    return placed(number, published, f"Muster, {name}", origin=None, residence=residence)
 
 
 @pytest.mark.parametrize(
-    ("name", "residence", "joins_the_group"),
+    ("name", "residence", "published", "joins_the_group"),
     [
-        ("Hans", None, False),
-        ("Hans", "Thun", False),
-        ("Hans", "Bern", True),
-        ("Hans Rudolf", None, True),
-        ("Hans Peter", None, False),
+        ("Hans", None, "2019-01-01", False),
+        ("Hans", "Thun", "2019-01-01", False),
+        ("Hans", "Bern", "2017-01-01", True),
+        ("Hans", "Bern", "2019-01-01", False),
+        ("Hans Rudolf", None, "2019-01-01", True),
+        ("Hans Peter", None, "2019-01-01", False),
     ],
 )
-def test_an_unplaced_shorter_name_joins_only_at_a_residence_of_the_group(
-    name: str, residence: str | None, joins_the_group: bool
+def test_an_unplaced_shorter_name_joins_only_at_a_residence_of_the_group_in_its_years(
+    *, name: str, residence: str | None, published: str, joins_the_group: bool
 ) -> None:
     events = [
         placed(1, "2015-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
         placed(2, "2016-01-01", "Muster, Hans Rudolf", origin="Adorf", residence="Bern"),
-        unplaced(3, name, residence),
+        unplaced(3, name, residence, published=published),
     ]
 
     groups, unclaimed = people(events)
