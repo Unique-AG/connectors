@@ -1265,6 +1265,20 @@ def test_two_residences_listed_in_one_year_split_a_person_unless_one_is_a_move(
     assert len(candidates(events, "Muster", "Hans")) == people
 
 
+@pytest.mark.parametrize(("notices", "people"), [(1, 1), (2, 2)])
+def test_two_entries_of_one_notice_count_as_one_notice_at_their_residence(
+    notices: int, people: int
+) -> None:
+    events = [
+        entered("Hans", residence=place, published=f"2015-0{day}-01", uid=uid, left=left)
+        for place, uid in (("Bern", "000000001"), ("Zuerich", "000000002"))
+        for day in range(1, notices + 1)
+        for left in (False, True)
+    ]
+
+    assert len(candidates(events, "Muster", "Hans")) == people
+
+
 def test_a_move_keeps_one_person_through_late_exit_notices_and_one_stray_residence() -> None:
     events = [
         entered("Hans", residence="Bern", published="2005-01-01", uid="000000001"),

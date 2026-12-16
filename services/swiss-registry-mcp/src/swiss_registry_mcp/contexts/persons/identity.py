@@ -19,8 +19,8 @@ from swiss_registry_mcp.contexts.persons.periods import active_since
 # A company may print a former residence for up to a year after another printed the new one.
 _LAG_YEARS = 1
 _LATE_DAYS = 366
-# A residence's notice: when, which company, and whether it is an exit.
-type _Listing = tuple[date, str, bool]
+# A residence's entry: when, which company, whether it is an exit, and its notice.
+type _Listing = tuple[date, str, bool, str]
 _PLACE_SEPARATOR = re.compile(r"\s*,\s*|\s+(?:und|et|e|ed)\s+")
 # "Muster née Beispiel": a married name, then the birth name.
 _BIRTH_NAME = re.compile(r"\s+(?:née|nee|nata|geb\.|geborene)\s+", re.IGNORECASE)
@@ -631,7 +631,7 @@ def _split_by_residence(events: list[PersonEvent]) -> list[list[PersonEvent]]:
     for event in events:
         place = same_place[plain(event.entry.residence or "")]
         listed.setdefault(place, []).append(
-            (event.published, event.company_id, event.entry.change == "left")
+            (event.published, event.company_id, event.entry.change == "left", event.notice_id)
         )
         ids.setdefault(place, set()).add(event.company_id)
         names.setdefault(place, set()).add(plain(event.company_name))
@@ -690,7 +690,7 @@ def _conflict(first: list[_Listing], second: list[_Listing]) -> bool:
     companies list them in one year, and neither is a move from the other.
     """
     return (
-        min(len(first), len(second)) > 1
+        min(len({notice for *_, notice in first}), len({notice for *_, notice in second})) > 1
         and _listed_apart(first, second)
         and not (_moved(first, second) or _moved(second, first))
     )
@@ -698,9 +698,9 @@ def _conflict(first: list[_Listing], second: list[_Listing]) -> bool:
 
 def _listed_apart(first: list[_Listing], second: list[_Listing]) -> bool:
     """Whether, in one year, a company lists only the first residence and another the second."""
-    for year in {day.year for day, _, _ in first} & {day.year for day, _, _ in second}:
-        ones = {company for day, company, _ in first if day.year == year}
-        others = {company for day, company, _ in second if day.year == year}
+    for year in {day.year for day, *_ in first} & {day.year for day, *_ in second}:
+        ones = {company for day, company, *_ in first if day.year == year}
+        others = {company for day, company, *_ in second if day.year == year}
         if ones - others and others - ones:
             return True
     return False
@@ -710,12 +710,12 @@ def _moved(old: list[_Listing], new: list[_Listing]) -> bool:
     """Whether `old` came first and, once `new` appears, is printed only up to `_LATE_DAYS` late,
     by an exit, or by a company whose first notice of them is an exit: each repeats a register.
     """
-    start = min(day for day, _, _ in new)
-    first = {company: min(day for day, c, _ in old if c == company) for _, company, _ in old}
-    exited = {company for day, company, left in old if left and day == first[company]}
-    return min(day for day, _, _ in old) < start and all(
+    start = min(day for day, *_ in new)
+    first = {company: min(day for day, c, *_ in old if c == company) for _, company, *_ in old}
+    exited = {company for day, company, left, _ in old if left and day == first[company]}
+    return min(day for day, *_ in old) < start and all(
         left or (day - start).days <= _LATE_DAYS or company in exited
-        for day, company, left in old
+        for day, company, left, _ in old
         if day >= start
     )
 
