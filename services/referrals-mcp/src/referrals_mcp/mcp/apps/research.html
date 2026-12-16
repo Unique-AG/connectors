@@ -236,6 +236,7 @@
     <div class="head">
       <div class="head-row"><h2 id="title">Network map</h2><button type="button" class="btn ghost icon-only" id="display-mode" hidden></button></div>
       <p class="muted xs" id="summary"></p>
+      <p class="muted xs" id="lead-missing" hidden></p>
     </div>
     <div class="plot-col">
       <div class="plot" id="plot"></div>
@@ -344,6 +345,7 @@
     loading: "Loading the network…",
     loadFailed: "The map could not be loaded. A map can be opened for a day after its research; after that, ask Claude to run the research again.",
     retry: "Try again",
+    leadFailed: "The lead Claude researched could not be added to the map. ",
     noNetwork: "No one in this network to show yet.",
     progress: {
       titles: { research_network: "Researching {{name}}'s network", research_lead: "Researching {{name}}" },
@@ -1326,10 +1328,32 @@
     graph = null;
     $("status").hidden = true;
     $("layout").hidden = false;
+    $("lead-missing").hidden = true;
     renderHead();
     renderPlot();
     renderList();
     if (leadId && leads.some(({ id: lead }) => lead === leadId)) { open(leadId); }
+    if (missing && !extra) { offerLead(id, leadId); }
+  }
+
+  // A lead below the map's people that did not load is fetched again onto the map as it is.
+  function offerLead(network, leadId) {
+    const retry = htmlEl("button", { type: "button", class: "link-button" }, COPY.retry);
+    retry.addEventListener("click", async () => {
+      retry.disabled = true;
+      const lead = await fetchLead(network, leadId);
+      if (networkId !== network) { return; }
+      if (!lead) { retry.disabled = false; return; }
+      $("lead-missing").hidden = true;
+      details.set(leadId, { state: "loaded", sources: sourcesOfLead(lead) });
+      leads = [...leads, { ...leadOf(lead), pinned: true }];
+      layout = null;
+      renderPlot();
+      renderList();
+      open(leadId);
+    });
+    $("lead-missing").replaceChildren(COPY.leadFailed, retry);
+    $("lead-missing").hidden = false;
   }
 
   const showStatus = (message, ...actions) => {
@@ -1471,6 +1495,8 @@
     if (progress.ended) { return; }
     try {
       const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args } });
+      // A tool error says nothing about the job: it counts as a failed poll.
+      if (result?.isError) { throw new Error("progress refused"); }
       progress.failures = 0;
       progress.answered = true;
       applyView(result?.structuredContent);

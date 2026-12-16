@@ -2,7 +2,7 @@ from fastmcp.client.client import CallToolResult
 from mcp_types import TextContent
 
 from referrals_mcp.contexts import JobStatus
-from referrals_mcp.contexts.networks import NetworkResult
+from referrals_mcp.contexts import NetworkResult
 from tests.offline_server import McpClient
 
 
