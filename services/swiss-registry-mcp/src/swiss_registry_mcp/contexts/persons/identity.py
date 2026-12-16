@@ -384,13 +384,33 @@ def _next_join(groups: list[_Group]) -> tuple[_Group, _Group, str] | None:
 
 def _joinable(first: _Group, second: _Group, groups: list[_Group]) -> bool:
     """Whether the two may join, and no third group linked to either may join only one of them."""
-    return _may_join(first, second) and all(
-        _may_join(other, first) and _may_join(other, second)
-        for other in groups
-        if other is not first
-        and other is not second
-        and (_link(other, first) or _link(other, second))
+    return (
+        _may_join(first, second)
+        and not _bridges_villages(first, second)
+        and all(
+            _may_join(other, first)
+            and _may_join(other, second)
+            and not _bridges_villages(other, first, second)
+            for other in groups
+            if other is not first
+            and other is not second
+            and (_link(other, first) or _link(other, second))
+        )
     )
+
+
+def _bridges_villages(*groups: _Group) -> bool:
+    """Whether the groups together, but none alone, hold a municipality written alone and two of
+    its villages.
+    """
+    return _two_villages(list(groups)) and not any(_two_villages([group]) for group in groups)
+
+
+def _two_villages(groups: list[_Group]) -> bool:
+    """Whether the groups hold a municipality written alone and two of its villages."""
+    places = {fold(place) for group in groups for v in group.variants for place in v.years}
+    villages = Counter(_municipality(place) for place in places)
+    return any(count > 1 and town in places for town, count in villages.items() if town)
 
 
 def _may_join(first: _Group, second: _Group) -> bool:

@@ -1364,6 +1364,22 @@ def test_a_municipality_written_alone_does_not_join_two_of_its_villages(
     assert len(candidates(events, "Muster", "Hans")) == people
 
 
+def test_a_municipality_written_alone_does_not_chain_two_of_its_villages_into_one_person() -> None:
+    events = [
+        entered(name, residence=place, published=day, uid=uid)
+        for name, place, uid in (
+            ("Hans", "Adorf (Bern)", "000000001"),
+            ("Hans Rudolf", "Bern", "000000002"),
+            ("Hans Rudolf Peter", "Bdorf (Bern)", "000000003"),
+        )
+        for day in ("2015-01-01", "2015-06-01")
+    ]
+
+    assert sorted(
+        sorted(place.place for place in c.residences) for c in candidates(events, "Muster", "Hans")
+    ) == [["Adorf (Bern)"], ["Bdorf (Bern)"], ["Bern"]]
+
+
 @pytest.mark.parametrize(("residence", "owner"), [("Bern", "Bern"), ("Basel", None)])
 def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_living_there(
     residence: str, owner: str | None
