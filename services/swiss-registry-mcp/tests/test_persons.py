@@ -2439,6 +2439,45 @@ def test_a_residence_without_diacritics_picks_the_person_whose_notices_write_the
     assert [place.place for place in chosen.residences] == ["Zürich"]
 
 
+@pytest.mark.parametrize(
+    ("residence", "picked"),
+    [
+        ("Bdorf (Cdorf)", "Bdorf"),
+        ("Edorf (Cdorf)", None),
+        ("Nuerensdorf", "Birchwil (Nuerensdorf)"),
+        ("  ", None),
+    ],
+)
+def test_a_residence_picks_the_person_whose_notices_write_the_same_place(
+    residence: str, picked: str | None
+) -> None:
+    found = candidates(
+        [
+            entered("Hans Peter", residence="Bdorf", published="2010-01-01"),
+            entered("Hans Rudolf", residence="Adorf (Cdorf)", published="2010-01-01", uid="2"),
+            entered("Hans Ulrich", residence="Birchwil (Nuerensdorf)", published="2010-01-01"),
+        ],
+        "Muster",
+        "Hans",
+    )
+
+    if picked is None:
+        with pytest.raises(PersonNotFoundError, match="^3 people named Hans Muster"):
+            _choose(found, "Hans Muster", origin="Adorf", residence=residence, unread=0)
+    else:
+        chosen = _choose(found, "Hans Muster", origin="Adorf", residence=residence, unread=0)
+        assert [place.place for place in chosen.residences] == [picked]
+
+
+async def test_mandates_refuse_a_blank_residence() -> None:
+    result = await call(
+        "get_person_mandates",
+        {"last_name": "Muster", "first_name": "Hans", "origin": "Musterdorf", "residence": "  "},
+    )
+
+    assert "residence\n  String should have at least 1 character" in error_text(result)
+
+
 def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() -> None:
     found = candidates(
         [
@@ -2455,5 +2494,5 @@ def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() 
     assert str(error.value).split(" 1. ")[1] == (
         'Hans Peter, of Adorf, in Bern 2010-2010, 1 notices: pass first_name "Hans Peter". 2. '
         'Hans Rudolf, of Adorf, in Ort (Bern) 2010-2010, 1 notices: pass first_name "Hans '
-        'Rudolf" or residence Ort (Bern).'
+        'Rudolf".'
     )

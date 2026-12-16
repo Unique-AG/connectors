@@ -1,7 +1,6 @@
 import asyncio
 from datetime import date
 import logging
-import re
 from typing import ClassVar, Literal
 
 from mcp_observability import DeclaresFailureLevel
@@ -15,6 +14,7 @@ from swiss_registry_mcp.contexts.companies import find_firm_rows
 from swiss_registry_mcp.contexts.persons.identity import Candidate
 from swiss_registry_mcp.contexts.persons.identity import candidates
 from swiss_registry_mcp.contexts.persons.identity import JOINS
+from swiss_registry_mcp.contexts.persons.identity import lives_in
 from swiss_registry_mcp.contexts.persons.identity import NAME_VARIANTS
 from swiss_registry_mcp.contexts.persons.identity import name_variants
 from swiss_registry_mcp.contexts.persons.identity import origin_places
@@ -26,7 +26,6 @@ from swiss_registry_mcp.contexts.persons.identity import Residence
 from swiss_registry_mcp.contexts.persons.identity import same_name
 from swiss_registry_mcp.contexts.persons.identity import within_lookback
 from swiss_registry_mcp.contexts.persons.models import company_folds
-from swiss_registry_mcp.contexts.persons.models import fold
 from swiss_registry_mcp.contexts.persons.models import PERSON_SOURCE
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
 from swiss_registry_mcp.contexts.persons.models import UID_DIGITS
@@ -186,14 +185,7 @@ def _choose(
 
 
 def _lives_in(candidate: Candidate, residence: str) -> bool:
-    """Whether a residence of the candidate is `residence`, or names it in parentheses, as
-    `Birchwil (Nuerensdorf)` names Nuerensdorf.
-    """
-    wanted = fold(residence)
-    return any(
-        wanted in {fold(part) for part in [place.place, *re.split(r"[()]", place.place)]}
-        for place in candidate.residences
-    )
+    return lives_in([place.place for place in candidate.residences], residence)
 
 
 def _origin_sets(candidate: Candidate) -> list[frozenset[str]]:

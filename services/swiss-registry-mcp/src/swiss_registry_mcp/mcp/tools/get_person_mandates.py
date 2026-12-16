@@ -5,6 +5,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
 from mcp_types import ToolAnnotations
 from pydantic import Field
+from pydantic import StringConstraints
 
 from swiss_registry_mcp import contexts
 from swiss_registry_mcp.mcp.dependencies import get_person_settings
@@ -34,14 +35,17 @@ async def get_person_mandates(
         ),
     ],
     residence: Annotated[
-        str | None,
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, max_length=120, pattern=NO_QUOTE
+            ),
+        ]
+        | None,
         Field(
             description="A residence of the person, when known: pass it on the first call to "
             "pick between people of the same name and origin. When it fits none of them and one "
             "person has the name and origin, that person is returned with a note.",
-            min_length=1,
-            max_length=120,
-            pattern=NO_QUOTE,
         ),
     ] = None,
     upstream: Upstream = Depends(get_upstream),

@@ -572,11 +572,13 @@ def _is_shorter(group: _Group, entry: PersonEntry) -> bool:
 
 
 def _lives_where(group: _Group, residence: str | None) -> bool:
-    """Whether `residence` is, by `_same_place`, one a variant of the group lists."""
-    wanted = plain(residence or "")
-    return bool(wanted) and any(
-        _same_place(wanted, place) for variant in group.variants for place in variant.years
-    )
+    return lives_in([place for variant in group.variants for place in variant.years], residence)
+
+
+def lives_in(places: list[str], residence: str | None) -> bool:
+    """Whether `residence` is, by `_same_place`, one of `places`. A blank one is none of them."""
+    wanted = fold(residence or "")
+    return bool(wanted) and any(_same_place(wanted, fold(place)) for place in places)
 
 
 def _places(group: _Group) -> frozenset[str]:
