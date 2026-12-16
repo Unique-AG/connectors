@@ -111,8 +111,9 @@ class Reading(BaseModel):
 
     notices: list[ReadNotice]
     unread: int
-    failed: int
+    failed: set[tuple[NoticeSource, str]] = Field(description="The notices a fetch failed on.")
     unattributed: int
+    listed: set[tuple[NoticeSource, str]] = Field(description="The notices the listings found.")
     unlisted: list[NoticeSource] = Field(description="The sources a listing failed on.")
     origin: str | None = Field(
         default=None, description="The origin searched first, when the reading had one."
@@ -172,20 +173,22 @@ async def read_person_notices(
     first = await _search(upstream, budget, keywords, skip=set())
     if not budget.left:
         return first.model_copy(update={"origin": origin})
-    rest = await _search(upstream, budget, names, skip={notice.id for notice in first.notices})
+    rest = await _search(upstream, budget, names, skip=first.listed - first.failed)
+    recovered = first.failed & {(n.company.source, n.id) for n in rest.notices}
     return Reading(
         notices=[*first.notices, *rest.notices],
         unread=first.unread + rest.unread,
-        failed=first.failed + rest.failed,
+        failed=(first.failed - recovered) | rest.failed,
         unattributed=first.unattributed + rest.unattributed,
+        listed=first.listed | rest.listed,
         unlisted=sorted({*first.unlisted, *rest.unlisted}),
         origin=origin,
-        outside_origin=(rest.read, rest.unread),
+        outside_origin=(rest.read - len(recovered), rest.unread),
     )
 
 
 async def _search(
-    upstream: Upstream, budget: Budget, keywords: list[str], *, skip: set[str]
+    upstream: Upstream, budget: Budget, keywords: list[str], *, skip: set[tuple[NoticeSource, str]]
 ) -> Reading:
     """The notices each keyword finds, live and archived, newest first, but those in `skip`."""
     listings: list[_Listing] = []
@@ -196,7 +199,7 @@ async def _search(
         (row.source, row.id): row
         for listing in listings
         for row in listing.rows
-        if row.id not in skip
+        if (row.source, row.id) not in skip
     }
     rows = sorted(found.values(), key=lambda row: row.published, reverse=True)
     return await _read(upstream, rows, budget, listings=listings)
@@ -272,7 +275,7 @@ def coverage_notes(reading: Reading, budget: Budget) -> list[str]:
             )
         )
     if reading.failed:
-        notes.append(f"Notices that could not be fetched, so are missing: {reading.failed}.")
+        notes.append(f"Notices that could not be fetched, so are missing: {len(reading.failed)}.")
     if reading.unattributed:
         notes.append(
             f"Notices skipped for naming no company to tie them to: {reading.unattributed}."
@@ -401,8 +404,13 @@ async def _read(
     return Reading(
         notices=[notice for notice in found if isinstance(notice, ReadNotice)],
         unread=more + len(rows) - len(chosen) + found.count("unread"),
-        failed=found.count("failed"),
+        failed={
+            (row.source, row.id)
+            for row, notice in zip(chosen, found, strict=True)
+            if notice == "failed"
+        },
         unattributed=found.count("unattributed"),
+        listed={(row.source, row.id) for row in rows},
         unlisted=sorted({listing.source for listing in listings if listing.failed}),
     )
 

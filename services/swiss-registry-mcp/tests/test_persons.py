@@ -404,6 +404,43 @@ async def test_mandates_read_the_notices_naming_the_origin_first_and_then_the_ot
     )
 
 
+@pytest.mark.parametrize(("failures", "missing"), [(1, []), (2, [1])], ids=["once", "twice"])
+async def test_a_notice_both_searches_list_counts_once_whatever_its_first_fetch(
+    failures: int, missing: list[int]
+) -> None:
+    fetches = 0
+
+    def failing(request: httpx2.Request) -> httpx2.Response:
+        nonlocal fetches
+        if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
+            fetches += 1
+            if fetches <= failures:
+                return httpx2.Response(404)
+        return fake(request)
+
+    result = await call(
+        "get_person_mandates",
+        {
+            "last_name": "Muster",
+            "first_name": "Hans",
+            "origin": "Musterdorf",
+            "residence": "Zuerich",
+        },
+        handler=failing,
+    )
+
+    mandates = contexts.PersonMandates.model_validate(result.structured_content)
+    assert [
+        int(note.rsplit(" ", 1)[1].rstrip("."))
+        for note in mandates.notes
+        if note.startswith("Notices that could not be fetched")
+    ] == missing
+    assert (
+        "Notices naming the origin Musterdorf were searched and read first; 1 that the name "
+        "search alone found were read after them." in mandates.notes
+    )
+
+
 async def test_a_branch_s_notice_counts_toward_its_head_office(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
