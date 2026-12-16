@@ -530,7 +530,7 @@ def _claim(
 
 def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
     """The groups that may own an event: by the new name's origin for a rename, else by a notice
-    at the same company. A shorter name also needs a residence of the group.
+    at the same company. A residence of the group picks between several; a shorter name needs one.
     """
     entry, renamed = unplaced.entry, unplaced.renamed_to
     named = [
@@ -540,24 +540,22 @@ def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
         and (entry.origin is None or places_fit(_places(group), origin_places(entry.origin)))
     ]
     if renamed is None:
-        return [
+        residence = entry.residence
+        owners = [
             index
             for index in named
             if any(event.company_id == unplaced.company_id for event in groups[index].events)
-            and (not _is_shorter(groups[index], entry) or _lives_where(groups[index], entry))
+            and (not _is_shorter(groups[index], entry) or _lives_where(groups[index], residence))
         ]
-    owners = [
-        index
-        for index in named
-        if renamed.origin and places_fit(_places(groups[index]), origin_places(renamed.origin))
-    ]
-    if len(owners) > 1 and renamed.residence:
-        place = plain(renamed.residence)
+    else:
+        residence = renamed.residence
         owners = [
             index
-            for index in owners
-            if any(place in variant.years for variant in groups[index].variants)
+            for index in named
+            if renamed.origin and places_fit(_places(groups[index]), origin_places(renamed.origin))
         ]
+    if len(owners) > 1 and residence:
+        owners = [index for index in owners if _lives_where(groups[index], residence)]
     return owners
 
 
@@ -576,9 +574,9 @@ def _is_shorter(group: _Group, entry: PersonEntry) -> bool:
     )
 
 
-def _lives_where(group: _Group, entry: PersonEntry) -> bool:
-    """Whether the entry's residence is one a variant of the group lists."""
-    return any(plain(entry.residence or "") in variant.years for variant in group.variants)
+def _lives_where(group: _Group, residence: str | None) -> bool:
+    """Whether `residence` is one a variant of the group lists."""
+    return any(plain(residence or "") in variant.years for variant in group.variants)
 
 
 def _places(group: _Group) -> frozenset[str]:

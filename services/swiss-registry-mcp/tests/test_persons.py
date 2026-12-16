@@ -1143,6 +1143,24 @@ def test_a_municipality_written_alone_does_not_join_two_of_its_villages(
     assert len(candidates(events, "Muster", "Hans")) == people
 
 
+@pytest.mark.parametrize(("residence", "owner"), [("Bern", "Bern"), ("Basel", None)])
+def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_living_there(
+    residence: str, owner: str | None
+) -> None:
+    held = [
+        entered("Hans", residence=place, published=day, origin=origin)
+        for place, origin in (("Bern", "Adorf"), ("Zuerich", "Cdorf"))
+        for day in ("2010-01-01", "2011-01-01")
+    ]
+    left = entered("Hans", residence=residence, published="2015-01-01", left=True)
+    left = left.model_copy(update={"entry": left.entry.model_copy(update={"origin": None})})
+
+    groups, unclaimed = people([*held, left])
+
+    owners = [group[0].entry.residence for group in groups if left in group]
+    assert (owners, unclaimed) == (([owner], []) if owner else ([], [left]))
+
+
 def test_a_company_whose_first_notice_is_an_exit_may_keep_printing_the_old_residence() -> None:
     events = [
         entered("Hans", residence="Zuerich", published="2010-01-01", uid="000000001"),
