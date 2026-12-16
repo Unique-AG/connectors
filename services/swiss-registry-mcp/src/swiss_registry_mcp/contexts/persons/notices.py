@@ -52,8 +52,8 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class Budget:
-    """The requests one tool call may still send, retries included, less the `kept_share` of them
-    kept back until `release`, and none once `MAX_SECONDS` have passed since `with` entered it.
+    """The requests one tool call may still send, retries included, and none once `MAX_SECONDS`
+    have passed since `with` entered it. Until `release`, `kept_share` of each is kept back.
     """
 
     def __init__(self, *, kept_share: float = 0) -> None:
@@ -61,10 +61,14 @@ class Budget:
         self.kept: int = int(self.limit * kept_share)
         self.used: int = 0
         self.ends: float | None = None
+        self._kept_share: float = kept_share
+        self._full_ends: float | None = None
         self._gate: Token[Callable[[], bool] | None] | None = None
 
     def __enter__(self) -> Self:
-        self.ends = asyncio.get_running_loop().time() + MAX_SECONDS
+        now = asyncio.get_running_loop().time()
+        self._full_ends = now + MAX_SECONDS
+        self.ends = now + MAX_SECONDS * (1 - self._kept_share)
         self._gate = RETRY_GATE.set(lambda: self.take(1) == 1)
         return self
 
@@ -89,6 +93,7 @@ class Budget:
 
     def release(self) -> None:
         self.kept = 0
+        self.ends = self._full_ends
 
 
 class ReadNotice(BaseModel):

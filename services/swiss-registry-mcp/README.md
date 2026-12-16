@@ -40,8 +40,8 @@ The person tools read those changes on demand, from no index of their own:
   and the name alone after.
   `get_board_history` searches the company's UID and CH-ID. Each call sends at most 250
   requests, retries included, within 45 seconds, Zefix lookups included, and reads at most 4
-  notices at once. `get_person_mandates` keeps 40% of the requests for the Zefix lookups of the
-  person's companies. A notice that fails to fetch or to read counts as failed alone.
+  notices at once. `get_person_mandates` keeps 40% of the requests and of the seconds for the Zefix
+  lookups of the person's companies. A notice that fails to fetch or to read counts as failed alone.
   `notes` says what the cap left unread or unchecked, and which source failed to list.
 - A live notice belongs to the company in its structured `<company><uid>`, never to a UID in its
   text, which is often the auditor's. An archive notice belongs to the company its closing line
