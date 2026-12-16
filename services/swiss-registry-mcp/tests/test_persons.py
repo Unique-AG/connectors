@@ -2110,6 +2110,26 @@ def test_a_company_s_deletion_holds_when_only_its_ch_id_lookup_found_it() -> Non
     assert (mandate.company.name, mandate.deleted_on) == ("Beispiel AG", date(2016, 6, 30))
 
 
+def test_a_ch_id_zefix_did_not_find_folds_into_its_uid_s_mandate_by_name() -> None:
+    by_chid = at_company(
+        entered("Hans", residence="Bern", published="2005-03-01"),
+        archive_company(CHID, "Beispiel AG"),
+    )
+    by_uid = at_company(
+        entered("Hans", residence="Bern", published="2016-03-01", left=True),
+        LiveCompany(uid="000000001", name="Beispiel AG"),
+    )
+    firm = FirmRef(name="Beispiel AG", ehraid=8, uid="CHE000000001", delete_date=date(2017, 6, 30))
+
+    for found in ({}, {"000000001": firm}):
+        [mandate] = _mandates([by_chid, by_uid], found)
+
+        assert [(p.from_date, p.to_date) for p in mandate.periods] == [
+            (date(2005, 3, 1), date(2016, 3, 1))
+        ]
+        assert mandate.deleted_on == (firm.delete_date if found else None)
+
+
 def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() -> None:
     found = candidates(
         [

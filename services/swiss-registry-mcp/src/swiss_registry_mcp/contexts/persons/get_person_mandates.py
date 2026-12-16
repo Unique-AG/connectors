@@ -23,6 +23,7 @@ from swiss_registry_mcp.contexts.persons.identity import POSSIBLE_SPLIT
 from swiss_registry_mcp.contexts.persons.identity import Residence
 from swiss_registry_mcp.contexts.persons.identity import same_name
 from swiss_registry_mcp.contexts.persons.identity import within_lookback
+from swiss_registry_mcp.contexts.persons.models import company_folds
 from swiss_registry_mcp.contexts.persons.models import PERSON_SOURCE
 from swiss_registry_mcp.contexts.persons.models import PersonEvent
 from swiss_registry_mcp.contexts.persons.models import plain
@@ -292,13 +293,16 @@ def _firm_notes(firms: _Firms, budget: Budget) -> list[str]:
 
 
 def _mandates(events: list[PersonEvent], found: dict[str, FirmRef]) -> list[Mandate]:
-    """One per company, the latest named first: notices by CH-ID and by UID that Zefix gives one
-    UID are one company, whose first row found ends their roles.
+    """One per company, the latest named first: notices by CH-ID and by UID that Zefix, or else
+    `company_folds`, gives one UID are one company, whose first row found ends their roles.
     """
+    folds = company_folds(events)
     by_company: dict[str, list[PersonEvent]] = {}
     for event in events:
         firm = found.get(event.company_id)
-        key = digits(firm.uid) if firm and firm.uid else event.company_id
+        key = (
+            digits(firm.uid) if firm and firm.uid else folds.get(event.company_id, event.company_id)
+        )
         by_company.setdefault(key, []).append(event)
     return sorted(
         (
