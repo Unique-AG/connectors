@@ -32,8 +32,7 @@ export const DISCOVER_DELEGATED_ACCESS_CACHE_KEY = `DiscoverDelegatedAccess`;
 export const DISCOVER_DELEGATED_ACCESS_NO_PROGRESS_THRESHOLD_MINUTES = 10;
 
 type DiscoverDelegatedAccessDecision =
-  | { action: 'proceed'; cycleStartedAt: Date; runId: string }
-  | { action: 'skip'; reason: string };
+  { action: 'proceed'; cycleStartedAt: Date; runId: string } | { action: 'skip'; reason: string };
 
 type DelegateOutcome = 'discovered' | 'failed' | 'revoked';
 
