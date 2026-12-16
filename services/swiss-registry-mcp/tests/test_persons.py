@@ -1214,6 +1214,36 @@ def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_livin
 
 
 @pytest.mark.parametrize(
+    ("held", "residence", "owner"),
+    [
+        (("Neudorf (Bern)",), "Bern", "Neudorf (Bern)"),
+        (("Neudorf (Bern)",), "Altdorf (Bern)", None),
+        (("Neudorf (Bern)",), None, None),
+        (("Neudorf (Bern)", "Zuerich"), "Bern", "Neudorf (Bern)"),
+        (("Adorf (Bern)", "Bdorf (Bern)"), "Bern", None),
+        (("Adorf (Bern)", "Bdorf (Bern)"), "Adorf (Bern)", "Adorf (Bern)"),
+    ],
+)
+def test_an_exit_without_origin_matches_a_residence_as_joins_do(
+    held: tuple[str, ...], residence: str | None, owner: str | None
+) -> None:
+    holders = [
+        entered("Hans Rudolf", residence=place, published=day, origin=origin)
+        for place, origin in zip(held, ("Adorf", "Cdorf"), strict=False)
+        for day in ("2010-01-01", "2011-01-01")
+    ]
+    left = entered("Hans", residence="Bern", published="2015-01-01", left=True)
+    left = left.model_copy(
+        update={"entry": left.entry.model_copy(update={"origin": None, "residence": residence})}
+    )
+
+    groups, unclaimed = people([*holders, left])
+
+    owners = [group[0].entry.residence for group in groups if left in group]
+    assert (owners, unclaimed) == (([owner], []) if owner else ([], [left]))
+
+
+@pytest.mark.parametrize(
     ("names", "count"),
     [
         (("H.-R.", "P.-S."), 2),
