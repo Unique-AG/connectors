@@ -128,8 +128,8 @@ catalogs:
       specifier: 5.5.0
       version: 5.5.0
     keyv:
-      specifier: 6.1.0
-      version: 6.1.0
+      specifier: 6.2.0
+      version: 6.2.0
     nestjs-otel:
       specifier: 8.1.1
       version: 8.1.1
@@ -817,7 +817,7 @@ importers:
         version: 1.32.2(zod@4.6.7)
       '@nestjs/cache-manager':
         specifier: 'catalog:'
-        version: 12.0.5(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(cache-manager@7.2.9)(keyv@6.1.0)(rxjs@7.8.2)
+        version: 12.0.5(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(cache-manager@7.2.9)(keyv@6.2.0)(rxjs@7.8.2)
       '@nestjs/common':
         specifier: 'catalog:'
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -898,7 +898,7 @@ importers:
         version: 1.0.16
       keyv:
         specifier: 'catalog:'
-        version: 6.1.0
+        version: 6.2.0
       lru-cache:
         specifier: 11.6.0
         version: 11.6.0
@@ -1200,7 +1200,7 @@ importers:
         version: 1.32.2(zod@4.6.7)
       '@nestjs/cache-manager':
         specifier: 'catalog:'
-        version: 12.0.5(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(cache-manager@7.2.9)(keyv@6.1.0)(rxjs@7.8.2)
+        version: 12.0.5(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(cache-manager@7.2.9)(keyv@6.2.0)(rxjs@7.8.2)
       '@nestjs/common':
         specifier: 'catalog:'
         version: 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -1263,7 +1263,7 @@ importers:
         version: 10.0.1
       keyv:
         specifier: 'catalog:'
-        version: 6.1.0
+        version: 6.2.0
       nestjs-otel:
         specifier: 'catalog:'
         version: 8.1.1(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(rxjs@7.8.2)
@@ -5043,8 +5043,8 @@ packages:
   keyv@5.6.0:
     resolution: {integrity: sha512-CYDD3SOtsHtyXeEORYRx2qBtpDJFjRTGXUtmNEMGyzYOKj1TE3tycdlho7kA1Ufx9OYWZzg52QFBGALTirzDSw==}
 
-  keyv@6.1.0:
-    resolution: {integrity: sha512-0OO64DxKOITdyQljNCcO+vc+iyaPmm3OV5eKOWRxWCp3V0QnXenpqcKfjGjycNILUJNV+erm1ose6Hsgr1fNFA==}
+  keyv@6.2.0:
+    resolution: {integrity: sha512-stcmPgmJT57t6PEYcjgkYsNXz2f46tklCoT/fTTOR8MEEexWTbu836wYFHDXA5QbJPmYhcy8yAcJlbjEbLJkJw==}
     engines: {node: '>= 22.19.0'}
 
   kind-of@6.0.3:
@@ -7129,12 +7129,12 @@ snapshots:
       '@napi-rs/nice-win32-x64-msvc': 1.1.1
     optional: true
 
-  '@nestjs/cache-manager@12.0.5(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(cache-manager@7.2.9)(keyv@6.1.0)(rxjs@7.8.2)':
+  '@nestjs/cache-manager@12.0.5(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.6.3)(cache-manager@7.2.9)(keyv@6.2.0)(rxjs@7.8.2)':
     dependencies:
       '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 12.6.3(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.6.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       cache-manager: 7.2.9
-      keyv: 6.1.0
+      keyv: 6.2.0
       rxjs: 7.8.2
 
   '@nestjs/cli@12.0.15(@swc/cli@0.8.2(@swc/core@1.16.22)(chokidar@5.0.0))(@swc/core@1.16.22)(@types/node@26.6.11)(fork-ts-checker-webpack-plugin@9.1.0(typescript@5.9.3)(webpack@5.106.2(@swc/core@1.16.22)(esbuild@0.28.2)))(tsconfig-paths-webpack-plugin@4.2.0)(webpack-node-externals@3.0.0)(webpack@5.106.2(@swc/core@1.16.22)(esbuild@0.28.2))':
@@ -10145,7 +10145,7 @@ snapshots:
     dependencies:
       '@keyv/serialize': 1.1.1
 
-  keyv@6.1.0:
+  keyv@6.2.0:
     dependencies:
       hookified: 3.3.0
 
