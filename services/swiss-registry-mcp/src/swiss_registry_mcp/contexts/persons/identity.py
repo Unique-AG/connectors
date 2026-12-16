@@ -648,10 +648,11 @@ def _split_by_residence(events: list[PersonEvent]) -> list[list[PersonEvent]]:
 
 
 def _same_places(places: set[str]) -> dict[str, str]:
-    """Each place mapped to one name for it and the places it is part of: `Adorf (Bdorf)`, a
-    village of Bdorf, is Adorf, and is Bdorf when the notices also write Bdorf alone.
+    """Each place mapped to one name for it: `Adorf (Bdorf)` is Adorf, and is Bdorf when the
+    notices write Bdorf alone and no other village of Bdorf.
     """
     root = {place: place for place in places}
+    villages = Counter(_municipality(place) for place in places)
 
     def find(place: str) -> str:
         while root[place] != place:
@@ -659,11 +660,18 @@ def _same_places(places: set[str]) -> dict[str, str]:
         return place
 
     for place in places:
-        village, _, rest = place.partition("(")
-        for part in (village.strip(), rest.rstrip(")").strip()):
+        municipality = _municipality(place)
+        parts = [place.partition("(")[0].strip()]
+        if villages[municipality] == 1:
+            parts.append(municipality)
+        for part in parts:
             if part in root:
                 root[find(part)] = find(place)
     return {place: find(place) for place in places}
+
+
+def _municipality(place: str) -> str:
+    return place.partition("(")[2].rstrip(")").strip()
 
 
 def _conflict(first: list[_Listing], second: list[_Listing]) -> bool:

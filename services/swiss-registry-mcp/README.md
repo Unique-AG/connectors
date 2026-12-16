@@ -52,7 +52,8 @@ The person tools read those changes on demand, from no index of their own:
   year, one company lists one and another company the other, unless one is a move: the old residence came first and, once the
   new one appears, is printed at most a year late, in an exit notice, or by a company whose
   first notice of them is an exit: each repeats the residence a company registered. A village written with its municipality, `Adorf (Bdorf)`,
-  is the same place as Adorf, and as Bdorf when a notice writes Bdorf alone. A residence that
+  is the same place as Adorf, and as Bdorf when a notice writes Bdorf alone and none names
+  another village of Bdorf. A residence that
   fits two such people goes with the one it
   shares a company with, matched by name when an old notice gives only the CH-ID, and else
   stays apart. A part split off this way never joins another, and a variant that

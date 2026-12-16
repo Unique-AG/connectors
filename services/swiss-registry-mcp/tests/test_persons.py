@@ -1124,6 +1124,25 @@ def test_a_village_written_with_its_municipality_is_the_same_place(
     assert len(candidates(events, "Muster", "Hans")) == people
 
 
+@pytest.mark.parametrize(("bern_uid", "people"), [("000000003", 3), ("000000001", 2)])
+def test_a_municipality_written_alone_does_not_join_two_of_its_villages(
+    bern_uid: str, people: int
+) -> None:
+    events = [
+        *(
+            entered("Hans", residence=place, published=f"{year}-0{month}-01", uid=uid)
+            for place, uid, month in (
+                ("Adorf (Bern)", "000000001", 1),
+                ("Bdorf (Bern)", "000000002", 3),
+            )
+            for year in (2010, 2012)
+        ),
+        entered("Hans", residence="Bern", published="2011-01-01", uid=bern_uid),
+    ]
+
+    assert len(candidates(events, "Muster", "Hans")) == people
+
+
 def test_a_company_whose_first_notice_is_an_exit_may_keep_printing_the_old_residence() -> None:
     events = [
         entered("Hans", residence="Zuerich", published="2010-01-01", uid="000000001"),
