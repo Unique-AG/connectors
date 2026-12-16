@@ -419,6 +419,24 @@ async def test_gives_a_failure_to_both_of_two_polls(
     assert len(space.bodies("/space/chat")) == 1
 
 
+async def test_a_second_poll_follows_the_chat_a_first_poll_restarted_the_job_in(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    finished = await jobs.start(ADA, to_end=False)
+    space.hold = True
+    first = asyncio.create_task(jobs.get(finished.job_id))
+    while len(space.bodies("/space/message")) < 2:
+        await asyncio.sleep(0.001)
+    second = asyncio.create_task(jobs.get(finished.job_id))
+    await asyncio.sleep(0.05)
+    space.hold = False
+
+    outcomes = await asyncio.gather(first, second)
+
+    assert [outcome.restarted for outcome in outcomes] == [True, True]
+    assert len(space.bodies("/space/chat")) == 2
+
+
 async def test_cancelling_a_poll_deletes_the_chat_it_restarted_the_job_in(
     jobs: Jobs, space: FakeSpace
 ) -> None:

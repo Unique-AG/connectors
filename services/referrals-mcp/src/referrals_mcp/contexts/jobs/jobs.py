@@ -164,12 +164,14 @@ class Jobs:
         caller holds its job id yet, and in `to_end` mode, where cancelling means stop.
         """
         moved = False
+        # Every chat this call visits is held until it returns, so calls that wait on one chat
+        # share what becomes of it: one call reads it at a time, and the others get the result
+        # it took, its failure or the chat it moved to, even after this call has moved on.
+        held: list[_Chat] = []
         try:
             while True:
-                # Held for the whole call, so calls that wait on one chat share what becomes
-                # of it: one call reads it at a time, and the others get the result it took,
-                # its failure or the chat it moved to.
                 chat = self._chats.setdefault(state.chat_id, _Chat())
+                held.append(chat)
                 step = await self._wait(state, chat, moved=moved, wait=wait)
                 if isinstance(step, JobStatus):
                     return step
