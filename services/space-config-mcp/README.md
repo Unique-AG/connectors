@@ -99,7 +99,7 @@ behaviour.
 | Side panel | Built. Switching asks the user |
 | Asking the user | Nine tools ask first, on both protocol eras, through the shared `mcp-elicitation` package |
 | Deployment | The server is stateful, so a client on 2025-11-25 can be asked mid-call. The chart runs one replica. More than one needs the gateway to keep a session on one pod |
-| Snapshots and revert | Built. A revert does not restore access, scope rules or MCP server bindings. `diff_snapshot` shows beforehand which differences it would leave |
+| Snapshots and revert | Built. A revert does not restore access or scope rules, and leaves an MCP server attached since as it is. `diff_snapshot` shows beforehand which differences it would leave |
 | Skill | Served as `skill://unique-space-config-mcp/SKILL.md`, and installable with `npx skills add Unique-AG/connectors` |
 | Threat model | Written. Its open items are the work still to do: [`docs/threat-model.md`](docs/threat-model.md) |
 

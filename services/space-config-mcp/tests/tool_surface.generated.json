@@ -157,7 +157,7 @@
       "idempotentHint": true,
       "readOnlyHint": true
     },
-    "description": "Show what differs between a snapshot and the current space. Changes nothing.\n\nCall it before revert_space, to see what a revert would undo, and after a change, to\ncheck what it did. Each difference says whether revert_space would restore it:\naccess, scope rules and MCP server bindings are not restored. IDs and timestamps are\nignored. The values are cut to 300 characters; get_snapshot returns the whole config.",
+    "description": "Show what differs between a snapshot and the current space. Changes nothing.\n\nCall it before revert_space, to see what a revert would undo, and after a change, to\ncheck what it did. Each difference says whether revert_space would restore it: access,\nscope rules and an MCP server attached since are not. IDs and timestamps are ignored. The\nvalues are cut to 300 characters; get_snapshot returns the whole config.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -205,7 +205,7 @@
                 "type": "string"
               },
               "restored_by_revert": {
-                "description": "Whether `revert_space` with this snapshot would put the snapshot's value back. False for access, scope rules, MCP server bindings, and a module that was added or removed: reverting leaves those as they are now.",
+                "description": "Whether `revert_space` with this snapshot would put the snapshot's value back. False for access, scope rules, an MCP server attached since the snapshot, and a module that was added or removed: reverting leaves those as they are now.",
                 "type": "boolean"
               },
               "snapshot_value": {
@@ -700,7 +700,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nThe user is asked to approve first. If the user declines, nothing is changed: do not call\nagain unless they ask.",
+    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nAttaches or switches the MCP servers the config lists. A server or tool this platform does\nnot have is left out and named in `mcp_servers_skipped`. The user is asked to approve first.\nIf the user declines, nothing is changed: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -905,7 +905,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Restore the current space to a prior snapshot version.\n\nAuto-snapshots the current state first so the revert itself is reversible.\nReturns the pre-revert snapshot ID alongside the restored snapshot ID. A client that\nsupports it asks the user to approve first. If the user declines, nothing is changed: do not\ncall again unless they ask.",
+    "description": "Restore the current space to a prior snapshot version.\n\nAuto-snapshots the current state first so the revert itself is reversible. Switches the MCP\nservers the snapshot lists on or off as it had them, and attaches any removed since; one\nattached since stays. A server or tool that no longer exists is left out and named in\n`mcp_servers_skipped`. Returns the pre-revert snapshot ID alongside the restored snapshot\nID. A client that supports it asks the user to approve first. If the user declines, nothing\nis changed: do not call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

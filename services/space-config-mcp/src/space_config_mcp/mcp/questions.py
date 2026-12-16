@@ -52,20 +52,46 @@ def snapshots_deletion_question(*, count: int) -> str:
 def import_question(config: Mapping[str, object]) -> str:
     named = _module_names(config.get("modules"))
     touched = f" It also sets the configuration of: {', '.join(named)}." if named else ""
+    servers = mcp_server_labels(config)
+    attached = (
+        f" It attaches or switches these MCP servers: {', '.join(servers)}." if servers else ""
+    )
     return (
         "Replace this space's configuration with the imported one? "
-        f"It sets: {', '.join(sorted(config)) or 'nothing'}.{touched} "
+        f"It sets: {', '.join(sorted(config)) or 'nothing'}.{touched}{attached} "
         f"A snapshot is taken first."
     )
 
 
-def revert_question(*, snapshot_id: str, label: str | None, captured_at: str | None) -> str:
+def revert_question(
+    *, snapshot_id: str, label: str | None, captured_at: str | None, mcp_servers: Sequence[str]
+) -> str:
     named = f"{label!r}, taken {captured_at}" if label and captured_at else snapshot_id
+    servers = (
+        f" It sets these MCP servers as the snapshot had them: {', '.join(mcp_servers)}. "
+        "A server attached since stays attached."
+        if mcp_servers
+        else ""
+    )
     return (
         f"Restore this space to the snapshot {named}? Its configuration goes back to that "
-        "state and changes made since are replaced. The access list is not restored. "
+        f"state and changes made since are replaced.{servers} The access list is not restored. "
         f"A snapshot is taken first."
     )
+
+
+def mcp_server_labels(config: Mapping[str, object]) -> list[str]:
+    """The MCP servers a configuration binds, each with whether it is on, as `Name (on)`."""
+    bindings = config.get("assistantMcpServers") or config.get("mcpServers")
+    if not isinstance(bindings, list):
+        return []
+    labels: list[str] = []
+    for binding in cast(list[object], bindings):
+        if isinstance(binding, dict):
+            row = cast(dict[str, object], binding)
+            name = row.get("name") or row.get("mcpServerId")
+            labels.append(f"{name} ({'off' if row.get('isEnabled') is False else 'on'})")
+    return labels
 
 
 def conduct_question(changes: Mapping[str, object]) -> str:

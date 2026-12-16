@@ -47,14 +47,35 @@ class TestSnapshotQuestions:
 
     def test_names_the_snapshot_a_revert_would_restore(self) -> None:
         question = revert_question(
-            snapshot_id="cver_2", label="before-migration", captured_at="2026-12-01T10:00:00Z"
+            snapshot_id="cver_2",
+            label="before-migration",
+            captured_at="2026-12-01T10:00:00Z",
+            mcp_servers=[],
         )
         assert "'before-migration', taken 2026-12-01T10:00:00Z" in question
         assert "access list is not restored" in question
 
     def test_falls_back_to_the_id_when_the_snapshot_is_not_listed(self) -> None:
-        question = revert_question(snapshot_id="cver_9", label=None, captured_at=None)
+        question = revert_question(
+            snapshot_id="cver_9", label=None, captured_at=None, mcp_servers=[]
+        )
         assert "snapshot cver_9" in question
+
+    def test_a_revert_names_the_mcp_servers_it_sets_and_that_a_new_one_stays(self) -> None:
+        question = revert_question(
+            snapshot_id="cver_2",
+            label=None,
+            captured_at=None,
+            mcp_servers=["Docs (on)", "Mail (off)"],
+        )
+        assert "these MCP servers as the snapshot had them: Docs (on), Mail (off)" in question
+        assert "A server attached since stays attached." in question
+
+    def test_a_revert_without_mcp_servers_does_not_mention_them(self) -> None:
+        question = revert_question(
+            snapshot_id="cver_2", label=None, captured_at=None, mcp_servers=[]
+        )
+        assert "MCP" not in question
 
     def test_lists_what_an_import_sets_and_which_modules_it_configures(self) -> None:
         question = import_question(
@@ -65,6 +86,24 @@ class TestSnapshotQuestions:
 
     def test_an_import_without_modules_names_none(self) -> None:
         assert "configuration of" not in import_question({"name": "X"})
+
+    def test_an_import_names_the_mcp_servers_it_attaches_or_switches(self) -> None:
+        question = import_question(
+            {
+                "assistantMcpServers": [
+                    {"name": "Docs", "mcpServerId": "srv_docs", "isEnabled": True},
+                    {"mcpServerId": "srv_mail", "isEnabled": False},
+                ]
+            }
+        )
+        assert "attaches or switches these MCP servers: Docs (on), srv_mail (off)." in question
+
+    def test_an_import_reads_a_hand_written_mcp_servers_key_too(self) -> None:
+        question = import_question({"mcpServers": [{"mcpServerId": "srv_docs"}]})
+        assert "MCP servers: srv_docs (on)." in question
+
+    def test_an_import_without_mcp_servers_does_not_mention_them(self) -> None:
+        assert "MCP" not in import_question({"name": "X"})
 
 
 class TestConfigurationQuestions:

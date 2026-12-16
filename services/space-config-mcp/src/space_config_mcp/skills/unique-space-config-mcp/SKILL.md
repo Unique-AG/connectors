@@ -59,13 +59,16 @@ restored.** Say so to the user instead of calling the change reversible.
    revert can itself be reverted.
 
 Every difference carries `restored_by_revert`. **A revert does not restore** access
-(`assistantAccess`), scope rules, MCP server bindings (`assistantMcpServers`), or a module that
-was added or removed. If `diff_snapshot` shows one of those and the user wants it back, a revert
-will not do it: use the write tool for it.
+(`assistantAccess`), scope rules, a module that was added or removed, or the removal of an MCP
+server attached since (`assistantMcpServers`): it switches the servers the snapshot lists on or
+off as they were and attaches them again, but leaves the others. If `diff_snapshot` shows one of
+those and the user wants it back, a revert will not do it: use the write tool for it.
+
+A revert or import leaves out an MCP server or tool the company no longer has, and a server
+restricted to other spaces. It names each in `mcp_servers_skipped`: read that and tell the user.
 
 `export_space_config` and `import_space_config` move a configuration as JSON. Read what you
-export before you import it, and expect the same limits: access, scope rules and MCP server
-bindings are not imported.
+export before you import it, and expect the same limits: access and scope rules are not imported.
 
 `delete_snapshots` removes every snapshot and version of the space, which is all the undo
 history there is. Call it only when the user asks for exactly that.

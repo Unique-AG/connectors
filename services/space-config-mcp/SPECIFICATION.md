@@ -70,8 +70,11 @@ When MCP Hub sends `skip-confirmation`, no person has to confirm and the tool go
 > The write proceeds even when the snapshot storage fails (best-effort).
 
 > **Known limitation — `revert_space` does not restore access entries.**
-> It writes back space metadata, `settings`, preset prompts and module configuration. It does
-> **not** write back the access list (users and groups), scope rules or MCP server bindings.
+> It writes back space metadata, `settings`, preset prompts, module configuration and the MCP
+> servers the snapshot lists (switched on or off as they were, and attached again if removed). It
+> does **not** write back the access list (users and groups) or scope rules, and it does not detach
+> an MCP server attached since, because the API only changes the servers a write lists. A server or
+> tool that no longer exists is left out and named in `mcp_servers_skipped`.
 > `revert_space` therefore cannot undo an `add_space_access` or `delete_space_access` call.
 > `diff_snapshot` marks each difference with whether a revert would restore it. Use
 > `get_space_access` to record the access list before making access changes if restoration

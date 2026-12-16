@@ -193,12 +193,23 @@ def _change(
         kind=kind,
         snapshot_value=None if kind == "only_in_current" else _preview(snapshot),
         current_value=None if kind == "only_in_snapshot" else _preview(current),
-        restored_by_revert=_restored_by_revert(fields),
+        restored_by_revert=_restored_by_revert(fields, kind),
     )
 
 
-def _restored_by_revert(fields: tuple[str, ...]) -> bool:
-    """A module's `configuration` is put back too, but a module itself is not added or removed."""
+def _restored_by_revert(
+    fields: tuple[str, ...], kind: Literal["changed", "only_in_snapshot", "only_in_current"]
+) -> bool:
+    """What `revert_space` writes back, apart from the fields in `_REVERTED_FIELDS`.
+
+    A module's `configuration` is put back, but a module is not added or removed. A binding the
+    snapshot lists is switched on or off and attached again, but the API leaves a server attached
+    since as it is, since only the servers a write lists change.
+    """
+    if fields[0] == "assistantMcpServers":
+        if len(fields) == 1:
+            return kind != "only_in_current"
+        return fields[1] in {"isEnabled", "tools"}
     return fields[0] in _REVERTED_FIELDS or fields[:2] == ("modules", "configuration")
 
 
@@ -239,8 +250,8 @@ class ConfigChange(BaseModel):
     restored_by_revert: bool = Field(
         description=(
             "Whether `revert_space` with this snapshot would put the snapshot's value back. "
-            "False for access, scope rules, MCP server bindings, and a module that was added or "
-            "removed: reverting leaves those as they are now."
+            "False for access, scope rules, an MCP server attached since the snapshot, and a "
+            "module that was added or removed: reverting leaves those as they are now."
         )
     )
 

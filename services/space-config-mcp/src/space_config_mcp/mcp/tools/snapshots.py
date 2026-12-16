@@ -23,6 +23,7 @@ from space_config_mcp.mcp.dependencies import get_persistence
 from space_config_mcp.mcp.dependencies import get_space_id
 from space_config_mcp.mcp.dependencies import get_upstream
 from space_config_mcp.mcp.questions import import_question
+from space_config_mcp.mcp.questions import mcp_server_labels
 from space_config_mcp.mcp.questions import revert_question
 from space_config_mcp.mcp.questions import snapshots_deletion_question
 from space_config_mcp.persistence import Persistence
@@ -143,9 +144,9 @@ async def diff_snapshot(
     """Show what differs between a snapshot and the current space. Changes nothing.
 
     Call it before revert_space, to see what a revert would undo, and after a change, to
-    check what it did. Each difference says whether revert_space would restore it:
-    access, scope rules and MCP server bindings are not restored. IDs and timestamps are
-    ignored. The values are cut to 300 characters; get_snapshot returns the whole config.
+    check what it did. Each difference says whether revert_space would restore it: access,
+    scope rules and an MCP server attached since are not. IDs and timestamps are ignored. The
+    values are cut to 300 characters; get_snapshot returns the whole config.
     """
     user_id, company_id = caller
     try:
@@ -178,10 +179,12 @@ async def revert_space(
 ) -> dict[str, object] | InputRequiredResult:
     """Restore the current space to a prior snapshot version.
 
-    Auto-snapshots the current state first so the revert itself is reversible.
-    Returns the pre-revert snapshot ID alongside the restored snapshot ID. A client that
-    supports it asks the user to approve first. If the user declines, nothing is changed: do not
-    call again unless they ask.
+    Auto-snapshots the current state first so the revert itself is reversible. Switches the MCP
+    servers the snapshot lists on or off as it had them, and attaches any removed since; one
+    attached since stays. A server or tool that no longer exists is left out and named in
+    `mcp_servers_skipped`. Returns the pre-revert snapshot ID alongside the restored snapshot
+    ID. A client that supports it asks the user to approve first. If the user declines, nothing
+    is changed: do not call again unless they ask.
     """
     user_id, company_id = caller
 
@@ -192,10 +195,21 @@ async def revert_space(
         found = [row for row in rows if row.get("snapshot_id") == snapshot_id]
         label = found[0].get("label") if found else None
         captured_at = found[0].get("captured_at") if found else None
+        try:
+            snapshot = await contexts.get_snapshot(
+                persistence=persistence,
+                user_id=user_id,
+                company_id=company_id,
+                space_id=space_id,
+                snapshot_id=snapshot_id,
+            )
+        except SpaceConfigError as exc:
+            raise ToolError(str(exc)) from exc
         return revert_question(
             snapshot_id=snapshot_id,
             label=label if isinstance(label, str) else None,
             captured_at=captured_at if isinstance(captured_at, str) else None,
+            mcp_servers=mcp_server_labels(snapshot),
         )
 
     answer = await confirm_change(ctx, elicitation, question)
@@ -300,8 +314,9 @@ async def import_space_config(
 ) -> dict[str, object] | InputRequiredResult:
     """Apply a previously exported JSON config to the current space, auto-snapshotting first.
 
-    The user is asked to approve first. If the user declines, nothing is changed: do not call
-    again unless they ask.
+    Attaches or switches the MCP servers the config lists. A server or tool this platform does
+    not have is left out and named in `mcp_servers_skipped`. The user is asked to approve first.
+    If the user declines, nothing is changed: do not call again unless they ask.
     """
     user_id, company_id = caller
     try:

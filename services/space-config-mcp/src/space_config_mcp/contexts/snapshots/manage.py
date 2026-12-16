@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from datetime import datetime
 from datetime import UTC
 import json
@@ -8,6 +9,7 @@ import uuid
 from pydantic import ValidationError
 import unique_sdk
 
+from space_config_mcp.contexts.snapshots.mcp_bindings import plan_mcp_bindings
 from space_config_mcp.persistence import Persistence
 from space_config_mcp.shared import ConductConfig
 from space_config_mcp.shared import SpaceConfigError
@@ -124,6 +126,14 @@ async def revert_space(
         user_id, company_id, space_id=space_id, snapshot_id=snapshot_id
     )
 
+    patch, mcp_skipped = await _planned_patch(
+        upstream=upstream,
+        user_id=user_id,
+        company_id=company_id,
+        space_id=space_id,
+        config=snap,
+    )
+
     pre_revert = await snapshot_space(
         upstream=upstream,
         persistence=persistence,
@@ -132,45 +142,6 @@ async def revert_space(
         space_id=space_id,
         label=f"pre-revert-from-{snapshot_id[:8]}",
     )
-
-    patch: unique_sdk.Space.UpdateParams = {}
-    name_val = snap.get("name")
-    if isinstance(name_val, str):
-        patch["name"] = name_val
-    explanation_val = snap.get("explanation")
-    if isinstance(explanation_val, str):
-        patch["explanation"] = explanation_val
-    alert_val = snap.get("alert")
-    if isinstance(alert_val, str):
-        patch["alert"] = alert_val
-    language_model_val = snap.get("languageModel")
-    if isinstance(language_model_val, str):
-        patch["languageModel"] = language_model_val
-    allow_model_val = snap.get("allowModelSwitching")
-    if isinstance(allow_model_val, bool):
-        patch["allowModelSwitching"] = allow_model_val
-    is_pinned_val = snap.get("isPinned")
-    if isinstance(is_pinned_val, bool):
-        patch["isPinned"] = is_pinned_val
-    settings_val = snap.get("settings")
-    if isinstance(settings_val, dict):
-        patch["settings"] = cast(dict[str, object], settings_val)
-    switchable_val = snap.get("switchableLanguageModels")
-    if isinstance(switchable_val, list):
-        patch["switchableLanguageModels"] = cast(
-            list[unique_sdk.Space.SwitchableLanguageModel], switchable_val
-        )
-    chat_upload_val = snap.get("chatUpload")
-    if chat_upload_val in {"ENABLED", "DISABLED"}:
-        patch["chatUpload"] = cast(Literal["ENABLED", "DISABLED"], chat_upload_val)
-    assistant_prompts_val = snap.get("assistantPrompts")
-    if isinstance(assistant_prompts_val, list):
-        patch["assistantPrompts"] = cast(
-            list[unique_sdk.Space.AssistantPromptParams], assistant_prompts_val
-        )
-    mcp_servers_val = snap.get("mcpServers")
-    if isinstance(mcp_servers_val, list):
-        patch["mcpServers"] = cast(list[unique_sdk.Space.McpServerParams], mcp_servers_val)
 
     await upstream.update_space(user_id, company_id, space_id, patch=patch)
 
@@ -196,6 +167,7 @@ async def revert_space(
     return {
         "reverted_to": snapshot_id,
         "pre_revert_snapshot": pre_revert["snapshot_id"],
+        "mcp_servers_skipped": mcp_skipped,
     }
 
 
@@ -236,6 +208,13 @@ async def import_space_config(
     config_json: str,
 ) -> dict[str, object]:
     config = cast(dict[str, object], json.loads(config_json))
+    patch, mcp_skipped = await _planned_patch(
+        upstream=upstream,
+        user_id=user_id,
+        company_id=company_id,
+        space_id=space_id,
+        config=config,
+    )
     pre = await snapshot_space(
         upstream=upstream,
         persistence=persistence,
@@ -244,45 +223,6 @@ async def import_space_config(
         space_id=space_id,
         label="pre-import",
     )
-
-    patch: unique_sdk.Space.UpdateParams = {}
-    name_val = config.get("name")
-    if isinstance(name_val, str):
-        patch["name"] = name_val
-    explanation_val = config.get("explanation")
-    if isinstance(explanation_val, str):
-        patch["explanation"] = explanation_val
-    alert_val = config.get("alert")
-    if isinstance(alert_val, str):
-        patch["alert"] = alert_val
-    language_model_val = config.get("languageModel")
-    if isinstance(language_model_val, str):
-        patch["languageModel"] = language_model_val
-    allow_model_val = config.get("allowModelSwitching")
-    if isinstance(allow_model_val, bool):
-        patch["allowModelSwitching"] = allow_model_val
-    is_pinned_val = config.get("isPinned")
-    if isinstance(is_pinned_val, bool):
-        patch["isPinned"] = is_pinned_val
-    settings_val = config.get("settings")
-    if isinstance(settings_val, dict):
-        patch["settings"] = cast(dict[str, object], settings_val)
-    switchable_val = config.get("switchableLanguageModels")
-    if isinstance(switchable_val, list):
-        patch["switchableLanguageModels"] = cast(
-            list[unique_sdk.Space.SwitchableLanguageModel], switchable_val
-        )
-    chat_upload_val = config.get("chatUpload")
-    if chat_upload_val in {"ENABLED", "DISABLED"}:
-        patch["chatUpload"] = cast(Literal["ENABLED", "DISABLED"], chat_upload_val)
-    assistant_prompts_val = config.get("assistantPrompts")
-    if isinstance(assistant_prompts_val, list):
-        patch["assistantPrompts"] = cast(
-            list[unique_sdk.Space.AssistantPromptParams], assistant_prompts_val
-        )
-    mcp_servers_val = config.get("mcpServers")
-    if isinstance(mcp_servers_val, list):
-        patch["mcpServers"] = cast(list[unique_sdk.Space.McpServerParams], mcp_servers_val)
 
     await upstream.update_space(user_id, company_id, space_id, patch=patch)
 
@@ -308,4 +248,72 @@ async def import_space_config(
                         configuration=cast(dict[str, object], mod_config),
                     )
 
-    return {"imported": True, "pre_import_snapshot": pre["snapshot_id"]}
+    return {
+        "imported": True,
+        "pre_import_snapshot": pre["snapshot_id"],
+        "mcp_servers_skipped": mcp_skipped,
+    }
+
+
+async def _planned_patch(
+    *,
+    upstream: Upstream,
+    user_id: str,
+    company_id: str,
+    space_id: str,
+    config: Mapping[str, object],
+) -> tuple[unique_sdk.Space.UpdateParams, list[str]]:
+    """What to write for a configuration, and the MCP bindings left out. Writes nothing.
+
+    Made before the first write, so a binding that cannot be read stops the call with the space
+    as it was.
+    """
+    patch = _space_patch(config)
+    plan = await plan_mcp_bindings(
+        upstream=upstream,
+        user_id=user_id,
+        company_id=company_id,
+        space_id=space_id,
+        config=config,
+    )
+    if plan.servers:
+        patch["mcpServers"] = cast(list[unique_sdk.Space.McpServerParams], plan.servers)
+    return patch, plan.skipped
+
+
+def _space_patch(config: Mapping[str, object]) -> unique_sdk.Space.UpdateParams:
+    """The space's own fields, which `revert_space` and `import_space_config` both write back."""
+    patch: unique_sdk.Space.UpdateParams = {}
+    name = config.get("name")
+    if isinstance(name, str):
+        patch["name"] = name
+    explanation = config.get("explanation")
+    if isinstance(explanation, str):
+        patch["explanation"] = explanation
+    alert = config.get("alert")
+    if isinstance(alert, str):
+        patch["alert"] = alert
+    language_model = config.get("languageModel")
+    if isinstance(language_model, str):
+        patch["languageModel"] = language_model
+    allow_model_switching = config.get("allowModelSwitching")
+    if isinstance(allow_model_switching, bool):
+        patch["allowModelSwitching"] = allow_model_switching
+    is_pinned = config.get("isPinned")
+    if isinstance(is_pinned, bool):
+        patch["isPinned"] = is_pinned
+    settings = config.get("settings")
+    if isinstance(settings, dict):
+        patch["settings"] = cast(dict[str, object], settings)
+    switchable = config.get("switchableLanguageModels")
+    if isinstance(switchable, list):
+        patch["switchableLanguageModels"] = cast(
+            list[unique_sdk.Space.SwitchableLanguageModel], switchable
+        )
+    chat_upload = config.get("chatUpload")
+    if chat_upload in {"ENABLED", "DISABLED"}:
+        patch["chatUpload"] = cast(Literal["ENABLED", "DISABLED"], chat_upload)
+    prompts = config.get("assistantPrompts")
+    if isinstance(prompts, list):
+        patch["assistantPrompts"] = cast(list[unique_sdk.Space.AssistantPromptParams], prompts)
+    return patch

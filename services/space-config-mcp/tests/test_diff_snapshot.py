@@ -19,6 +19,18 @@ from tests.offline_server import build_server
 
 _SPACE = "assistant_testspace"
 type Change = dict[str, object]
+_WRITTEN_AS = {"assistantMcpServers": "mcpServers"}
+_CATALOGUE = {
+    "mcpServers": [
+        {
+            "id": "srv_old",
+            "name": "Old",
+            "isSpaceRestricted": False,
+            "allowedSpaceIds": [],
+            "tools": [{"name": "search"}],
+        }
+    ]
+}
 
 
 @pytest.fixture(autouse=True)
@@ -212,20 +224,16 @@ class TestWhatItReports:
 
 
 class TestWhatARevertWouldUndo:
-    async def test_access_scope_rules_and_mcp_bindings_are_not_restored(
-        self, server: FastMCP
-    ) -> None:
+    async def test_access_and_scope_rules_are_not_restored(self, server: FastMCP) -> None:
         diff = await _diff(
             server,
             snapshot={
                 "assistantAccess": [{"id": "a1", "entityType": "GROUP", "entityId": "grp_1"}],
                 "scopeRules": [{"title": "Finance", "rule": {"x": 1}}],
-                "assistantMcpServers": [{"mcpServerId": "srv_1", "isEnabled": True}],
             },
             live={
                 "assistantAccess": [{"id": "a2", "entityType": "GROUP", "entityId": "grp_2"}],
                 "scopeRules": [{"title": "Finance", "rule": {"x": 2}}],
-                "assistantMcpServers": [{"mcpServerId": "srv_1", "isEnabled": False}],
             },
         )
         changes = _changes(diff)
@@ -233,9 +241,45 @@ class TestWhatARevertWouldUndo:
             "assistantAccess[GROUP/grp_1]",
             "assistantAccess[GROUP/grp_2]",
             "scopeRules[Finance].rule.x",
-            "assistantMcpServers[srv_1].isEnabled",
         }
         assert not any(change["restored_by_revert"] for change in changes.values())
+
+    async def test_an_mcp_binding_is_restored_unless_it_was_attached_since(
+        self, server: FastMCP
+    ) -> None:
+        diff = await _diff(
+            server,
+            snapshot={
+                "assistantMcpServers": [
+                    {
+                        "name": "Docs",
+                        "mcpServerId": "srv_docs",
+                        "isEnabled": True,
+                        "tools": [{"name": "search", "isEnabled": True}],
+                    },
+                    {"name": "Mail", "mcpServerId": "srv_mail", "isEnabled": True},
+                ]
+            },
+            live={
+                "assistantMcpServers": [
+                    {
+                        "name": "Docs (renamed)",
+                        "mcpServerId": "srv_docs",
+                        "isEnabled": False,
+                        "tools": [{"name": "search", "isEnabled": False}],
+                    },
+                    {"name": "Chat", "mcpServerId": "srv_chat", "isEnabled": True},
+                ]
+            },
+        )
+        restored = {path: change["restored_by_revert"] for path, change in _changes(diff).items()}
+        assert restored == {
+            "assistantMcpServers[srv_docs].name": False,
+            "assistantMcpServers[srv_docs].isEnabled": True,
+            "assistantMcpServers[srv_docs].tools[search].isEnabled": True,
+            "assistantMcpServers[srv_mail]": True,
+            "assistantMcpServers[srv_chat]": False,
+        }
 
     async def test_a_module_configuration_is_restored_but_its_name_is_not(
         self, server: FastMCP
@@ -264,6 +308,7 @@ def _reverting(snapshot: dict[str, object]) -> Generator[tuple[AsyncMock, AsyncM
         ),
         patch("unique_sdk.Space.update_space_async", new=update_space),
         patch("unique_sdk.Module.modify_async", new=modify_module),
+        patch("unique_sdk.MCP.list_servers_async", new=AsyncMock(return_value=_CATALOGUE)),
     ):
         yield update_space, modify_module
 
@@ -287,7 +332,7 @@ class TestItAgreesWithRevertSpace:
             "chatUpload": "ENABLED",
             "settings": {"sidePanel": {"enabled": True}},
             "assistantPrompts": [{"id": "p1", "title": "Old", "prompt": "Old."}],
-            "assistantMcpServers": [{"id": "b1", "mcpServerId": "srv_old", "isEnabled": True}],
+            "assistantMcpServers": [{"id": "b1", "mcpServerId": "srv_old", "isEnabled": False}],
             "modules": [_module("TranslatorV2", {"a": 1})],
             "scopeRules": [{"title": "Old", "rule": {}}],
             "assistantAccess": [{"id": "x1", "entityType": "USER", "entityId": "usr_old"}],
@@ -313,9 +358,12 @@ class TestItAgreesWithRevertSpace:
         }
         diff = await _diff(server, snapshot=snapshot, live=live)
         flagged_fields = {
-            str(change["path"]).replace("[", ".").split(".")[0]
-            for change in cast(list[Change], diff["changes"])
-            if change["restored_by_revert"]
+            _WRITTEN_AS.get(field, field)
+            for field in (
+                str(change["path"]).replace("[", ".").split(".")[0]
+                for change in cast(list[Change], diff["changes"])
+                if change["restored_by_revert"]
+            )
         }
 
         with _reverting(snapshot) as (update_space, modify_module):
