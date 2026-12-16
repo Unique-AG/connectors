@@ -1418,6 +1418,29 @@ def test_a_municipality_written_alone_does_not_chain_two_of_its_villages_into_on
     ) == [["Adorf (Bern)"], ["Bdorf (Bern)"], ["Bern"]]
 
 
+@pytest.mark.parametrize(
+    ("villager", "newcomer"), [("Hans", "Hans Rudolf"), ("Hans Rudolf", "Hans")]
+)
+def test_a_join_through_a_municipality_adds_no_village_to_a_group_holding_two_of_them(
+    villager: str, newcomer: str
+) -> None:
+    events = [
+        *(
+            entered(villager, residence=place, published=day)
+            for place, day in (
+                ("Adorf (Bern)", "2010-01-01"),
+                ("Bdorf (Bern)", "2012-01-01"),
+                ("Bern", "2015-01-01"),
+            )
+        ),
+        entered(newcomer, residence="Cdorf (Bern)", published="2015-06-01", uid="000000002"),
+    ]
+
+    assert sorted(
+        sorted(place.place for place in c.residences) for c in candidates(events, "Muster", "Hans")
+    ) == [["Adorf (Bern)", "Bdorf (Bern)", "Bern"], ["Cdorf (Bern)"]]
+
+
 @pytest.mark.parametrize(("residence", "owner"), [("Bern", "Bern"), ("Basel", None)])
 def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_living_there(
     residence: str, owner: str | None

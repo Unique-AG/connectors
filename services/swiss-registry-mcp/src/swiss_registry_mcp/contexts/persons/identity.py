@@ -400,17 +400,21 @@ def _joinable(first: _Group, second: _Group, groups: list[_Group]) -> bool:
 
 
 def _bridges_villages(*groups: _Group) -> bool:
-    """Whether the groups together, but none alone, hold a municipality written alone and two of
-    its villages.
+    """Whether the groups together hold a pair of villages, with their municipality written alone,
+    that no group holds by itself.
     """
-    return _two_villages(list(groups)) and not any(_two_villages([group]) for group in groups)
+    own = set[frozenset[str]]().union(*(_village_pairs([group]) for group in groups))
+    return not _village_pairs(list(groups)) <= own
 
 
-def _two_villages(groups: list[_Group]) -> bool:
-    """Whether the groups hold a municipality written alone and two of its villages."""
+def _village_pairs(groups: list[_Group]) -> set[frozenset[str]]:
+    """Each two villages of a municipality the groups also hold written alone."""
     places = {fold(place) for group in groups for v in group.variants for place in v.years}
-    villages = Counter(_municipality(place) for place in places)
-    return any(count > 1 and town in places for town, count in villages.items() if town)
+    return {
+        frozenset(pair)
+        for pair in combinations(sorted(places), 2)
+        if (town := _municipality(pair[0])) and town == _municipality(pair[1]) and town in places
+    }
 
 
 def _may_join(first: _Group, second: _Group) -> bool:
