@@ -1843,24 +1843,17 @@ async def test_a_budget_gates_retries_only_inside_its_call() -> None:
 async def test_the_time_limit_cuts_a_slow_reading_and_says_so(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 2)
+    slow = expire_once_the_slow_read_is_alone(*watch_timeouts(monkeypatch))
 
-    async def slow(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
-            await asyncio.sleep(30)
-        return fake(request)
-
-    start = time.perf_counter()
-    async with Client(build_server(upstream_transport=httpx2.MockTransport(slow))) as client:
-        result = await client.call_tool(
-            "find_persons", {"last_name": "Muster", "first_name": "Hans"}
+    async with asyncio.timeout(10):
+        result = await call(
+            "find_persons", {"last_name": "Muster", "first_name": "Hans"}, handler=slow
         )
 
     found = contexts.PersonCandidates.model_validate(result.structured_content)
-    assert time.perf_counter() - start < 10
     assert found.notices_read == 8
     assert (
-        "The cap of 250 requests and 2 seconds per call left up to 1 matching notices unread, so "
+        "The cap of 250 requests and 45 seconds per call left up to 1 matching notices unread, so "
         "roles they record may be missing." in found.notes
     )
     assert asyncio.all_tasks() == {asyncio.current_task()}
@@ -1908,6 +1901,27 @@ def watch_timeouts(
     return running, budgets
 
 
+def expire_once_the_slow_read_is_alone(
+    running: set[asyncio.Timeout], budgets: set[Budget]
+) -> Callable[[httpx2.Request], Coroutine[None, None, httpx2.Response]]:
+    """A handler whose read of the first live notice ends the time once every other read is done."""
+
+    async def slow(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
+            await asyncio.sleep(0)
+            while len(running) > 1:
+                await asyncio.sleep(0.01)
+            now = asyncio.get_running_loop().time()
+            for budget in budgets:
+                budget.ends = now
+            for cut in running:
+                cut.reschedule(now)
+            await asyncio.sleep(30)
+        return fake(request)
+
+    return slow
+
+
 async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1939,27 +1953,10 @@ async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
 async def test_mandates_check_every_company_in_zefix_after_a_slow_reading(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    running, budgets = watch_timeouts(monkeypatch)
-
-    async def slow(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
-            await asyncio.sleep(0)
-            while len(running) > 1:
-                await asyncio.sleep(0.01)
-            now = asyncio.get_running_loop().time()
-            for budget in budgets:
-                budget.ends = now
-            for cut in running:
-                cut.reschedule(now)
-            await asyncio.sleep(30)
-        return fake(request)
+    slow = expire_once_the_slow_read_is_alone(*watch_timeouts(monkeypatch))
 
     async with asyncio.timeout(10):
-        result = await call(
-            "get_person_mandates",
-            HANS_ARGS,
-            handler=slow,
-        )
+        result = await call("get_person_mandates", HANS_ARGS, handler=slow)
 
     mandates = contexts.PersonMandates.model_validate(result.structured_content)
     assert [note for note in mandates.notes if "unchecked" in note] == []
