@@ -427,6 +427,52 @@ async def test_a_notice_both_searches_list_counts_once_whatever_its_first_fetch(
     )
 
 
+@pytest.mark.parametrize(
+    ("max_requests", "expected"),
+    [
+        (
+            250,
+            [
+                "Notices naming the origin Musterdorf were searched and read first; 1 that the "
+                "name search alone found were read after them.",
+                "Notices skipped for naming no company to tie them to: 1.",
+            ],
+        ),
+        (
+            26,
+            [
+                "Notices naming the origin Musterdorf were searched and read first; 0 that the "
+                "name search alone found were read after them, and the cap of 26 requests and 45 "
+                "seconds per call left up to 1 of those unread: they matter only where a notice "
+                "leaves out the origin or writes it differently.",
+                "Notices that could not be fetched, so are missing: 1.",
+            ],
+        ),
+    ],
+    ids=["no_company", "no_retry"],
+)
+async def test_a_notice_whose_first_fetch_failed_ends_with_one_coverage_status(
+    max_requests: int, expected: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_REQUESTS", max_requests)
+    fetches = 0
+    no_company = LIVE[0][2].replace(f"<uid>{HEAD_UID}</uid>".encode(), b"")
+
+    def failing_then_no_company(request: httpx2.Request) -> httpx2.Response:
+        nonlocal fetches
+        if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
+            fetches += 1
+            return (
+                httpx2.Response(404) if fetches == 1 else httpx2.Response(200, content=no_company)
+            )
+        return fake(request)
+
+    result = await call("get_person_mandates", HANS_ARGS, handler=failing_then_no_company)
+
+    notes = contexts.PersonMandates.model_validate(result.structured_content).notes
+    assert [note for note in notes if note.startswith(("Notices ", "The cap"))] == expected
+
+
 async def test_a_branch_s_notice_counts_toward_its_head_office(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

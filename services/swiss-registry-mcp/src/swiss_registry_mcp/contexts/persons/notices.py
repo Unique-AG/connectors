@@ -112,7 +112,9 @@ class Reading(BaseModel):
     notices: list[ReadNotice]
     unread: int
     failed: set[tuple[NoticeSource, str]] = Field(description="The notices a fetch failed on.")
-    unattributed: int
+    unattributed: set[tuple[NoticeSource, str]] = Field(
+        description="The notices that name no company to tie them to."
+    )
     listed: set[tuple[NoticeSource, str]] = Field(description="The notices the listings found.")
     unlisted: list[NoticeSource] = Field(description="The sources a listing failed on.")
     origin: str | None = Field(
@@ -174,16 +176,19 @@ async def read_person_notices(
     if not budget.left:
         return first.model_copy(update={"origin": origin})
     rest = await _search(upstream, budget, names, skip=first.listed - first.failed)
-    recovered = first.failed & {(n.company.source, n.id) for n in rest.notices}
+    read_again = {(n.company.source, n.id) for n in rest.notices}
+    # A failed notice the name search lists but does not fetch again stays failed, not unread.
+    not_retried = (first.failed & rest.listed) - read_again - rest.unattributed - rest.failed
+    unread_outside = rest.unread - len(not_retried)
     return Reading(
         notices=[*first.notices, *rest.notices],
-        unread=first.unread + rest.unread,
-        failed=(first.failed - recovered) | rest.failed,
-        unattributed=first.unattributed + rest.unattributed,
+        unread=first.unread + unread_outside,
+        failed=(first.failed - read_again - rest.unattributed) | rest.failed,
+        unattributed=first.unattributed | rest.unattributed,
         listed=first.listed | rest.listed,
         unlisted=sorted({*first.unlisted, *rest.unlisted}),
         origin=origin,
-        outside_origin=(rest.read - len(recovered), rest.unread),
+        outside_origin=(len(read_again - first.listed), unread_outside),
     )
 
 
@@ -278,7 +283,7 @@ def coverage_notes(reading: Reading, budget: Budget) -> list[str]:
         notes.append(f"Notices that could not be fetched, so are missing: {len(reading.failed)}.")
     if reading.unattributed:
         notes.append(
-            f"Notices skipped for naming no company to tie them to: {reading.unattributed}."
+            f"Notices skipped for naming no company to tie them to: {len(reading.unattributed)}."
         )
     return notes
 
@@ -409,7 +414,11 @@ async def _read(
             for row, notice in zip(chosen, found, strict=True)
             if notice == "failed"
         },
-        unattributed=found.count("unattributed"),
+        unattributed={
+            (row.source, row.id)
+            for row, notice in zip(chosen, found, strict=True)
+            if notice == "unattributed"
+        },
         listed={(row.source, row.id) for row in rows},
         unlisted=sorted({listing.source for listing in listings if listing.failed}),
     )
