@@ -1,11 +1,13 @@
 from datetime import date
-from typing import Annotated, ClassVar, Literal
+import re
+from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import AfterValidator
 from pydantic import AliasGenerator
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+from pydantic import model_validator
 from pydantic.alias_generators import to_camel
 
 type Language = Literal["de", "fr", "it", "en"]
@@ -50,6 +52,12 @@ class FirmRef(BaseModel):
     shab_date: date | None = None
     delete_date: date | None = None
     cantonal_excerpt_web: str | None = None
+
+    @model_validator(mode="after")
+    def _chid_from_formatted(self) -> Self:
+        if not self.chid and self.chid_formatted:
+            self.chid = re.sub(r"[^0-9A-Z]", "", self.chid_formatted.upper())
+        return self
 
 
 def _unique(firms: list[FirmRef]) -> list[FirmRef]:

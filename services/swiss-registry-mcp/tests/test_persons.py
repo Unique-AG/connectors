@@ -509,11 +509,18 @@ async def test_board_history_reads_the_company_s_own_notices_by_uid_and_ch_id() 
     )
 
 
-async def test_board_history_reads_the_ch_id_of_the_search_row_when_the_detail_omits_it() -> None:
+@pytest.mark.parametrize("formatted_only", [False, True], ids=["row_chid", "formatted_only"])
+async def test_board_history_reads_the_ch_id_of_the_search_row_when_the_detail_omits_it(
+    formatted_only: bool,
+) -> None:
     def no_detail_chid(request: httpx2.Request) -> httpx2.Response:
         response = fake(request)
         if request.url.path.endswith("/withoutShabPub.json"):
             return httpx2.Response(200, json={**json.loads(response.content), "chid": None})
+        if formatted_only and request.url.path.endswith("/firm/search.json"):
+            page = cast(dict[str, list[dict[str, object]]], json.loads(response.content))
+            rows = [{**row, "chid": None} for row in page["list"]]
+            return httpx2.Response(200, json={**page, "list": rows})
         return response
 
     result = await call("get_board_history", {"uid": HEAD_UID}, handler=no_detail_chid)
@@ -544,8 +551,16 @@ async def test_board_history_says_when_it_did_not_read_past_the_window() -> None
     assert [AFTER_WINDOW_NOTE in found for found in notes] == [False, True]
 
 
+@pytest.mark.parametrize(
+    "seat",
+    [
+        FirmRef(name="Example AG", ehraid=99, chid="CH09930000001"),
+        FirmRef(name="Example AG", ehraid=99, chid_formatted="CH-099-3000000-1"),
+    ],
+    ids=["chid", "formatted_only"],
+)
 async def test_board_history_reads_the_notices_of_every_seat_of_the_uid(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, seat: FirmRef
 ) -> None:
     seat_chid = "CH-099.3.000.000-1"
 
@@ -555,7 +570,7 @@ async def test_board_history_reads_the_notices_of_every_seat_of_the_uid(
         firm, seats, complete = await find_firm(
             upstream=upstream, identifier=identifier, field=field
         )
-        return firm, [*seats, FirmRef(name="Example AG", ehraid=99, chid="CH09930000001")], complete
+        return firm, [*seats, seat], complete
 
     monkeypatch.setattr(BOARD_HISTORY, "find_firm", with_a_second_seat)
     monkeypatch.setitem(
