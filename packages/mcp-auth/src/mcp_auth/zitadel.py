@@ -12,8 +12,11 @@ from fastmcp.server.auth.providers.jwt import JWTVerifier
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp.shared.auth import OAuthClientInformationFull
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
+
+from mcp_auth.cimd import is_untrusted_client_metadata_url
 
 # 10,000 registrations take ~13.4 MiB encrypted, keeping a 256 Mi pod well under its memory limit.
 DEFAULT_MAX_STORE_ENTRIES = 10_000
@@ -71,6 +74,14 @@ class IdTokenVerifier(TokenVerifier):
         return verified
 
 
+class ZitadelOIDCProxy(OIDCProxy):
+    @override
+    async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        if is_untrusted_client_metadata_url(client_id):
+            return None
+        return await super().get_client(client_id)
+
+
 def create_zitadel_oidc_proxy(
     *,
     zitadel: ZitadelSettings,
@@ -103,7 +114,7 @@ def create_zitadel_oidc_proxy(
         )
     registrable = _registrable_scopes(_DEFAULT_SCOPES if scopes is None else scopes, extra_scopes)
     org_scope = [f"{_ORG_SCOPE_PREFIX}{zitadel.org_id}"] if zitadel.org_id else []
-    return OIDCProxy(
+    return ZitadelOIDCProxy(
         config_url=zitadel.config_url,
         client_id=zitadel.client_id,
         client_secret=secret,
@@ -157,5 +168,6 @@ __all__ = [
     "DEFAULT_CLIENT_REGISTRATION_TTL_SECONDS",
     "DEFAULT_MAX_STORE_ENTRIES",
     "IdTokenVerifier",
+    "ZitadelOIDCProxy",
     "create_zitadel_oidc_proxy",
 ]

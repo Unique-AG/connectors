@@ -22,6 +22,8 @@ from fastmcp.utilities.auth import decode_jwt_payload
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.postgresql import PostgreSQLStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp.shared.auth import OAuthClientInformationFull
+from mcp_auth.cimd import is_untrusted_client_metadata_url
 
 from office_365_mcp.config import ORGANIZATIONS, DatabaseConfig, EntraConfig
 
@@ -128,8 +130,16 @@ class _Registration(TypedDict):
     client_storage: AsyncKeyValue
 
 
+class EntraProvider(AzureProvider):
+    @override
+    async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
+        if is_untrusted_client_metadata_url(client_id):
+            return None
+        return await super().get_client(client_id)
+
+
 @final
-class OrganizationsAzureProvider(AzureProvider):
+class OrganizationsAzureProvider(EntraProvider):
     def __init__(
         self,
         *,
@@ -191,4 +201,4 @@ def build_auth(
         return OrganizationsAzureProvider(
             allowed_tenant_ids=entra.allowed_tenant_ids, **registration
         )
-    return AzureProvider(tenant_id=entra.tenant_id, **registration)
+    return EntraProvider(tenant_id=entra.tenant_id, **registration)

@@ -7,10 +7,13 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetcher
 from fastmcp.server.auth.providers.azure import AzureProvider
 from fastmcp.server.auth.providers.jwt import JWTVerifier
+from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.postgresql import PostgreSQLStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from pydantic import AnyHttpUrl
 
 import office_365_mcp.auth as auth_module
 from office_365_mcp.auth import (
@@ -128,11 +131,36 @@ class TestAuthProvider:
         assert provider._client_storage is storage  # pyright: ignore[reportPrivateUsage]
 
 
+class TestWhichClientMetadataUrlsAreFetched:
+    @pytest.mark.parametrize("tenant_id", [_TENANT_ID, ORGANIZATIONS])
+    async def test_only_a_trusted_host_is_fetched(
+        self, tenant_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fetched: list[str] = []
+
+        async def fetch(_: CIMDFetcher, client_id_url: str) -> CIMDDocument:
+            fetched.append(client_id_url)
+            return CIMDDocument(
+                client_id=AnyHttpUrl(client_id_url), redirect_uris=["http://localhost/callback"]
+            )
+
+        monkeypatch.setattr(CIMDFetcher, "fetch", fetch)
+        entra = _entra_config(tenant_id)
+        provider = build_auth(
+            entra, base_url=_BASE_URL, client_storage=MemoryStore(), graph_scopes=_GRAPH_SCOPES
+        )
+        claude = "https://claude.ai/oauth/claude-code-client-metadata"
+
+        assert await provider.get_client("https://webhook.site/cimdtest1") is None
+        assert await provider.get_client(claude) is not None
+        assert fetched == [claude]
+
+
 class TestWhichProviderATenantGets:
-    def test_one_tenant_keeps_fastmcps_provider_untouched(self) -> None:
+    def test_one_tenant_keeps_fastmcps_token_verifier(self) -> None:
         provider = _build_auth(_entra_config(_TENANT_ID))
 
-        assert type(provider) is AzureProvider
+        assert not isinstance(provider, OrganizationsAzureProvider)
         validator = _validator_of(provider)
         assert not isinstance(validator, TenantBoundJWTVerifier)
         assert validator.issuer == _issuer(_TENANT_ID)
