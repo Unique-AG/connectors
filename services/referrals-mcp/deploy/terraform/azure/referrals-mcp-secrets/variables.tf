@@ -1,15 +1,15 @@
 variable "key_vault_id" {
-  description = "The ID of the key vault. The client secret and the token signing key go here when key_vault_sensitive_id is null."
+  description = "The ID of the key vault. The client secret placeholder always goes here; the token signing key too when key_vault_sensitive_id is null."
   type        = string
 }
 
 variable "key_vault_sensitive_id" {
-  description = "The ID of the sensitive key vault for generated secrets. If set, the client secret and the token signing key go here. Pass null to use key_vault_id."
+  description = "The ID of the sensitive key vault for generated secrets. If set, the token signing key goes here. Pass null to use key_vault_id."
   type        = string
 }
 
 variable "create_client_secret" {
-  description = "Generate the OAuth client secret (MCP_AUTH_CLIENT_SECRET). Turn it off when the deployment provides it another way."
+  description = "Create the placeholder for the OAuth client secret (MCP_AUTH_CLIENT_SECRET), whose value is set by hand. Turn it off when the deployment provides it another way."
   type        = bool
   default     = true
 }
@@ -23,7 +23,7 @@ variable "create_token_signing_key" {
 variable "client_secret_name" {
   description = "Key Vault secret name of the OAuth client secret the caller registers (MCP_AUTH_CLIENT_SECRET)."
   type        = string
-  default     = "referrals-mcp-client-secret"
+  default     = "manual-referrals-mcp-client-secret"
 }
 
 variable "token_signing_key_name" {
@@ -38,7 +38,7 @@ variable "token_signing_key_name" {
 }
 
 variable "rotation" {
-  description = "Raise it to issue new values of the secrets this module generates, together. A new signing key ends every token; a new client secret has to be registered by the caller before it can connect again."
+  description = "Raise it to issue a new token signing key, which ends every token. It does not touch the client secret, which is set by hand."
   type        = number
   default     = 0
   validation {

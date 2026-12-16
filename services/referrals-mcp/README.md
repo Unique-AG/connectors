@@ -240,15 +240,17 @@ without dynamic client registration does it:
   Only this server uses it; the caller never sees it. A new value ends every token and every job
   id, so it stays the same between rotations.
 
-The Terraform module `deploy/terraform/azure/referrals-mcp-secrets` generates the client
-secret and the signing key into Key Vault. Turn either off with `create_client_secret` or
-`create_token_signing_key` when the deployment provides it another way, such as the signing key
-from an External Secrets generator. Raising its `rotation` renews the ones it generates together.
-A new signing key ends every token; a new client secret has to be entered by the caller before it
-can connect again. A secret the module does not generate is rotated wherever it comes from. The
-client id stays the same. The server reads both when it starts, so a rotation only
-takes effect once the pod restarts with both new values; until then the old secret and tokens
-still work. Restart it after the new values are synced, and check that an old token gets a 401.
+The Terraform module `deploy/terraform/azure/referrals-mcp-secrets` creates the signing key in Key
+Vault and a placeholder, `manual-referrals-mcp-client-secret`, for the client secret. A person sets
+the client secret once, with the same value the caller enters in its MCP client; Terraform never
+touches it afterwards. Turn either off with `create_client_secret` or `create_token_signing_key`
+when the deployment provides it another way, such as the signing key from an External Secrets
+generator. Raising the module's `rotation` renews the signing key, which ends every token. A new
+client secret is set by hand in Key Vault and entered by the caller before it can connect again.
+A secret the module does not generate is rotated wherever it comes from. The client id stays the
+same. The server reads both when it starts, so a rotation only takes effect once the pod restarts
+with both new values; until then the old secret and tokens still work. Restart it after the new
+values are synced, and check that an old token gets a 401.
 
 `/authorize` shows no sign-in page: it sends a code straight to the registered callback. The code
 is worth nothing without the client secret and the PKCE verifier at `/token`. A code lasts 60

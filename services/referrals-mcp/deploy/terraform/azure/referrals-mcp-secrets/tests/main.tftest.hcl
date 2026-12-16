@@ -6,28 +6,41 @@ variables {
   key_vault_sensitive_id = "/subscriptions/0/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/sensitive"
 }
 
-run "puts_the_secrets_in_the_sensitive_vault" {
+run "puts_the_signing_key_in_the_sensitive_vault_and_the_placeholder_in_the_common_one" {
   command = plan
 
-  assert {
-    condition     = azurerm_key_vault_secret.client_secret[0].key_vault_id == var.key_vault_sensitive_id
-    error_message = "The client secret must go to the sensitive key vault."
-  }
   assert {
     condition     = azurerm_key_vault_secret.token_signing_key[0].key_vault_id == var.key_vault_sensitive_id
     error_message = "The token signing key must go to the sensitive key vault."
   }
   assert {
-    condition     = random_bytes.client_secret[0].length == 32 && random_bytes.token_signing_key[0].length == 32
-    error_message = "The client secret and the token signing key must be 32 random bytes each."
+    condition     = azurerm_key_vault_secret.client_secret[0].key_vault_id == var.key_vault_id
+    error_message = "The client secret placeholder must go to the common key vault."
   }
   assert {
-    condition     = length(output.sensitive_secrets) == 2
-    error_message = "Both generated secrets must be listed."
+    condition     = random_bytes.token_signing_key[0].length == 32
+    error_message = "The token signing key must be 32 random bytes."
+  }
+  assert {
+    condition     = length(output.sensitive_secrets) == 1 && output.sensitive_secrets[0].name == var.token_signing_key_name
+    error_message = "Only the generated signing key must be listed."
   }
 }
 
-run "rotates_the_secret_and_the_signing_key_together" {
+run "leaves_the_client_secret_to_be_set_by_hand" {
+  command = plan
+
+  assert {
+    condition     = azurerm_key_vault_secret.client_secret[0].name == "manual-referrals-mcp-client-secret"
+    error_message = "The client secret must carry the manual- prefix."
+  }
+  assert {
+    condition     = azurerm_key_vault_secret.client_secret[0].value == "<TO BE SET MANUALLY>"
+    error_message = "The client secret must start as a placeholder."
+  }
+}
+
+run "rotates_only_the_signing_key" {
   command = plan
 
   variables {
@@ -35,11 +48,8 @@ run "rotates_the_secret_and_the_signing_key_together" {
   }
 
   assert {
-    condition = alltrue([
-      random_bytes.client_secret[0].keepers.rotation == "3",
-      random_bytes.token_signing_key[0].keepers.rotation == "3",
-    ])
-    error_message = "One rotation must renew the client secret and the signing key."
+    condition     = random_bytes.token_signing_key[0].keepers.rotation == "3"
+    error_message = "The rotation must renew the signing key."
   }
 }
 
@@ -69,28 +79,7 @@ run "refuses_a_negative_rotation" {
   expect_failures = [var.rotation]
 }
 
-run "generates_only_the_client_secret_when_the_signing_key_comes_from_elsewhere" {
-  command = plan
-
-  variables {
-    create_token_signing_key = false
-  }
-
-  assert {
-    condition     = length(azurerm_key_vault_secret.token_signing_key) == 0 && length(random_bytes.token_signing_key) == 0
-    error_message = "The signing key must not be generated when create_token_signing_key is off."
-  }
-  assert {
-    condition     = length(azurerm_key_vault_secret.client_secret) == 1
-    error_message = "The client secret must still be generated."
-  }
-  assert {
-    condition     = length(output.sensitive_secrets) == 1 && output.sensitive_secrets[0].name == var.client_secret_name
-    error_message = "Only the generated client secret must be listed."
-  }
-}
-
-run "generates_only_the_signing_key_when_the_client_secret_comes_from_elsewhere" {
+run "creates_only_the_signing_key_when_the_client_secret_comes_from_elsewhere" {
   command = plan
 
   variables {
@@ -98,12 +87,25 @@ run "generates_only_the_signing_key_when_the_client_secret_comes_from_elsewhere"
   }
 
   assert {
-    condition     = length(azurerm_key_vault_secret.client_secret) == 0 && length(random_bytes.client_secret) == 0 && length(azurerm_key_vault_secret.token_signing_key) == 1
-    error_message = "Only the signing key must be generated when create_client_secret is off."
+    condition     = length(azurerm_key_vault_secret.client_secret) == 0 && length(azurerm_key_vault_secret.token_signing_key) == 1
+    error_message = "Only the signing key must be created when create_client_secret is off."
+  }
+}
+
+run "creates_only_the_placeholder_when_the_signing_key_comes_from_elsewhere" {
+  command = plan
+
+  variables {
+    create_token_signing_key = false
+  }
+
+  assert {
+    condition     = length(azurerm_key_vault_secret.token_signing_key) == 0 && length(random_bytes.token_signing_key) == 0 && length(azurerm_key_vault_secret.client_secret) == 1
+    error_message = "Only the client secret placeholder must be created when create_token_signing_key is off."
   }
   assert {
-    condition     = length(output.sensitive_secrets) == 1 && output.sensitive_secrets[0].name == var.token_signing_key_name
-    error_message = "Only the generated signing key must be listed."
+    condition     = length(output.sensitive_secrets) == 0
+    error_message = "No generated secret must be listed."
   }
 }
 
