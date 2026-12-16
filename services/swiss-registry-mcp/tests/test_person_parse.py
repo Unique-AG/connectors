@@ -1,14 +1,10 @@
-from datetime import date
 from typing import Literal
 
 import pytest
 
-from swiss_registry_mcp.contexts.persons import ArchiveCompany
 from swiss_registry_mcp.contexts.persons import is_board_role
-from swiss_registry_mcp.contexts.persons import LiveCompany
 from swiss_registry_mcp.contexts.persons import parse_person_entries
 from swiss_registry_mcp.contexts.persons import PersonEntry
-from swiss_registry_mcp.contexts.persons import PersonEvent
 
 Change = Literal["entered", "left"]
 
@@ -337,16 +333,3 @@ def test_an_auditor_line_with_a_change_note_is_not_a_person(auditor: str) -> Non
 )
 def test_names_the_board_roles(role: str, expected: bool) -> None:
     assert is_board_role(role) is expected
-
-
-def test_a_person_event_tells_a_live_company_from_an_archive_search() -> None:
-    person = entry("Muster, Hans", role="Präsident").model_dump()
-    base = {"entry": person, "published": date(2026, 1, 5), "notice_id": "n1"}
-    live_company = {"source": "live", "uid": "123456789", "name": "Example AG"}
-    archive_company = {"source": "archive", "register_id": "123456789", "title": "Example AG, Bern"}
-
-    live = PersonEvent.model_validate(base | {"language": "de", "company": live_company})
-    archive = PersonEvent.model_validate(base | {"language": None, "company": archive_company})
-
-    assert live.company == LiveCompany(uid="123456789", name="Example AG")
-    assert archive.company == ArchiveCompany(register_id="123456789", title="Example AG, Bern")

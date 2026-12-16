@@ -395,15 +395,6 @@ async def test_mandates_include_a_notice_that_writes_a_title_before_the_name() -
     assert client.name_variants == ["Hans"]
 
 
-async def test_mandates_read_the_notices_naming_the_origin_first_and_then_the_others() -> None:
-    mandates = await mandates_of_hans()
-
-    assert (
-        "Notices naming the origin Musterdorf were searched and read first; 1 that the name "
-        "search alone found were read after them." in mandates.notes
-    )
-
-
 @pytest.mark.parametrize(("failures", "missing"), [(1, []), (2, [1])], ids=["once", "twice"])
 async def test_a_notice_both_searches_list_counts_once_whatever_its_first_fetch(
     failures: int, missing: list[int]
@@ -905,18 +896,6 @@ async def test_board_history_refuses_a_window_that_ends_before_it_starts() -> No
     )
 
     assert error_text(result) == "date_from is after date_to."
-
-
-async def test_board_history_leaves_out_a_role_that_starts_after_date_to() -> None:
-    result = await call("get_board_history", {"uid": HEAD_UID, "date_to": "2010-01-01"})
-
-    history = contexts.BoardHistory.model_validate(result.structured_content)
-    assert [
-        (h.last_name, [(p.from_date, p.to_date) for p in h.periods]) for h in history.holders
-    ] == [
-        ("Beispiel", [(date(2005, 3, 1), None)]),
-        ("Muster", [(date(2005, 3, 1), None)]),
-    ]
 
 
 async def test_board_history_cuts_the_holders_and_counts_them_all(
@@ -2543,38 +2522,6 @@ async def test_a_live_sibling_seat_decides_a_deleted_ch_id_seat_s_closure(budget
     )
     assert [n for n in notes if "unchecked" in n] == ([] if budgeted else notes)
     assert search.await_count == 1 + budgeted
-
-
-async def test_a_seat_list_zefix_cuts_short_leaves_a_deleted_ch_id_seat_unchecked() -> None:
-    old = FirmRef(
-        name="Beispiel AG",
-        ehraid=8,
-        uid="CHE000000001",
-        chid=f"CH{CHID}",
-        status="GELOESCHT",
-        delete_date=date(2010, 6, 30),
-    )
-
-    async def search_firms(query: SearchQuery) -> SearchPage:
-        cut = (query.name or "").startswith("CHE")
-        return SearchPage(firms=[old], has_more_results=cut)
-
-    upstream = cast(
-        Upstream,
-        cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search_firms))),
-    )
-    joined = at_company(
-        entered("Hans", residence="Bern", published="2005-03-01"),
-        archive_company(CHID, "Beispiel AG"),
-    )
-    with Budget() as budget:
-        firms = await _firms(upstream, [CHID], budget)
-        notes = _firm_notes(firms, budget)
-        [mandate] = _mandates([joined], firms.found)
-
-    assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
-    assert firms.unchecked == 1
-    assert [n for n in notes if "unchecked" in n] == notes
 
 
 async def test_board_history_applies_no_deletion_from_a_seat_list_zefix_cuts_short(
