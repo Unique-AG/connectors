@@ -548,7 +548,8 @@ async def test_board_history_reads_the_ch_id_of_the_search_row_when_the_detail_o
     def no_detail_chid(request: httpx2.Request) -> httpx2.Response:
         response = fake(request)
         if request.url.path.endswith("/withoutShabPub.json"):
-            return httpx2.Response(200, json={**json.loads(response.content), "chid": None})
+            detail = {**json.loads(response.content), "chid": None, "chidFormatted": None}
+            return httpx2.Response(200, json=detail)
         if formatted_only and request.url.path.endswith("/firm/search.json"):
             page = cast(dict[str, list[dict[str, object]]], json.loads(response.content))
             rows = [{**row, "chid": None} for row in page["list"]]
