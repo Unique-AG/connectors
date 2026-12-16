@@ -24,6 +24,7 @@ type _Listing = tuple[date, str, bool]
 _PLACE_SEPARATOR = re.compile(r"\s*,\s*|\s+(?:und|et|e|ed)\s+")
 # "Muster née Beispiel": a married name, then the birth name.
 _BIRTH_NAME = re.compile(r"\s+(?:née|nee|nata|geb\.|geborene)\s+", re.IGNORECASE)
+_INITIALS = re.compile(r"(?:\w\.-?)+")
 
 IDENTITY_RULE = (
     "Notices with the same given names and origin places are one person wherever they live, "
@@ -708,15 +709,29 @@ def _moved(old: list[_Listing], new: list[_Listing]) -> bool:
 
 
 def _given_names(names: str) -> list[str]:
-    """The given names and initials, such as R., without a title such as Dr."""
-    return [name for name in names.casefold().split() if not name.endswith(".") or len(name) == 2]
+    """The given names and initials, such as R. or H.-R., without a title such as Dr."""
+    return [
+        name
+        for name in names.casefold().split()
+        if not name.endswith(".") or _INITIALS.fullmatch(name)
+    ]
 
 
 def _agree(first: list[str], second: list[str]) -> bool:
     """Whether two lists of given names are the same, an initial standing for a name."""
     return len(first) == len(second) and all(
-        one == other or (one[0] == other[0] and "." in (one[-1], other[-1]))
-        for one, other in zip(first, second, strict=True)
+        _same_given(one, other) for one, other in zip(first, second, strict=True)
+    )
+
+
+def _same_given(one: str, other: str) -> bool:
+    """Whether two given names agree, `H.-R.` with `Hans-Rudolf` part by part."""
+    ones, others = one.split("-"), other.split("-")
+    if len(ones) != len(others):
+        ones, others = [one], [other]
+    return all(
+        a == b or (a[:1] == b[:1] and "." in (a[-1:], b[-1:]))
+        for a, b in zip(ones, others, strict=True)
     )
 
 

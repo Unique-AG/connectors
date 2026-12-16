@@ -1161,6 +1161,21 @@ def test_an_exit_without_origin_at_a_company_of_two_people_goes_to_the_one_livin
     assert (owners, unclaimed) == (([owner], []) if owner else ([], [left]))
 
 
+@pytest.mark.parametrize(
+    ("names", "count"),
+    [(("H.-R.", "P.-S."), 2), (("H.-R.", "H.-P."), 2), (("H.-R.", "Hans-Rudolf"), 1)],
+)
+def test_hyphenated_initials_are_compared_part_by_part(names: tuple[str, str], count: int) -> None:
+    events = [
+        entered(name, residence="Bern", published=day)
+        for name, day in zip(names, ("2010-01-01", "2010-06-01"), strict=True)
+    ]
+
+    groups, _ = people(events)
+
+    assert len(groups) == count
+
+
 def test_a_company_whose_first_notice_is_an_exit_may_keep_printing_the_old_residence() -> None:
     events = [
         entered("Hans", residence="Zuerich", published="2010-01-01", uid="000000001"),
