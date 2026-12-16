@@ -2,15 +2,15 @@
 
 The space keeps everything else in that chat, so the server holds nothing between calls. Fernet
 encrypts and authenticates the id: a caller can neither read the person's name in it nor forge
-one for a chat of another job. A network's map id is sealed the same way, so a caller cannot
-point show_network at any other file.
+one for a chat of another job. A network's id is sealed the same way, so a caller cannot point
+the tools that read the network at any other file.
 """
 
 import base64
 from datetime import timedelta
 import hashlib
 import hmac
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar
 
 from cryptography.fernet import Fernet
 from cryptography.fernet import InvalidToken
@@ -20,10 +20,9 @@ from pydantic import Field
 from pydantic import ValidationError
 
 from referrals_mcp.contexts.networks import GetNetwork
-from referrals_mcp.contexts.networks import NetworkMapSource
+from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
-from referrals_mcp.contexts.subjects import Subject
 
 # A handle older than this is refused, so a forgotten one cannot start a run days later.
 _HANDLE_TTL = timedelta(hours=24)
@@ -38,14 +37,14 @@ def handle_key(secret: str) -> bytes:
 
 
 class Handles:
-    """Seals a job's state into its job id, and a network's map source into its map id. Each
+    """Seals a job's state into its job id, and a network's source into its network id. Each
     model forbids the other's fields, so one kind of id never opens as the other.
     """
 
     def __init__(self, key: bytes) -> None:
         self._fernet: Fernet = Fernet(key)
 
-    def seal(self, sealed: JobState | NetworkMapSource) -> str:
+    def seal(self, sealed: JobState | NetworkSource) -> str:
         return self._fernet.encrypt(sealed.model_dump_json().encode()).decode()
 
     def open(self, job_id: str) -> JobState | None:
@@ -54,9 +53,9 @@ class Handles:
         """
         return self._open(job_id, JobState)
 
-    def open_map(self, map_id: str) -> NetworkMapSource | None:
-        """The source sealed in `map_id`, or None as `open` gives it."""
-        return self._open(map_id, NetworkMapSource)
+    def open_network(self, network_id: str) -> NetworkSource | None:
+        """The source sealed in `network_id`, or None as `open` gives it."""
+        return self._open(network_id, NetworkSource)
 
     def _open[T: BaseModel](self, handle: str, model: type[T]) -> T | None:
         try:
@@ -66,17 +65,8 @@ class Handles:
             return None
 
 
-class ResearchPerson(BaseModel):
-    """A due-diligence report on a person."""
-
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
-
-    kind: Literal["research_person"] = "research_person"
-    subject: Subject
-
-
 type JobRequest = Annotated[
-    ResearchPerson | ResearchNetwork | GetNetwork | ResearchLead, Field(discriminator="kind")
+    ResearchNetwork | GetNetwork | ResearchLead, Field(discriminator="kind")
 ]
 
 

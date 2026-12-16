@@ -6,6 +6,7 @@ does `uv run poe architecture`, which lists its tools.
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+import json
 import re
 
 from fastmcp import Client
@@ -20,11 +21,12 @@ from pydantic import TypeAdapter
 from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
-from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.mcp import create_server
 from referrals_mcp.upstream import UpstreamSettings
+from tests.network_data import answer
+from tests.network_data import DONE_BLOCK
+from tests.network_data import RESULT_FILE
 
-SPACE_ID = "assistant_fake_space"
 NETWORK_SPACE_ID = "assistant_fake_network_space"
 # Fixed, so a test can seal a job id of its own.
 HANDLE_KEY = handle_key("a-fake-signing-key-of-32-characters")
@@ -79,14 +81,6 @@ def fake_upstream_settings() -> UpstreamSettings:
     )
 
 
-def fake_report_settings() -> ReportSettings:
-    return ReportSettings(
-        space_id=SPACE_ID,
-        max_run_seconds=5,
-        _env_file=None,  # pyright: ignore[reportCallIssue]
-    )
-
-
 def fake_network_settings() -> NetworkSettings:
     return NetworkSettings(
         space_id=NETWORK_SPACE_ID,
@@ -106,7 +100,8 @@ def fake_job_settings() -> JobSettings:
 
 class FakeSpace:
     """Unique's space API: each question in a chat has been answered by the first poll, unless
-    `hold` keeps the answer to the latest one running.
+    `hold` keeps the answer to the latest one running. The answer is a finished network, whose
+    result file is in the knowledge base, unless a test sets another.
 
     `question` adds fields to the question messages, `answer` replaces the fields of the
     assistant's message. A question takes the next of `answers` when there is one, and `answer`
@@ -122,19 +117,7 @@ class FakeSpace:
     def __init__(self) -> None:
         self.hold: bool = False
         self.poll_errors: list[int] = []
-        self.answer: dict[str, object] = {
-            "text": "## Executive summary\nNo verifiable information identified.",
-            "completedAt": "2026-12-11T10:00:00.000Z",
-            "references": [
-                {
-                    "name": "Commercial register",
-                    "url": "https://registry.example/1",
-                    "sequenceNumber": 2,
-                },
-                {"name": "Local news", "url": "https://news.example/a", "sequenceNumber": 1},
-                {"name": "Uploaded file", "sequenceNumber": 3},
-            ],
-        }
+        self.answer: dict[str, object] = answer(DONE_BLOCK)
         self.answers: list[dict[str, object]] = []
         self.segments: list[dict[str, object]] | None = None
         self.question: dict[str, object] = {}
@@ -143,7 +126,7 @@ class FakeSpace:
         self.delete_errors: list[int] = []
         self.message_errors: list[int] = []
         self.garbled_polls: int = 0
-        self.files: dict[str, str] = {}
+        self.files: dict[str, str] = {"cont_1": json.dumps(RESULT_FILE)}
         # Each chat's questions in order, with the answer each took from `answers`, if any.
         self._questions: dict[str, list[tuple[str, dict[str, object] | None]]] = {}
         self.error_body: dict[str, object] = {}
@@ -200,12 +183,12 @@ class FakeSpace:
     def _messages(self, chat_id: str) -> list[dict[str, object]]:
         asked = self._questions[chat_id]
         messages: list[dict[str, object]] = []
-        for position, (question_id, answer) in enumerate(asked):
+        for position, (question_id, reply) in enumerate(asked):
             latest = position == len(asked) - 1
             messages.append(
                 _message(id=question_id, role="USER", text="The prompt", **self.question)
             )
-            messages.extend(self._answer(question_id, answer, latest=latest))
+            messages.extend(self._answer(question_id, reply, latest=latest))
         return messages
 
     def _answer(
@@ -242,7 +225,6 @@ def unanswered_upstream() -> httpx2.MockTransport:
 
 def build_server(
     upstream_settings: UpstreamSettings,
-    report_settings: ReportSettings,
     upstream_transport: httpx2.MockTransport,
     *,
     auth: AuthProvider | None = None,
@@ -250,7 +232,6 @@ def build_server(
     return create_server(
         upstream_settings,
         jobs=fake_job_settings(),
-        reports=report_settings,
         network=fake_network_settings(),
         auth=auth,
         handle_key=HANDLE_KEY,
@@ -260,4 +241,4 @@ def build_server(
 
 @asynccontextmanager
 async def offline_server() -> AsyncGenerator[FastMCP]:
-    yield build_server(fake_upstream_settings(), fake_report_settings(), unanswered_upstream())
+    yield build_server(fake_upstream_settings(), unanswered_upstream())

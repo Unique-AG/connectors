@@ -9,18 +9,16 @@ from referrals_mcp.contexts.jobs import Jobs
 from referrals_mcp.contexts.jobs import JobSettings
 from referrals_mcp.contexts.jobs import JobStatus
 from referrals_mcp.contexts.jobs import OnProgress
-from referrals_mcp.contexts.jobs import ResearchPerson
 from referrals_mcp.contexts.jobs import UnknownJobError
-from referrals_mcp.contexts.networks import GetNetwork
-from referrals_mcp.contexts.networks import NetworkMap
+from referrals_mcp.contexts.networks import Lead
+from referrals_mcp.contexts.networks import NetworkPeople
 from referrals_mcp.contexts.networks import NetworkSettings
+from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
-from referrals_mcp.contexts.reports import ReportSettings
 from referrals_mcp.contexts.subjects import Subject
 
 __all__ = [
-    "GetNetwork",
     "Handles",
     "JobFailedError",
     "JobProgress",
@@ -28,13 +26,13 @@ __all__ = [
     "JobSettings",
     "JobStatus",
     "Jobs",
-    "OnProgress",
-    "NetworkMap",
+    "Lead",
+    "NetworkPeople",
     "NetworkSettings",
-    "ReportSettings",
+    "NetworkSource",
+    "OnProgress",
     "ResearchLead",
     "ResearchNetwork",
-    "ResearchPerson",
     "Subject",
     "UnknownJobError",
     "handle_key",

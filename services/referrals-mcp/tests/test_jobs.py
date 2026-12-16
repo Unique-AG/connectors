@@ -10,9 +10,9 @@ from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import JobFailedError
 from referrals_mcp.contexts import JobProgress
 from referrals_mcp.contexts import Jobs
-from referrals_mcp.contexts import ReportSettings
+from referrals_mcp.contexts import JobStatus
+from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import ResearchNetwork
-from referrals_mcp.contexts import ResearchPerson
 from referrals_mcp.contexts import Subject
 from referrals_mcp.contexts import UnknownJobError
 from referrals_mcp.contexts.jobs.handles import JobState
@@ -25,8 +25,8 @@ from tests.offline_server import fake_network_settings
 from tests.offline_server import FakeSpace
 from tests.offline_server import HANDLE_KEY
 
-ADA = ResearchPerson(
-    subject=Subject(first_name="Ada", last_name="Example", location="Exampleville")
+ADA = ResearchNetwork(
+    client=Subject(first_name="Ada", last_name="Example", location="Exampleville")
 )
 
 
@@ -53,21 +53,25 @@ async def upstream(
         yield opened
 
 
-def new_jobs(upstream: Upstream, report_settings: ReportSettings, clock: Clock) -> Jobs:
+def new_jobs(upstream: Upstream, clock: Clock, network: NetworkSettings | None = None) -> Jobs:
     """A server's jobs, as each process of the server builds them from the same key."""
     return Jobs(
         upstream=upstream,
         settings=fake_job_settings(),
         handles=Handles(HANDLE_KEY),
-        reports=report_settings,
-        network=fake_network_settings(),
+        network=network or fake_network_settings(),
         clock=clock,
     )
 
 
 @pytest.fixture
-def jobs(upstream: Upstream, report_settings: ReportSettings, clock: Clock) -> Jobs:
-    return new_jobs(upstream, report_settings, clock)
+def network_settings() -> NetworkSettings:
+    return fake_network_settings()
+
+
+@pytest.fixture
+def jobs(upstream: Upstream, clock: Clock) -> Jobs:
+    return new_jobs(upstream, clock)
 
 
 async def test_another_process_finishes_a_job_from_its_id(
@@ -75,18 +79,17 @@ async def test_another_process_finishes_a_job_from_its_id(
     space: FakeSpace,
     *,
     upstream: Upstream,
-    report_settings: ReportSettings,
     clock: Clock,
 ) -> None:
     space.hold = True
     running = await jobs.start(ADA, to_end=False)
     space.hold = False
 
-    done = await new_jobs(upstream, report_settings, clock).get(running.job_id)
+    done = await new_jobs(upstream, clock).get(running.job_id)
 
     assert done.status == "done"
     assert done.restarted is False
-    assert done.report is not None
+    assert done.network is not None
     assert len(space.bodies("/space/chat")) == 1
 
 
@@ -144,11 +147,11 @@ async def test_makes_the_request_again_when_its_chat_was_cleared(
 
 
 async def test_gives_up_after_the_maximum_run_time(
-    jobs: Jobs, space: FakeSpace, *, clock: Clock, report_settings: ReportSettings
+    jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
 ) -> None:
     space.hold = True
     running = await jobs.start(ADA, to_end=False)
-    clock.now += report_settings.max_run_seconds + 1
+    clock.now += network_settings.max_run_seconds + 1
 
     with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
         await jobs.get(running.job_id)
@@ -169,9 +172,11 @@ async def test_reports_the_running_time(jobs: Jobs, space: FakeSpace, clock: Clo
 
 
 @pytest.fixture
-def long_jobs(upstream: Upstream, report_settings: ReportSettings, clock: Clock) -> Jobs:
+def long_jobs(upstream: Upstream, clock: Clock) -> Jobs:
     """Jobs whose space may take an hour, so a test's clock can pass minutes."""
-    return new_jobs(upstream, report_settings.model_copy(update={"max_run_seconds": 3600}), clock)
+    return new_jobs(
+        upstream, clock, fake_network_settings().model_copy(update={"max_run_seconds": 3600})
+    )
 
 
 async def test_says_how_far_a_running_job_has_got(
@@ -186,8 +191,8 @@ async def test_says_how_far_a_running_job_has_got(
 
     later = await long_jobs.get(started.job_id)
 
-    assert started.progress == "Researching the person: 2 steps, 0 s so far."
-    assert later.progress == "Researching the person: 2 steps, 2 min so far."
+    assert started.progress == "Researching the network: 2 steps, 0 s so far."
+    assert later.progress == "Researching the network: 2 steps, 2 min so far."
 
 
 async def test_says_no_steps_before_the_space_has_taken_one(jobs: Jobs, space: FakeSpace) -> None:
@@ -195,7 +200,7 @@ async def test_says_no_steps_before_the_space_has_taken_one(jobs: Jobs, space: F
 
     started = await jobs.start(ADA, to_end=False)
 
-    assert started.progress == "Researching the person: no steps yet, 0 s so far."
+    assert started.progress == "Researching the network: no steps yet, 0 s so far."
 
 
 async def test_gives_no_progress_once_the_job_is_done(jobs: Jobs) -> None:
@@ -221,9 +226,9 @@ async def test_passes_the_progress_on_after_each_poll_while_it_runs(
 
     assert done.status == "done"
     assert [(p.stage, p.message) for p in passed] == [
-        ("running", "Researching the person: no steps yet, 0 s so far."),
-        ("running", "Researching the person: no steps yet, 30 s so far."),
-        ("running", "Researching the person: no steps yet, 1 min so far."),
+        ("running", "Researching the network: no steps yet, 0 s so far."),
+        ("running", "Researching the network: no steps yet, 30 s so far."),
+        ("running", "Researching the network: no steps yet, 1 min so far."),
         ("done", "Done in 1 min."),
     ]
     assert all(p.request == ADA for p in passed)
@@ -331,17 +336,17 @@ async def test_gives_the_result_to_both_of_two_polls_as_the_job_finishes(
 
     assert (first.status, first.restarted) == ("done", False)
     assert (second.status, second.restarted) == ("done", False)
-    assert second.report == first.report
+    assert same_network(second, first)
     assert len(space.bodies("/space/chat")) == 1
 
 
 async def test_takes_an_answer_that_came_in_after_the_maximum_run_time(
-    jobs: Jobs, space: FakeSpace, *, clock: Clock, report_settings: ReportSettings
+    jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
 ) -> None:
     space.hold = True
     running = await jobs.start(ADA, to_end=False)
     space.hold = False
-    clock.now += report_settings.max_run_seconds + 1
+    clock.now += network_settings.max_run_seconds + 1
 
     done = await jobs.get(running.job_id)
 
@@ -350,10 +355,10 @@ async def test_takes_an_answer_that_came_in_after_the_maximum_run_time(
 
 
 async def test_makes_the_request_again_for_a_finished_job_after_the_maximum_run_time(
-    jobs: Jobs, space: FakeSpace, *, clock: Clock, report_settings: ReportSettings
+    jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
 ) -> None:
     finished = await jobs.start(ADA, to_end=False)
-    clock.now += report_settings.max_run_seconds + 1
+    clock.now += network_settings.max_run_seconds + 1
 
     again = await jobs.get(finished.job_id)
 
@@ -403,11 +408,11 @@ async def test_fails_when_the_new_chat_is_gone_within_the_same_call(
 
 
 async def test_gives_a_failure_to_both_of_two_polls(
-    jobs: Jobs, space: FakeSpace, *, clock: Clock, report_settings: ReportSettings
+    jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
 ) -> None:
     space.hold = True
     running = await jobs.start(ADA, to_end=False)
-    clock.now += report_settings.max_run_seconds + 1
+    clock.now += network_settings.max_run_seconds + 1
 
     outcomes = await asyncio.gather(
         jobs.get(running.job_id),
@@ -496,12 +501,11 @@ async def test_cancelling_a_restarted_job_deletes_its_new_chat(
 
 
 @pytest.fixture
-def keeping_jobs(upstream: Upstream, report_settings: ReportSettings, clock: Clock) -> Jobs:
+def keeping_jobs(upstream: Upstream, clock: Clock) -> Jobs:
     return Jobs(
         upstream=upstream,
         settings=fake_job_settings().model_copy(update={"keep_chats": True}),
         handles=Handles(HANDLE_KEY),
-        reports=report_settings,
         network=fake_network_settings(),
         clock=clock,
     )
@@ -526,16 +530,16 @@ async def test_reads_a_kept_chat_again_for_a_done_job_s_id(
 
     assert again.status == "done"
     assert again.restarted is False
-    assert again.report == done.report
+    assert same_network(again, done)
     assert len(space.bodies("/space/chat")) == 1
 
 
 async def test_keeps_the_chat_of_a_failed_job_with_keep_chats(
-    keeping_jobs: Jobs, space: FakeSpace, *, clock: Clock, report_settings: ReportSettings
+    keeping_jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
 ) -> None:
     space.hold = True
     running = await keeping_jobs.start(ADA, to_end=False)
-    clock.now += report_settings.max_run_seconds + 1
+    clock.now += network_settings.max_run_seconds + 1
 
     with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
         await keeping_jobs.get(running.job_id)
@@ -556,3 +560,12 @@ async def test_keeps_the_chat_of_a_cancelled_job_with_keep_chats(
         await task
 
     assert space.deleted == []
+
+
+def same_network(one: JobStatus, other: JobStatus) -> bool:
+    """Whether two results hold the same network: each seals its own `network_id`."""
+    assert one.network is not None
+    assert other.network is not None
+    return one.network.model_copy(update={"network_id": None}) == other.network.model_copy(
+        update={"network_id": None}
+    )

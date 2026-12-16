@@ -32,8 +32,8 @@ async def get_job(
     jobs: contexts.Jobs = Depends(get_jobs),
     ctx: Context = CurrentContext(),
 ) -> contexts.JobStatus:
-    """Wait for a job research_person, research_network, get_network or research_lead started,
-    and get its result once it is done.
+    """Wait for a job research_network or research_lead started, and get its result once it is
+    done.
 
     Each call waits up to about 20 seconds. While status is `running`, call it again straight
     away, and keep calling until status is `done`; then follow the result's next_step. Never

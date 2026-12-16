@@ -77,7 +77,10 @@ class _Read(BaseModel):
 class Candidate(_Read):
     """One person the name could mean."""
 
-    id: str = Field(description="Their `nc-…` id, to pass as client_id to choose them.")
+    id: str = Field(
+        description="Their id, to choose them as the next step says: `nc-…` for a person the "
+        "name could mean, `cn-…` for a lead of a network."
+    )
     name: str = Field(description="Their full name.")
     headline: str = Field(default="", description="Role and organisation, one line.")
     summary: str = Field(default="", description="Who this is, career first.")
@@ -165,8 +168,8 @@ class LeadSource(_Read):
     url: str = Field(default="", description="The public page an outside source is.")
 
 
-class Lead(_Read):
-    """One person around the client."""
+class LeadRow(_Read):
+    """One person around the client, without the sources their row rests on."""
 
     id: str = Field(description="The lead's id, for research_lead: `cn-…`.")
     name: str = Field(description="Their full name.")
@@ -212,6 +215,11 @@ class Lead(_Read):
         default=False, description="They work in banking or wealth management."
     )
     researched: bool = Field(default=False, description="A research run has looked at them.")
+
+
+class Lead(LeadRow):
+    """One person around the client, with the sources their row rests on."""
+
     sources: list[LeadSource] = Field(default=[], description="What their row rests on.")
 
 
@@ -247,14 +255,18 @@ class SpaceNetworkAnswer(_Read):
     generated_at: str = ""
     narrative: str = ""
     counts: NetworkCounts | None = None
-    people: list[Lead] = []
+    # The best ranked leads that fit in the final message, which leaves out their sources.
+    people: list[LeadRow] = []
+    people_left_out: int = 0
     lead: Lead | None = None
     research: list[LeadResearch] = []
     files: dict[str, _File] = {}
 
 
 class NetworkResult(BaseModel):
-    """What the network research answered. Which parts are filled goes by the status."""
+    """What the network research answered. Which parts are filled goes by the status and the
+    request: a network has `leads`, a lead request `lead`.
+    """
 
     status: Literal["needs_choice", "not_found", "done", "partial"] = Field(
         description=(
@@ -264,23 +276,25 @@ class NetworkResult(BaseModel):
         )
     )
     narrative: str = Field(
-        description="The answer for a reader, in Markdown: who the client is, what was "
-        "researched and the ranked leads with a reason for each."
+        description="The answer for a reader, in Markdown: for a network, who the client is, "
+        "what was researched and the ranked leads with a reason for each; for a lead, what the "
+        "research found."
     )
     candidates: list[Candidate] = Field(description="With `needs_choice`: who the name could mean.")
     client: NetworkClient | None = Field(description="The person the research runs around.")
     counts: NetworkCounts | None = Field(description="How many people the network holds.")
     generated_at: str = Field(description="When the result was drawn, ISO 8601.")
-    leads: list[Lead] = Field(
-        description="The ranked leads by rank, then everybody else. For research_lead, the "
-        "one lead asked about."
+    leads: list[LeadRow] = Field(
+        description="For a network: its best ranked leads by rank, without their sources. "
+        "get_network_people gives the rest, best first, a page at a time, get_lead_details one "
+        "lead with its sources."
     )
-    leads_missing: bool = Field(
-        description="True when the research finished but its leads could not be read. "
-        "get_network with the client's id reads them again."
+    people_left_out: int = Field(
+        description="For a network: how many ranked leads `leads` has no room for."
     )
+    lead: Lead | None = Field(description="For research_lead: the lead, with its sources.")
     research: list[LeadResearch] = Field(description="For research_lead: the runs on the lead.")
-    map_id: str | None = Field(
-        description="Pass it to show_network to show the user the network as a map. Null when "
-        "there are no leads to map, as for research_lead."
+    network_id: str | None = Field(
+        description="The network's id: show_network, get_network_people, get_lead_details and "
+        "research_lead take it. Null when there is no network on file, as without a result."
     )

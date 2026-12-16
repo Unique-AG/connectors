@@ -42,7 +42,13 @@ def _reporter(ctx: Context) -> contexts.OnProgress:
     board = get_board(ctx)
 
     async def report(progress: contexts.JobProgress) -> None:
-        board.record(progress.request, ProgressView(stage=progress.stage, message=progress.message))
+        view = ProgressView(
+            stage=progress.stage,
+            message=progress.message,
+            steps=progress.steps,
+            network_id=progress.network_id,
+        )
+        board.record(progress.request, view)
         await ctx.report_progress(progress.waited_seconds, message=progress.message)
 
     return report

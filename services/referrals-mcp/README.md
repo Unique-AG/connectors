@@ -1,36 +1,37 @@
 # Referrals MCP
 
-Researches people in public web sources for an MCP client that cannot run web searches itself.
-It runs each request in a preconfigured Unique space, which has web search turned on, and
-returns the space's answer as structured output:
+Researches the referral network around a person in public web sources, for an MCP client that
+cannot run web searches itself. It runs each request in a preconfigured Unique space,
+`NETWORK_SPACE_ID`, which has web search and the `remy-referral-network-research` skill turned on,
+and returns the space's answer as structured output:
 
-| Tool | What it does | Space |
-|---|---|---|
-| `research_person` | A due-diligence report on a person by first name, last name and location, in Markdown with the sources it cited | `REPORTS_SPACE_ID` |
-| `research_network` | Finds out who a person is, then researches and ranks the people around them as referral leads | `NETWORK_SPACE_ID` |
-| `get_network` | The network result already on file for a person; the research runs when there is none | `NETWORK_SPACE_ID` |
-| `research_lead` | Researches one lead of a network further | `NETWORK_SPACE_ID` |
-| `get_job` | Waits for a job any of the four started, and returns its result | |
-| `show_network` | Shows the user a finished network as a map, in an MCP App | |
-| `show_progress` | Shows the user a research's progress while it runs as a background task, in an MCP App | |
+| Tool | What it does |
+|---|---|
+| `research_network` | Finds out who a person is, then researches and ranks the people around them as referral leads |
+| `research_lead` | Researches one lead of a network further |
+| `get_job` | Waits for a job either of the two started, and returns its result |
+| `get_network_people` | The people of a finished network, best first and 40 at a time by default, without their sources |
+| `get_lead_details` | One person of a finished network, with their sources |
+| `show_progress` | Shows the user a research's progress while it runs, in an MCP App |
+| `show_network` | Shows the user a finished network as a map, in the same MCP App |
 
 ## How a request runs
 
-A report takes several minutes and a network up to a few hours, longer than an MCP client waits
+A network takes from several minutes to a few hours, longer than an MCP client waits
 for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every request is a job:
 
 1. The tool asks the space in a new chat and waits up to `JOBS_WAIT_SECONDS`. If the space has
    not answered by then, the call returns `status: running` and a `job_id`.
 2. The client calls `get_job` with the `job_id`, and each call waits again, until it returns
-   `status: done` with the result: `report` for `research_person`, `network` for the other three.
+   `status: done` with the result in `network`.
 
 A client that supports MCP tasks (the `io.modelcontextprotocol/tasks` extension, protocol 2026-07-28
-or later) needs none of that. The four tools are declared `task=optional`, so such a client gets
+or later) needs none of that. The two research tools are declared `task=optional`, so such a client gets
 a task handle straight away, polls `tasks/get` itself and receives the finished result, and can
 cancel the task, which cancels the job and deletes its chat. Any other client keeps the rounds
 above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod and a
 restart loses them, while a `job_id` outlives it. A finished task's result is kept for the
-longest `*_MAX_RUN_SECONDS` plus an hour, rather than the engine's 15 minutes.
+`NETWORK_MAX_RUN_SECONDS` plus an hour, rather than the engine's 15 minutes.
 
 While a job runs, it says how far it has got after each poll of its chat, such as "Researching the
 network: 12 steps, 8 min so far.", counting the space's process segments (its searches and other
@@ -39,11 +40,14 @@ steps) in the whole chat and never quoting them. A task's `tasks/get` returns it
 waits, with the seconds the call has waited as the progress, and a running `get_job` result carries
 it in `progress`. Passing it on is best effort: a failed report is logged and the job goes on.
 
-A client that shows MCP Apps also gets a progress view, `mcp/apps/progress.html`. It is linked to
-the four research tools and to `show_progress`. A host may open no view for a call it runs as a
-background task, as Claude's desktop app did not when we tried it, so the tools tell the model to
-call `show_progress` as soon as the call comes back as a task, before its result, with that tool's
-name and the same arguments: an ordinary call, whose view opens at once. The view shows a timer at
+A client that shows MCP Apps also gets a progress card, in the view `mcp/apps/research.html`, which
+`show_progress` and `show_network` name; the research tools name no view. Claude runs a tool whose
+`tools/list` entry names a view as an ordinary call from a claude.ai chat, never as a task, so a
+research tool with a view would wait in one call and then fall back to `get_job` for hours. The
+tools instead tell the model to call `show_progress` once, as soon as the research comes back as a
+task or with a `job_id`, with that tool's name and the same arguments: an ordinary call, whose view
+opens at once. The view takes the host's colours and fonts (`hostContext.styles`; the fonts come
+from `assets.claude.ai`, which its CSP lets in) and draws no border of its own. It shows a timer at
 once, and every 2 seconds calls `show_progress` with the tool and arguments to ask where the job
 stands, since a task's result only comes at its end. The server keeps each job's latest progress on
 a board in memory (`mcp/progress.py`), under a hash of what the job is about (the kind of request
@@ -52,15 +56,22 @@ run. A tool marks its job as starting before the job opens its chat, and the vie
 entry until it has seen the job running or has its own result, so it never shows the end of an
 earlier job for the same person. A view opened by `show_progress` never gets the research's result,
 so it also takes the end of a job that started at most two minutes before it opened, which may have
-ended before its first look, and counts its timer from the job's start. An error from
-`show_progress` itself leaves the view polling. A failure is kept as "The research stopped.", since
-its reason may quote the space, and a view opened by the research call shows the reason from its own
-result. Two calls about the same person at once share one entry, so each view shows the latest of
-the two, and when one of them is cancelled or fails, the other view shows "The research stopped."
-until its own result, if it is a task, corrects it. Any caller of the server can ask `show_progress`
-about a person, and learn whether and how long ago a job about them ran, which is fine while one
-company is its only caller. A host that does not pass the view's tool calls on leaves it showing
-only the timer.
+ended before its first look, and counts its timer from the job's start. Once the job is done, the
+board holds its `network_id` too, and the card ends with "If Claude didn't show the network map,
+show it here", a link that opens the map in place, for when the model forgets `show_network`. `show_progress` refuses
+arguments the research tool would refuse, so the model learns it passed the wrong ones, and an
+error leaves the view polling. The view polls every 2 seconds, then every 10 after 5 minutes or
+after three failed polls in a row, and never stops on failures. A view whose polls are answered but
+that has not seen its job running after a minute follows none, as when a chat is opened again after the board forgot the
+job or the server restarted: it shows the end of the latest job about the same request if the
+board has one, else "No live progress here". A failure is kept as "The research stopped.", since
+its reason may quote the space. Two calls about the same person at once share one entry, so each view shows the latest of
+the two, and when one of them is cancelled or fails, the other view shows "The research stopped." Any caller of the server can ask `show_progress`
+about a person, and learn whether and how long ago a job about them ran, and get the finished
+job's `network_id`, which opens its people, which is fine while one company is its only caller. A view that has seen its job running and then reads nothing of it for a
+minute, since the server restarted or forgot it, ends with "No live progress here" too. A host
+that does not pass the view's tool calls on leaves the card's timer running, with a note that its
+steps cannot be read here.
 
 Each job runs in a new chat of its space, visible to the run user (`visible: true`), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
@@ -69,7 +80,7 @@ tried once more. The answer is in once the space has written a complete answer: 
 segments is done when its last answer segment is complete and no segment after it is still open,
 so an interim answer between searches is never returned. A turn that pauses at an approval or a
 search step with no answer segment keeps the job running until an answer arrives or its space's
-`*_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
+`NETWORK_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
 deleted. They are removed for good by the company's data-retention job, so set its retention to
 match what you promise about keeping data.
 
@@ -79,43 +90,60 @@ The network space runs the `remy-referral-network-research` skill. The MCP sends
 as the skill reads it, one JSON object on the line after the one that names the skill
 (`{"request": "research_network", "first_name": …, "last_name": …, "location": …}` or
 `"client": "cw-…"`, then `coverage`, `leads`, `minutes`, `lead` and `focus` when the request
-has them), and the skill ends every answer with one ```` ```json ```` block of its
-`network-answer` shape. `tests/skill_schemas/` holds a copy of the skill's `network-request` and
+has them), and the skill ends with a final message that is the JSON of its `network-answer` shape,
+alone or as the last ```` ```json ```` block of a longer answer. `tests/skill_schemas/` holds a copy of the skill's `network-request` and
 `network-answer` schemas, and the tests check every request the MCP sends and every answer they
-fake against them; copy them again when the skill changes. The MCP reads the last such block. An answer without one gets a follow-up
+fake against them; copy them again when the skill changes. The MCP reads that JSON. An answer without it gets a follow-up
 in the same chat, at most twice, asking the space to finish with the block; after that the job
 fails. An answer whose last block is of another shape fails
 the job at once: the space answered without the skill, most often because the skill is not
 installed in it, and asking again gets the same answer. A block whose status is `failed` fails
 the job with the space's reason.
 
-A finished network's block only counts the people: its leads and its narrative are in the result
-file the block names, `network-result.json` in the run user's knowledge base. The MCP reads it
-through `GET /content/{id}/file`. The space names the file and the run user may read the files of
-other clients, so the file is used only when its `client_id` is the one the answer's block names,
-and that must be the `cw-…` id the request gave, if it gave one; an answer about another client
-fails the job. When the file cannot be read or is about another client, it logs a warning and
-returns the block with the answer's own text as the narrative, no leads and `leads_missing: true`,
-and tells the client to read the leads with `get_network`. A `map_id` seals that client id too, so
-`show_network` reads the file again only while it is still about that client. A lead's sources are returned as the space gave them.
+A finished network's block is the final message: the client, the counts, the narrative, and its
+best ranked leads without their sources (`serve-mock` gives 10, the skill about a dozen), with
+`people_left_out` counting the ranked leads it had no room for. The tool returns that and nothing
+more, so a network of a hundred people does not fill the model's context. Everyone, with their
+sources, is in the result file the block names, `network-result.json` in the run user's knowledge
+base. The answer must be about the `cw-…` id the request gave, if it gave one; an answer about
+another client fails the job.
+
+A network result that names its file comes with a `network_id`, which seals the file's
+`content_id` and the client's `cw-…` id. `get_network_people` and `get_lead_details` read the file
+through `GET /content/{id}/file` with it: its people without sources, or one lead with them.
+A network holds 10 to 300 people, at about 900 characters each, and Claude drops a tool result
+over about 150,000, so `get_network_people` pages them in the file's order, best first: `limit`
+people (40 by default, at most 100) from `offset`, with `total` and a `next_offset` while more
+follow. It sends them once, as compact JSON text with no structured content, which the model and
+the map both read: sent both ways, a page would be twice as long. The
+space names the file and the run user may read the files of other clients, so the file is used
+only while its `client_id` is the one the `network_id` seals; otherwise, or when it cannot be read,
+they log a warning with the content id alone and fail. A lead's sources are returned as the space
+gave them. A lead's research (`research_lead`) answers with the lead and its findings, and carries
+the network's `network_id` on.
 
 A name that fits several people returns `status: needs_choice` with the candidates; the client
 asks the user which one is meant and repeats the request with that candidate's `nc-…` id,
 `{"type": "id", "client_id": "nc-…"}`. Later requests about the same person use the `cw-…` id
-the result gives. `research_network` and `get_network` name the person in one `person` field,
-either `{"type": "name", "first_name": …, "last_name": …, "location": …}` or that id.
+the result gives. `research_network` names the person in one `person` field, either `{"type": "name", "first_name": …, "last_name": …, "location": …}` or that id.
 
 ### The network map
 
-A network whose result file the MCP read and found people in comes with a `map_id`, and
-`next_step` tells the model to call `show_network` with it and never to draw the network itself.
-`show_network` reads the result file again and returns the client and the leads as structured
-output, with one line of text for the model, which already has the leads. Its
-`_meta.ui.resourceUri` names the MCP App `ui://referrals/network.html` (`mcp/apps/network.html`),
-which the host renders in a sandboxed iframe. Every client gets the `map_id`, whatever
-extensions it declares: Claude renders MCP Apps without declaring `io.modelcontextprotocol/ui`,
-and with the `map_id` withheld it drew the network itself. A client that does not render MCP Apps
-shows the text alone.
+A network result with a `network_id` has a `next_step` that tells the model to answer the user
+from it first, then, as the last step, to call `show_network` with the `network_id` (and the
+lead's id after `research_lead`), and never to draw the network itself. So the map sits under the
+model's answer. `show_network` checks the id and returns only it, with one line of text for the
+model. Its `_meta.ui.resourceUri` names the MCP App `ui://referrals/research.html`
+(`mcp/apps/research.html`), which the host renders in a sandboxed iframe. The view loads the
+network's best 40 people itself, through `get_network_people`, since a map of 300 would be
+unreadable, and its header then reads "Top 40 of 300 people" with the network's own counts. A
+lead `show_network` names that ranks below them is read with `get_lead_details` and drawn too.
+It loads a lead's sources through `get_lead_details` when
+the user opens them, so neither passes through the model, and a large network stays under
+Claude's limit on a tool result (about 150,000 characters, over which an app gets no data). Every
+client gets the `network_id`, whatever extensions it declares: Claude renders MCP Apps without
+declaring `io.modelcontextprotocol/ui`. A client that does not render MCP Apps shows the text
+alone.
 
 The app is Remy's relationship graph (`RelationshipGraph` in the monorepo's html-apps, under
 `remy/pages/client/`) ported to plain JS, loading nothing from outside: the same layout, name
@@ -126,12 +154,22 @@ score; an amber circle marks recent money, a dashed one an unknown location, gre
 banking, and the disqualified and the people outside coverage are listed but not drawn. Pointing
 at a person lights them in both the graph and the list, a network's name filters to it, and
 opening a person shows why they rank, their checks and their sources. "Research further", in
-place of Remy's "Open profile", sends the chat a message naming the lead's and the client's ids,
-on which the model calls `research_lead`. Keep the port in step with Remy's component when it
-changes.
+place of Remy's "Open profile", sends the chat a message naming the lead and its id,
+with the `network_id`, on which the model calls `research_lead`; the panel then says it asked in
+chat, and the button is not offered for a disqualified person. Keep the port in step with Remy's
+component when it changes.
 
-A `map_id` is sealed as a job id is, under the same key and for a day, so a caller cannot point
-`show_network` at any other file. A job id is not a map id, nor the other way round.
+What the port adds for a chat: it takes its colours, fonts and light or dark scheme from the host's
+`hostContext`, so it matches Claude's chat in either theme. "Expand"
+asks the host for full screen (`ui/request-display-mode`), where the map and the list sit side by
+side. In a narrow chat the network names leave the graph and the filters wrap. A source shows
+its title as a link, then its type, how the research used it and its date, eight at first, under a
+line that the sources are public and to verify them before contacting anyone. A map or sources
+that fail to load offer "Try again", and a `network_id` past its day says to run the research
+again.
+
+A `network_id` is sealed as a job id is, under the same key and for a day, so a caller cannot
+point the tools at any other file. A job id is not a network id, nor the other way round.
 
 ### Job ids
 
@@ -146,14 +184,14 @@ or the same pod after a restart, carries on with the job.
 - An id is refused a day after it was last returned, as is one this server did not seal.
 - The chat is deleted once the job has its result or fails. `get_job` with the id of a job whose
   chat is gone, because the job already ended or the chat was cleared, makes the request again
-  and says so with `restarted: true` from then on. A network request is read back with
-  `get_network` rather than researched again. A finished network's job id asks for the `cw-…`
+  and says so with `restarted: true` from then on. A network request is read back from
+  the file on record rather than researched again. A finished network's job id asks for the `cw-…`
   id the space resolved rather than the name, so a restart cannot land on another person of
   that name, and an answer about another client fails the job. When nothing is on file, that runs the research
-  with the defaults, without the first request's `coverage`, `leads` and `minutes`. A report and
-  a lead's research run again. Calls of one process that poll a job at the same time share
+  with the defaults, without the first request's `coverage`, `leads` and `minutes`. A lead's
+  research runs again. Calls of one process that poll a job at the same time share
   what becomes of it: its result, its failure or its new chat.
-- A job fails when it runs longer than its space's `*_MAX_RUN_SECONDS` without an answer, when
+- A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when
   Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
   the client cannot read. A request that fails while unique-api restarts or is busy (a
   timeout, 429 or 5xx) or the connection fails leaves the run alone; the job is read again
@@ -189,7 +227,7 @@ It calls unique-api at `UPSTREAM_API_URL` as the user `UPSTREAM_USER_ID` of the 
   spec refreshed to a new version needs the route to take it first.
 
 The API refuses `x-service-id` on its space routes, so it is never sent. The user needs USE
-access to the spaces `REPORTS_SPACE_ID` and `NETWORK_SPACE_ID`, read access to the files the
+access to the space `NETWORK_SPACE_ID`, read access to the files the
 network space writes, and the `chat.chat.basic` role. Give it access to nothing
 else: whoever has a token for this MCP acts as that user.
 
@@ -270,8 +308,7 @@ not a secret from `mcpConfig` in its `values.yaml`, and its schema refuses to re
 deployment sets:
 
 - `mcpConfig.server.baseUrl`, the public https origin;
-- `mcpConfig.unique.companyId`, `mcpConfig.unique.userId`, `mcpConfig.reports.spaceId` and
-  `mcpConfig.network.spaceId`;
+- `mcpConfig.unique.companyId`, `mcpConfig.unique.userId` and `mcpConfig.network.spaceId`;
 - `mcpConfig.auth.client.clientId` and `mcpConfig.auth.client.redirectUris`, the id the caller
   enters and its OAuth callback URLs.
 
@@ -281,28 +318,20 @@ The secrets `MCP_AUTH_CLIENT_SECRET`, `MCP_AUTH_TOKEN_SIGNING_KEY` and, through 
 turn on `internalServices.dependencies.otelTraces` to
 send traces to the cluster's collector.
 
-### The prompts
+### The prompt
 
-Each space's prompt lives in the code and can be overridden by a deployment, to try a change
-without a release:
-
-- `REPORTS_PROMPT` (`mcpConfig.reports.prompt`) replaces the due-diligence prompt in
-  `contexts/reports/prompt.py`. It names the person as `{first_name}`, `{last_name}` and
-  `{location}`, each at least once.
-- `NETWORK_PROMPT` (`mcpConfig.network.prompt`) replaces the message the network space is sent,
-  in `contexts/networks/requests.py`. It names `{request}`, where the request's JSON object
-  goes, at least once.
-
-A prompt writes a literal brace twice, `{{` or `}}`. Anything else in braces, including
-`{first_name.upper}` or `{location!r}`, stops the server from starting, as does a placeholder
-left out. The chart passes a prompt on as it is, line breaks included, and never as a Helm
+The message the space is sent lives in the code, in `contexts/networks/requests.py`, and
+`NETWORK_PROMPT` (`mcpConfig.network.prompt`) overrides it, to try a change without a release. It
+names `{request}`, where the request's JSON object goes, at least once, and writes a literal brace
+twice, `{{` or `}}`. Anything else in braces, including `{request.upper}` or `{request!r}`, stops
+the server from starting, as does leaving `{request}` out. The chart passes a prompt on as it is, line breaks included, and never as a Helm
 template. Remove the setting to go back to the built-in prompt, and move a change that works into
 the code.
 
 ## Run it locally
 
 ```bash
-cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_ID and both space ids
+cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_ID and NETWORK_SPACE_ID
 uv sync
 uv run referrals-mcp
 ```
@@ -319,9 +348,10 @@ cancelling a job's task leaves its run going in the kept chat. A chat whose ques
 sent is still deleted, since it holds no run.
 
 `uv run poe serve-mock` serves the same MCP, with the same `.env`, sign-in and tunnel, against a
-fake unique-api (`scripts/serve_mock.py`). Its spaces take 12 research steps over 60 seconds, or
-`--seconds <n> --steps <n>`, so a client sees the job's progress grow, then answer with a
-made-up network of fictional people around whoever is asked about. Use it to try a client, the
+fake unique-api (`scripts/serve_mock.py`). Its space takes 12 research steps over 60 seconds, or
+`--seconds <n> --steps <n>`, so a client sees the job's progress grow, then answers with a
+made-up network of fictional people around whoever is asked about: its top 10 leads in the
+answer, and all 19 people in a result file the tools and the map read. Use it to try a client, the
 tools' wording, the progress or the map without waiting for a real run. A last name of `Nobody`
 answers `not_found`, and `Twins` `needs_choice`.
 

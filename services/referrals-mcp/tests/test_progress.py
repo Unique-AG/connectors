@@ -1,185 +1,240 @@
 import asyncio
+from collections.abc import AsyncIterator
 
 from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
 from mcp_types import TextContent
-from mcp_types import TextResourceContents
 from pydantic import JsonValue
 import pytest
 
 from referrals_mcp import contexts
+from referrals_mcp.contexts.networks import GetNetwork
 from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.mcp.progress import ProgressView
+from referrals_mcp.mcp.progress import request_of
 from referrals_mcp.mcp.progress import ResearchTool
+from referrals_mcp.upstream import open_upstream
+from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import network
+from tests.calls import status
+from tests.network_data import answer
+from tests.network_data import LEAD_BLOCK
+from tests.network_data import NAMED
+from tests.network_data import network_id
+from tests.offline_server import fake_job_settings
+from tests.offline_server import fake_network_settings
 from tests.offline_server import FakeSpace
+from tests.offline_server import HANDLE_KEY
 from tests.offline_server import McpClient
-from tests.test_show_network import a_finished_network
 
-APP_URI = "ui://referrals/progress.html"
-RUNNING = ProgressView(stage="running", message="Researching the network: 3 steps, 1 min so far.")
+RUNNING = ProgressView(
+    stage="running", message="Researching the network: 3 steps, 1 min so far.", steps=3
+)
 ADA = contexts.Subject(first_name="Ada", last_name="Example", location="Exampleville")
-PERSON: dict[str, JsonValue] = {
-    "first_name": "Ada",
-    "last_name": "Example",
-    "location": "Exampleville",
-}
-NAMED: dict[str, JsonValue] = {"person": {"type": "name", **PERSON}}
+NETWORK = contexts.NetworkSource(content_id="cont_1", client_id="cw-ab12cd")
+
+
+@pytest.fixture
+async def jobs(
+    upstream_settings: UpstreamSettings, space: FakeSpace
+) -> AsyncIterator[contexts.Jobs]:
+    async with open_upstream(upstream_settings, space.transport()) as upstream:
+        yield contexts.Jobs(
+            upstream=upstream,
+            settings=fake_job_settings(),
+            handles=contexts.Handles(HANDLE_KEY),
+            network=fake_network_settings(),
+        )
 
 
 @pytest.mark.parametrize(
     ("request_", "tool", "arguments"),
     [
-        (contexts.ResearchPerson(subject=ADA), "research_person", PERSON),
         (contexts.ResearchNetwork(client=ADA), "research_network", NAMED),
-        (contexts.GetNetwork(client=ADA), "get_network", NAMED),
         (
             contexts.ResearchNetwork(client="cw-ab12cd", leads=5),
             "research_network",
             {"person": {"type": "id", "client_id": "cw-ab12cd"}, "leads": 5},
         ),
         (
-            contexts.ResearchLead(client="cw-ab12cd", lead="Ben Example", focus="his company"),
+            contexts.ResearchLead(network=NETWORK, lead="Ben Example", focus="his company"),
             "research_lead",
-            {"client_id": "cw-ab12cd", "lead": "Ben Example", "focus": "his company"},
+            {
+                "network_id": network_id(HANDLE_KEY),
+                "lead": "Ben Example",
+                "focus": "his company",
+            },
         ),
     ],
-    ids=["research_person", "research_network", "get_network", "by id", "research_lead"],
+    ids=["research_network", "by id", "research_lead"],
 )
 def test_finds_a_job_by_the_arguments_of_the_call_that_started_it(
-    request_: contexts.JobRequest, tool: ResearchTool, arguments: dict[str, JsonValue]
+    jobs: contexts.Jobs,
+    *,
+    request_: contexts.JobRequest,
+    tool: ResearchTool,
+    arguments: dict[str, JsonValue],
 ) -> None:
     board = ProgressBoard()
     board.record(request_, RUNNING)
 
-    assert progress_of(board.read(tool, arguments)) == RUNNING
+    assert progress_of(board.read(request_of(tool, arguments, jobs))) == RUNNING
 
 
-def test_finds_a_job_whatever_the_case_and_spacing_of_its_names() -> None:
+def test_finds_a_job_whatever_the_case_and_spacing_of_its_names(jobs: contexts.Jobs) -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchPerson(subject=ADA), RUNNING)
+    board.record(contexts.ResearchNetwork(client=ADA), RUNNING)
+    person: JsonValue = {
+        "type": "name",
+        "first_name": " ada ",
+        "last_name": "EXAMPLE",
+        "location": "Exampleville",
+    }
 
-    found = progress_of(
-        board.read(
-            "research_person",
-            {"first_name": " ada ", "last_name": "EXAMPLE", "location": "Exampleville"},
-        )
-    )
+    found = progress_of(board.read(request_of("research_network", {"person": person}, jobs)))
 
     assert found == RUNNING
 
 
-@pytest.mark.parametrize(
-    "arguments",
-    [
-        {"first_name": "Ben", "last_name": "Example", "location": "Exampleville"},
-        {
-            "person": {
-                "type": "name",
-                "first_name": "Ada",
-                "last_name": "Example",
-                "location": "Zug",
-            }
-        },
-        {"unexpected": True},
-    ],
-    ids=["another person", "another place", "not a research call"],
-)
-def test_knows_no_job_for_other_arguments(arguments: dict[str, JsonValue]) -> None:
+def test_finds_a_lead_s_job_by_any_network_id_of_its_network(jobs: contexts.Jobs) -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchPerson(subject=ADA), RUNNING)
+    board.record(contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
+    # Fernet seals the same network into a new id each time.
+    arguments: dict[str, JsonValue] = {"network_id": network_id(HANDLE_KEY), "lead": "Ben Example"}
 
-    assert progress_of(board.read("research_person", arguments)) == ProgressView(
+    assert progress_of(board.read(request_of("research_lead", arguments, jobs))) == RUNNING
+
+
+@pytest.mark.parametrize(
+    ("tool", "arguments"),
+    [
+        (
+            "research_network",
+            {
+                "person": {
+                    "type": "name",
+                    "first_name": "Ben",
+                    "last_name": "Example",
+                    "location": "Exampleville",
+                }
+            },
+        ),
+        (
+            "research_network",
+            {
+                "person": {
+                    "type": "name",
+                    "first_name": "Ada",
+                    "last_name": "Example",
+                    "location": "Zug",
+                }
+            },
+        ),
+        ("research_network", {"unexpected": True}),
+        ("research_lead", NAMED),
+        ("research_lead", {"network_id": network_id(b"A" * 43 + b"="), "lead": "Ben Example"}),
+    ],
+    ids=[
+        "another person",
+        "another place",
+        "not a research call",
+        "a network's arguments",
+        "a network id another server gave",
+    ],
+)
+def test_knows_no_job_for_other_arguments(
+    jobs: contexts.Jobs, tool: ResearchTool, arguments: dict[str, JsonValue]
+) -> None:
+    board = ProgressBoard()
+    board.record(contexts.ResearchNetwork(client=ADA), RUNNING)
+    board.record(contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
+
+    assert progress_of(board.read(request_of(tool, arguments, jobs))) == ProgressView(
         stage="unknown", message=""
     )
 
 
-def test_knows_no_job_for_the_same_arguments_of_another_tool() -> None:
-    board = ProgressBoard()
-    board.record(contexts.ResearchPerson(subject=ADA), RUNNING)
-
-    assert progress_of(board.read("research_network", PERSON)).stage == "unknown"
-
-
 def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
     board = ProgressBoard()
+    request_ = contexts.ResearchNetwork(client=ADA)
 
     board.record(
-        contexts.ResearchPerson(subject=ADA),
+        request_,
         ProgressView(
-            stage="failed", message="The research failed: no Ada Example in Exampleville."
+            stage="failed", message="The research failed: no Ada Example in Exampleville.", steps=4
         ),
     )
 
-    assert progress_of(board.read("research_person", PERSON)) == ProgressView(
-        stage="failed", message="The research stopped."
+    assert progress_of(board.read(request_)) == ProgressView(
+        stage="failed", message="The research stopped.", steps=4
     )
 
 
 def test_forgets_a_job_after_a_day() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
-    board.record(contexts.ResearchPerson(subject=ADA), RUNNING)
+    request_ = contexts.ResearchNetwork(client=ADA)
+    board.record(request_, RUNNING)
 
     now[0] += 86_400
-    kept = progress_of(board.read("research_person", PERSON))
+    kept = progress_of(board.read(request_))
     now[0] += 1
 
     assert kept == RUNNING
-    assert progress_of(board.read("research_person", PERSON)).stage == "unknown"
+    assert progress_of(board.read(request_)).stage == "unknown"
 
 
 def test_forgets_the_oldest_job_beyond_a_thousand() -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchPerson(subject=ADA), RUNNING)
+    first = contexts.ResearchNetwork(client=ADA)
+    board.record(first, RUNNING)
 
     for number in range(1000):
-        board.record(contexts.ResearchLead(client="cw-ab12cd", lead=f"Lead {number}"), RUNNING)
+        board.record(contexts.ResearchLead(network=NETWORK, lead=f"Lead {number}"), RUNNING)
 
-    assert progress_of(board.read("research_person", PERSON)).stage == "unknown"
-    assert (
-        progress_of(board.read("research_lead", {"client_id": "cw-ab12cd", "lead": "Lead 999"}))
-        == RUNNING
-    )
+    assert progress_of(board.read(first)).stage == "unknown"
+    last = contexts.ResearchLead(network=NETWORK, lead="Lead 999")
+    assert progress_of(board.read(last)) == RUNNING
 
 
 def test_counts_a_job_s_run_from_its_start_until_it_starts_again() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
-    request_ = contexts.ResearchPerson(subject=ADA)
+    request_ = contexts.ResearchNetwork(client=ADA)
     board.start(request_)
     now[0] += 60
     board.record(request_, ProgressView(stage="done", message="Done in 1 min."))
     now[0] += 5
-    done = board.read("research_person", PERSON)
+    done = board.read(request_)
 
     board.start(request_)
 
     assert done.running_seconds == 65.0
-    assert board.read("research_person", PERSON).running_seconds == 0.0
+    assert board.read(request_).running_seconds == 0.0
 
 
 def test_counts_a_job_s_run_from_its_first_record_without_a_start() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
-    board.record(contexts.ResearchPerson(subject=ADA), RUNNING)
+    request_ = contexts.ResearchNetwork(client=ADA)
+    board.record(request_, RUNNING)
     now[0] += 30
 
-    assert board.read("research_person", PERSON).running_seconds == 30.0
+    assert board.read(request_).running_seconds == 30.0
 
 
-def test_keeps_a_network_job_under_one_key_when_it_moves_to_get_network() -> None:
+def test_keeps_a_network_job_under_one_key_when_it_is_read_again_by_name() -> None:
     board = ProgressBoard()
     board.record(contexts.ResearchNetwork(client=ADA), RUNNING)
     done = ProgressView(stage="done", message="Done in 2 min.")
 
-    board.record(contexts.GetNetwork(client=ADA), done)
+    board.record(GetNetwork(client=ADA), done)
 
-    assert progress_of(board.read("get_network", NAMED)) == done
+    assert progress_of(board.read(contexts.ResearchNetwork(client=ADA))) == done
 
 
-async def test_the_progress_view_reads_a_running_task_s_progress(
+async def test_the_progress_view_reads_a_running_task_s_progress_and_its_network(
     task_client: McpClient, space: FakeSpace
 ) -> None:
-    a_finished_network(space)
     space.hold = True
     task = await call_tool_task(task_client, "research_network", NAMED)
 
@@ -189,35 +244,57 @@ async def test_the_progress_view_reads_a_running_task_s_progress(
         ).message.startswith("Researching the network"):
             await asyncio.sleep(0.01)
     space.hold = False
-    _ = await task.result()
+    result = status(await task.result())
     done = await read_progress(task_client, "research_network", NAMED)
 
     assert view.stage == "running"
     assert view.message.startswith("Researching the network: no steps yet, ")
+    assert view.network_id is None
     assert done.stage == "done"
     assert done.message.startswith("Done in ")
+    assert done.network_id is not None
+    assert contexts.Handles(HANDLE_KEY).open_network(done.network_id) == NETWORK
+    assert network(result).network_id is not None
 
 
 async def test_the_progress_view_reads_the_progress_a_polling_client_s_get_job_moves_on(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.hold = True
-    _ = await client.call_tool("research_person", PERSON)
+    _ = await client.call_tool("research_network", NAMED)
 
-    view = await read_progress(client, "research_person", PERSON)
+    view = await read_progress(client, "research_network", NAMED)
 
     assert view.stage == "running"
-    assert view.message.startswith("Researching the person: ")
+    assert view.message.startswith("Researching the network: ")
+    assert view.steps == 0
+
+
+async def test_the_progress_view_reads_a_lead_s_research_and_its_network(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = answer(LEAD_BLOCK)
+    arguments: dict[str, JsonValue] = {
+        "network_id": network_id(HANDLE_KEY),
+        "lead": "cn-0123456789ab",
+    }
+    _ = await client.call_tool("research_lead", arguments)
+
+    view = await read_progress(client, "research_lead", arguments)
+
+    assert view.stage == "done"
+    assert view.network_id is not None
+    assert contexts.Handles(HANDLE_KEY).open_network(view.network_id) == NETWORK
 
 
 async def test_the_progress_view_reads_how_long_the_job_has_run(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.hold = True
-    _ = await client.call_tool("research_person", PERSON)
+    _ = await client.call_tool("research_network", NAMED)
 
     result = await client.call_tool(
-        "show_progress", {"tool": "research_person", "arguments": PERSON}
+        "show_progress", {"tool": "research_network", "arguments": NAMED}
     )
     running_seconds = ProgressView.model_validate(result.structured_content).running_seconds
 
@@ -229,9 +306,9 @@ async def test_the_progress_view_reads_why_a_job_failed(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.answer = {"text": "", "completedAt": "2026-12-11T10:00:00.000Z"}
-    _ = await client.call_tool("research_person", PERSON, raise_on_error=False)
+    _ = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
-    view = await read_progress(client, "research_person", PERSON)
+    view = await read_progress(client, "research_network", NAMED)
 
     assert view == ProgressView(stage="failed", message="The research stopped.")
 
@@ -240,41 +317,18 @@ async def test_the_progress_view_reads_a_job_that_failed_before_it_had_a_chat(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.message_errors = [400]
-    _ = await client.call_tool("research_person", PERSON, raise_on_error=False)
+    _ = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
-    view = await read_progress(client, "research_person", PERSON)
+    view = await read_progress(client, "research_network", NAMED)
 
     assert view == ProgressView(stage="failed", message="The research stopped.")
-
-
-async def test_links_the_research_tools_to_the_progress_app_and_serves_it(
-    client: McpClient,
-) -> None:
-    tools = {tool.name: tool for tool in await client.list_tools()}
-
-    linked = {
-        name
-        for name, tool in tools.items()
-        if tool.meta is not None and tool.meta.get("ui") == {"resourceUri": APP_URI}
-    }
-    (app,) = await client.read_resource(APP_URI)
-
-    assert linked == {
-        "research_person",
-        "research_network",
-        "get_network",
-        "research_lead",
-        "show_progress",
-    }
-    assert isinstance(app, TextResourceContents)
-    assert app.mime_type == "text/html;profile=mcp-app"
 
 
 async def test_tells_the_model_the_progress_is_shown_and_not_to_call_again(
     client: McpClient,
 ) -> None:
     result = await client.call_tool(
-        "show_progress", {"tool": "research_person", "arguments": PERSON}
+        "show_progress", {"tool": "research_network", "arguments": NAMED}
     )
 
     (content,) = result.content
@@ -293,3 +347,37 @@ async def read_progress(
 def progress_of(view: ProgressView) -> ProgressView:
     """The view without how long its job has run, which each test's clock sets."""
     return view.model_copy(update={"running_seconds": None})
+
+
+async def test_tells_the_model_when_it_cannot_read_the_arguments(client: McpClient) -> None:
+    result = await client.call_tool(
+        "show_progress",
+        {"tool": "research_network", "arguments": {"person": "Ada Example"}},
+        raise_on_error=False,
+    )
+
+    assert result.is_error
+    (content,) = result.content
+    assert isinstance(content, TextContent)
+    assert content.text.startswith("These are not arguments research_network takes.")
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"status": "not_found"},
+        {"status": "needs_choice", "candidates": [{"id": "cn-0123456789ab", "name": "Bea"}]},
+    ],
+    ids=["not_found", "needs_choice"],
+)
+async def test_the_progress_view_gets_no_network_for_a_lead_the_space_could_not_pick(
+    client: McpClient, space: FakeSpace, block: dict[str, object]
+) -> None:
+    space.answer = answer({"schema": "network-answer", "schema_version": 1, **block})
+    arguments: dict[str, JsonValue] = {"network_id": network_id(HANDLE_KEY), "lead": "Bea"}
+    _ = await client.call_tool("research_lead", arguments)
+
+    view = await read_progress(client, "research_lead", arguments)
+
+    assert view.stage == "done"
+    assert view.network_id is None

@@ -10,9 +10,10 @@ While a chat runs, the space writes one research step after another, evenly over
 time, so a client sees the job's progress ("Researching the network: 4 steps, 20 s so far.")
 grow as it would for a real run.
 
-research_network and get_network answer with the network below around the person asked about,
-research_lead with one of its leads. A last name of "Nobody" answers `not_found`, and of
-"Twins" `needs_choice`. research_person answers with a short report.
+research_network answers with the network below around the person asked about, research_lead
+with one of its leads. As the real space does, the answer is the skill's JSON alone, with the
+best ranked leads without their sources, and the result file holds everyone with theirs. A last
+name of "Nobody" answers `not_found`, and of "Twins" `needs_choice`.
 """
 
 import argparse
@@ -37,6 +38,10 @@ _FILE = re.compile(r"/content/(?P<content_id>[^/]+)/file$")
 _CLIENT_ID = "cw-mock01"
 _CHECKS = ("domicile", "pep", "adverse_news", "family_office", "banking")
 _JSON = TypeAdapter(dict[str, object])
+# As many ranked leads as the real space's final message has room for, about.
+_SHOWN = 10
+# The space draws a client's result again under the same id.
+_RESULT_ID = "cont_mock_result"
 
 
 class _Event(BaseModel):
@@ -153,8 +158,11 @@ def _client(asked: dict[str, object]) -> dict[str, object]:
     }
 
 
-def _block(text: str, block: dict[str, object]) -> str:
-    return f"{text}\n\n```json\n{json.dumps(block, ensure_ascii=False)}\n```"
+def _answer_json(block: dict[str, object]) -> str:
+    """The final message, which the skill sends as its JSON alone."""
+    return json.dumps(
+        {"schema": "network-answer", "schema_version": 1, **block}, ensure_ascii=False
+    )
 
 
 class MockSpace:
@@ -253,16 +261,10 @@ class MockSpace:
         except ValidationError:
             asked = {}
         if "request" not in asked:
-            return (
-                "## Executive summary\nA mock report: no real research ran. [1]\n\n"
-                "## Career\nFounded Example Widgets in 2012 and sold it in 2024. [1]"
-            )
+            return _answer_json({"status": "failed", "why": "The mock read no request."})
         last_name = str(asked.get("last_name", ""))
         if last_name == "Nobody":
-            return _block(
-                "Nobody matches.",
-                {"schema": "network-answer", "schema_version": 1, "status": "not_found"},
-            )
+            return _answer_json({"status": "not_found"})
         if last_name == "Twins":
             candidates = [
                 {
@@ -280,15 +282,7 @@ class MockSpace:
                     start=1,
                 )
             ]
-            return _block(
-                "The name fits two people.",
-                {
-                    "schema": "network-answer",
-                    "schema_version": 1,
-                    "status": "needs_choice",
-                    "candidates": candidates,
-                },
-            )
+            return _answer_json({"status": "needs_choice", "candidates": candidates})
         client = _client(asked)
         people = _people()
         if asked["request"] == "research_lead":
@@ -306,16 +300,14 @@ class MockSpace:
                 ],
                 "pages_opened": 7,
             }
-            return _block(
-                f"{lead['name']}: the mock research confirms the lead.",
+            return _answer_json(
                 {
-                    "schema": "network-answer",
-                    "schema_version": 1,
                     "status": "done",
                     "client": client,
+                    "narrative": f"{lead['name']}: the mock research confirms the lead.",
                     "lead": lead,
                     "research": [research],
-                },
+                }
             )
         ranked = [lead for lead in people if lead["rank"]]
         counts = {
@@ -329,29 +321,28 @@ class MockSpace:
             "researched": sum(bool(lead["researched"]) for lead in people),
             "waiting": sum(not lead["researched"] for lead in people),
         }
-        content_id = f"cont_mock_{len(self._files) + 1}"
+        top = ", ".join(str(lead["name"]) for lead in ranked[:3])
         block: dict[str, object] = {
-            "schema": "network-answer",
-            "schema_version": 1,
             "status": "done",
             "client": client,
             "counts": counts,
             "generated_at": "2026-12-15T10:00:00+00:00",
-            "narrative": "",
-            "people": [],
+            "narrative": f"## {client['name']} (mock)\nAsk first: {top}.",
             "files": {
                 "result": {
                     "path": f"clients/{_CLIENT_ID}/network-result.json",
-                    "content_id": content_id,
+                    "content_id": _RESULT_ID,
                 }
             },
         }
-        top = ", ".join(str(lead["name"]) for lead in ranked[:3])
-        narrative = f"## {client['name']} (mock)\nAsk first: {top}."
-        self._files[content_id] = json.dumps(
-            {**block, "narrative": narrative, "people": people}, ensure_ascii=False
+        self._files[_RESULT_ID] = _answer_json({**block, "people": people})
+        shown = [
+            {key: value for key, value in lead.items() if key != "sources"}
+            for lead in ranked[:_SHOWN]
+        ]
+        return _answer_json(
+            {**block, "people": shown, "people_left_out": max(0, len(ranked) - _SHOWN)}
         )
-        return _block(f"The mock network of {client['name']} is ready.", block)
 
 
 def _message(message_id: str, role: str, text: str, *, done: bool) -> dict[str, object]:
