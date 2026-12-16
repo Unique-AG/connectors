@@ -1810,23 +1810,46 @@ async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
 async def test_mandates_check_every_company_in_zefix_after_a_slow_reading(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setattr("swiss_registry_mcp.contexts.persons.notices.MAX_SECONDS", 2)
+    running: set[asyncio.Timeout] = set()
+    budgets: set[Budget] = set()
+    real_timeout = Budget.timeout
+
+    @asynccontextmanager
+    async def watched(budget: Budget) -> AsyncGenerator[None]:
+        budgets.add(budget)
+        async with real_timeout(budget) as cut:
+            running.add(cut)
+            try:
+                yield
+            finally:
+                running.discard(cut)
+
+    monkeypatch.setattr(Budget, "timeout", watched)
 
     async def slow(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
+            await asyncio.sleep(0)
+            while len(running) > 1:
+                await asyncio.sleep(0.01)
+            now = asyncio.get_running_loop().time()
+            for budget in budgets:
+                budget.ends = now
+            for cut in running:
+                cut.reschedule(now)
             await asyncio.sleep(30)
         return fake(request)
 
-    result = await call(
-        "get_person_mandates",
-        {
-            "last_name": "Muster",
-            "first_name": "Hans",
-            "origin": "Musterdorf",
-            "residence": "Zuerich",
-        },
-        handler=slow,
-    )
+    async with asyncio.timeout(10):
+        result = await call(
+            "get_person_mandates",
+            {
+                "last_name": "Muster",
+                "first_name": "Hans",
+                "origin": "Musterdorf",
+                "residence": "Zuerich",
+            },
+            handler=slow,
+        )
 
     mandates = contexts.PersonMandates.model_validate(result.structured_content)
     assert [note for note in mandates.notes if "unchecked" in note] == []
