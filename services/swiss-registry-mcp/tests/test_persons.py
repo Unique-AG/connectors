@@ -77,6 +77,12 @@ HANS = "Muster, Hans, von Musterdorf"
 BOARD = "Mitglied des Verwaltungsrates, mit Kollektivunterschrift zu zweien"
 ENTERED = "Eingetragene Personen neu oder mutierend:"
 LEFT = "Ausgeschiedene Personen und erloschene Unterschriften:"
+HANS_ARGS: dict[str, object] = {
+    "last_name": "Muster",
+    "first_name": "Hans",
+    "origin": "Musterdorf",
+    "residence": "Zuerich",
+}
 
 
 def archived(
@@ -310,12 +316,7 @@ async def call(
 async def mandates_of_hans() -> contexts.PersonMandates:
     result = await call(
         "get_person_mandates",
-        {
-            "last_name": "Muster",
-            "first_name": "Hans",
-            "origin": "Musterdorf",
-            "residence": "Zuerich",
-        },
+        HANS_ARGS,
     )
     return contexts.PersonMandates.model_validate(result.structured_content)
 
@@ -410,12 +411,7 @@ async def test_a_notice_both_searches_list_counts_once_whatever_its_first_fetch(
 
     result = await call(
         "get_person_mandates",
-        {
-            "last_name": "Muster",
-            "first_name": "Hans",
-            "origin": "Musterdorf",
-            "residence": "Zuerich",
-        },
+        HANS_ARGS,
         handler=failing,
     )
 
@@ -668,12 +664,7 @@ async def test_the_cap_and_a_failing_zefix_lookup_are_each_named_in_the_notes(
 
     result = await call(
         "get_person_mandates",
-        {
-            "last_name": "Muster",
-            "first_name": "Hans",
-            "origin": "Musterdorf",
-            "residence": "Zuerich",
-        },
+        HANS_ARGS,
         handler=head_down,
     )
 
@@ -1810,54 +1801,10 @@ async def test_board_history_drops_archive_rows_after_date_to_even_if_the_archiv
     ]
 
 
-async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
+def watch_timeouts(
     monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    running: set[asyncio.Timeout] = set()
-    real_timeout = Budget.timeout
-
-    @asynccontextmanager
-    async def watched(budget: Budget) -> AsyncGenerator[None]:
-        async with real_timeout(budget) as cut:
-            running.add(cut)
-            try:
-                yield
-            finally:
-                running.discard(cut)
-
-    monkeypatch.setattr(Budget, "timeout", watched)
-
-    async def expire_at_the_first_zefix_request(request: httpx2.Request) -> httpx2.Response:
-        if request.url.path.endswith("/firm/search.json"):
-            for cut in running:
-                cut.reschedule(asyncio.get_running_loop().time())
-            await asyncio.sleep(30)
-        return fake(request)
-
-    async with asyncio.timeout(30):
-        result = await call(
-            "get_person_mandates",
-            {
-                "last_name": "Muster",
-                "first_name": "Hans",
-                "origin": "Musterdorf",
-                "residence": "Zuerich",
-            },
-            handler=expire_at_the_first_zefix_request,
-        )
-
-    mandates = contexts.PersonMandates.model_validate(result.structured_content)
-    assert (
-        "The cap of 250 requests and 45 seconds per call left 4 companies unchecked in Zefix: no "
-        "deletion ends their roles, and their notices by CH-ID and by UID may show as two "
-        "companies." in mandates.notes
-    )
-    assert asyncio.all_tasks() == {asyncio.current_task()}
-
-
-async def test_mandates_check_every_company_in_zefix_after_a_slow_reading(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+) -> tuple[set[asyncio.Timeout], set[Budget]]:
+    """The running timeouts of every budget, and the budgets, for a test to expire at will."""
     running: set[asyncio.Timeout] = set()
     budgets: set[Budget] = set()
     real_timeout = Budget.timeout
@@ -1873,6 +1820,41 @@ async def test_mandates_check_every_company_in_zefix_after_a_slow_reading(
                 running.discard(cut)
 
     monkeypatch.setattr(Budget, "timeout", watched)
+    return running, budgets
+
+
+async def test_mandates_leave_the_zefix_lookups_the_time_limit_cuts_unchecked(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    running, _ = watch_timeouts(monkeypatch)
+
+    async def expire_at_the_first_zefix_request(request: httpx2.Request) -> httpx2.Response:
+        if request.url.path.endswith("/firm/search.json"):
+            for cut in running:
+                cut.reschedule(asyncio.get_running_loop().time())
+            await asyncio.sleep(30)
+        return fake(request)
+
+    async with asyncio.timeout(30):
+        result = await call(
+            "get_person_mandates",
+            HANS_ARGS,
+            handler=expire_at_the_first_zefix_request,
+        )
+
+    mandates = contexts.PersonMandates.model_validate(result.structured_content)
+    assert (
+        "The cap of 250 requests and 45 seconds per call left 4 companies unchecked in Zefix: no "
+        "deletion ends their roles, and their notices by CH-ID and by UID may show as two "
+        "companies." in mandates.notes
+    )
+    assert asyncio.all_tasks() == {asyncio.current_task()}
+
+
+async def test_mandates_check_every_company_in_zefix_after_a_slow_reading(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    running, budgets = watch_timeouts(monkeypatch)
 
     async def slow(request: httpx2.Request) -> httpx2.Response:
         if request.url.path.endswith(f"/publications/{LIVE[0][0]}/xml"):
@@ -1890,12 +1872,7 @@ async def test_mandates_check_every_company_in_zefix_after_a_slow_reading(
     async with asyncio.timeout(10):
         result = await call(
             "get_person_mandates",
-            {
-                "last_name": "Muster",
-                "first_name": "Hans",
-                "origin": "Musterdorf",
-                "residence": "Zuerich",
-            },
+            HANS_ARGS,
             handler=slow,
         )
 
@@ -2288,6 +2265,10 @@ def test_a_parsed_short_name_hides_the_passage_of_the_longer_name_asked_for() ->
     assert passages == []
 
 
+def zefix_stub(**methods: object) -> Upstream:
+    return cast(Upstream, cast(object, SimpleNamespace(zefix=SimpleNamespace(**methods))))
+
+
 BRANCH = FirmRef(
     name="Zweigniederlassung Beispiel AG",
     ehraid=7,
@@ -2307,9 +2288,7 @@ async def test_a_branch_whose_head_office_is_not_known_does_not_close_the_roles(
     monkeypatch.setattr(PERSON_MANDATES, "_firm_row", branch_row)
     joined = entered("Hans", residence="Bern", published="2010-01-01")
     get_firm = AsyncMock(side_effect=UpstreamError("down"))
-    upstream = cast(
-        Upstream, cast(object, SimpleNamespace(zefix=SimpleNamespace(get_firm=get_firm)))
-    )
+    upstream = zefix_stub(get_firm=get_firm)
     with Budget() as budget:
         if not budgeted:
             budget.used = budget.limit - 1
@@ -2345,12 +2324,7 @@ async def test_a_branch_s_head_office_deleted_by_a_seat_move_does_not_close_the_
 
     search = AsyncMock(side_effect=search_firms)
     get_firm = AsyncMock(return_value=SimpleNamespace(main_offices=[old]))
-    upstream = cast(
-        Upstream,
-        cast(
-            object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search, get_firm=get_firm))
-        ),
-    )
+    upstream = zefix_stub(search_firms=search, get_firm=get_firm)
     joined = entered("Hans", residence="Bern", published="2015-01-01", uid="111222333")
     with Budget() as budget:
         if not budgeted:
@@ -2463,9 +2437,7 @@ async def test_a_live_sibling_seat_decides_a_deleted_ch_id_seat_s_closure(budget
         return SearchPage(firms=[old, live] if (query.name or "").startswith("CHE") else [old])
 
     search = AsyncMock(side_effect=search_firms)
-    upstream = cast(
-        Upstream, cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search)))
-    )
+    upstream = zefix_stub(search_firms=search)
     joined = entered(
         "Hans", residence="Bern", published="2005-03-01", chid=CHID, company_name="Beispiel AG"
     )
@@ -2520,10 +2492,7 @@ async def test_a_live_seat_decides_a_uid_s_closure_whatever_its_search_row(
 
     page = SearchPage(firms=[old] if cut_short else [old, live], has_more_results=cut_short)
     search_firms = AsyncMock(return_value=page)
-    upstream = cast(
-        Upstream,
-        cast(object, SimpleNamespace(zefix=SimpleNamespace(search_firms=search_firms))),
-    )
+    upstream = zefix_stub(search_firms=search_firms)
     joined = entered("Hans", residence="Bern", published="2005-03-01")
     with Budget() as budget:
         firms = await _firms(upstream, ["000000001"], budget)
