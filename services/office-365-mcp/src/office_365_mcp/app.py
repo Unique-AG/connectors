@@ -119,8 +119,9 @@ def create_app(
         mask_error_details=True,
         request_state_security=request_state_security(),
         # Earlier in this list is further out. The pieces of `observability_mcp_middleware()`,
-        # placed by hand: the call metrics go inside the advice with the Graph counters, so they
-        # count a failure as it happened, not as the advice words it (`test_error_mapping.py`).
+        # placed by hand: the call metrics go inside the advice, so they count a failure as it
+        # happened, not as the advice words it. They go outside the rate limiter, so they count its
+        # refusals, and the Graph counters go inside it (`test_error_mapping.py`).
         #
         # Outermost: the caller's access token redacted from every line, and one line per tool
         # call. Then the advice one, so a client reads the polished refusal. The tool-call line
