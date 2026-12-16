@@ -741,10 +741,13 @@ async def test_a_retry_takes_a_request_from_the_cap(monkeypatch: pytest.MonkeyPa
     assert (len(sent), budget.left) == (3, 0)
 
 
+@pytest.mark.parametrize("old_name", ["Beispiel, Dr. Eva]", "Beispiel , Dr. Eva ]"])
 async def test_board_history_ends_the_old_name_only_of_the_person_renamed(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, old_name: str
 ) -> None:
     monkeypatch.setitem(LIVE_SEARCHES, HEAD_UID, RENAMES)
+    rename_xml = RENAMES[1][2].replace(b"Beispiel, Dr. Eva]", old_name.encode())
+    monkeypatch.setitem(LIVE_XML, f"/publications/{RENAMES[1][0]}/xml", rename_xml)
 
     result = await call("get_board_history", {"uid": HEAD_UID}, lookback_years=100)
 

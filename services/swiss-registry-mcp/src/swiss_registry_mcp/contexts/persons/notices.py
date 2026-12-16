@@ -464,7 +464,7 @@ def _is_rename(entry: PersonEntry, text: str) -> bool:
     """Whether `entry` is the old name a `[bisher: …]` note ends; the parser puts the new name's
     entry right after it.
     """
-    old_name = rf"{re.escape(entry.last_name)}, (?:\S+\. ?)*{re.escape(entry.first_name)}[,\]]"
+    old_name = rf"{re.escape(entry.last_name)} ?, (?:\S+\. ?)*{re.escape(entry.first_name)} ?[,\]]"
     return (
         entry.change == "left"
         and entry.origin is None
