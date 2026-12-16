@@ -30,6 +30,7 @@ from swiss_registry_mcp.contexts.persons.get_person_mandates import _choose
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firm_notes
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firms
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _mandate
+from swiss_registry_mcp.contexts.persons.get_person_mandates import _mandates
 from swiss_registry_mcp.contexts.persons.get_person_mandates import PersonNotFoundError
 from swiss_registry_mcp.contexts.persons.identity import candidates
 from swiss_registry_mcp.contexts.persons.identity import people
@@ -2037,3 +2038,35 @@ async def test_a_branch_whose_head_office_is_not_known_does_not_close_the_roles(
     assert ("failed" if budgeted else "unchecked") in notes[0]
     assert [(p.to_date, p.ended_by) for p in mandate.periods] == [(None, None)]
     assert get_firm.await_count == int(budgeted)
+
+
+def test_a_company_s_deletion_holds_when_only_its_ch_id_lookup_found_it() -> None:
+    by_uid = entered("Hans", residence="Bern", published="2010-01-01", uid="111222333")
+    by_chid = entered("Hans", residence="Bern", published="2005-01-01").model_copy(
+        update={"company": archive_company("02030000001", "Beispiel AG")}
+    )
+    firm = FirmRef(name="Beispiel AG", ehraid=8, uid="CHE111222333", delete_date=date(2016, 6, 30))
+
+    [mandate] = _mandates([by_uid, by_chid], {"02030000001": firm})
+
+    assert (mandate.company.name, mandate.deleted_on) == ("Beispiel AG", date(2016, 6, 30))
+
+
+def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() -> None:
+    found = candidates(
+        [
+            entered("Hans Peter", residence="Bern", published="2010-01-01"),
+            entered("Hans Rudolf", residence="Ort (Bern)", published="2010-01-01", uid="000000002"),
+        ],
+        "Muster",
+        "Hans",
+    )
+
+    with pytest.raises(PersonNotFoundError) as error:
+        _choose(found, "Hans Muster", origin="Adorf", residence=None, unread=0)
+
+    assert str(error.value).split(" 1. ")[1] == (
+        'Hans Peter, of Adorf, in Bern 2010-2010, 1 notices: pass first_name "Hans Peter". 2. '
+        'Hans Rudolf, of Adorf, in Ort (Bern) 2010-2010, 1 notices: pass first_name "Hans '
+        'Rudolf" or residence Ort (Bern).'
+    )

@@ -91,19 +91,7 @@ async def get_person_mandates(
         firms = await _firms(
             upstream, sorted({event.company_id for event in person.events}), budget
         )
-        by_company: dict[str, list[PersonEvent]] = {}
-        for event in person.events:
-            firm = firms.found.get(event.company_id)
-            key = digits(firm.uid) if firm and firm.uid else event.company_id
-            by_company.setdefault(key, []).append(event)
-        mandates = sorted(
-            (
-                _mandate(events, firms.found.get(events[0].company_id))
-                for events in by_company.values()
-            ),
-            key=lambda mandate: mandate.last_notice,
-            reverse=True,
-        )
+        mandates = _mandates(person.events, firms.found)
         if not any(is_active_since(p, since) for m in mandates for p in m.periods):
             raise PersonNotFoundError(
                 f"No role of this person was active since {since.isoformat()}, once Zefix's "
@@ -215,11 +203,7 @@ def _option(candidate: Candidate, others: list[Candidate]) -> str:
     ][:1] + [
         f"residence {place.place}"
         for place in candidate.residences
-        if not any(
-            plain(place.place) == plain(theirs.place)
-            for other in others
-            for theirs in other.residences
-        )
+        if not any(_lives_in(other, place.place) for other in others)
     ]
     if not any(
         same_name(event.entry, event.entry.last_name, candidate.first_names)
@@ -305,6 +289,27 @@ def _firm_notes(firms: _Firms, budget: Budget) -> list[str]:
             f"Companies Zefix did not find, so no deletion ends their roles: {firms.missing}."
         )
     return notes
+
+
+def _mandates(events: list[PersonEvent], found: dict[str, FirmRef]) -> list[Mandate]:
+    """One per company, the latest named first: notices by CH-ID and by UID that Zefix gives one
+    UID are one company, whose first row found ends their roles.
+    """
+    by_company: dict[str, list[PersonEvent]] = {}
+    for event in events:
+        firm = found.get(event.company_id)
+        key = digits(firm.uid) if firm and firm.uid else event.company_id
+        by_company.setdefault(key, []).append(event)
+    return sorted(
+        (
+            _mandate(
+                group, next((found[e.company_id] for e in group if e.company_id in found), None)
+            )
+            for group in by_company.values()
+        ),
+        key=lambda mandate: mandate.last_notice,
+        reverse=True,
+    )
 
 
 def _mandate(events: list[PersonEvent], firm: FirmRef | None) -> Mandate:
