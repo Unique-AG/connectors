@@ -6,7 +6,7 @@ import importlib
 import json
 import time
 from types import SimpleNamespace
-from typing import cast
+from typing import cast, Literal
 from unittest.mock import AsyncMock
 
 from fastmcp import Client
@@ -18,6 +18,7 @@ import pytest
 import tenacity
 
 from swiss_registry_mcp import contexts
+from swiss_registry_mcp.contexts.companies import find_firm
 from swiss_registry_mcp.contexts.persons import ArchiveCompany
 from swiss_registry_mcp.contexts.persons import LiveCompany
 from swiss_registry_mcp.contexts.persons import parse_person_entries
@@ -41,6 +42,7 @@ from swiss_registry_mcp.contexts.persons.passages import unparsed_passages
 from swiss_registry_mcp.contexts.persons.periods import build_periods
 from swiss_registry_mcp.contexts.persons.periods import lookback_cutoff
 from swiss_registry_mcp.shared import RETRY_GATE
+from swiss_registry_mcp.upstream import Firm
 from swiss_registry_mcp.upstream import FirmRef
 from swiss_registry_mcp.upstream import NoticeLanguage
 from swiss_registry_mcp.upstream import Upstream
@@ -479,6 +481,41 @@ async def test_board_history_says_when_it_did_not_read_past_the_window() -> None
         for result in (open_window, closed_window)
     ]
     assert [AFTER_WINDOW_NOTE in found for found in notes] == [False, True]
+
+
+async def test_board_history_reads_the_notices_of_every_seat_of_the_uid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    seat_chid = "CH-099.3.000.000-1"
+
+    async def with_a_second_seat(
+        *, upstream: Upstream, identifier: str, field: Literal["uid", "chid"]
+    ) -> tuple[Firm, list[FirmRef]]:
+        firm, seats = await find_firm(upstream=upstream, identifier=identifier, field=field)
+        return firm, [*seats, FirmRef(name="Example AG", ehraid=99, chid="CH09930000001")]
+
+    monkeypatch.setattr(BOARD_HISTORY, "find_firm", with_a_second_seat)
+    monkeypatch.setitem(
+        ARCHIVE,
+        "1000009",
+        archived(
+            1000009,
+            "2018-01-01",
+            f"Example AG, in Bern. {LEFT} Beispiel-Muster, Anna, von Beispielhausen, in Basel,",
+            "Praesidentin des Verwaltungsrates, mit Kollektivunterschrift zu zweien.",
+            title="Example AG, Bern",
+            closing=NEW_CLOSING % seat_chid,
+        ),
+    )
+    monkeypatch.setitem(ARCHIVE_SEARCHES, seat_chid, ["1000009"])
+
+    result = await call("get_board_history", {"uid": HEAD_UID})
+
+    history = contexts.BoardHistory.model_validate(result.structured_content)
+    anna = next(h for h in history.holders if h.last_name == "Beispiel-Muster")
+    assert [(p.to_date and p.to_date.isoformat(), p.ended_by) for p in anna.periods] == [
+        ("2018-01-01", "exit_notice")
+    ]
 
 
 async def test_the_request_cap_cuts_the_reading_and_says_so(

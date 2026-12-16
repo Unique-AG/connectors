@@ -201,7 +201,7 @@ async def read_company_notices(
     *,
     upstream: Upstream,
     uid: str,
-    chid: str | None,
+    chids: list[str],
     names: list[str],
     date_to: date | None,
     budget: Budget,
@@ -210,7 +210,7 @@ async def read_company_notices(
     under one of `names` go first: a search by UID also finds every company it audits.
     """
     listings = [await _live_rows(upstream, budget, uid=uid, date_to=date_to)]
-    for keyword in [dotted_uid(uid), *([_dotted_chid(chid)] if chid else [])]:
+    for keyword in [dotted_uid(uid), *map(_dotted_chid, chids)]:
         listings.append(await _archive_rows(upstream, budget, keyword=keyword, date_to=date_to))
     archive = {row.id: row for listing in listings[1:] for row in listing.rows}
     own_names = _name_variants(names)
@@ -219,7 +219,7 @@ async def read_company_notices(
         key=lambda row: (not _filed_under(row.title, own_names), -row.published.toordinal()),
     )
     reading = await _read(upstream, [*listings[0].rows, *ordered], budget, listings=listings)
-    own = {uid, chid}
+    own = {uid, *chids}
     notices = [
         notice if notice.company.id in own else notice.model_copy(update={"events": []})
         for notice in reading.notices

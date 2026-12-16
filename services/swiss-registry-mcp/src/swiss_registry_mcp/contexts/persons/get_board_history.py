@@ -50,13 +50,13 @@ async def get_board_history(
         budget.take(_ZEFIX_REQUESTS)
         try:
             async with budget.timeout():
-                firm, _ = await find_firm(upstream=upstream, identifier=uid, field="uid")
+                firm, seats = await find_firm(upstream=upstream, identifier=uid, field="uid")
         except TimeoutError as error:
             raise UpstreamError("Zefix did not answer in the time a call has") from error
         reading = await read_company_notices(
             upstream=upstream,
             uid=digits(uid),
-            chid=digits(firm.chid) if firm.chid else None,
+            chids=[digits(chid) for chid in (firm.chid, *(seat.chid for seat in seats)) if chid],
             names=[firm.name, *(old.name for old in firm.old_names or [])],
             date_to=date_to,
             budget=budget,
