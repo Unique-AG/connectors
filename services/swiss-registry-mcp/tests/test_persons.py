@@ -466,6 +466,20 @@ async def test_board_history_reads_the_company_s_own_notices_by_uid_and_ch_id() 
     )
 
 
+async def test_board_history_reads_the_ch_id_of_the_search_row_when_the_detail_omits_it() -> None:
+    def no_detail_chid(request: httpx2.Request) -> httpx2.Response:
+        response = fake(request)
+        if request.url.path.endswith("/withoutShabPub.json"):
+            return httpx2.Response(200, json={**json.loads(response.content), "chid": None})
+        return response
+
+    result = await call("get_board_history", {"uid": HEAD_UID}, handler=no_detail_chid)
+
+    history = contexts.BoardHistory.model_validate(result.structured_content)
+    assert [h.last_name for h in history.holders] == ["Muster", "Beispiel-Muster"]
+    assert history.notices_read == 7
+
+
 async def test_board_history_keeps_the_roles_that_overlap_the_window() -> None:
     result = await call("get_board_history", {"uid": HEAD_UID, "date_from": "2017-01-01"})
 

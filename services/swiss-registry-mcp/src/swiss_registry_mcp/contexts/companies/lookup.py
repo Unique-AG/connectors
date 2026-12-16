@@ -27,6 +27,10 @@ async def find_firm(
             f"No company in Zefix has the {_LABELS[field]} {identifier}. "
             "Try search_companies by name."
         )
+    if not firm.chid:
+        # A detail can omit the CH-ID its search row gives.
+        row = matches[0]
+        firm = firm.model_copy(update={"chid": row.chid, "chid_formatted": row.chid_formatted})
     # The other seats share the UID but not the CH-ID.
     uid = firm.uid_formatted or firm.uid
     if field == "chid" and uid and not firm.further_main_offices:
