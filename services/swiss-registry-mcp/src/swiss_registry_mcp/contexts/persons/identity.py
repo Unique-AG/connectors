@@ -556,7 +556,7 @@ def _claim(
 
 def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
     """The groups that may own an event: by the new name's origin for a rename, else by a notice
-    at the same company. A residence of the group picks between several; a shorter name needs one.
+    at the same company. A residence of the group picks between several; a new name form needs one.
     """
     entry, renamed = unplaced.entry, unplaced.renamed_to
     named = [
@@ -572,7 +572,7 @@ def _owners(groups: list[_Group], unplaced: PersonEvent) -> list[int]:
             for index in named
             if any(event.company_id == unplaced.company_id for event in groups[index].events)
             and (
-                not _is_shorter(groups[index], entry)
+                not _is_other_form(groups[index], entry)
                 or _lives_where(groups[index], residence, near=unplaced.published.year)
             )
         ]
@@ -595,16 +595,14 @@ def _owns_name(group: _Group, entry: PersonEntry) -> bool:
     )
 
 
-def _is_shorter(group: _Group, entry: PersonEntry) -> bool:
-    """Whether the entry's given names are none of the group's and say less than one of them:
-    fewer names, or an initial where it writes the name.
+def _is_other_form(group: _Group, entry: PersonEntry) -> bool:
+    """Whether the entry's given names are none of the group's and say less or more than one of
+    them: another number of names, or an initial against the name.
     """
     names = tuple(_given_names(entry.first_name))
     return all(names != v.given for v in group.variants) and any(
-        len(names) < len(v.given)
-        or any(
-            n.endswith(".") and not g.endswith(".") for n, g in zip(names, v.given, strict=False)
-        )
+        len(names) != len(v.given)
+        or any(n.endswith(".") != g.endswith(".") for n, g in zip(names, v.given, strict=False))
         for v in group.variants
     )
 

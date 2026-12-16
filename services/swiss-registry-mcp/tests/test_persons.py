@@ -1495,9 +1495,12 @@ def test_an_exit_without_origin_matches_a_residence_as_joins_do(
         (("Hans Rudolf",), ("Hans R.", "Bern"), True),
         (("Hans Rudolf",), ("Hans Rudolf", None), True),
         (("Hans Rudolf", "Hans R."), ("Hans R.", None), True),
+        (("Hans",), ("Hans Rudolf", None), False),
+        (("Hans",), ("Hans Rudolf", "Bern"), True),
+        (("Hans R.",), ("Hans Rudolf", None), False),
     ],
 )
-def test_an_unplaced_exit_written_with_an_initial_needs_a_residence_or_that_variant(
+def test_an_unplaced_exit_in_another_form_of_the_name_needs_a_residence_or_that_variant(
     held: tuple[str, ...], leaving: tuple[str, str | None], claimed: bool
 ) -> None:
     name, residence = leaving
