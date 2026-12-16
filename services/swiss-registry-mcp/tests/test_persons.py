@@ -2207,6 +2207,23 @@ def test_a_uid_s_deletion_comes_from_any_of_its_rows_unless_a_seat_still_exists(
         assert [(p.from_date, p.to_date, p.ended_by) for p in mandate.periods] == ended
 
 
+def test_a_warning_names_only_people_kept_as_candidates() -> None:
+    events = [
+        entered("Hans Peter", residence="Bern", published="2020-01-01"),
+        entered("Hans Peter", residence="Bern", published="2022-01-01"),
+        entered("Hans", residence="Basel", published="2004-01-01", uid="000000003"),
+    ]
+
+    [found] = candidates(events, "Muster", "Hans Peter")
+    both = candidates(events, "Muster", "Hans")
+
+    assert (found.possible_conflation, found.possible_split) == ([], [])
+    assert [c.possible_split for c in both] == [
+        ["Hans, of Adorf, in Basel 2004-2004"],
+        ["Hans Peter, of Adorf, in Bern 2020-2022"],
+    ]
+
+
 def test_a_residence_another_candidate_also_lives_in_is_not_offered_as_a_hint() -> None:
     found = candidates(
         [

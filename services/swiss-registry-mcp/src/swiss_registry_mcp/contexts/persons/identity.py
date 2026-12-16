@@ -56,7 +56,7 @@ POSSIBLE_SPLIT = (
 
 def candidates(events: list[PersonEvent], last_name: str, first_name: str) -> list[Candidate]:
     """The people `events` name `last_name`, `first_name`, most notices first, each with the
-    other people of that first given name it may be confused with or split from.
+    other candidates it may be confused with or split from.
     """
     first_given = _given_names(first_name)[:1]
     named = [
@@ -66,17 +66,21 @@ def candidates(events: list[PersonEvent], last_name: str, first_name: str) -> li
         and _names_fit(_given_names(event.entry.first_name), first_given)
     ]
     groups, _ = _people(named)
+    kept = [
+        group
+        for group in groups
+        if any(same_name(event.entry, last_name, first_name) for event in group.events)
+    ]
     found = [
         Candidate(
             events=group.events,
             joins=group.joins,
             possible_conflation=[
-                _label(other) for other in groups if _apart(group, other, near=True)
+                _label(other) for other in kept if _apart(group, other, near=True)
             ],
-            possible_split=[_label(other) for other in groups if _apart(group, other, near=False)],
+            possible_split=[_label(other) for other in kept if _apart(group, other, near=False)],
         )
-        for group in groups
-        if any(same_name(event.entry, last_name, first_name) for event in group.events)
+        for group in kept
     ]
     return sorted(found, key=lambda candidate: -len(candidate.notice_ids))
 
