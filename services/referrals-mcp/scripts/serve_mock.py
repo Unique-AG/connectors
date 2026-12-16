@@ -16,6 +16,7 @@ research_lead with one of its leads. A last name of "Nobody" answers `not_found`
 """
 
 import argparse
+from collections.abc import Callable
 import json
 from pathlib import Path
 import re
@@ -161,9 +162,12 @@ class MockSpace:
     `steps` research steps.
     """
 
-    def __init__(self, seconds: float, steps: int = 12) -> None:
+    def __init__(
+        self, seconds: float, steps: int = 12, clock: Callable[[], float] = time.monotonic
+    ) -> None:
         self._seconds: float = seconds
         self._steps: int = steps
+        self._clock: Callable[[], float] = clock
         # Each chat's question: when it was asked, and the answer's text.
         self._chats: dict[str, tuple[float, str]] = {}
         self._files: dict[str, str] = {}
@@ -175,12 +179,12 @@ class MockSpace:
         path = request.url.path
         if request.method == "POST" and path.endswith("/space/chat"):
             chat_id = f"chat_mock_{len(self._chats) + 1}"
-            self._chats[chat_id] = (time.monotonic(), "")
+            self._chats[chat_id] = (self._clock(), "")
             return httpx2.Response(201, json={"id": chat_id, "object": "chat"})
         if request.method == "POST" and path.endswith("/space/message"):
             body = _JSON.validate_json(request.content)
             chat_id, question = str(body["chatId"]), str(body["text"])
-            self._chats[chat_id] = (time.monotonic(), self._answer(question))
+            self._chats[chat_id] = (self._clock(), self._answer(question))
             return httpx2.Response(201, json=_message(f"{chat_id}_q", "USER", question, done=True))
         if request.method == "GET" and (listed := _MESSAGES.search(path)):
             return httpx2.Response(200, json=self._messages(listed["chat_id"]))
@@ -200,7 +204,7 @@ class MockSpace:
         if chat_id not in self._chats:
             return {"messages": [], "totalCount": 0}
         asked_at, text = self._chats[chat_id]
-        elapsed = time.monotonic() - asked_at
+        elapsed = self._clock() - asked_at
         done = elapsed >= self._seconds
         steps = (
             self._steps

@@ -78,21 +78,19 @@ async def test_takes_research_steps_before_it_answers() -> None:
 
 
 async def test_a_task_s_status_message_counts_the_research_steps_as_they_come() -> None:
-    server = build_server(
-        fake_upstream_settings(), fake_report_settings(), MockSpace(seconds=1, steps=4).transport()
-    )
+    now = [0.0]
+    space = MockSpace(seconds=4, steps=4, clock=lambda: now[0])
+    server = build_server(fake_upstream_settings(), fake_report_settings(), space.transport())
     async with Client(server) as client:
         task = await call_tool_task(client, "research_network", NAMED)
-        seen: list[str] = []
-        async with asyncio.timeout(10):
-            while (now := await task.status()).status == "working":
-                if now.status_message and now.status_message not in seen:
-                    seen.append(now.status_message)
-                await asyncio.sleep(0.02)
+        for expected in ["1 step", "2 steps", "3 steps", "4 steps"]:
+            async with asyncio.timeout(10):
+                while not (message := (await task.status()).status_message or "").startswith(
+                    f"Researching the network: {expected}, "
+                ):
+                    await asyncio.sleep(0.01)
+            now[0] += 1
         found = network(status(await task.result()))
 
     assert found.status == "done"
-    steps = [message.split(": ")[1].split(",")[0] for message in seen]
-    assert steps[0] == "1 step"
-    assert len(set(steps)) >= 3
-    assert all(message.startswith("Researching the network: ") for message in seen)
+    assert message.startswith("Researching the network: 4 steps, ")
