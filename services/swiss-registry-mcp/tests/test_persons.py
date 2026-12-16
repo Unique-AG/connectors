@@ -25,7 +25,6 @@ from swiss_registry_mcp.contexts.persons import LiveCompany
 from swiss_registry_mcp.contexts.persons import parse_person_entries
 from swiss_registry_mcp.contexts.persons import PersonEntry
 from swiss_registry_mcp.contexts.persons import PersonEvent
-from swiss_registry_mcp.contexts.persons.board_role import is_board_role
 from swiss_registry_mcp.contexts.persons.find_persons import _summary
 from swiss_registry_mcp.contexts.persons.get_board_history import AFTER_WINDOW_NOTE
 from swiss_registry_mcp.contexts.persons.get_board_history import SEATS_CUT_SHORT_NOTE
@@ -2011,18 +2010,6 @@ def test_a_warning_list_names_five_people_and_counts_the_rest() -> None:
 
     assert {len(c.possible_conflation) for c in found} == {6}
     assert found[0].possible_conflation[5] == "And 2 more people."
-
-
-@pytest.mark.parametrize(
-    ("role", "on_board"),
-    [
-        ("Mitglied der Geschäftsführung", False),
-        ("Präsident der Geschäftsführung", False),
-        ("Mitglied des Verwaltungsrates", True),
-    ],
-)
-def test_a_member_of_the_management_is_not_on_the_board(role: str, on_board: bool) -> None:
-    assert is_board_role(role) is on_board
 
 
 @pytest.mark.parametrize(

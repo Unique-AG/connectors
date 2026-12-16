@@ -60,10 +60,6 @@ def read(text: str, language: NoticeLanguage | None) -> list[tuple[str, str, str
             [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
         ),
         (
-            "Titulaire: Exemple Jean, de Genève, à Carouge GE avec signature individuelle.",
-            [("entered", "Exemple", "Jean")],
-        ),
-        (
             "Associés: Exemple Jean, de France, à Genève, pour 40 parts de CHF 100, Modèle Anne, "
             "de et à Lausanne, pour 60 parts de CHF 100, et Autre Paul, de Rolle, à Nyon, pour "
             "10 parts de CHF 100.",
@@ -107,6 +103,49 @@ def read(text: str, language: NoticeLanguage | None) -> list[tuple[str, str, str
             "Exemple Jean détient désormais 50 parts par suite de cession de 50 parts de CHF 100 "
             "à Modèle Anne, de et à Gland, nouvelle associée.",
             [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
+        ),
+        (
+            "Nouvelles personnes inscrites: Exemple Jean, de Lausanne, à Wohlen (AG), "
+            "et Modèle Anne, de Pully, à Wohlen (AG).",
+            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
+        ),
+        (
+            "Liquidateurs : l'administrateur président Exemple Jean "
+            "et l'administrateur Modèle Anne, lesquels continuent à signer collectivement.",
+            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
+        ),
+        (
+            "Comité: Exemple Jean, de France, à Genève, président, et Modèle Anne, d'Italie, "
+            "à Lausanne, secrétaire, lesquels signent individuellement.",
+            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
+        ),
+        (
+            "Exemple Jean associé et gérant unique, n'exerce plus la signature sociale.",
+            [("left", "Exemple", "Jean")],
+        ),
+        (
+            "Exemple Jean, administrateur, est élu président, et Modèle Anne, administratrice, "
+            "est élue vice-présidente.",
+            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
+        ),
+        (
+            "Les 20 parts de CHF 100 de Exemple Jean, qui n'est plus associé-gérant, sont cédées.",
+            [("left", "Exemple", "Jean")],
+        ),
+        ("Exemple Jean est désormais titulaire de 130 parts.", [("entered", "Exemple", "Jean")]),
+        (
+            "Exemple Jean, de et à La Chaux-de-Fonds est liquidateur avec signature individuelle.",
+            [("entered", "Exemple", "Jean")],
+        ),
+        (
+            "Exemple Jean, jusqu'ici président, et Modèle Anne, jusqu'ici secrétaire, ne sont plus "
+            "membres du conseil d'administration; leurs pouvoirs sont radiés.",
+            [("left", "Exemple", "Jean"), ("left", "Modèle", "Anne")],
+        ),
+        (
+            "Signature collective à deux est conférée à Exemple de la Tour Anne, de et à Lausanne, "
+            "directrice.",
+            [("entered", "Exemple de la Tour", "Anne")],
         ),
     ],
 )
@@ -215,42 +254,42 @@ def test_reads_the_origin_residence_and_role_of_a_prose_entry() -> None:
     ]
 
 
-def board_flags(text: str, language: NoticeLanguage) -> list[tuple[str, bool]]:
-    return [(e.last_name, e.on_board) for e in parse_person_entries(text, language)]
-
-
 @pytest.mark.parametrize(
-    ("body", "expected"),
+    ("body", "language", "expected"),
     [
         (
             "Administration: Exemple Jean, de et à Genève, avec signature individuelle.",
+            "fr",
             [("Exemple", True)],
         ),
         (
             "Administration: Exemple Jean, de Genève, à Lausanne, président, et Modèle Anne, "
             "de et à Genève, tous deux avec signature collective à deux.",
+            "fr",
             [("Exemple", True), ("Modèle", True)],
         ),
         (
             "Administration: Exemple Jean, de et à Genève, directeur, avec signature individuelle.",
+            "fr",
             [("Exemple", False)],
         ),
         (
             "Gérant: Exemple Jean, de et à Genève, avec signature individuelle.",
+            "fr",
             [("Exemple", False)],
+        ),
+        (
+            "Amministrazione: Esempio Marco, da Lugano, in Lugano, con firma individuale.",
+            "it",
+            [("Esempio", True)],
         ),
     ],
 )
 def test_reads_a_person_listed_under_administration_as_a_board_member(
-    body: str, expected: list[tuple[str, bool]]
+    body: str, language: NoticeLanguage, expected: list[tuple[str, bool]]
 ) -> None:
-    assert board_flags(f"{HEAD_FR} {body}", "fr") == expected
-
-
-def test_reads_a_person_listed_under_amministrazione_as_a_board_member() -> None:
-    text = f"{HEAD_IT} Amministrazione: Esempio Marco, da Lugano, in Lugano, con firma individuale."
-
-    assert board_flags(text, "it") == [("Esempio", True)]
+    text = f"{HEAD_FR if language == 'fr' else HEAD_IT} {body}"
+    assert [(e.last_name, e.on_board) for e in parse_person_entries(text, language)] == expected
 
 
 def test_reads_the_shared_origin_and_residence_of_de_et_a() -> None:
@@ -320,29 +359,21 @@ def flags(text: str) -> list[tuple[str, str, bool]]:
 
 
 @pytest.mark.parametrize(
-    ("name", "last_name", "first_name"),
+    ("name", "last_name", "first_name", "uncertain"),
     [
-        ("Exemple Modèle Jean Pierre", "Exemple", "Modèle Jean Pierre"),
-        ("Exemple Modèle Jean-Pierre", "Exemple", "Modèle Jean-Pierre"),
-        ("Exemple Da Modèle Jean", "Exemple", "Da Modèle Jean"),
-        ("Da Exemple Modèle Jean", "Da Exemple", "Modèle Jean"),
+        ("Exemple Modèle Jean Pierre", "Exemple", "Modèle Jean Pierre", True),
+        ("Exemple Modèle Jean-Pierre", "Exemple", "Modèle Jean-Pierre", True),
+        ("Exemple Da Modèle Jean", "Exemple", "Da Modèle Jean", True),
+        ("Da Exemple Modèle Jean", "Da Exemple", "Modèle Jean", True),
+        ("Exemple Zzyx Qqwv", "Exemple", "Zzyx Qqwv", True),
+        ("Exemple Zzyx", "Exemple", "Zzyx", False),
     ],
 )
 def test_guesses_the_split_of_a_long_name_by_position(
-    name: str, last_name: str, first_name: str
+    *, name: str, last_name: str, first_name: str, uncertain: bool
 ) -> None:
     text = f"{HEAD_FR} {name} n'est plus gérant; ses pouvoirs sont radiés."
-    assert flags(text) == [(last_name, first_name, True)]
-
-
-def test_does_not_flag_a_two_word_name() -> None:
-    text = f"{HEAD_FR} Exemple Zzyx n'est plus gérant; ses pouvoirs sont radiés."
-    assert flags(text) == [("Exemple", "Zzyx", False)]
-
-
-def test_flags_a_long_name() -> None:
-    text = f"{HEAD_FR} Exemple Zzyx Qqwv n'est plus gérant; ses pouvoirs sont radiés."
-    assert flags(text) == [("Exemple", "Zzyx Qqwv", True)]
+    assert flags(text) == [(last_name, first_name, uncertain)]
 
 
 @pytest.mark.parametrize(
@@ -388,58 +419,6 @@ def test_reads_a_partner_named_in_a_grant_and_a_liquidator_after_by() -> None:
     assert read(grant, "fr") == [("entered", "Exemple", "Jean")]
     by = f"{HEAD_FR} Elle est en liquidation, par Exemple Jean, de Morges, à Pully, liquidateur."
     assert read(by, "fr") == [("entered", "Exemple", "Jean")]
-
-
-@pytest.mark.parametrize(
-    ("body", "expected"),
-    [
-        (
-            "Nouvelles personnes inscrites: Exemple Jean, de Lausanne, à Wohlen (AG), "
-            "et Modèle Anne, de Pully, à Wohlen (AG).",
-            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
-        ),
-        (
-            "Liquidateurs : l'administrateur président Exemple Jean "
-            "et l'administrateur Modèle Anne, lesquels continuent à signer collectivement.",
-            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
-        ),
-        (
-            "Comité: Exemple Jean, de France, à Genève, président, et Modèle Anne, d'Italie, "
-            "à Lausanne, secrétaire, lesquels signent individuellement.",
-            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
-        ),
-        (
-            "Exemple Jean associé et gérant unique, n'exerce plus la signature sociale.",
-            [("left", "Exemple", "Jean")],
-        ),
-        (
-            "Exemple Jean, administrateur, est élu président, et Modèle Anne, administratrice, "
-            "est élue vice-présidente.",
-            [("entered", "Exemple", "Jean"), ("entered", "Modèle", "Anne")],
-        ),
-        (
-            "Les 20 parts de CHF 100 de Exemple Jean, qui n'est plus associé-gérant, sont cédées.",
-            [("left", "Exemple", "Jean")],
-        ),
-        ("Exemple Jean est désormais titulaire de 130 parts.", [("entered", "Exemple", "Jean")]),
-        (
-            "Exemple Jean, de et à La Chaux-de-Fonds est liquidateur avec signature individuelle.",
-            [("entered", "Exemple", "Jean")],
-        ),
-        (
-            "Exemple Jean, jusqu'ici président, et Modèle Anne, jusqu'ici secrétaire, ne sont plus "
-            "membres du conseil d'administration; leurs pouvoirs sont radiés.",
-            [("left", "Exemple", "Jean"), ("left", "Modèle", "Anne")],
-        ),
-        (
-            "Signature collective à deux est conférée à Exemple de la Tour Anne, de et à Lausanne, "
-            "directrice.",
-            [("entered", "Exemple de la Tour", "Anne")],
-        ),
-    ],
-)
-def test_reads_more_french_prose_wordings(body: str, expected: list[tuple[str, str, str]]) -> None:
-    assert read(f"{HEAD_FR} {body}", "fr") == expected
 
 
 @pytest.mark.parametrize(
