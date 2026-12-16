@@ -24,6 +24,7 @@ from swiss_registry_mcp.contexts.persons import PersonEntry
 from swiss_registry_mcp.contexts.persons import PersonEvent
 from swiss_registry_mcp.contexts.persons.board_role import is_board_role
 from swiss_registry_mcp.contexts.persons.find_persons import _summary
+from swiss_registry_mcp.contexts.persons.get_board_history import AFTER_WINDOW_NOTE
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _choose
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firm_notes
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firms
@@ -475,7 +476,7 @@ async def test_board_history_says_when_it_did_not_read_past_the_window() -> None
         contexts.BoardHistory.model_validate(result.structured_content).notes
         for result in (open_window, closed_window)
     ]
-    assert [BOARD_HISTORY.AFTER_WINDOW_NOTE in found for found in notes] == [False, True]
+    assert [AFTER_WINDOW_NOTE in found for found in notes] == [False, True]
 
 
 async def test_the_request_cap_cuts_the_reading_and_says_so(
