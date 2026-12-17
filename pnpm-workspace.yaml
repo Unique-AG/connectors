@@ -10,6 +10,7 @@ packages:
   - "!services/kyckr-mcp"
   - "!services/edgar-mcp"
   - "!services/swiss-registry-mcp"
+  - "!services/referrals-mcp"
   - packages/*
 
 # Versions shared by two or more workspace units live here, and the manifests reference them
@@ -57,7 +58,7 @@ catalog:
   graphql-request: 7.4.0
   istanbul-badges-readme: 1.9.0
   js-yaml: 5.5.0
-  keyv: 6.1.0
+  keyv: 6.2.0
   nestjs-otel: 8.1.1
   nestjs-pino: 5.3.2
   nestjs-zod: 5.6.0
