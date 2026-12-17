@@ -596,7 +596,7 @@ Tests: 2
 Cases:
 
 - Microsoft refuses because Mia's sign-in has expired. The assistant tells Mia that she must sign in again. It does not tell Mia that no message matches.
-- Microsoft refuses access to Mia's mail. The assistant tells Mia that an administrator must give the assistant access to mail. It does not tell Mia that no message matches.
+- Microsoft refuses access to Mia's mail. The assistant tells Mia that Mia most likely has no access to mail. It does not tell Mia that no message matches.
 - Microsoft refuses the search words as not valid. The assistant tells Mia that Microsoft refused the search, and why. It does not tell Mia that no message matches.
 - Microsoft stays busy at every try and asks to wait 30 seconds each time. The assistant tells Mia that the search can run again after 30 seconds. It does not tell Mia that no message matches.
 - Microsoft cannot answer at every try and asks to wait 90 seconds each time. The assistant tells Mia that the search can run again after 90 seconds. It does not tell Mia that no message matches.
@@ -1052,7 +1052,7 @@ Tests: 1
 Cases:
 
 - Mia asks her assistant to find the address of Anna Meier. Mia is told that she must sign in again. The assistant does not say that nobody is named Anna Meier.
-- Mia asks her assistant to find the address of Anna Meier. Mia is told that an administrator must give the assistant access. The assistant does not say that nobody is named Anna Meier.
+- Mia asks her assistant to find the address of Anna Meier. Mia is told that Mia most likely has no access. The assistant does not say that nobody is named Anna Meier.
 - Mia asks her assistant to find the address of Anna Meier. Mia is told that the assistant can try again after 30 seconds. The assistant does not say that nobody is named Anna Meier.
 
 **A search that Microsoft cannot finish is tried once more**
@@ -1089,7 +1089,7 @@ Tests: 1
 Cases:
 
 - Mia has a draft addressed to Anna. Mia approved the send of that draft. Mia is told that she must sign in again. The assistant does not say that the message was sent.
-- Mia has a draft addressed to Anna. Mia approved the send of that draft. Mia is told that an administrator must give the assistant access. The assistant does not say that the message was sent.
+- Mia has a draft addressed to Anna. Mia approved the send of that draft. Mia is told that Mia most likely has no access. The assistant does not say that the message was sent.
 - Mia has a draft addressed to Anna. Mia approved the send of that draft. Mia is told that the assistant can try again after 30 seconds. The assistant does not say that the message was sent, or that the message was not sent.
 
 **A draft that is gone is not reported as sent**
@@ -1949,7 +1949,7 @@ Tests: 1
 Cases:
 
 - Mia asks her assistant to show the folders of her mailbox. Mia is told that she must sign in again. The assistant shows no folder.
-- Mia asks her assistant to show the folders of her mailbox. Mia is told that an administrator must give the assistant access. The assistant shows no folder.
+- Mia asks her assistant to show the folders of her mailbox. Mia is told that Mia most likely has no access. The assistant shows no folder.
 - Mia asks her assistant to show the folders of her mailbox. Mia is told that the assistant can try again after 30 seconds. The assistant shows no folder.
 
 **A folder list that Microsoft cannot finish is tried once more**
@@ -1973,7 +1973,7 @@ Tests: 1
 Cases:
 
 - Mia asks her assistant to file 5 messages in "Archive". Mia is told that she must sign in again. The assistant does not say that the messages moved.
-- Mia asks her assistant to file 5 messages in "Archive". Mia is told that an administrator must give the assistant access. The assistant does not say that the messages moved.
+- Mia asks her assistant to file 5 messages in "Archive". Mia is told that Mia most likely has no access. The assistant does not say that the messages moved.
 - Mia asks her assistant to file 5 messages in "Archive". Mia is told that the assistant can try again after 30 seconds. The assistant does not say that the messages moved, or that the messages did not move.
 
 **A change that Microsoft cannot serve now and asks to wait for may have taken effect**
@@ -2834,7 +2834,7 @@ Tests: 1
 Cases:
 
 - Mia's out-of-office reply is on until Friday. Microsoft refuses because Mia's sign-in has expired. The assistant tells Mia that she must sign in again. It does not tell Mia that the reply is off.
-- Mia's out-of-office reply is on until Friday. Microsoft refuses access to Mia's mailbox settings. The assistant tells Mia that an administrator must give the assistant access to mailbox settings. It does not tell Mia that the reply is off.
+- Mia's out-of-office reply is on until Friday. Microsoft refuses access to Mia's mailbox settings. The assistant tells Mia that Mia most likely has no access to mailbox settings. It does not tell Mia that the reply is off.
 - Mia's out-of-office reply is on until Friday. Microsoft stays busy at every try and asks to wait 30 seconds each time. The assistant tells Mia that the check can run again after 30 seconds. It does not tell Mia that the reply is off.
 
 **A mailbox that does not exist is explained when the reply is read**
@@ -2908,7 +2908,7 @@ Tests: 1
 Cases:
 
 - Mia's out-of-office reply is off. Microsoft refuses because Mia's sign-in has expired when the assistant reads the stored reply. The assistant tells Mia that she must sign in again. Senders receive no automatic reply.
-- Mia's out-of-office reply is off. Microsoft refuses access to Mia's mailbox settings when the assistant reads the stored reply. The assistant tells Mia that an administrator must give the assistant access to mailbox settings. Senders receive no automatic reply.
+- Mia's out-of-office reply is off. Microsoft refuses access to Mia's mailbox settings when the assistant reads the stored reply. The assistant tells Mia that Mia most likely has no access to mailbox settings. Senders receive no automatic reply.
 
 **A reply that Microsoft fails to store is tried once more**
 
@@ -2945,7 +2945,7 @@ Tests: 1
 Cases:
 
 - Microsoft refuses because Mia's sign-in has expired. The assistant tells Mia that she must sign in again. It does not tell Mia that no sender has a fixed tab.
-- Microsoft refuses access to Mia's mail. The assistant tells Mia that an administrator must give the assistant access to mail. It does not tell Mia that no sender has a fixed tab.
+- Microsoft refuses access to Mia's mail. The assistant tells Mia that Mia most likely has no access to mail. It does not tell Mia that no sender has a fixed tab.
 - Microsoft stays busy at every try and asks to wait 30 seconds each time. The assistant tells Mia that the check can run again after 30 seconds. It does not tell Mia that no sender has a fixed tab.
 
 **A tab that Microsoft refuses to store is not set**
@@ -2957,7 +2957,7 @@ Tests: 1
 Cases:
 
 - Microsoft refuses because Mia's sign-in has expired when the assistant stores the tab of "ada@acme.example". The assistant tells Mia that she must sign in again. The tab of "ada@acme.example" does not change.
-- Microsoft refuses access to change Mia's mail when the assistant stores the tab of "ada@acme.example". The assistant tells Mia that an administrator must give the assistant access to change mail. The tab of "ada@acme.example" does not change.
+- Microsoft refuses access to change Mia's mail when the assistant stores the tab of "ada@acme.example". The assistant tells Mia that Mia most likely may not change that mail. The tab of "ada@acme.example" does not change.
 - Microsoft stays busy at every try and asks to wait 30 seconds each time when the assistant stores the tab of "ada@acme.example". The assistant tells Mia that the tab can be set after 30 seconds. The tab of "ada@acme.example" does not change.
 
 **A tab that Microsoft fails to store is stored at a second try**
@@ -3850,7 +3850,7 @@ Tests: 1
 Cases:
 
 - Mia's sign-in to Microsoft has expired. The assistant tells Mia to sign in again. It suggests no time.
-- Microsoft refuses because Mia has no access. The assistant tells Mia to ask an administrator to grant the access. It suggests no time.
+- Microsoft refuses because Mia has no access. The assistant tells Mia that Microsoft refused, most likely because Mia has no access. It suggests no time.
 - Microsoft stays busy at every try and asks the assistant to wait 30 seconds each time. The assistant tells Mia to ask again after 30 seconds, and not sooner. It suggests no time.
 - Microsoft rejects the question and gives a reason. The assistant tells Mia the reason that Microsoft gave, and that the same question fails again. It suggests no time.
 
@@ -3874,7 +3874,7 @@ Tests: 1
 Cases:
 
 - Mia agreed on Monday at 14:00 with Anna and Tom, and Mia's sign-in to Microsoft has expired. The assistant tells Mia to sign in again. "Launch review" is not on Mia's calendar. Anna and Tom receive no invitation.
-- Mia agreed on Monday at 14:00 with Anna and Tom, and Microsoft refuses because Mia has no access. The assistant tells Mia to ask an administrator to grant the access. "Launch review" is not on Mia's calendar. Anna and Tom receive no invitation.
+- Mia agreed on Monday at 14:00 with Anna and Tom, and Microsoft refuses because Mia has no access. The assistant tells Mia that Microsoft refused, most likely because Mia has no access. "Launch review" is not on Mia's calendar. Anna and Tom receive no invitation.
 - Mia agreed on Monday at 14:00 with Anna and Tom, and Microsoft is busy and asks the assistant to wait 30 seconds. The assistant tells Mia to ask again after 30 seconds, and not sooner. "Launch review" is not on Mia's calendar. Anna and Tom receive no invitation.
 - Mia agreed on Monday at 14:00 with Anna and Tom, and Microsoft rejects the booking and gives a reason. The assistant tells Mia the reason that Microsoft gave, and that the same booking fails again. "Launch review" is not on Mia's calendar. Anna and Tom receive no invitation.
 
@@ -4564,7 +4564,7 @@ Tests: 1
 Cases:
 
 - Mia's sign-in to Microsoft has expired. The assistant tells Mia to sign in again. It lists no event.
-- Microsoft refuses because Mia has no access. The assistant tells Mia to ask an administrator to grant the access. It lists no event.
+- Microsoft refuses because Mia has no access. The assistant tells Mia that Microsoft refused, most likely because Mia has no access. It lists no event.
 - Microsoft stays busy at every try and asks the assistant to wait 30 seconds each time. The assistant tells Mia to ask again after 30 seconds, and not sooner. It lists no event.
 - Microsoft rejects the question and gives a reason. The assistant tells Mia the reason that Microsoft gave, and that the same question fails again. It lists no event.
 
@@ -4615,7 +4615,7 @@ Tests: 1
 Cases:
 
 - Mia's manager Lena delegated her calendar to Mia, and Mia's sign-in to Microsoft has expired. The assistant tells Mia to sign in again. "Budget review" is not on Lena's calendar. Anna receives no invitation.
-- Mia's manager Lena delegated her calendar to Mia, and Microsoft refuses because Mia has no access. The assistant tells Mia to ask an administrator to grant the access. "Budget review" is not on Lena's calendar. Anna receives no invitation.
+- Mia's manager Lena delegated her calendar to Mia, and Microsoft refuses because Mia has no access. The assistant tells Mia that Microsoft refused, most likely because Mia has no access. "Budget review" is not on Lena's calendar. Anna receives no invitation.
 - Mia's manager Lena delegated her calendar to Mia, and Microsoft knows no calendar of Lena any more. The assistant tells Mia that Lena's calendar is no longer Mia's to write to. "Budget review" is not on Lena's calendar. Anna receives no invitation.
 - Mia's manager Lena delegated her calendar to Mia, and Microsoft is busy and asks the assistant to wait 30 seconds. The assistant tells Mia to ask again after 30 seconds, and not sooner. "Budget review" is not on Lena's calendar. Anna receives no invitation.
 - Mia's manager Lena delegated her calendar to Mia, and Microsoft rejects the booking and gives a reason. The assistant tells Mia the reason that Microsoft gave, and that the same booking fails again. "Budget review" is not on Lena's calendar. Anna receives no invitation.
@@ -4973,7 +4973,7 @@ Tests: 1
 Cases:
 
 - Microsoft refuses because Mia's sign-in has expired. The assistant tells Mia that she must sign in again. It does not tell Mia that Anna Meier is not in her contacts.
-- Microsoft refuses access to Mia's contacts. The assistant tells Mia that an administrator must give the assistant access to contacts. It does not tell Mia that Anna Meier is not in her contacts.
+- Microsoft refuses access to Mia's contacts. The assistant tells Mia that Mia most likely has no access to contacts. It does not tell Mia that Anna Meier is not in her contacts.
 - Microsoft stays busy at every try and asks to wait 30 seconds each time. The assistant tells Mia that the lookup can run again after 30 seconds. It does not tell Mia that Anna Meier is not in her contacts.
 
 **One busy answer from Microsoft is waited out before a lookup**
@@ -5034,7 +5034,7 @@ Tests: 1
 Cases:
 
 - Microsoft refuses because Mia's sign-in has expired when the assistant saves the contact. The assistant tells Mia that she must sign in again. Mia's contacts hold no new contact.
-- Microsoft refuses access to Mia's contacts when the assistant saves the contact. The assistant tells Mia that an administrator must give the assistant access to contacts. Mia's contacts hold no new contact.
+- Microsoft refuses access to Mia's contacts when the assistant saves the contact. The assistant tells Mia that Mia most likely has no access to contacts. Mia's contacts hold no new contact.
 - Microsoft is busy and asks the assistant to wait 30 seconds when the assistant saves the contact. The assistant tells Mia that the contact can be saved after 30 seconds. Mia's contacts hold no new contact.
 
 **A contact that Microsoft may have saved is checked before it is saved again**
@@ -5998,17 +5998,17 @@ What happens:
 - The assistant tells Mia to sign in again.
 - It lists no chat.
 
-**Mia is told to ask an administrator when Microsoft refuses access to her chats**
+**Mia is told that she most likely has no access when Microsoft refuses access to her chats**
 
 Ask your assistant: "Show me my unread Teams chats."
 
 Tests: 1
 
-Situation: Microsoft refuses to show Mia's chats because her company did not grant the access.
+Situation: Microsoft answers that access to Mia's chats is denied.
 
 What happens:
 
-- The assistant tells Mia that an administrator must grant the access.
+- The assistant tells Mia that Microsoft refused, most likely because she has no access.
 - It does not say that Mia has no chats.
 
 **Mia is told how long to wait when Microsoft is busy**
@@ -6054,11 +6054,11 @@ Ask your assistant: "What happened in the Releases channel this week?"
 
 Tests: 1
 
-Situation: Mia belongs to the team "Platform", and Microsoft refuses to show its channel "Releases" because her company did not grant the access.
+Situation: Mia belongs to the team "Platform", and Microsoft answers that access to its channel "Releases" is denied.
 
 What happens:
 
-- The assistant tells Mia that an administrator must grant the access.
+- The assistant tells Mia that Microsoft refused, most likely because she has no access.
 - It does not say that "Releases" has no posts.
 
 **A chat that Microsoft cannot find is not reported as deleted**
@@ -6707,17 +6707,17 @@ What happens:
 - The chat shows no new message.
 - The assistant asks Mia to approve first.
 
-**Mia is told to ask an administrator when Microsoft refuses the post**
+**Mia is told that she most likely has no access when Microsoft refuses the post**
 
 Ask your assistant: "Post in the chat with Anna and Tom that the build is green."
 
 Tests: 1
 
-Situation: Mia has a chat with Anna and Tom, and she approves the message that her assistant proposes. Microsoft refuses the message because her company did not grant the access.
+Situation: Mia has a chat with Anna and Tom, and she approves the message that her assistant proposes. Microsoft answers that access to send the message is denied.
 
 What happens:
 
-- The assistant tells Mia that an administrator must grant the access.
+- The assistant tells Mia that Microsoft refused, most likely because she has no access.
 - The chat shows no new message.
 - The assistant asks Mia to approve first.
 
@@ -7315,17 +7315,17 @@ What happens:
 - No chat "Launch" exists.
 - The assistant asks Mia to approve first.
 
-**Mia is told to ask an administrator when Microsoft refuses the new chat**
+**Mia is told that she most likely has no access when Microsoft refuses the new chat**
 
 Ask your assistant: "Create a group chat called Launch with Anna and Tom."
 
 Tests: 1
 
-Situation: Mia has a chat with Anna and a chat with Tom, and she approves the group chat that her assistant proposes. Microsoft refuses the new chat because her company did not grant the access.
+Situation: Mia has a chat with Anna and a chat with Tom, and she approves the group chat that her assistant proposes. Microsoft answers that access to create the new chat is denied.
 
 What happens:
 
-- The assistant tells Mia that an administrator must grant the access.
+- The assistant tells Mia that Microsoft refused, most likely because she has no access.
 - No chat "Launch" exists.
 - The assistant asks Mia to approve first.
 
@@ -8013,7 +8013,7 @@ Tests: 3
 Cases:
 
 - Mia has the file "Brightway Launch Plan.docx". Microsoft says that Mia's sign-in has expired when the assistant opens that file. The assistant tells Mia to sign in again, because the same read fails again until she does.
-- Mia has the file "Brightway Launch Plan.docx". Microsoft refuses because the assistant may not read files for Mia when the assistant opens that file. The assistant tells Mia that an administrator of Microsoft 365 must give the assistant the permission to read files.
+- Mia has the file "Brightway Launch Plan.docx". Microsoft refuses because Mia has no access to the file when the assistant opens that file. The assistant tells Mia that Microsoft refused, most likely because Mia has no access to the file.
 - Mia has the file "Brightway Launch Plan.docx". Microsoft answers that the file is gone when the assistant opens that file. The assistant tells Mia that the file was probably deleted or moved, and that the assistant searches for it again.
 
 **A Microsoft that stays busy is given the time that it asks for**
@@ -9451,7 +9451,7 @@ Tests: 1
 Cases:
 
 - Mia has the page "Acme kickoff" with notes on 3 decisions. Microsoft says that Mia's sign-in has expired when the assistant opens that page. The assistant tells Mia to sign in again.
-- Mia has the page "Acme kickoff" with notes on 3 decisions. Microsoft refuses because the assistant may not read notes for Mia when the assistant opens that page. The assistant tells Mia that an administrator of Microsoft 365 must give the assistant the permission to read notes.
+- Mia has the page "Acme kickoff" with notes on 3 decisions. Microsoft refuses because Mia has no access to the page when the assistant opens that page. The assistant tells Mia that Microsoft refused, most likely because Mia has no access to the page.
 - Mia has the page "Acme kickoff" with notes on 3 decisions. Microsoft answers that the page is gone when the assistant opens that page. The assistant tells Mia that the page was probably deleted or moved, and that the assistant looks for it in the page list.
 
 **A Microsoft that stays busy is given the time that it asks for before a read**
@@ -9564,7 +9564,7 @@ Tests: 1
 Cases:
 
 - Mia has the section "Work" in her notebook "Customers". Microsoft says that Mia's sign-in has expired when the assistant adds a page to it. The assistant tells Mia to sign in again. No page is created.
-- Mia has the section "Work" in her notebook "Customers". Microsoft refuses because the assistant may not create notes for Mia when the assistant adds a page to it. The assistant tells Mia that an administrator of Microsoft 365 must give the assistant the permission to create notes. No page is created.
+- Mia has the section "Work" in her notebook "Customers". Microsoft refuses because Mia has no access to the section when the assistant adds a page to it. The assistant tells Mia that Microsoft refused, most likely because Mia has no access to the section. No page is created.
 - Mia has the section "Work" in her notebook "Customers". Microsoft answers that the section is gone when the assistant adds a page to it. The assistant tells Mia that the section was probably deleted or moved, and that the assistant takes the section from the notebook list again. No page is created.
 
 **A page that Microsoft rejects is not sent again**
@@ -10542,11 +10542,11 @@ Ask your assistant: "Draft a mail to Anna and Tom that states what we decided in
 
 Tests: 2
 
-Situation: Anna and Tom agreed in the chat "Launch" that the launch moves to 14 June, and Microsoft refuses Mia access to her chats because her company did not grant it.
+Situation: Anna and Tom agreed in the chat "Launch" that the launch moves to 14 June, and Microsoft refuses Mia access to her chats.
 
 What happens:
 
-- The assistant tells Mia that it could not read the chat, and that an administrator must grant the access.
+- The assistant tells Mia that it could not read the chat, most likely because she has no access.
 - It creates no draft.
 
 **Action items are not drafted when the company switched transcripts off**

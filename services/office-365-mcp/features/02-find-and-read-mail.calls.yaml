@@ -236,8 +236,9 @@ uc-02-17:
       args: {sender: Anna}
   note: >-
     Expected behaviour per Examples row. Sign-in expired, shared/seam/advice.py:251-256, ask the user to
-    sign in again, because retrying unchanged fails the same way. Access refused, shared/seam/advice.py:261-270
-    (outlook_search_mail has no GRAPH_FORBIDDEN text), an administrator grants Mail.Read, User.Read,
+    sign in again, because retrying unchanged fails the same way. Access refused, shared/seam/advice.py _remedy
+    (outlook_search_mail has no GRAPH_FORBIDDEN text), this user most likely has no access, and if every call
+    is refused an administrator grants Mail.Read, User.Read,
     Mail.Read.Shared and User.ReadBasic.All to the app registration, and retrying will not help. Search words not
     valid, shared/seam/advice.py:312-317, a bad request that fails the same way, with the reason that Microsoft
     gives. Busy, shared/seam/advice.py:240-244, left alone for 30 seconds, retry after that and not sooner. Cannot

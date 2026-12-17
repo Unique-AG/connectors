@@ -250,10 +250,10 @@ def _remedy(
         named = named_permissions(permissions)
         noun = "permissions" if len(permissions) > 1 else "permission"
         return (
-            f"Microsoft 365 refused this request: the connector may not use {named} on behalf of "
-            + f"this user. Ask a Microsoft 365 administrator to grant the delegated {noun} "
-            + f"{named} to this connector's app registration, and to consent for the "
-            + "organization. Retrying will not help, and no other arguments will succeed either."
+            "Microsoft 365 refused this request: this user most likely has no access, or an "
+            + "organization policy blocks it. The same arguments fail the same way, so tell the "
+            + f"user. Ask a Microsoft 365 administrator to grant the delegated {noun} {named} to "
+            + "this connector only if every call of this tool is refused."
         )
     if isinstance(failure, GraphNotFound):
         if not_found is not None:

@@ -86,7 +86,7 @@ Feature: Managing contacts
       Examples:
         | problem                                           | told                                                             |
         | refuses because Mia's sign-in has expired         | that she must sign in again                                      |
-        | refuses access to Mia's contacts                  | that an administrator must give the assistant access to contacts |
+        | refuses access to Mia's contacts                  | that Mia most likely has no access to contacts                   |
         | stays busy at every try and asks to wait 30 seconds each time | that the lookup can run again after 30 seconds               |
 
     @unhappy @uc-12-19
@@ -140,7 +140,7 @@ Feature: Managing contacts
       Examples:
         | problem                                           | told                                                             |
         | refuses because Mia's sign-in has expired         | that she must sign in again                                      |
-        | refuses access to Mia's contacts                  | that an administrator must give the assistant access to contacts |
+        | refuses access to Mia's contacts                  | that Mia most likely has no access to contacts                   |
         | is busy and asks the assistant to wait 30 seconds | that the contact can be saved after 30 seconds                   |
 
     @unhappy @uc-12-11

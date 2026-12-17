@@ -245,7 +245,8 @@ prometheus:
         runbook: |
           1. Search the logs for "graph call failed" with graph_remedy forbidden. Find the graph_operation and graph_code
           2. If every operation gets 401, Entra rejects the delegated token. Check the Entra app registration and the client secret
-          3. If one tool gets 403, the app registration lacks that delegated permission, or the admin consent is missing. Grant it in Entra
+          3. If one tool gets 403 for some users, they usually have no access to the items, or a policy blocks it. If they have access, examine their consent in Entra
+          4. If one tool gets 403 for every user, examine the delegated permission of the tool and its admin consent in Entra
       expr: |
         (
           sum by (namespace) (increase(graph_operations_total{job="office-365-mcp", status="forbidden"}[1h]))

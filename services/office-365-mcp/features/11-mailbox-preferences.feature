@@ -137,7 +137,7 @@ Feature: Mailbox preferences
       Examples:
         | problem                                           | told                                                                      |
         | refuses because Mia's sign-in has expired         | that she must sign in again                                               |
-        | refuses access to Mia's mailbox settings          | that an administrator must give the assistant access to mailbox settings  |
+        | refuses access to Mia's mailbox settings          | that Mia most likely has no access to mailbox settings                    |
         | stays busy at every try and asks to wait 30 seconds each time | that the check can run again after 30 seconds                         |
 
     @unhappy @uc-11-21
@@ -200,7 +200,7 @@ Feature: Mailbox preferences
       Examples:
         | problem                                   | told                                                                      |
         | refuses because Mia's sign-in has expired | that she must sign in again                                               |
-        | refuses access to Mia's mailbox settings  | that an administrator must give the assistant access to mailbox settings  |
+        | refuses access to Mia's mailbox settings  | that Mia most likely has no access to mailbox settings                    |
 
     @unhappy @uc-11-12
     Scenario Outline: A reply that Microsoft fails to store is tried once more
@@ -234,7 +234,7 @@ Feature: Mailbox preferences
       Examples:
         | problem                                                       | told                                                          |
         | refuses because Mia's sign-in has expired                     | that she must sign in again                                   |
-        | refuses access to Mia's mail                                  | that an administrator must give the assistant access to mail  |
+        | refuses access to Mia's mail                                  | that Mia most likely has no access to mail                    |
         | stays busy at every try and asks to wait 30 seconds each time | that the check can run again after 30 seconds                 |
 
     @unhappy @uc-11-26
@@ -247,7 +247,7 @@ Feature: Mailbox preferences
       Examples:
         | problem                                                       | told                                                                |
         | refuses because Mia's sign-in has expired                     | that she must sign in again                                         |
-        | refuses access to change Mia's mail                           | that an administrator must give the assistant access to change mail |
+        | refuses access to change Mia's mail                           | that Mia most likely may not change that mail                       |
         | stays busy at every try and asks to wait 30 seconds each time | that the tab can be set after 30 seconds                            |
 
     @unhappy @uc-11-27

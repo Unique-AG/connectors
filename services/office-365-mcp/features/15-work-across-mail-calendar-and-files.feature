@@ -168,9 +168,9 @@ Feature: Working across mail, calendar, files, and Teams
 
     @unhappy @uc-15-19
     Scenario: A decision is not drafted when the chat cannot be read
-      Given Anna and Tom agreed in the chat "Launch" that the launch moves to 14 June, and Microsoft refuses Mia access to her chats because her company did not grant it
+      Given Anna and Tom agreed in the chat "Launch" that the launch moves to 14 June, and Microsoft refuses Mia access to her chats
       When Mia asks her assistant to draft a mail to Anna and Tom that states the decision
-      Then the assistant tells Mia that it could not read the chat, and that an administrator must grant the access
+      Then the assistant tells Mia that it could not read the chat, most likely because she has no access
       But it creates no draft
 
     @unhappy @uc-15-20

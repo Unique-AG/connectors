@@ -273,7 +273,7 @@ uc-07-19:
   chain:
     - tool: outlook_check_availability
       args: {addresses: Anna and Tom, starts_at: Monday 08:00, ends_at: Monday 18:00}
-  note: "expected behaviour from shared/seam/advice.py, one row each. Sign-in expired, :251-256: ask the user to sign in to this connector again. No access, :261-270: ask a Microsoft 365 administrator to grant the permission, retrying will not help. Busy with a wait of 30 seconds, :240-244: retry after that, not sooner. Rejected question, :312-317: a bad request that fails the same way again, with the reason of Microsoft. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-07-35), so the busy row means busy through every try."
+  note: "expected behaviour from shared/seam/advice.py, one row each. Sign-in expired, :251-256: ask the user to sign in to this connector again. No access, _remedy: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the permission, retrying will not help. Busy with a wait of 30 seconds, :240-244: retry after that, not sooner. Rejected question, :312-317: a bad request that fails the same way again, with the reason of Microsoft. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-07-35), so the busy row means busy through every try."
 
 uc-07-20:
   status: working
@@ -301,7 +301,7 @@ uc-07-21:
       optional: true
     - tool: outlook_create_event
       args: {subject: Launch review, starts_at: Monday 14:00, ends_at: Monday 14:30, attendees: Anna and Tom}
-  note: "expected behaviour from shared/seam/advice.py, one row each. Sign-in expired, :251-256: ask the user to sign in to this connector again. No access, :261-270: ask a Microsoft 365 administrator to grant the permission, retrying will not help. Busy with a wait of 30 seconds, :240-244: retry after that, not sooner. Rejected booking, :312-317: a bad request that fails the same way again, with the reason of Microsoft. For a rejected zone name after Mia agreed, see the time_zone description of tools/outlook_create_event.py:638-651."
+  note: "expected behaviour from shared/seam/advice.py, one row each. Sign-in expired, :251-256: ask the user to sign in to this connector again. No access, _remedy: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the permission, retrying will not help. Busy with a wait of 30 seconds, :240-244: retry after that, not sooner. Rejected booking, :312-317: a bad request that fails the same way again, with the reason of Microsoft. For a rejected zone name after Mia agreed, see the time_zone description of tools/outlook_create_event.py:638-651."
 
 uc-07-22:
   status: working
