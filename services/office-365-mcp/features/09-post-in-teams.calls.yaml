@@ -208,7 +208,7 @@ uc-09-14:
     - tool: teams_send_chat_message
       args: {body_html: "<p>the build is green</p>"}
       uses: {chat_id: id of the chat}
-  note: "The failing step is teams_send_chat_message, after Mia agrees. Expected behaviour from src/office_365_mcp/shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the delegated permissions ChatMessage.Send and Chat.Read; retrying will not help."
+  note: "The failing step is teams_send_chat_message, after Mia agrees. Expected behaviour from src/office_365_mcp/shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permissions ChatMessage.Send and Chat.Read; retrying will not help."
 
 uc-09-15:
   status: working

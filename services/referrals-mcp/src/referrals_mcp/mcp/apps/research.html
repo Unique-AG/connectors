@@ -14,7 +14,7 @@
   remy/pages/client/components/RelationshipGraph) in plain JS: the same layout, labels, filters,
   list, detail panel, wording and colours. Keep it in step with that component when it changes.
 
-  The host's style variables (hostContext.styles.variables, as Claude passes them) set the text,
+  The host's style variables (hostContext.styles.variables, as a host passes them) set the text,
   border and surface colours and the font, so the view reads as part of the chat; Remy's palette
   is the fallback, and its accent colours stay.
 -->
@@ -318,7 +318,7 @@
     theClient: "The client",
     detail: {
       back: "All people", researchFurther: "Research further", openPerson: "Show {{name}}",
-      askedInChat: "Asked in chat", askFailed: "Couldn't send. Ask Claude to research {{name}}.",
+      askedInChat: "Asked in chat", askFailed: "Couldn't send. Ask in the chat to research {{name}}.",
       leadTypeOne: { top: "Top lead", qualified: "Qualified lead", potential: "Potential lead", family: "Family", disqualified: "Disqualified" },
       rank: "#{{rank}}",
       scoresTitle: "Why they rank here",
@@ -343,9 +343,9 @@
       verify: "From public sources. Verify before contacting.",
     },
     loading: "Loading the network…",
-    loadFailed: "The map could not be loaded. A map can be opened for a day after its research; after that, ask Claude to run the research again.",
+    loadFailed: "The map could not be loaded. A map can be opened for a day after its research; after that, ask in the chat to run the research again.",
     retry: "Try again",
-    leadFailed: "The lead Claude researched could not be added to the map. ",
+    leadFailed: "The researched lead could not be added to the map. ",
     noNetwork: "No one in this network to show yet.",
     progress: {
       titles: { research_network: "Researching {{name}}'s network", research_lead: "Researching {{name}}" },
@@ -355,14 +355,14 @@
       endedTitle: "The research has ended",
       failedTitle: "The research stopped",
       starting: "Starting the research.",
-      running: "Claude answers once the research is done. A network takes up to two hours.",
+      running: "The answer comes once the research is done. A network takes up to two hours.",
       finishing: "Writing up the result.",
       steps: "{{count}} steps so far", oneStep: "1 step so far",
       done: "Done in {{time}}.",
-      missedMap: "If Claude didn't show the network map, ", showMap: "show it here",
+      missedMap: "If the network map isn't shown, ", showMap: "show it here",
       noLive: "The steps cannot be read here, so only the time is shown. The research is running.",
       unclaimedTitle: "No live progress here",
-      unclaimed: "Claude answers once the research is done.",
+      unclaimed: "The answer comes once the research is done.",
     },
   };
 
@@ -1420,7 +1420,7 @@
     $("progress").classList.add(stage);
     $("p-icon").replaceChildren(stage === "done" ? icon("check", 16) : icon("alert", 16));
     // A done without a network asks the user something (a choice of people, nobody found),
-    // which Claude's answer says.
+    // which the model's answer says.
     renderProgressHead(stage === "done" && !view?.network_id ? "ended" : stage, view?.steps ?? 0);
     const ran = typeof view?.running_seconds === "number" ? view.running_seconds : (Date.now() - progress.startedAt) / 1000;
     // The job's own "Done in …" holds however long it ran, whenever the card reads it; the

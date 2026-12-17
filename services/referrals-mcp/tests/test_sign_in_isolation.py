@@ -1,0 +1,139 @@
+"""One sign-in never learns of another's research, as two callers of one server would try."""
+
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastmcp import Client
+from fastmcp import FastMCP
+from fastmcp.client.transports import StreamableHttpTransport
+import httpx2
+from mcp_configs import ServerSettings
+import pytest
+from starlette.testclient import TestClient
+
+from referrals_mcp.mcp import http_app
+from referrals_mcp.mcp import StaticClientAuthProvider
+from referrals_mcp.mcp.progress import ProgressView
+from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import error_text
+from tests.calls import status
+from tests.network_data import NAMED
+from tests.offline_server import build_server
+from tests.offline_server import FakeSpace
+from tests.test_auth import BASE_URL
+from tests.test_auth import client_auth_settings
+from tests.test_auth import sign_in
+from tests.test_auth import token
+
+LOST_SIGN_IN = (
+    "This call has lost the sign-in that made it, so it did not run. Call the tool again."
+)
+
+# The same person, written as another caller might guess it.
+GUESSED = {
+    "person": {
+        "type": "name",
+        "first_name": " ada ",
+        "last_name": "EXAMPLE",
+        "location": "exampleville",
+    }
+}
+
+
+@pytest.fixture
+def app(upstream_settings: UpstreamSettings, space: FakeSpace) -> FastMCP:
+    provider = StaticClientAuthProvider(base_url=BASE_URL, settings=client_auth_settings())
+    return build_server(upstream_settings, space.transport(), auth=provider)
+
+
+@pytest.fixture
+async def served(app: FastMCP, server_settings: ServerSettings) -> AsyncIterator[TestClient]:
+    """The HTTP app, running, with a client for `/authorize` and `/token`."""
+    served = http_app(app, server_settings)
+    with TestClient(served, base_url=BASE_URL, follow_redirects=False) as http:
+        yield http
+
+
+@asynccontextmanager
+async def calling_as(
+    http: TestClient, access_token: str
+) -> AsyncGenerator[Client[StreamableHttpTransport]]:
+    """An MCP client that calls the running app over HTTP with `access_token`."""
+
+    def in_process(
+        headers: dict[str, str] | None = None,
+        timeout: httpx2.Timeout | None = None,
+        auth: httpx2.Auth | None = None,
+        *,
+        follow_redirects: bool = True,  # FastMCP passes it beyond the SDK's factory protocol
+    ) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            follow_redirects=follow_redirects,
+            transport=httpx2.ASGITransport(app=http.app),
+            headers=headers,
+            timeout=timeout,
+            auth=auth,
+        )
+
+    transport = StreamableHttpTransport(
+        f"{BASE_URL}/mcp", auth=access_token, httpx_client_factory=in_process
+    )
+    async with Client(transport) as client:
+        yield client
+
+
+async def progress(client: Client[StreamableHttpTransport]) -> ProgressView:
+    result = await client.call_tool(
+        "show_progress", {"tool": "research_network", "arguments": GUESSED}
+    )
+    return ProgressView.model_validate(result.structured_content)
+
+
+async def test_another_sign_in_learns_nothing_of_a_research_by_naming_its_person(
+    served: TestClient,
+) -> None:
+    first, other = sign_in(served), sign_in(served)
+    async with calling_as(served, str(first["access_token"])) as client:
+        done = status(await client.call_tool("research_network", NAMED))
+        own = await progress(client)
+
+    async with calling_as(served, str(other["access_token"])) as guesser:
+        guessed = await progress(guesser)
+
+    assert done.status == "done"
+    assert own.stage == "done"
+    assert own.network_id is not None
+    assert guessed == ProgressView(stage="unknown", message="")
+
+
+async def test_a_refreshed_sign_in_still_reads_its_own_research(served: TestClient) -> None:
+    first = sign_in(served)
+    async with calling_as(served, str(first["access_token"])) as client:
+        _ = await client.call_tool("research_network", NAMED)
+    refreshed = token(
+        served, {"grant_type": "refresh_token", "refresh_token": str(first["refresh_token"])}
+    )
+
+    async with calling_as(served, str(refreshed["access_token"])) as client:
+        own = await progress(client)
+
+    assert own.stage == "done"
+    assert own.network_id is not None
+
+
+async def test_a_call_that_lost_its_sign_in_runs_nothing_on_a_server_that_requires_one(
+    app: FastMCP, space: FakeSpace
+) -> None:
+    # In process, a call carries no token, as a background task whose stored context
+    # fastmcp-tasks lost runs.
+    async with Client(app) as tokenless:
+        started = await tokenless.call_tool("research_network", NAMED, raise_on_error=False)
+        shown = await tokenless.call_tool(
+            "show_progress",
+            {"tool": "research_network", "arguments": NAMED},
+            raise_on_error=False,
+        )
+
+    assert error_text(started) == LOST_SIGN_IN
+    assert error_text(shown) == LOST_SIGN_IN
+    assert space.bodies("/space/chat") == []

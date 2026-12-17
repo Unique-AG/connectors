@@ -496,9 +496,6 @@ where the behaviour looks wrong, there is no scenario. These questions need an o
   the tool that shows it? The same holds for the row of a failed message in a partial batch, for the
   POST and the PATCH of `outlook_set_focused_override`, which can repeat, and for a timeout on a
   copy or a new folder.
-- A 403 gets the advice "ask an administrator to grant the permission". That is wrong for a file that
-  Mia cannot open, a shared mailbox, a delegated calendar, a channel where only owners post, and a
-  meeting participant that Microsoft refuses. Which tools need their own text?
 - Some lists have no maximum: `message_refs` of `outlook_move_mail`, the recipients of
   `sharepoint_invite`, the commands of `onenote_edit_page`, and the attachments, mentions, and
   attendees of the Teams tools. What size is wanted, and what is Mia told above it?

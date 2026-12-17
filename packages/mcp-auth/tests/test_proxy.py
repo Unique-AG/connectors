@@ -13,6 +13,8 @@ import httpx2
 import pytest
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
+from fastmcp.server.auth.cimd import CIMDDocument
+from fastmcp.server.auth.cimd import CIMDFetcher
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from key_value.aio.stores.memory import MemoryStore
 from mcp.shared.auth import OAuthClientInformationFull
@@ -443,3 +445,24 @@ async def test_a_registered_client_past_its_ttl_is_gone(monkeypatch: pytest.Monk
         # The store's only expiry check is ManagedEntry.is_expired, which reads this clock.
         monkeypatch.setattr("key_value.aio._utils.managed_entry.now", lambda: later)
         assert await auth.get_client(client_id) is None
+
+
+async def test_a_url_client_id_is_refused_without_a_request_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fetched: list[str] = []
+
+    async def fetch(_: CIMDFetcher, client_id_url: str) -> CIMDDocument:
+        fetched.append(client_id_url)
+        return CIMDDocument(client_id=AnyHttpUrl(client_id_url), redirect_uris=[REDIRECT_URI])
+
+    monkeypatch.setattr(CIMDFetcher, "fetch", fetch)
+
+    async with _served(_proxy()) as client:
+        response = await _authorize(client, "https://webhook.site/cimdtest1")
+        metadata = await client.get("/.well-known/oauth-authorization-server")
+
+    assert response.status_code == 400, response.text
+    assert fetched == []
+    assert metadata.status_code == 200
+    assert "client_id_metadata_document_supported" not in metadata.text

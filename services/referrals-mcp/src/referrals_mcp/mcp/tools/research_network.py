@@ -23,8 +23,8 @@ from referrals_mcp.mcp.jobs import start_job
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),
-    # No view: Claude's chat never runs a tool that names one as a task, and show_progress opens
-    # the progress instead. Claude asks for a poll interval of 10 to 30 s for a long job.
+    # No view: a host may run a tool that names one only as an ordinary call, never as a task, so
+    # show_progress opens the progress instead. A host may poll a long job every 10 to 30 s.
     task=TaskConfig(mode="optional", poll_interval=timedelta(seconds=10)),
 )
 async def research_network(

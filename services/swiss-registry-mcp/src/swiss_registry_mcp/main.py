@@ -9,6 +9,7 @@ from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
 from mcp_observability import configure_observability
 
+from swiss_registry_mcp import contexts
 from swiss_registry_mcp.mcp import AuthMode
 from swiss_registry_mcp.mcp import AuthSettings
 from swiss_registry_mcp.mcp import create_auth
@@ -42,6 +43,7 @@ def main() -> None:
         persistence,
         auth=auth,
         rate_limit=rate_limit,
+        persons=contexts.PersonSettings(),
     )
     run_server(server, server_settings)
 

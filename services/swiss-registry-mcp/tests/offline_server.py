@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import StaticPool
 
+from swiss_registry_mcp import contexts
 from swiss_registry_mcp.mcp import create_server
 from swiss_registry_mcp.persistence import Base
 from swiss_registry_mcp.persistence import Persistence
@@ -25,6 +26,7 @@ from swiss_registry_mcp.upstream import ZefixSettings
 
 API = "https://zefix.example.com/api/v1"
 SHAB_API = "https://shab.example.com/api/v1"
+ARCHIVE_API = "https://shab-archive.example.com/api/v1"
 HEAD_UID = "CHE-000.000.000"
 HEAD_CHID = "CH-020-3000000-0"
 HEAD_EHRAID = 1
@@ -155,12 +157,15 @@ NOTICE_ID = "00000000-0000-4000-8000-000000000001"
 NOTICE_TEXT = "Example AG, in Zürich, CHE-000.000.000, Aktiengesellschaft. " * 3
 NOTICE_XML = f"""<?xml version='1.0' encoding='UTF-8'?>
 <HR02:publication xmlns:HR02="https://shab.ch/shab/HR02-export">
-<meta><id>{NOTICE_ID}</id></meta>
+<meta><id>{NOTICE_ID}</id><language>de</language></meta>
 <content>
   <journalNumber>1234</journalNumber>
   <journalDate>2026-01-05</journalDate>
   <publicationText>{NOTICE_TEXT}</publicationText>
-  <commonsNew><capital><nominal>100000.00</nominal><paid>50000.00</paid></capital></commonsNew>
+  <commonsNew>
+    <company><name>Example AG</name><uid>CHE-123.456.789</uid></company>
+    <capital><nominal>100000.00</nominal><paid>50000.00</paid></capital>
+  </commonsNew>
 </content>
 </HR02:publication>""".encode()
 
@@ -210,6 +215,35 @@ def fake_shab(request: httpx2.Request) -> httpx2.Response:
     return httpx2.Response(404)
 
 
+def pdf_of(*lines: str) -> bytes:
+    """A one-page PDF whose text layer holds `lines`, as the SHAB archive serves a notice."""
+
+    def escaped(line: str) -> str:
+        return line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+    shown = " ".join(f"({escaped(line)}) Tj T*" for line in lines)
+    content = f"BT /F1 9 Tf 11 TL 40 800 Td {shown} ET"
+    bodies = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] "
+        "/Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        f"<< /Length {len(content)} >>\nstream\n{content}\nendstream",
+    ]
+    document = "%PDF-1.4\n"
+    offsets: list[int] = []
+    for number, body in enumerate(bodies, 1):
+        offsets.append(len(document))
+        document += f"{number} 0 obj\n{body}\nendobj\n"
+    table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    document += (
+        f"xref\n0 {len(bodies) + 1}\n0000000000 65535 f \n{table}"
+        f"trailer\n<< /Size {len(bodies) + 1} /Root 1 0 R >>\nstartxref\n{len(document)}\n%%EOF\n"
+    )
+    return document.encode("latin-1")
+
+
 def fake_upstream(request: httpx2.Request) -> httpx2.Response:
     """Sends each request to the fake of the API its host names."""
     return fake_shab(request) if request.url.host == "shab.example.com" else fake_zefix(request)
@@ -233,6 +267,7 @@ def fake_upstream_settings(
         ),
         shab=ShabSettings(
             api_url=AnyHttpUrl(SHAB_API),
+            archive_api_url=AnyHttpUrl(ARCHIVE_API),
             timeout_seconds=30,
             total_timeout_seconds=total_timeout_seconds,
             retry=retry,
@@ -256,6 +291,7 @@ def build_server(
     *,
     persistence: Persistence | None = None,
     auth: AuthProvider | None = None,
+    lookback_years: int = 10,
 ) -> FastMCP:
     """Every client of the server shares `persistence`, as the server's clients share the real
     stores. Without it, each lifespan opens a fresh fake.
@@ -276,6 +312,7 @@ def build_server(
         upstream_transport or httpx2.MockTransport(fake_upstream),
         auth=auth,
         rate_limit=None,
+        persons=contexts.PersonSettings(lookback_years=lookback_years),
     )
 
 

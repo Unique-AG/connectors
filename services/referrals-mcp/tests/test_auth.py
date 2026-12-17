@@ -1,8 +1,11 @@
+import asyncio
 import base64
 from collections.abc import Iterator
 import hashlib
 import secrets
+import time
 
+from cryptography.fernet import Fernet
 from fastmcp import FastMCP
 import httpx2
 from mcp_configs import ServerSettings
@@ -16,7 +19,6 @@ from starlette.testclient import TestClient
 from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import http_app
 from referrals_mcp.mcp import StaticClientAuthProvider
-from referrals_mcp.mcp.auth import provider as auth_provider
 from referrals_mcp.upstream import UpstreamSettings
 from tests.offline_server import build_server
 from tests.offline_server import FakeSpace
@@ -36,6 +38,10 @@ JSON = TypeAdapter(dict[str, object])
 
 @pytest.fixture
 def auth_settings() -> ClientAuthSettings:
+    return client_auth_settings()
+
+
+def client_auth_settings() -> ClientAuthSettings:
     return ClientAuthSettings(
         client_id=CLIENT_ID,
         client_secret=Secret(CLIENT_SECRET),
@@ -172,21 +178,96 @@ def test_refuses_another_client_id(
     assert tokens["error"] == "invalid_client"
 
 
-def test_refuses_new_sign_ins_but_keeps_waiting_codes_once_too_many_wait(
-    http: TestClient, monkeypatch: pytest.MonkeyPatch
+def test_stores_nothing_for_a_code_so_a_flood_of_sign_ins_breaks_none(
+    http: TestClient,
 ) -> None:
-    monkeypatch.setattr(auth_provider, "_MAX_PENDING_CODES", 3)
     oldest = code_grant(http)
-    for _ in range(2):
+    for _ in range(1100):
         _ = authorize(http)
 
-    refused = httpx2.URL(authorize(http))
-
-    assert str(refused).startswith(f"{CALLBACK}?")
-    assert refused.params["error"] == "temporarily_unavailable"
-    assert "code" not in refused.params
     assert token(http, oldest)["status"] == 200
-    assert "code" in httpx2.URL(authorize(http)).params
+
+
+def test_exchanges_a_code_the_server_gave_before_a_restart(
+    http: TestClient,
+    server_settings: ServerSettings,
+    *,
+    auth_settings: ClientAuthSettings,
+    upstream_settings: UpstreamSettings,
+    space: FakeSpace,
+) -> None:
+    exchange = code_grant(http)
+    restarted = build_server(
+        upstream_settings,
+        space.transport(),
+        auth=StaticClientAuthProvider(base_url=BASE_URL, settings=auth_settings),
+    )
+
+    with TestClient(http_app(restarted, server_settings), base_url=BASE_URL) as other:
+        assert token(other, exchange)["status"] == 200
+
+
+def test_refuses_a_code_more_than_a_minute_old(
+    http: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    exchange = code_grant(http)
+    later = time.time() + 61
+    monkeypatch.setattr(time, "time", lambda: later)
+
+    tokens = token(http, exchange)
+
+    assert tokens["error"] == "invalid_grant"
+    assert "access_token" not in tokens
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        pytest.param("made-up", id="made up"),
+        pytest.param(
+            Fernet(Fernet.generate_key()).encrypt(b'{"client_id": "bank-client"}').decode(),
+            id="sealed with another key",
+        ),
+    ],
+)
+def test_refuses_a_code_the_server_did_not_give(http: TestClient, code: str) -> None:
+    tokens = token(http, {**code_grant(http), "code": code})
+
+    assert tokens["error"] == "invalid_grant"
+    assert "access_token" not in tokens
+
+
+def test_gives_each_sign_in_a_grant_of_its_own_which_a_refresh_keeps(
+    http: TestClient, provider: StaticClientAuthProvider
+) -> None:
+    first, second = sign_in(http), sign_in(http)
+    refreshed = token(
+        http, {"grant_type": "refresh_token", "refresh_token": str(first["refresh_token"])}
+    )
+
+    grants = [
+        asyncio.run(provider.load_access_token(str(tokens["access_token"])))
+        for tokens in (first, second, refreshed)
+    ]
+
+    subjects = [grant.subject if grant is not None else None for grant in grants]
+    assert subjects[0] is not None
+    assert subjects[0].startswith("g-")
+    assert subjects[0] != subjects[1]
+    assert subjects[2] == subjects[0]
+
+
+def test_refuses_a_refresh_token_of_no_sign_in(
+    http: TestClient, provider: StaticClientAuthProvider
+) -> None:
+    """As every refresh token signed before sign-ins had grants."""
+    graceless = provider._require_issuer().issue_refresh_token(
+        client_id=CLIENT_ID, scopes=[], jti="old", expires_in=60
+    )
+
+    refreshed = token(http, {"grant_type": "refresh_token", "refresh_token": graceless})
+
+    assert refreshed["error"] == "invalid_grant"
 
 
 def test_exchanges_the_code_for_tokens_that_open_the_mcp_endpoint(http: TestClient) -> None:
@@ -211,7 +292,7 @@ def test_refuses_an_expired_access_token(
     http: TestClient, provider: StaticClientAuthProvider
 ) -> None:
     expired = provider._require_issuer().issue_access_token(
-        client_id=CLIENT_ID, scopes=[], jti="expired", expires_in=-1, subject=CLIENT_ID
+        client_id=CLIENT_ID, scopes=[], jti="expired", expires_in=-1, subject="g-test"
     )
 
     assert ping(http, expired) == 401
@@ -240,6 +321,32 @@ def test_refuses_a_code_used_twice(http: TestClient) -> None:
     assert first["status"] == 200
     assert second["error"] == "invalid_grant"
     assert "access_token" not in second
+
+
+@pytest.mark.parametrize(
+    ("at", "extra"), [(10_000, "="), (5, ".")], ids=["padded", "with a stray character"]
+)
+def test_refuses_a_used_code_written_another_way(http: TestClient, *, at: int, extra: str) -> None:
+    """Fernet's base64 skips characters outside its alphabet and padding past the end."""
+    exchange = code_grant(http)
+    first = token(http, exchange)
+    code = exchange["code"]
+
+    again = token(http, {**exchange, "code": code[:at] + extra + code[at:]})
+
+    assert first["status"] == 200
+    assert again["error"] == "invalid_grant"
+
+
+def test_refuses_an_access_token_of_no_sign_in(
+    http: TestClient, provider: StaticClientAuthProvider
+) -> None:
+    """As every token before sign-ins had grants was: its subject is the client id."""
+    shared = provider._require_issuer().issue_access_token(
+        client_id=CLIENT_ID, scopes=[], jti="shared", expires_in=60, subject=CLIENT_ID
+    )
+
+    assert ping(http, shared) == 401
 
 
 def test_refreshes_the_tokens(http: TestClient) -> None:
@@ -280,14 +387,14 @@ def test_refuses_a_token_another_server_signed(
     )
     other.set_mcp_path(mcp_path)
     foreign = other._require_issuer().issue_access_token(
-        client_id=CLIENT_ID, scopes=[], jti="foreign", expires_in=60, subject=CLIENT_ID
+        client_id=CLIENT_ID, scopes=[], jti="foreign", expires_in=60, subject="g-test"
     )
 
     assert ping(http, foreign) == 401
 
 
 def form_token(http: TestClient, data: dict[str, str]) -> dict[str, object]:
-    """Posts to `/token` as Claude does: the id and secret in the form, no Basic auth."""
+    """Posts to `/token` with the id and secret in the form, no Basic auth."""
     response = http.post("/token", data=data)
     return {"status": response.status_code, **JSON.validate_json(response.content)}
 
@@ -467,3 +574,20 @@ def test_tokens_survive_a_restart(
 
     with TestClient(http_app(restarted, server_settings), base_url=BASE_URL) as other:
         assert ping(other, str(tokens["access_token"])) == 200
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [pytest.param(basic(f"{CLIENT_ID}:{CLIENT_SECRET}"), id="basic"), pytest.param({}, id="form")],
+)
+def test_refuses_a_token_request_longer_than_one_ever_is(
+    http: TestClient, headers: dict[str, str]
+) -> None:
+    response = http.post(
+        "/token",
+        content="grant_type=authorization_code&code=" + "a" * 20_000,
+        headers={"Content-Type": "application/x-www-form-urlencoded", **headers},
+    )
+
+    assert response.status_code == 413
+    assert JSON.validate_json(response.content)["error"] == "invalid_request"

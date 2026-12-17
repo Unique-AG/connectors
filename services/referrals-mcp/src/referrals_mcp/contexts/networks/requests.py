@@ -77,6 +77,8 @@ class NetworkSource(_Request):
 
     content_id: str = Field(min_length=1)
     client_id: str = Field(min_length=1)
+    # When the request that found the network was first made: its id expires a day after.
+    issued_at: float
 
 
 class ResearchLead(_Request):

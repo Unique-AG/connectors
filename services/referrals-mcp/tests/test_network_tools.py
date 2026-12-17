@@ -100,6 +100,17 @@ async def test_gives_one_lead_with_their_sources(client: McpClient) -> None:
     assert lead.checks["pep"].why == "No public office."
 
 
+async def test_names_no_file_of_the_run_user_s_knowledge_base_in_a_lead_s_sources(
+    client: McpClient,
+) -> None:
+    result = await client.call_tool(
+        "get_lead_details",
+        {"network_id": network_id(HANDLE_KEY), "lead_id": "cn-0123456789ab"},
+    )
+
+    assert "notes.md" not in json.dumps(result.structured_content)
+
+
 async def test_says_when_the_network_has_no_such_lead(client: McpClient) -> None:
     result = await client.call_tool(
         "get_lead_details",
@@ -210,8 +221,8 @@ async def test_claims_no_map_on_screen_to_a_client_that_declares_no_apps(
 
 
 async def test_opens_the_view_only_from_show_progress_and_show_network(client: McpClient) -> None:
-    """Claude's chat never runs a tool that names a view as a task, so the research tools name
-    none.
+    """A host may run a tool that names a view only as an ordinary call, never as a task, so the
+    research tools name none.
     """
     views = {tool.name: view_of(tool.meta or {}) for tool in await client.list_tools()}
 

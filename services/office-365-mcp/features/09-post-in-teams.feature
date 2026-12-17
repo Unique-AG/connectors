@@ -104,11 +104,11 @@ Feature: Posting in Teams
       But the chat shows no new message
 
     @unhappy @uc-09-14
-    Scenario: Mia is told to ask an administrator when Microsoft refuses the post
+    Scenario: Mia is told that she most likely has no access when Microsoft refuses the post
       Given Mia has a chat with Anna and Tom, and she approves the message that her assistant proposes
-      And Microsoft refuses the message because her company did not grant the access
+      And Microsoft answers that access to send the message is denied
       When Mia asks her assistant to tell the chat that the build is green
-      Then the assistant tells Mia that an administrator must grant the access
+      Then the assistant tells Mia that Microsoft refused, most likely because she has no access
       But the chat shows no new message
 
     @unhappy @uc-09-15

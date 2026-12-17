@@ -116,11 +116,11 @@ Feature: Running Teams chats and online meetings
       But no chat "Launch" exists
 
     @unhappy @uc-13-14
-    Scenario: Mia is told to ask an administrator when Microsoft refuses the new chat
+    Scenario: Mia is told that she most likely has no access when Microsoft refuses the new chat
       Given Mia has a chat with Anna and a chat with Tom, and she approves the group chat that her assistant proposes
-      And Microsoft refuses the new chat because her company did not grant the access
+      And Microsoft answers that access to create the new chat is denied
       When Mia asks her assistant to start a group chat with Anna and Tom named "Launch"
-      Then the assistant tells Mia that an administrator must grant the access
+      Then the assistant tells Mia that Microsoft refused, most likely because she has no access
       But no chat "Launch" exists
 
     @unhappy @uc-13-15

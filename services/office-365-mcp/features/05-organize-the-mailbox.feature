@@ -265,7 +265,7 @@ Feature: Organizing the mailbox
       Examples:
         | problem                                                                               | told                                                 |
         | Microsoft answers that the sign-in of Mia has expired                                 | that she must sign in again                          |
-        | Microsoft refuses because Mia has no access                                           | that an administrator must give the assistant access |
+        | Microsoft refuses because Mia has no access                                           | that Mia most likely has no access                   |
         | Microsoft stays busy at every try and asks the assistant to wait 30 seconds each time | that the assistant can try again after 30 seconds    |
 
     @unhappy @uc-05-30
@@ -292,7 +292,7 @@ Feature: Organizing the mailbox
       Examples:
         | problem                                                     | told                                                 | not_said                                                         |
         | Microsoft answers that the sign-in of Mia has expired       | that she must sign in again                          | that the messages moved                                          |
-        | Microsoft refuses because Mia has no access                 | that an administrator must give the assistant access | that the messages moved                                          |
+        | Microsoft refuses because Mia has no access                 | that Mia most likely has no access                   | that the messages moved                                          |
         | Microsoft is busy and asks the assistant to wait 30 seconds | that the assistant can try again after 30 seconds    | that the messages moved, or that the messages did not move       |
 
     @unhappy @uc-05-50

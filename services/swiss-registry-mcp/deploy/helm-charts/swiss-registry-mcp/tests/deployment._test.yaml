@@ -109,6 +109,7 @@ tests:
             toFQDNs:
               - matchName: www.zefix.ch
               - matchName: amtsblattportal.ch
+              - matchName: www.shab.ch
             toPorts:
               - ports:
                   - port: "443"

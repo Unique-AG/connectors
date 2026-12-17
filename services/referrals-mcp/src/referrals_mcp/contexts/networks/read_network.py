@@ -7,9 +7,12 @@ from referrals_mcp.contexts.networks.requests import ResearchLead
 from referrals_mcp.contexts.space_chat import SpaceAnswerError
 
 
-def read_network(request: NetworkRequest, text: str) -> tuple[NetworkResult, NetworkSource | None]:
+def read_network(
+    request: NetworkRequest, text: str, *, issued_at: float
+) -> tuple[NetworkResult, NetworkSource | None]:
     """The network research space's answer `text` to `request`, which `follow_up` has accepted,
-    and the result file of the network it is about, when there is one.
+    and the result file of the network it is about, when there is one, issued with the request
+    at `issued_at`.
 
     The answer is the space's final message, which holds the best ranked leads without their
     sources, so a caller gets it as it is: the whole network, about 230 KB for 90 people, is
@@ -20,7 +23,8 @@ def read_network(request: NetworkRequest, text: str) -> tuple[NetworkResult, Net
     block = read_answer(text)
     assert block is not None, "follow_up accepts only an answer with a readable block"
     if block.status == "failed":
-        raise SpaceAnswerError(f"The research failed: {block.why or 'the space gave no reason'}")
+        # Its reason is the space's own text, which may quote its instructions or its files.
+        raise SpaceAnswerError("The research failed in its space. Try again later.")
     asked_for = request.client if isinstance(request.client, str) else None
     if (
         block.client is not None
@@ -33,7 +37,9 @@ def read_network(request: NetworkRequest, text: str) -> tuple[NetworkResult, Net
     source = (
         request.network
         if isinstance(request, ResearchLead)
-        else NetworkSource(content_id=result.content_id, client_id=block.client.client_id)
+        else NetworkSource(
+            content_id=result.content_id, client_id=block.client.client_id, issued_at=issued_at
+        )
         if result is not None and block.client is not None
         else None
     )

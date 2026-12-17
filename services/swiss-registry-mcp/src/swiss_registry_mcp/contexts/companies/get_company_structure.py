@@ -25,7 +25,7 @@ async def get_company_structure(
     *, upstream: Upstream, uid: str, active_only: bool, offset: int, limit: int
 ) -> CompanyStructure:
     """The head office and one page of its branches, from the head office or any branch."""
-    firm, _ = await find_firm(upstream=upstream, identifier=uid, field="uid")
+    firm, _, _ = await find_firm(upstream=upstream, identifier=uid, field="uid")
     head = firm
     if firm.main_offices:
         head = await upstream.zefix.get_firm(firm.main_offices[0].ehraid)

@@ -162,9 +162,6 @@ class LeadSource(_Read):
     type: str = Field(default="", description="The kind of source, as the research named it.")
     used: str = Field(default="", description="Which part of the row it was used for.")
     date: str = Field(default="", description="The day the source is of, when it has one.")
-    doc: str = Field(
-        default="", description="A file in the research's knowledge base, for a source kept there."
-    )
     url: str = Field(default="", description="The public page an outside source is.")
 
 

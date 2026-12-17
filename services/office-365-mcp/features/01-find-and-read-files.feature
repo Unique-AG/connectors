@@ -137,7 +137,7 @@ Feature: Finding and reading files in OneDrive and SharePoint
       Examples:
         | problem                                                    | told                                                                                       |
         | says that Mia's sign-in has expired                        | to sign in again, because the same read fails again until she does                         |
-        | refuses because the assistant may not read files for Mia   | that an administrator of Microsoft 365 must give the assistant the permission to read files |
+        | refuses because Mia has no access to the file              | that Microsoft refused, most likely because Mia has no access to the file                   |
         | answers that the file is gone                              | that the file was probably deleted or moved, and that the assistant searches for it again  |
 
     @unhappy @uc-01-18

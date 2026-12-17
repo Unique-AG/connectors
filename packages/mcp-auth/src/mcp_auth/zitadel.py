@@ -117,6 +117,7 @@ def create_zitadel_oidc_proxy(
         extra_authorize_params={"scope": " ".join([*registrable, *org_scope])},
         require_authorization_consent=require_authorization_consent,
         client_registration_ttl_seconds=client_registration_ttl_seconds,
+        enable_cimd=False,
     )
 
 

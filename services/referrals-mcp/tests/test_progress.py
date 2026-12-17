@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
+import time
 
 from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
 from mcp_types import TextContent
@@ -20,6 +21,7 @@ from tests.network_data import answer
 from tests.network_data import LEAD_BLOCK
 from tests.network_data import NAMED
 from tests.network_data import network_id
+from tests.network_data import sealed_file
 from tests.offline_server import fake_job_settings
 from tests.offline_server import fake_network_settings
 from tests.offline_server import FakeSpace
@@ -29,8 +31,10 @@ from tests.offline_server import McpClient
 RUNNING = ProgressView(
     stage="running", message="Researching the network: 3 steps, 1 min so far.", steps=3
 )
+# The grant of the sign-in the board's tests call as.
+CALLER = "g-caller"
 ADA = contexts.Subject(first_name="Ada", last_name="Example", location="Exampleville")
-NETWORK = contexts.NetworkSource(content_id="cont_1", client_id="cw-ab12cd")
+NETWORK = contexts.NetworkSource(content_id="cont_1", client_id="cw-ab12cd", issued_at=time.time())
 
 
 @pytest.fixture
@@ -75,14 +79,14 @@ def test_finds_a_job_by_the_arguments_of_the_call_that_started_it(
     arguments: dict[str, JsonValue],
 ) -> None:
     board = ProgressBoard()
-    board.record(request_, RUNNING)
+    board.record(CALLER, request_, RUNNING)
 
-    assert progress_of(board.read(request_of(tool, arguments, jobs))) == RUNNING
+    assert progress_of(board.read(CALLER, request_of(tool, arguments, jobs))) == RUNNING
 
 
 def test_finds_a_job_whatever_the_case_and_spacing_of_its_names(jobs: contexts.Jobs) -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchNetwork(client=ADA), RUNNING)
+    board.record(CALLER, contexts.ResearchNetwork(client=ADA), RUNNING)
     person: JsonValue = {
         "type": "name",
         "first_name": " ada ",
@@ -90,18 +94,31 @@ def test_finds_a_job_whatever_the_case_and_spacing_of_its_names(jobs: contexts.J
         "location": "Exampleville",
     }
 
-    found = progress_of(board.read(request_of("research_network", {"person": person}, jobs)))
+    found = progress_of(
+        board.read(CALLER, request_of("research_network", {"person": person}, jobs))
+    )
 
     assert found == RUNNING
 
 
 def test_finds_a_lead_s_job_by_any_network_id_of_its_network(jobs: contexts.Jobs) -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
+    board.record(CALLER, contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
     # Fernet seals the same network into a new id each time.
     arguments: dict[str, JsonValue] = {"network_id": network_id(HANDLE_KEY), "lead": "Ben Example"}
 
-    assert progress_of(board.read(request_of("research_lead", arguments, jobs))) == RUNNING
+    assert progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs))) == RUNNING
+
+
+def test_finds_a_lead_s_job_once_its_network_id_is_more_than_a_day_old(
+    jobs: contexts.Jobs,
+) -> None:
+    board = ProgressBoard()
+    board.record(CALLER, contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
+    expired = network_id(HANDLE_KEY, issued_at=time.time() - 86_401)
+    arguments: dict[str, JsonValue] = {"network_id": expired, "lead": "Ben Example"}
+
+    assert progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs))) == RUNNING
 
 
 @pytest.mark.parametrize(
@@ -145,10 +162,10 @@ def test_knows_no_job_for_other_arguments(
     jobs: contexts.Jobs, tool: ResearchTool, arguments: dict[str, JsonValue]
 ) -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchNetwork(client=ADA), RUNNING)
-    board.record(contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
+    board.record(CALLER, contexts.ResearchNetwork(client=ADA), RUNNING)
+    board.record(CALLER, contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
 
-    assert progress_of(board.read(request_of(tool, arguments, jobs))) == ProgressView(
+    assert progress_of(board.read(CALLER, request_of(tool, arguments, jobs))) == ProgressView(
         stage="unknown", message=""
     )
 
@@ -158,13 +175,14 @@ def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
     request_ = contexts.ResearchNetwork(client=ADA)
 
     board.record(
+        CALLER,
         request_,
         ProgressView(
             stage="failed", message="The research failed: no Ada Example in Exampleville.", steps=4
         ),
     )
 
-    assert progress_of(board.read(request_)) == ProgressView(
+    assert progress_of(board.read(CALLER, request_)) == ProgressView(
         stage="failed", message="The research stopped.", steps=4
     )
 
@@ -173,63 +191,63 @@ def test_forgets_a_job_after_a_day() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
     request_ = contexts.ResearchNetwork(client=ADA)
-    board.record(request_, RUNNING)
+    board.record(CALLER, request_, RUNNING)
 
     now[0] += 86_400
-    kept = progress_of(board.read(request_))
+    kept = progress_of(board.read(CALLER, request_))
     now[0] += 1
 
     assert kept == RUNNING
-    assert progress_of(board.read(request_)).stage == "unknown"
+    assert progress_of(board.read(CALLER, request_)).stage == "unknown"
 
 
 def test_forgets_the_oldest_job_beyond_a_thousand() -> None:
     board = ProgressBoard()
     first = contexts.ResearchNetwork(client=ADA)
-    board.record(first, RUNNING)
+    board.record(CALLER, first, RUNNING)
 
     for number in range(1000):
-        board.record(contexts.ResearchLead(network=NETWORK, lead=f"Lead {number}"), RUNNING)
+        board.record(CALLER, contexts.ResearchLead(network=NETWORK, lead=f"Lead {number}"), RUNNING)
 
-    assert progress_of(board.read(first)).stage == "unknown"
+    assert progress_of(board.read(CALLER, first)).stage == "unknown"
     last = contexts.ResearchLead(network=NETWORK, lead="Lead 999")
-    assert progress_of(board.read(last)) == RUNNING
+    assert progress_of(board.read(CALLER, last)) == RUNNING
 
 
 def test_counts_a_job_s_run_from_its_start_until_it_starts_again() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
     request_ = contexts.ResearchNetwork(client=ADA)
-    board.start(request_)
+    board.start(CALLER, request_)
     now[0] += 60
-    board.record(request_, ProgressView(stage="done", message="Done in 1 min."))
+    board.record(CALLER, request_, ProgressView(stage="done", message="Done in 1 min."))
     now[0] += 5
-    done = board.read(request_)
+    done = board.read(CALLER, request_)
 
-    board.start(request_)
+    board.start(CALLER, request_)
 
     assert done.running_seconds == 65.0
-    assert board.read(request_).running_seconds == 0.0
+    assert board.read(CALLER, request_).running_seconds == 0.0
 
 
 def test_counts_a_job_s_run_from_its_first_record_without_a_start() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
     request_ = contexts.ResearchNetwork(client=ADA)
-    board.record(request_, RUNNING)
+    board.record(CALLER, request_, RUNNING)
     now[0] += 30
 
-    assert board.read(request_).running_seconds == 30.0
+    assert board.read(CALLER, request_).running_seconds == 30.0
 
 
 def test_keeps_a_network_job_under_one_key_when_it_is_read_again_by_name() -> None:
     board = ProgressBoard()
-    board.record(contexts.ResearchNetwork(client=ADA), RUNNING)
+    board.record(CALLER, contexts.ResearchNetwork(client=ADA), RUNNING)
     done = ProgressView(stage="done", message="Done in 2 min.")
 
-    board.record(GetNetwork(client=ADA), done)
+    board.record(CALLER, GetNetwork(client=ADA), done)
 
-    assert progress_of(board.read(contexts.ResearchNetwork(client=ADA))) == done
+    assert progress_of(board.read(CALLER, contexts.ResearchNetwork(client=ADA))) == done
 
 
 async def test_the_progress_view_reads_a_running_task_s_progress_and_its_network(
@@ -253,7 +271,7 @@ async def test_the_progress_view_reads_a_running_task_s_progress_and_its_network
     assert done.stage == "done"
     assert done.message.startswith("Done in ")
     assert done.network_id is not None
-    assert contexts.Handles(HANDLE_KEY).open_network(done.network_id) == NETWORK
+    assert sealed_file(HANDLE_KEY, done.network_id) == ("cont_1", "cw-ab12cd")
     assert network(result).network_id is not None
 
 
@@ -284,7 +302,7 @@ async def test_the_progress_view_reads_a_lead_s_research_and_its_network(
 
     assert view.stage == "done"
     assert view.network_id is not None
-    assert contexts.Handles(HANDLE_KEY).open_network(view.network_id) == NETWORK
+    assert sealed_file(HANDLE_KEY, view.network_id) == ("cont_1", "cw-ab12cd")
 
 
 async def test_the_progress_view_reads_how_long_the_job_has_run(
