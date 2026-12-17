@@ -116,9 +116,20 @@ describe('UpstreamOAuthService', () => {
     });
 
     it.each([
-      ['authorization', { token_endpoint: FAKE_TOKEN_ENDPOINT }],
-      ['token', { authorization_endpoint: FAKE_AUTHORIZATION_ENDPOINT }],
-    ])('stops the server when the discovery document has no %s endpoint', async (_, endpoints) => {
+      ['no authorization endpoint', { token_endpoint: FAKE_TOKEN_ENDPOINT }],
+      ['no token endpoint', { authorization_endpoint: FAKE_AUTHORIZATION_ENDPOINT }],
+      [
+        'an authorization endpoint that is not a URL',
+        { authorization_endpoint: 'not a url', token_endpoint: FAKE_TOKEN_ENDPOINT },
+      ],
+      [
+        'a token endpoint that is not HTTPS',
+        {
+          authorization_endpoint: FAKE_AUTHORIZATION_ENDPOINT,
+          token_endpoint: 'http://idp.example/token',
+        },
+      ],
+    ])('stops the server when the discovery document has %s', async (_, endpoints) => {
       const { service, fetch } = createService();
       fetch.mockResolvedValue(Response.json({ issuer: FAKE_ISSUER, ...endpoints }));
 
@@ -129,7 +140,7 @@ describe('UpstreamOAuthService', () => {
       expect(logged(service, 'error')).toEqual([
         expect.objectContaining({
           error: expect.objectContaining({
-            message: 'The discovery document has no authorization or token endpoint',
+            message: 'The discovery document has no valid authorization or token endpoint',
           }),
         }),
       ]);

@@ -210,8 +210,8 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
       )
       .then((configuration) => {
         const metadata = configuration.serverMetadata();
-        if (!metadata.authorization_endpoint || !metadata.token_endpoint) {
-          throw new Error('The discovery document has no authorization or token endpoint');
+        if (!isHttpsUrl(metadata.authorization_endpoint) || !isHttpsUrl(metadata.token_endpoint)) {
+          throw new Error('The discovery document has no valid authorization or token endpoint');
         }
         // The discovery timeout would otherwise also apply to the token requests.
         configuration.timeout = PROVIDER_REQUEST_TIMEOUT_SECONDS;
@@ -282,6 +282,10 @@ function isTransientDiscoveryError(error: unknown): boolean {
     return status >= 500 || status === 429;
   }
   return isTransientDiscoveryError(error.cause);
+}
+
+function isHttpsUrl(value: string | undefined): boolean {
+  return value !== undefined && URL.canParse(value) && new URL(value).protocol === 'https:';
 }
 
 /** The HTTP status of a Response, which openid-client attaches as the cause of a status error. */
