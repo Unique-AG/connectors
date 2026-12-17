@@ -1,4 +1,5 @@
 from datetime import date
+from datetime import timedelta
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -34,6 +35,10 @@ AFTER_WINDOW_NOTE = (
     "Notices after date_to were not read, so a role shown without an end, and the lookback, "
     "may miss an exit published later."
 )
+LATER_CUT_NOTE = (
+    "Notices after date_to could not all be listed and read, so a role shown without an end, "
+    "and the lookback, may miss an exit published later."
+)
 SEATS_CUT_SHORT_NOTE = (
     "Zefix lists more seats under this UID than one search returns, so no deletion ends a role."
 )
@@ -59,32 +64,45 @@ async def get_board_history(
                 )
         except TimeoutError as error:
             raise UpstreamError("Zefix did not answer in the time a call has") from error
+        chids = [digits(chid) for chid in (firm.chid, *(seat.chid for seat in seats)) if chid]
+        names = [firm.name, *(old.name for old in firm.old_names or [])]
         reading = await read_company_notices(
             upstream=upstream,
             uid=digits(uid),
-            chids=[digits(chid) for chid in (firm.chid, *(seat.chid for seat in seats)) if chid],
-            names=[firm.name, *(old.name for old in firm.old_names or [])],
+            chids=chids,
+            names=names,
             date_to=date_to,
             budget=budget,
         )
         seat = deciding_seat([firm, *seats]) or firm
         deleted_on = seat.delete_date if complete else None
         since = lookback_cutoff(lookback_years, date.today())
-        holders: list[RoleHolder] = []
-        hidden = 0
-        for events in _by_person(reading.events):
-            every = build_periods(events, deleted_on)
-            if not any(is_active_since(period, since) for period in every):
-                hidden += 1
-                continue
-            periods = [
-                period
-                for period in every
-                if (period.from_date or date.min) <= (date_to or date.max)
-                and (period.to_date or date.max) >= (date_from or date.min)
-            ]
-            if periods:
-                holders.append(_holder(events, periods))
+        window = (date_from or date.min, date_to or date.max)
+        holders, hidden = _holders(
+            reading.events, deleted_on=deleted_on, since=since, window=window
+        )
+        notices_read = reading.read
+        after_window = AFTER_WINDOW_NOTE if date_to else None
+        # A role open at date_to before the cutoff passes the lookback unless a later exit ends it.
+        if date_to and date_to < since and holders:
+            later = await read_company_notices(
+                upstream=upstream,
+                uid=digits(uid),
+                chids=chids,
+                names=names,
+                date_from=date_to + timedelta(days=1),
+                date_to=None,
+                budget=budget,
+            )
+            if later.unread or later.failed or later.unlisted:
+                after_window = LATER_CUT_NOTE
+            else:
+                events = [*reading.events, *later.events]
+                holders, hidden = _holders(
+                    events, deleted_on=deleted_on, since=since, window=window
+                )
+                notices_read += later.read
+                after_window = None
         holders.sort(
             key=lambda holder: (
                 not any(period.on_board for period in holder.periods),
@@ -96,8 +114,8 @@ async def get_board_history(
             notes.append(lookback_note(hidden, lookback_years, "Holders"))
         if any(period.ended_by is None for holder in holders for period in holder.periods):
             notes.append(OPEN_ROLE_NOTE)
-        if date_to:
-            notes.append(AFTER_WINDOW_NOTE)
+        if after_window:
+            notes.append(after_window)
         if seat.delete_date and not complete:
             notes.append(SEATS_CUT_SHORT_NOTE)
         return BoardHistory(
@@ -105,10 +123,36 @@ async def get_board_history(
             deleted_on=deleted_on,
             holders=holders[:MAX_HOLDERS],
             total_holders=len(holders),
-            notices_read=reading.read,
+            notices_read=notices_read,
             notes=notes,
             source=PERSON_SOURCE,
         )
+
+
+def _holders(
+    events: list[PersonEvent],
+    *,
+    deleted_on: date | None,
+    since: date,
+    window: tuple[date, date],
+) -> tuple[list[RoleHolder], int]:
+    """The holders with a role in `window` who pass the lookback, and how many it hides."""
+    holders: list[RoleHolder] = []
+    hidden = 0
+    for group in _by_person(events):
+        every = build_periods(group, deleted_on)
+        if not any(is_active_since(period, since) for period in every):
+            hidden += 1
+            continue
+        periods = [
+            period
+            for period in every
+            if (period.from_date or date.min) <= window[1]
+            and (period.to_date or date.max) >= window[0]
+        ]
+        if periods:
+            holders.append(_holder(group, periods))
+    return holders, hidden
 
 
 def _by_person(events: list[PersonEvent]) -> list[list[PersonEvent]]:

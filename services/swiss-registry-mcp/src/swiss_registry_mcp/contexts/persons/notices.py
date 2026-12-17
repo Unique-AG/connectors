@@ -218,17 +218,22 @@ async def read_company_notices(
     names: list[str],
     date_to: date | None,
     budget: Budget,
+    date_from: date | None = None,
 ) -> Reading:
-    """The person entries of the company's own notices up to `date_to`. Archive notices filed
-    under one of `names` go first: a search by UID also finds every company it audits.
+    """The person entries of the company's own notices from `date_from` up to `date_to`. Archive
+    notices filed under one of `names` go first: a search by UID also finds every company it audits.
     """
-    listings = [await _live_rows(upstream, budget, uid=uid, date_to=date_to)]
+    listings = [await _live_rows(upstream, budget, uid=uid, date_from=date_from, date_to=date_to)]
     for keyword in [dotted_uid(uid), *map(_dotted_chid, chids)]:
         listings.append(await _archive_rows(upstream, budget, keyword=keyword, date_to=date_to))
     archive = {row.id: row for listing in listings[1:] for row in listing.rows}
     own_names = _name_variants(names)
     ordered = sorted(
-        (row for row in archive.values() if date_to is None or row.published <= date_to),
+        (
+            row
+            for row in archive.values()
+            if (date_from or date.min) <= row.published <= (date_to or date.max)
+        ),
         key=lambda row: (not _filed_under(row.title, own_names), -row.published.toordinal()),
     )
     reading = await _read(upstream, [*listings[0].rows, *ordered], budget, listings=listings)
@@ -312,6 +317,7 @@ async def _live_rows(
     *,
     uid: str | None = None,
     keyword: str | None = None,
+    date_from: date | None = None,
     date_to: date | None = None,
 ) -> _Listing:
     """The rows listed, newest first. A failed page keeps the rows listed before it."""
@@ -326,6 +332,7 @@ async def _live_rows(
                     uid=uid,
                     keyword=keyword,
                     rubric="HR",
+                    date_from=date_from,
                     date_to=date_to,
                 )
         except (UpstreamError, TimeoutError) as error:

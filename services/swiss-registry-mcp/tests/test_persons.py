@@ -27,6 +27,7 @@ from swiss_registry_mcp.contexts.persons import PersonEntry
 from swiss_registry_mcp.contexts.persons import PersonEvent
 from swiss_registry_mcp.contexts.persons.find_persons import _summary
 from swiss_registry_mcp.contexts.persons.get_board_history import AFTER_WINDOW_NOTE
+from swiss_registry_mcp.contexts.persons.get_board_history import LATER_CUT_NOTE
 from swiss_registry_mcp.contexts.persons.get_board_history import SEATS_CUT_SHORT_NOTE
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _choose
 from swiss_registry_mcp.contexts.persons.get_person_mandates import _firm_notes
@@ -42,6 +43,7 @@ from swiss_registry_mcp.contexts.persons.notices import ReadNotice
 from swiss_registry_mcp.contexts.persons.passages import unparsed_passages
 from swiss_registry_mcp.contexts.persons.periods import build_periods
 from swiss_registry_mcp.contexts.persons.periods import lookback_cutoff
+from swiss_registry_mcp.contexts.persons.periods import lookback_note
 from swiss_registry_mcp.shared import RETRY_GATE
 from swiss_registry_mcp.upstream import Firm
 from swiss_registry_mcp.upstream import FirmRef
@@ -285,7 +287,13 @@ def fake(request: httpx2.Request) -> httpx2.Response:
     if request.url.host == "shab.example.com":
         if path == "/publications":
             searched = params["keyword"] if "keyword" in params else params["uids"]
-            rows = [row for _, row, _ in LIVE_SEARCHES.get(searched, [])]
+            start = next(iter(params.get_list("publicationDate.start")), "0")
+            end = next(iter(params.get_list("publicationDate.end")), "9999")
+            rows = [
+                row
+                for _, row, _ in LIVE_SEARCHES.get(searched, [])
+                if start <= cast(dict[str, str], row["meta"])["publicationDate"][:10] <= end
+            ]
             return httpx2.Response(200, json={"content": rows, "total": len(rows)})
         xml = LIVE_XML.get(path)
         return httpx2.Response(200, content=xml) if xml else httpx2.Response(404)
@@ -1903,7 +1911,10 @@ async def test_board_history_drops_archive_rows_after_date_to_even_if_the_archiv
         return fake(httpx2.Request(request.method, url, content=request.content))
 
     result = await call(
-        "get_board_history", {"uid": HEAD_UID, "date_to": "2010-01-01"}, handler=ignoring_the_end
+        "get_board_history",
+        {"uid": HEAD_UID, "date_to": "2010-01-01"},
+        handler=ignoring_the_end,
+        lookback_years=20,
     )
 
     history = contexts.BoardHistory.model_validate(result.structured_content)
@@ -1913,6 +1924,41 @@ async def test_board_history_drops_archive_rows_after_date_to_even_if_the_archiv
         ("Beispiel", [(date(2005, 3, 1), None)]),
         ("Muster", [(date(2005, 3, 1), None)]),
     ]
+
+
+@pytest.mark.parametrize("later_read", ["complete", "cut_short"])
+async def test_board_history_decides_the_lookback_with_the_exits_after_date_to(
+    later_read: str,
+) -> None:
+    def failing_later_listings(request: httpx2.Request) -> httpx2.Response:
+        params = request.url.params
+        later = "publicationDate.start" in params or (
+            request.url.path.endswith("/archive/public") and "publicationDate.end" not in params
+        )
+        return httpx2.Response(500) if later else fake(request)
+
+    handler = fake if later_read == "complete" else failing_later_listings
+    result = await call(
+        "get_board_history", {"uid": HEAD_UID, "date_to": "2010-01-01"}, handler=handler
+    )
+
+    history = contexts.BoardHistory.model_validate(result.structured_content)
+    holders = [
+        (h.last_name, [(p.from_date, p.to_date) for p in h.periods]) for h in history.holders
+    ]
+    if later_read == "complete":
+        assert holders == [("Muster", [(date(2005, 3, 1), date(2016, 4, 1))])]
+        assert AFTER_WINDOW_NOTE not in history.notes
+        assert lookback_note(1, 10, "Holders") in history.notes
+    else:
+        assert holders == [
+            ("Beispiel", [(date(2005, 3, 1), None)]),
+            ("Muster", [(date(2005, 3, 1), None)]),
+        ]
+        assert [AFTER_WINDOW_NOTE in history.notes, LATER_CUT_NOTE in history.notes] == [
+            False,
+            True,
+        ]
 
 
 def watch_timeouts(
