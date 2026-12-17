@@ -14,6 +14,7 @@ from space_config_mcp.contexts.side_panel import get_side_panel
 from space_config_mcp.contexts.side_panel import plan_side_panel_switch
 from space_config_mcp.contexts.side_panel import set_side_panel
 from space_config_mcp.contexts.side_panel import SidePanelSwitch
+from space_config_mcp.contexts.snapshots import applied_fields
 from space_config_mcp.contexts.snapshots import delete_snapshots
 from space_config_mcp.contexts.snapshots import diff_snapshot
 from space_config_mcp.contexts.snapshots import export_space_config
@@ -34,6 +35,7 @@ __all__ = [
     "SidePanelSwitch",
     "SnapshotDiff",
     "add_space_access",
+    "applied_fields",
     "delete_snapshots",
     "delete_space_access",
     "diff_snapshot",

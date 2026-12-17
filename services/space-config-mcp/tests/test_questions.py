@@ -84,6 +84,19 @@ class TestSnapshotQuestions:
         assert "It sets: modules, name, settings." in question
         assert "configuration of: TranslatorV2." in question
 
+    def test_an_import_lists_only_the_keys_it_applies(self) -> None:
+        question = import_question(
+            {"name": "X", "id": "assistant_1", "createdAt": "2026-12-01", "uiType": "CHAT"}
+        )
+        assert "It sets: name." in question
+
+    def test_an_import_says_that_access_and_scope_rules_are_not_imported(self) -> None:
+        question = import_question({"name": "X", "assistantAccess": [], "scopeRules": []})
+        assert "Its access list and scope rules are not imported." in question
+
+    def test_an_import_without_them_does_not_say_so(self) -> None:
+        assert "not imported" not in import_question({"name": "X"})
+
     def test_an_import_without_modules_names_none(self) -> None:
         assert "configuration of" not in import_question({"name": "X"})
 

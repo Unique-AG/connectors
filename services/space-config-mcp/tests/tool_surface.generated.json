@@ -700,7 +700,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nAttaches or switches the MCP servers the config lists. A server or tool this platform does\nnot have is left out and named in `mcp_servers_skipped`. The user is asked to approve first.\nIf the user declines, nothing is changed: do not call again unless they ask.",
+    "description": "Apply a previously exported JSON config to the current space, auto-snapshotting first.\n\nAttaches or switches the MCP servers the config lists, and sets the configuration of the\nmodules the space has under the same name. A server, tool or module this space does not have\nis left out and named in `mcp_servers_skipped` or `modules_skipped`. A configuration that is\nmalformed or fails validation stops the call before anything is written. The user is asked\nto approve first. If the user declines, nothing is changed: do not call again unless they\nask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -905,7 +905,7 @@
     "annotations": {
       "idempotentHint": false
     },
-    "description": "Restore the current space to a prior snapshot version.\n\nAuto-snapshots the current state first so the revert itself is reversible. Switches the MCP\nservers the snapshot lists on or off as it had them, and attaches any removed since; one\nattached since stays. A server or tool that no longer exists is left out and named in\n`mcp_servers_skipped`. Returns the pre-revert snapshot ID alongside the restored snapshot\nID. A client that supports it asks the user to approve first. If the user declines, nothing\nis changed: do not call again unless they ask.",
+    "description": "Restore the current space to a prior snapshot version.\n\nAuto-snapshots the current state first so the revert itself is reversible. Switches the MCP\nservers the snapshot lists on or off as it had them, and attaches any removed since; one\nattached since stays. A server or tool that no longer exists is left out and named in\n`mcp_servers_skipped`, and a module that is not in the space any more in `modules_skipped`.\nReturns the pre-revert snapshot ID alongside the restored snapshot ID. A client that\nsupports it asks the user to approve first. If the user declines, nothing is changed: do\nnot call again unless they ask.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

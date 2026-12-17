@@ -20,7 +20,7 @@ MARKETPLACE = Path(__file__).resolve().parents[3] / ".claude-plugin" / "marketpl
 SKILL_DIRS = sorted(path for path in SKILLS_ROOT.glob("*") if path.is_dir())
 _SKILL_URI = "skill://unique-space-config-mcp/SKILL.md"
 # Named in the skill, and in no tool's input or output schema.
-_NOT_IN_A_SCHEMA = {"persisted", "mcp_servers_skipped"}
+_NOT_IN_A_SCHEMA = {"persisted", "mcp_servers_skipped", "modules_skipped"}
 
 
 @pytest.fixture

@@ -2,6 +2,7 @@
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from types import SimpleNamespace
 from typing import cast
 from unittest.mock import AsyncMock
 from unittest.mock import patch
@@ -304,10 +305,16 @@ def _reverting(snapshot: dict[str, object]) -> Generator[tuple[AsyncMock, AsyncM
         patch.object(Persistence, "get_snapshot", new=AsyncMock(return_value=snapshot)),
         patch(
             "space_config_mcp.contexts.snapshots.manage.snapshot_space",
-            new=AsyncMock(return_value={"snapshot_id": "cver_pre"}),
+            new=AsyncMock(
+                return_value={"snapshot_id": "cver_pre", "label": "pre", "persisted": True}
+            ),
         ),
         patch("unique_sdk.Space.update_space_async", new=update_space),
         patch("unique_sdk.Module.modify_async", new=modify_module),
+        patch(
+            "unique_sdk.Module.list_async",
+            new=AsyncMock(return_value=[SimpleNamespace(id="mod_1", name="TranslatorV2")]),
+        ),
         patch("unique_sdk.MCP.list_servers_async", new=AsyncMock(return_value=_CATALOGUE)),
     ):
         yield update_space, modify_module
@@ -376,6 +383,26 @@ class TestItAgreesWithRevertSpace:
         modify_module.assert_awaited_once()
         assert modify_call is not None
         assert modify_call.kwargs["configuration"] == {"a": 1}
+
+
+class TestItAgreesWithRevertSpaceOnAnUnsetField:
+    async def test_an_alert_that_was_unset_is_restored_by_clearing_it(
+        self, server: FastMCP
+    ) -> None:
+        snapshot: dict[str, object] = {"alert": None, "explanation": "Help"}
+        live: dict[str, object] = {"alert": "Maintenance", "explanation": "Help"}
+        diff = await _diff(server, snapshot=snapshot, live=live)
+        assert {path: change["restored_by_revert"] for path, change in _changes(diff).items()} == {
+            "alert": True
+        }
+
+        with _reverting(snapshot) as (update_space, _modify_module):
+            async with Client(server, elicitation_handler=approve) as client:
+                await client.call_tool("revert_space", {"snapshot_id": "cver_1"})
+
+        call = update_space.await_args
+        assert call is not None
+        assert call.kwargs["alert"] is None
 
 
 class TestItOnlyReads:

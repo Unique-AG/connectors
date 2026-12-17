@@ -182,9 +182,10 @@ async def revert_space(
     Auto-snapshots the current state first so the revert itself is reversible. Switches the MCP
     servers the snapshot lists on or off as it had them, and attaches any removed since; one
     attached since stays. A server or tool that no longer exists is left out and named in
-    `mcp_servers_skipped`. Returns the pre-revert snapshot ID alongside the restored snapshot
-    ID. A client that supports it asks the user to approve first. If the user declines, nothing
-    is changed: do not call again unless they ask.
+    `mcp_servers_skipped`, and a module that is not in the space any more in `modules_skipped`.
+    Returns the pre-revert snapshot ID alongside the restored snapshot ID. A client that
+    supports it asks the user to approve first. If the user declines, nothing is changed: do
+    not call again unless they ask.
     """
     user_id, company_id = caller
 
@@ -314,9 +315,12 @@ async def import_space_config(
 ) -> dict[str, object] | InputRequiredResult:
     """Apply a previously exported JSON config to the current space, auto-snapshotting first.
 
-    Attaches or switches the MCP servers the config lists. A server or tool this platform does
-    not have is left out and named in `mcp_servers_skipped`. The user is asked to approve first.
-    If the user declines, nothing is changed: do not call again unless they ask.
+    Attaches or switches the MCP servers the config lists, and sets the configuration of the
+    modules the space has under the same name. A server, tool or module this space does not have
+    is left out and named in `mcp_servers_skipped` or `modules_skipped`. A configuration that is
+    malformed or fails validation stops the call before anything is written. The user is asked
+    to approve first. If the user declines, nothing is changed: do not call again unless they
+    ask.
     """
     user_id, company_id = caller
     try:

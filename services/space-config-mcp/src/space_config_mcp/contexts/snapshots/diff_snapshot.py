@@ -6,6 +6,7 @@ from pydantic import BaseModel
 from pydantic import Field
 from pydantic import TypeAdapter
 
+from space_config_mcp.contexts.snapshots.space_patch import WRITTEN_FIELDS
 from space_config_mcp.persistence import Persistence
 from space_config_mcp.upstream import Upstream
 
@@ -30,22 +31,6 @@ _ROW_IDENTITY: Mapping[str, tuple[str, ...]] = {
     "switchableLanguageModels": ("displayName",),
     "tools": ("name",),
 }
-# The top-level fields `revert_space` writes back, and so the ones whose difference it undoes.
-# A test keeps this in step with `revert_space`.
-_REVERTED_FIELDS = frozenset(
-    {
-        "name",
-        "explanation",
-        "alert",
-        "languageModel",
-        "allowModelSwitching",
-        "isPinned",
-        "settings",
-        "switchableLanguageModels",
-        "chatUpload",
-        "assistantPrompts",
-    }
-)
 
 
 async def diff_snapshot(
@@ -200,7 +185,7 @@ def _change(
 def _restored_by_revert(
     fields: tuple[str, ...], kind: Literal["changed", "only_in_snapshot", "only_in_current"]
 ) -> bool:
-    """What `revert_space` writes back, apart from the fields in `_REVERTED_FIELDS`.
+    """What `revert_space` writes back, apart from the space's own fields in `WRITTEN_FIELDS`.
 
     A module's `configuration` is put back, but a module is not added or removed. A binding the
     snapshot lists is switched on or off and attached again, but the API leaves a server attached
@@ -210,7 +195,7 @@ def _restored_by_revert(
         if len(fields) == 1:
             return kind != "only_in_current"
         return fields[1] in {"isEnabled", "tools"}
-    return fields[0] in _REVERTED_FIELDS or fields[:2] == ("modules", "configuration")
+    return fields[0] in WRITTEN_FIELDS or fields[:2] == ("modules", "configuration")
 
 
 def _preview(value: object) -> str:

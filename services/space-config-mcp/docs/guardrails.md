@@ -74,8 +74,8 @@ The twelve that write:
 | `delete_space_access` | Revokes access entries | None here | Yes, but it does not hold access | Always | Not by revert |
 | `set_side_panel` | The HTML page every user of the space sees beside the chat | The file exists, is HTML, is at most 7 MiB, and no `filePath` would override it | Yes | Always, unless nothing would change | `revert_space` |
 | `snapshot_space` | Saves a snapshot to the knowledge base | The store must be configured to persist it | n/a | No | `delete_snapshots` |
-| `revert_space` | Applies a snapshot's config to the space, including its MCP server bindings | Module configs of known types are validated. An MCP server or tool the company no longer has, or a server restricted to other spaces, is left out and named | Yes | Always | The snapshot it takes first |
-| `import_space_config` | Applies a JSON config, matching modules by name, and attaching or switching the MCP servers it lists | The JSON is an object. Module configs of known types are validated. An MCP binding that is malformed refuses the whole import before anything is written. A server or tool the company does not have, or a server restricted to other spaces, is left out and named | Yes | Always | The snapshot it takes first |
+| `revert_space` | Applies a snapshot's config to the space, including its MCP server bindings | Module configs of known types are validated, before anything is written. An MCP server or tool the company no longer has, a server restricted to other spaces, and a module the space no longer has are left out and named | Yes | Always | The snapshot it takes first |
+| `import_space_config` | Applies a JSON config, matching modules by name, and attaching or switching the MCP servers it lists | The JSON is an object. Module configs of known types are validated, and a malformed module, prompt or MCP binding refuses the whole import, all before anything is written. A server or tool the company does not have, a server restricted to other spaces, and a module the space has no match for, or two, are left out and named | Yes | Always | The snapshot it takes first |
 | `delete_snapshots` | Deletes every snapshot of the space and its versions | None here | No | Always | None |
 
 "Undo" is `revert_space` with the snapshot ID from `list_snapshots`, and only works if the snapshot was
@@ -100,7 +100,7 @@ approval and the person confirms once, on a question that says what changes.
 | `update_conduct_config` | Always | Every field the call sets, with long text shortened |
 | `update_module_config` | Always | The module and the keys written without a schema check |
 | `revert_space` | Always | The snapshot's label and time, the MCP servers it sets, and that access is not restored |
-| `import_space_config` | Always | The keys it sets, the modules it configures and the MCP servers it attaches or switches |
+| `import_space_config` | Always | The keys it applies, the modules it configures, the MCP servers it attaches or switches, and that access and scope rules are not imported |
 | `delete_snapshots` | Always | How many versions go, and that it cannot be undone |
 
 The tools that never ask are the reads, `snapshot_space`, and the typed Translator and Magic Table

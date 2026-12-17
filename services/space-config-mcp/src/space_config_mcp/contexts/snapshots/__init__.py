@@ -7,9 +7,11 @@ from space_config_mcp.contexts.snapshots.manage import import_space_config
 from space_config_mcp.contexts.snapshots.manage import list_snapshots
 from space_config_mcp.contexts.snapshots.manage import revert_space
 from space_config_mcp.contexts.snapshots.manage import snapshot_space
+from space_config_mcp.contexts.snapshots.space_patch import applied_fields
 
 __all__ = [
     "SnapshotDiff",
+    "applied_fields",
     "delete_snapshots",
     "diff_snapshot",
     "export_space_config",

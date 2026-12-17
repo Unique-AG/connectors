@@ -6,33 +6,17 @@ import logging
 from typing import cast, Literal
 import uuid
 
-from pydantic import ValidationError
+from pydantic import BaseModel
 import unique_sdk
 
 from space_config_mcp.contexts.snapshots.mcp_bindings import plan_mcp_bindings
+from space_config_mcp.contexts.snapshots.module_plan import plan_module_writes
+from space_config_mcp.contexts.snapshots.module_plan import write_modules
+from space_config_mcp.contexts.snapshots.space_patch import space_patch
 from space_config_mcp.persistence import Persistence
-from space_config_mcp.shared import ConductConfig
-from space_config_mcp.shared import SpaceConfigError
-from space_config_mcp.shared import TranslationConfig
 from space_config_mcp.upstream import Upstream
 
 _LOGGER = logging.getLogger(__name__)
-
-_KNOWN_MODULE_NAMES = {"SwappableIntelligence", "TranslatorV2"}
-
-
-def _validate_module_config(module_name: str, raw_config: dict[str, object]) -> None:
-    """Raise ToolError if a known module's config fails Pydantic validation."""
-    try:
-        if module_name == "SwappableIntelligence":
-            ConductConfig.model_validate(raw_config)
-        elif module_name == "TranslatorV2":
-            nested = cast(dict[str, object], raw_config.get("TranslationConfig") or {})
-            TranslationConfig.model_validate(nested)
-    except ValidationError as exc:
-        raise SpaceConfigError(
-            f"Module {module_name!r} configuration in snapshot failed validation: {exc}"
-        ) from exc
 
 
 async def snapshot_space(
@@ -125,49 +109,22 @@ async def revert_space(
     snap = await persistence.get_snapshot(
         user_id, company_id, space_id=space_id, snapshot_id=snapshot_id
     )
-
-    patch, mcp_skipped = await _planned_patch(
-        upstream=upstream,
-        user_id=user_id,
-        company_id=company_id,
-        space_id=space_id,
-        config=snap,
-    )
-
-    pre_revert = await snapshot_space(
+    applied = await _apply_config(
         upstream=upstream,
         persistence=persistence,
         user_id=user_id,
         company_id=company_id,
         space_id=space_id,
-        label=f"pre-revert-from-{snapshot_id[:8]}",
+        config=snap,
+        snapshot_label=f"pre-revert-from-{snapshot_id[:8]}",
+        modules_by="id",
     )
-
-    await upstream.update_space(user_id, company_id, space_id, patch=patch)
-
-    modules_val = snap.get("modules")
-    if isinstance(modules_val, list):
-        for mod_raw in cast(list[object], modules_val):
-            if not isinstance(mod_raw, dict):
-                continue
-            mod_obj = cast(dict[str, object], mod_raw)
-            mod_id = mod_obj.get("id")
-            mod_name = mod_obj.get("name")
-            mod_config = mod_obj.get("configuration")
-            if isinstance(mod_id, str) and isinstance(mod_config, dict):
-                if isinstance(mod_name, str):
-                    _validate_module_config(mod_name, cast(dict[str, object], mod_config))
-                await upstream.modify_module(
-                    user_id,
-                    company_id,
-                    mod_id,
-                    configuration=cast(dict[str, object], mod_config),
-                )
-
     return {
         "reverted_to": snapshot_id,
-        "pre_revert_snapshot": pre_revert["snapshot_id"],
-        "mcp_servers_skipped": mcp_skipped,
+        "pre_revert_snapshot": applied.pre_snapshot,
+        "mcp_servers_skipped": applied.mcp_servers_skipped,
+        "modules_applied": applied.modules_applied,
+        "modules_skipped": applied.modules_skipped,
     }
 
 
@@ -208,6 +165,41 @@ async def import_space_config(
     config_json: str,
 ) -> dict[str, object]:
     config = cast(dict[str, object], json.loads(config_json))
+    applied = await _apply_config(
+        upstream=upstream,
+        persistence=persistence,
+        user_id=user_id,
+        company_id=company_id,
+        space_id=space_id,
+        config=config,
+        snapshot_label="pre-import",
+        modules_by="name",
+    )
+    return {
+        "imported": True,
+        "pre_import_snapshot": applied.pre_snapshot,
+        "mcp_servers_skipped": applied.mcp_servers_skipped,
+        "modules_applied": applied.modules_applied,
+        "modules_skipped": applied.modules_skipped,
+    }
+
+
+async def _apply_config(
+    *,
+    upstream: Upstream,
+    persistence: Persistence,
+    user_id: str,
+    company_id: str,
+    space_id: str,
+    config: Mapping[str, object],
+    snapshot_label: str,
+    modules_by: Literal["id", "name"],
+) -> _Applied:
+    """Plan every write, snapshot, then write the space and its modules.
+
+    Everything that can be refused is refused while planning, so a bad configuration leaves the
+    space as it was and takes no snapshot.
+    """
     patch, mcp_skipped = await _planned_patch(
         upstream=upstream,
         user_id=user_id,
@@ -215,44 +207,40 @@ async def import_space_config(
         space_id=space_id,
         config=config,
     )
+    modules = await plan_module_writes(
+        upstream=upstream,
+        user_id=user_id,
+        company_id=company_id,
+        space_id=space_id,
+        config=config,
+        match=modules_by,
+    )
     pre = await snapshot_space(
         upstream=upstream,
         persistence=persistence,
         user_id=user_id,
         company_id=company_id,
         space_id=space_id,
-        label="pre-import",
+        label=snapshot_label,
     )
-
     await upstream.update_space(user_id, company_id, space_id, patch=patch)
-
-    modules_val = config.get("modules")
-    if isinstance(modules_val, list):
-        # Match by module name so the import works across spaces with different module IDs.
-        target_modules = await upstream.list_modules(user_id, company_id, space_id)
-        target_by_name = {m.name: m.id for m in target_modules}
-        for mod_raw in cast(list[object], modules_val):
-            if not isinstance(mod_raw, dict):
-                continue
-            mod_obj = cast(dict[str, object], mod_raw)
-            mod_name = mod_obj.get("name")
-            mod_config = mod_obj.get("configuration")
-            if isinstance(mod_name, str) and isinstance(mod_config, dict):
-                _validate_module_config(mod_name, cast(dict[str, object], mod_config))
-                target_id = target_by_name.get(mod_name)
-                if target_id:
-                    await upstream.modify_module(
-                        user_id,
-                        company_id,
-                        target_id,
-                        configuration=cast(dict[str, object], mod_config),
-                    )
-
-    return {
-        "imported": True,
-        "pre_import_snapshot": pre["snapshot_id"],
-        "mcp_servers_skipped": mcp_skipped,
-    }
+    written = await write_modules(
+        upstream=upstream,
+        user_id=user_id,
+        company_id=company_id,
+        plan=modules,
+        before=(
+            f"The state before is in snapshot {pre['snapshot_id']}."
+            if pre["persisted"]
+            else "No snapshot of the state before could be stored."
+        ),
+    )
+    return _Applied(
+        pre_snapshot=str(pre["snapshot_id"]),
+        mcp_servers_skipped=mcp_skipped,
+        modules_applied=written,
+        modules_skipped=modules.skipped,
+    )
 
 
 async def _planned_patch(
@@ -268,7 +256,7 @@ async def _planned_patch(
     Made before the first write, so a binding that cannot be read stops the call with the space
     as it was.
     """
-    patch = _space_patch(config)
+    patch = space_patch(config)
     plan = await plan_mcp_bindings(
         upstream=upstream,
         user_id=user_id,
@@ -281,39 +269,8 @@ async def _planned_patch(
     return patch, plan.skipped
 
 
-def _space_patch(config: Mapping[str, object]) -> unique_sdk.Space.UpdateParams:
-    """The space's own fields, which `revert_space` and `import_space_config` both write back."""
-    patch: unique_sdk.Space.UpdateParams = {}
-    name = config.get("name")
-    if isinstance(name, str):
-        patch["name"] = name
-    explanation = config.get("explanation")
-    if isinstance(explanation, str):
-        patch["explanation"] = explanation
-    alert = config.get("alert")
-    if isinstance(alert, str):
-        patch["alert"] = alert
-    language_model = config.get("languageModel")
-    if isinstance(language_model, str):
-        patch["languageModel"] = language_model
-    allow_model_switching = config.get("allowModelSwitching")
-    if isinstance(allow_model_switching, bool):
-        patch["allowModelSwitching"] = allow_model_switching
-    is_pinned = config.get("isPinned")
-    if isinstance(is_pinned, bool):
-        patch["isPinned"] = is_pinned
-    settings = config.get("settings")
-    if isinstance(settings, dict):
-        patch["settings"] = cast(dict[str, object], settings)
-    switchable = config.get("switchableLanguageModels")
-    if isinstance(switchable, list):
-        patch["switchableLanguageModels"] = cast(
-            list[unique_sdk.Space.SwitchableLanguageModel], switchable
-        )
-    chat_upload = config.get("chatUpload")
-    if chat_upload in {"ENABLED", "DISABLED"}:
-        patch["chatUpload"] = cast(Literal["ENABLED", "DISABLED"], chat_upload)
-    prompts = config.get("assistantPrompts")
-    if isinstance(prompts, list):
-        patch["assistantPrompts"] = cast(list[unique_sdk.Space.AssistantPromptParams], prompts)
-    return patch
+class _Applied(BaseModel):
+    pre_snapshot: str
+    mcp_servers_skipped: list[str]
+    modules_applied: list[str]
+    modules_skipped: list[str]

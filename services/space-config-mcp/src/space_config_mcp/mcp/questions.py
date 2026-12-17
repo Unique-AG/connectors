@@ -56,10 +56,15 @@ def import_question(config: Mapping[str, object]) -> str:
     attached = (
         f" It attaches or switches these MCP servers: {', '.join(servers)}." if servers else ""
     )
+    left_out = (
+        " Its access list and scope rules are not imported."
+        if "assistantAccess" in config or "scopeRules" in config
+        else ""
+    )
     return (
         "Replace this space's configuration with the imported one? "
-        f"It sets: {', '.join(sorted(config)) or 'nothing'}.{touched}{attached} "
-        f"A snapshot is taken first."
+        f"It sets: {', '.join(contexts.applied_fields(config)) or 'nothing'}."
+        f"{touched}{attached}{left_out} A snapshot is taken first."
     )
 
 

@@ -1,9 +1,7 @@
 """The MCP server bindings `revert_space` and `import_space_config` write back."""
 
-from collections.abc import Generator
-from contextlib import contextmanager
 import json
-from typing import cast, final
+from typing import cast
 from unittest.mock import AsyncMock
 from unittest.mock import patch
 
@@ -13,11 +11,12 @@ from fastmcp.exceptions import ToolError
 import pytest
 import unique_sdk
 
-from space_config_mcp.persistence import Persistence
 from tests.answers import approve
+from tests.fake_platform import fake_platform
+from tests.fake_platform import Platform
+from tests.fake_platform import SPACE as _SPACE
 from tests.offline_server import build_server
 
-_SPACE = "assistant_testspace"
 type Servers = list[dict[str, object]]
 
 
@@ -54,43 +53,11 @@ def server() -> FastMCP:
     return build_server(auth_settings=None)
 
 
-@final
-class Platform:
-    """What the fake platform recorded."""
-
-    def __init__(
-        self, *, update_space: AsyncMock, snapshot: AsyncMock, catalogue: AsyncMock
-    ) -> None:
-        self.update_space: AsyncMock = update_space
-        self.snapshot: AsyncMock = snapshot
-        self.catalogue: AsyncMock = catalogue
-
-    @property
-    def written(self) -> dict[str, object]:
-        call = self.update_space.await_args
-        assert call is not None
-        return cast(dict[str, object], call.kwargs)
-
-
-@contextmanager
-def _platform(snapshot: dict[str, object] | None = None) -> Generator[Platform]:
-    update_space = AsyncMock(return_value=unique_sdk.Space(user_id="u", company_id="c", id=_SPACE))
-    taken = AsyncMock(return_value={"snapshot_id": "cver_pre"})
-    catalogue = AsyncMock(return_value={"mcpServers": _CATALOGUE})
-    with (
-        patch.object(Persistence, "get_snapshot", new=AsyncMock(return_value=snapshot)),
-        patch("space_config_mcp.contexts.snapshots.manage.snapshot_space", new=taken),
-        patch("unique_sdk.Space.update_space_async", new=update_space),
-        patch("unique_sdk.MCP.list_servers_async", new=catalogue),
-    ):
-        yield Platform(update_space=update_space, snapshot=taken, catalogue=catalogue)
-
-
 async def _revert(
     server: FastMCP, bindings: object, *, key: str = "assistantMcpServers"
 ) -> tuple[Platform, dict[str, object]]:
     snapshot: dict[str, object] = {"name": "Old", key: bindings}
-    with _platform(snapshot) as platform:
+    with fake_platform(snapshot=snapshot, catalogue=_CATALOGUE) as platform:
         async with Client(server, elicitation_handler=approve) as client:
             result = await client.call_tool("revert_space", {"snapshot_id": "cver_1"})
     assert result.structured_content is not None
@@ -147,7 +114,7 @@ class TestWhatIsWritten:
     async def test_a_config_without_bindings_writes_none_and_asks_for_no_catalogue(
         self, server: FastMCP
     ) -> None:
-        with _platform({"name": "Old"}) as platform:
+        with fake_platform(snapshot={"name": "Old"}, catalogue=_CATALOGUE) as platform:
             async with Client(server, elicitation_handler=approve) as client:
                 await client.call_tool("revert_space", {"snapshot_id": "cver_1"})
         assert "mcpServers" not in platform.written
@@ -219,7 +186,7 @@ class TestAMalformedBindingChangesNothing:
         self, server: FastMCP, bindings: object, complaint: str
     ) -> None:
         snapshot: dict[str, object] = {"name": "Old", "assistantMcpServers": bindings}
-        with _platform(snapshot) as platform:
+        with fake_platform(snapshot=snapshot, catalogue=_CATALOGUE) as platform:
             async with Client(server, elicitation_handler=approve) as client:
                 with pytest.raises(ToolError, match=complaint):
                     await client.call_tool("revert_space", {"snapshot_id": "cver_1"})
@@ -242,7 +209,7 @@ class TestImport:
         config_json = cast(str, exported.structured_content["result"])
         assert json.loads(config_json)["assistantMcpServers"][0]["mcpServerId"] == "srv_docs"
 
-        with _platform() as platform:
+        with fake_platform(catalogue=_CATALOGUE) as platform:
             async with Client(server, elicitation_handler=approve) as client:
                 done = await client.call_tool("import_space_config", {"config_json": config_json})
         assert platform.written["mcpServers"] == [
@@ -256,7 +223,7 @@ class TestImport:
         self, server: FastMCP
     ) -> None:
         config_json = json.dumps({"name": "X", "mcpServers": [{"isEnabled": True}]})
-        with _platform() as platform:
+        with fake_platform(catalogue=_CATALOGUE) as platform:
             async with Client(server, elicitation_handler=approve) as client:
                 with pytest.raises(ToolError, match="needs an mcpServerId"):
                     await client.call_tool("import_space_config", {"config_json": config_json})

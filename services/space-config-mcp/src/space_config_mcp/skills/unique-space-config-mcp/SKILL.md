@@ -65,10 +65,18 @@ off as they were and attaches them again, but leaves the others. If `diff_snapsh
 those and the user wants it back, a revert will not do it: use the write tool for it.
 
 A revert or import leaves out an MCP server or tool the company no longer has, and a server
-restricted to other spaces. It names each in `mcp_servers_skipped`: read that and tell the user.
+restricted to other spaces. It names each in `mcp_servers_skipped`. It also leaves out a module the
+space does not have, or has twice under one name, and names it in `modules_skipped`. Read both and
+tell the user. A revert sets a module by its id and an import by its name. An alert or
+explanation the snapshot has unset is cleared again.
 
 `export_space_config` and `import_space_config` move a configuration as JSON. Read what you
 export before you import it, and expect the same limits: access and scope rules are not imported.
+
+Both check every module configuration before they write anything, so a malformed one changes
+nothing. A write can still fail halfway, since the platform has no transaction. The error then
+says what was written, what was not, and the snapshot to revert to: do not retry blindly, read it
+and tell the user.
 
 `delete_snapshots` removes every snapshot and version of the space, which is all the undo
 history there is. Call it only when the user asks for exactly that.
