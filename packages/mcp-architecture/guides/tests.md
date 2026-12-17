@@ -26,3 +26,18 @@
   that file in review. Accept a change you meant with `uv run poe surface`.
 - Tests import through the top level too. A tool a test defines is the exception: it imports
   from `mcp/dependencies.py`, as the MCP's own tools do.
+- The same run holds the MCP to `tests/architecture_budget.generated.json`: the names in each
+  layer's and feature's `__all__`, the lines of code of each module, of each feature folder and
+  of each file under `mcp/tools/`, and the count of `# noqa`, `# pyright: ignore`,
+  `# type: ignore` and `ignore_imports` entries. A number below its budget passes and one above
+  fails. Blank lines, comments and `generated` folders are not counted. The file lists only what
+  is above the default (`exports` 30, `module_lines` 400, `feature_lines` 1000, `tool_lines` 150,
+  set in `mcp_architecture/budget.py`) and every suppression count, so a new small module needs
+  no entry. Fix a failure first: split the module, narrow the interface, drop the suppression.
+  Only if a reviewer should accept the growth, run `uv run poe budget` and commit the file; its
+  diff is what the reviewer reads. A budget that shrank is recorded the same way. `contexts/`
+  stays flat (a folder inside a feature's function folder is nesting, as is one inside a tool
+  folder) and no file carries a file-level `# pyright:`, `# ruff: noqa` or `# ruff: disable`
+  outside `upstream/generated/`. An MCP that already breaks one lists the path under `tolerated`
+  (`nested_folders`, `file_level_comments`) by hand in the budget file; `poe budget` keeps such an
+  entry only while the code needs it.

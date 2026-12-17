@@ -1,0 +1,15 @@
+{
+  "exports": {
+    "contexts/__init__.py": 60,
+    "upstream/__init__.py": 77
+  },
+  "feature_lines": {},
+  "module_lines": {},
+  "suppressions": {
+    "ignore_imports": 0,
+    "noqa": 4,
+    "pyright_ignore": 15,
+    "type_ignore": 0
+  },
+  "tool_lines": {}
+}

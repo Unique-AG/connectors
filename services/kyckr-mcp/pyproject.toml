@@ -57,6 +57,7 @@ typecheck = "basedpyright"
 imports = "lint-imports"
 architecture = { script = "mcp_architecture.check:main" }
 surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/tool_surface.generated.json" }
+budget = { script = "mcp_architecture.budget:main", help = "record the architecture budget in tests/architecture_budget.generated.json" }
 test = "pytest"
 codegen = "mcp-openapi-codegen"
 ci = { cmd = "bash ../../scripts/check-python-service.sh .", help = "every check CI runs, in its order" }

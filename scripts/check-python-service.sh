@@ -94,7 +94,7 @@ if $mcp; then
     "Move the import named above to the layer or top level ARCHITECTURE.md gives it. Never loosen a contract." \
     uv run lint-imports
   check "Architecture" \
-    "Fix what \`uv run poe architecture\` lists. If only the tool surface changed and you meant it, run \`uv run poe surface\`." \
+    "Fix what \`uv run poe architecture\` lists. If only the tool surface changed and you meant it, run \`uv run poe surface\`. If you meant to grow a module, an interface or a suppression, run \`uv run poe budget\`." \
     uv run poe architecture
 else
   echo "==> Imports and Architecture: skipped, pyproject.toml names neither mcp-architecture nor [tool.importlinter]"

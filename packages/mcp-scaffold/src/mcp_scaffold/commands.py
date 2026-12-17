@@ -7,8 +7,9 @@ from pathlib import Path
 
 def check(target: Path, *, openapi: bool) -> None:
     """Format the generated code, then check it as `scripts/check-python-service.sh` does, but
-    for biome. The generator leaves layout to ruff, and `poe surface` records the first
-    tool surface snapshot."""
+    for biome. The generator leaves layout to ruff, and `poe budget` and `poe surface` record the
+    first architecture budget and tool surface snapshot. The budget comes first, since `poe surface`
+    runs every check."""
     run(
         [
             ["uv", "sync"],
@@ -16,6 +17,7 @@ def check(target: Path, *, openapi: bool) -> None:
             *([["uv", "run", "poe", "codegen", "--check"]] if openapi else []),
             ["uv", "run", "poe", "typecheck"],
             ["uv", "run", "poe", "imports"],
+            ["uv", "run", "poe", "budget"],
             ["uv", "run", "poe", "surface"],
             ["uv", "run", "poe", "test", "-q"],
         ],

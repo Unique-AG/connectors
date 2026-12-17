@@ -1,0 +1,20 @@
+{
+  "exports": {
+    "shared/__init__.py": 35
+  },
+  "feature_lines": {},
+  "module_lines": {
+    "mcp/tools/modules.py": 745
+  },
+  "suppressions": {
+    "ignore_imports": 0,
+    "noqa": 6,
+    "pyright_ignore": 5,
+    "type_ignore": 0
+  },
+  "tool_lines": {
+    "mcp/tools/modules.py": 745,
+    "mcp/tools/snapshots.py": 206,
+    "mcp/tools/spaces.py": 209
+  }
+}

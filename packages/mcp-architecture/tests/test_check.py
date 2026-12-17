@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from mcp_architecture.budget import record_budget
 from mcp_architecture.check import SNAPSHOT, check_service, main
 
 KEPT = {
@@ -50,6 +51,7 @@ def write_service(
     (source / "main.py").write_text(f"from {package}.settings import KioskSettings\n")
     (root / "tests").mkdir()
     (root / "tests" / "offline_server.py").write_text(OFFLINE_SERVER.format(**(server or KEPT)))
+    record_budget(root, package)
     return root
 
 
