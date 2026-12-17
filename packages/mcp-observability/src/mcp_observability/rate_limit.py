@@ -27,6 +27,10 @@ def access_token_subject(context: MiddlewareContext[mt.CallToolRequestParams]) -
     return subject
 
 
+class RateLimitExceeded(ToolError):
+    """A type of its own, so the log line and `mcp_calls_total` name the refusal."""
+
+
 class RateLimitMiddleware(Middleware):
     """Sliding-window limit on the tool calls made under one key, held in this process."""
 
@@ -63,7 +67,7 @@ class RateLimitMiddleware(Middleware):
                 self._swept_at = now
             recent = [t for t in self._buckets.get(key, []) if t > now - window]
             if len(recent) >= limit:
-                raise ToolError(
+                raise RateLimitExceeded(
                     f"Rate limit exceeded: {limit} tool calls per {int(window)} seconds"
                 )
             recent.append(now)
