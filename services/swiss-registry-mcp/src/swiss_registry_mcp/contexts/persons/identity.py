@@ -470,8 +470,8 @@ def _linked(first: _Variant, second: _Variant, *, observed: bool) -> bool:
 def _shared(
     first: _Variant, second: _Variant, *, observed: bool = False
 ) -> tuple[str, int, int] | None:
-    """A residence both list in overlapping years, or (`observed`) in two notices a year's lag
-    apart, with its first and last year. A shorter given name also matches another spelling.
+    """A residence both list in overlapping years, with its first and last year, or (`observed`)
+    in notices a year's lag apart, with their years. A shorter given name matches another spelling.
     """
     if first.last != second.last or not places_fit(first.places, second.places):
         return None
@@ -490,13 +490,19 @@ def _shared(
         ]
     for place, other in pairs:
         seen, other_seen = first.years[place], second.years[other]
+        if observed:
+            near = [
+                year
+                for one in seen
+                for two in other_seen
+                if abs(one - two) <= _LAG_YEARS
+                for year in (one, two)
+            ]
+            if near:
+                return place, min(near), max(near)
+            continue
         start, end, other_start, other_end = min(seen), max(seen), min(other_seen), max(other_seen)
-        near = (
-            any(abs(one - two) <= _LAG_YEARS for one in seen for two in other_seen)
-            if observed
-            else start <= other_end + _LAG_YEARS and other_start <= end + _LAG_YEARS
-        )
-        if near:
+        if start <= other_end + _LAG_YEARS and other_start <= end + _LAG_YEARS:
             return place, min(start, other_start), max(end, other_end)
     return None
 

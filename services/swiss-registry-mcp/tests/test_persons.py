@@ -1122,7 +1122,7 @@ def test_a_short_name_joins_the_long_one_that_shares_its_residence_in_time() -> 
 
     assert person.first_names == "Hans Rudolf"
     assert person.name_variants == ["Hans", "Hans R.", "Hans Rudolf"]
-    assert "'Hans' joined to 'Hans Rudolf': same origin, residence Bern 2015-2020" in person.joins
+    assert "'Hans' joined to 'Hans Rudolf': same origin, residence Bern 2015-2016" in person.joins
 
 
 @pytest.mark.parametrize(
