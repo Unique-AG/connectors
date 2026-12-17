@@ -846,3 +846,263 @@ def test_a_number_that_can_only_be_whole_is_sent_as_an_integer(
     assert dict(sent_by("getCase", defaulted, WHOLE_NUMBER_SPEC).url.params) == {"page": "10"}
     with pytest.raises(ValidationError):
         _ = model(generated, "GetCaseQuery").model_validate({"page": 12})
+
+
+DISCRIMINATED_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /sources:
+    post:
+      operationId: addSource
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Source"}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {caseId: {type: string}}}
+  /pets:
+    post:
+      operationId: addPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                pet:
+                  oneOf: [{$ref: "#/components/schemas/Cat"}, {$ref: "#/components/schemas/Dog"}]
+                  discriminator: {propertyName: petType, mapping: {cat: Cat}}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {type: object, properties: {caseId: {type: string}}}
+components:
+  schemas:
+    Source:
+      type: object
+      required: [sourceType]
+      properties: {sourceType: {type: string}, amount: {type: number}}
+      discriminator:
+        propertyName: sourceType
+        mapping: {giftInput: "#/components/schemas/GiftSource"}
+    GiftSource:
+      allOf:
+        - $ref: "#/components/schemas/Source"
+        - {type: object, properties: {giver: {type: string}}}
+    PurchaseSource:
+      allOf:
+        - $ref: "#/components/schemas/Source"
+        - {type: object, properties: {shop: {type: string}}}
+    WrappedGift:
+      allOf:
+        - $ref: "#/components/schemas/GiftSource"
+        - {type: object, properties: {paper: {type: string}}}
+    Pet:
+      type: object
+      properties: {petType: {type: string}, name: {type: string}}
+    Cat:
+      allOf:
+        - $ref: "#/components/schemas/Pet"
+        - {type: object, properties: {indoor: {type: boolean}}}
+    Dog:
+      type: object
+      required: [petType]
+      properties: {petType: {type: string}, bark: {type: string}}
+"""
+
+
+def test_a_discriminated_body_sends_the_value_its_mapping_gives(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addSource"], DISCRIMINATED_SPEC)
+    request = model(generated, "AddSourceRequest").model_validate(
+        {"body": {"source_type": "giftInput", "giver": "Ann", "amount": 5}}
+    )
+
+    sent = sent_by("addSource", request, DISCRIMINATED_SPEC)
+
+    assert type(cast(object, dict(request)["body"])).__name__ == "GiftSourceInput"
+    assert json.loads(sent.content) == {"sourceType": "giftInput", "giver": "Ann", "amount": 5}
+
+
+def test_a_subtype_the_mapping_leaves_out_is_selected_by_its_schema_name(
+    requests_for: RequestsFor,
+) -> None:
+    request_model = model(requests_for(["addSource"], DISCRIMINATED_SPEC), "AddSourceRequest")
+
+    request = request_model.model_validate(
+        {"body": {"source_type": "PurchaseSource", "shop": "Corner"}}
+    )
+
+    assert type(cast(object, dict(request)["body"])).__name__ == "PurchaseSourceInput"
+    with pytest.raises(ValidationError, match="source_type"):
+        _ = request_model.model_validate({"body": {"source_type": "PurchaseSourceInput"}})
+
+
+def test_a_schema_extending_a_subtype_is_selected_by_its_own_schema_name(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addSource"], DISCRIMINATED_SPEC)
+    request = model(generated, "AddSourceRequest").model_validate(
+        {"body": {"source_type": "WrappedGift", "giver": "Ann", "paper": "red"}}
+    )
+
+    sent = sent_by("addSource", request, DISCRIMINATED_SPEC)
+
+    assert json.loads(sent.content) == {"sourceType": "WrappedGift", "giver": "Ann", "paper": "red"}
+
+
+def test_a_schema_discriminators_select_by_different_values_is_refused(
+    requests_for: RequestsFor,
+) -> None:
+    selecting_cat = (
+        "                  discriminator: {propertyName: petType, mapping: {cat: Cat}}\n"
+    )
+    other = (
+        "                other:\n"
+        '                  oneOf: [{$ref: "#/components/schemas/Cat"}]\n'
+        "                  discriminator: {propertyName: petType, mapping: {kitty: Cat}}\n"
+    )
+    spec_text = DISCRIMINATED_SPEC.replace(selecting_cat, selecting_cat + other, 1)
+
+    with pytest.raises(ValueError, match=r"Cat: discriminators select it by different petType"):
+        _ = requests_for(["addPet"], spec_text)
+
+
+def test_a_branch_extending_a_base_without_a_discriminator_sends_its_value(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addPet"], DISCRIMINATED_SPEC)
+    request = model(generated, "AddPetRequest").model_validate(
+        {"body": {"pet": {"pet_type": "cat", "indoor": True}}}
+    )
+
+    sent = sent_by("addPet", request, DISCRIMINATED_SPEC)
+
+    assert json.loads(sent.content) == {"pet": {"petType": "cat", "indoor": True}}
+    with pytest.raises(ValidationError, match="pet_type"):
+        _ = model(generated, "CatInput").model_validate({"pet_type": "Cat"})
+
+
+def test_request_models_of_discriminated_bodies_pass_the_type_check(tmp_path: Path) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(DISCRIMINATED_SPEC)
+    generate_request_models(
+        spec_path=spec, operation_ids=["addSource", "addPet"], output=tmp_path / "requests.py"
+    )
+    (tmp_path / "pyrightconfig.json").write_text(
+        json.dumps({"typeCheckingMode": "all", "include": ["requests.py"]})
+    )
+
+    checked = subprocess.run(
+        [str(Path(sys.executable).parent / "basedpyright"), "--pythonpath", sys.executable],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+PARTY_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /parties:
+    post:
+      operationId: addParty
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Party"}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PartyList"}
+  /people:
+    post:
+      operationId: addPerson
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                person: {$ref: "#/components/schemas/Person"}
+                contact:
+                  oneOf: [{$ref: "#/components/schemas/Person"}]
+                  discriminator:
+                    propertyName: role
+                    mapping: {person: Person, robot: "#/components/schemas/Robot"}
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PartyList"}
+components:
+  schemas:
+    PartyKind: {type: string, enum: [PERSON, FIRM]}
+    Party:
+      type: object
+      required: [kind]
+      properties: {kind: {allOf: [{$ref: "#/components/schemas/PartyKind"}]}}
+      discriminator: {propertyName: kind}
+    PersonParty:
+      allOf:
+        - $ref: "#/components/schemas/Party"
+        - {type: object, properties: {name: {type: string}}}
+    PartyList:
+      type: array
+      items:
+        oneOf: [{$ref: "#/components/schemas/Person"}]
+        discriminator: {propertyName: role, mapping: {human: Person}}
+    Person:
+      type: object
+      properties: {role: {type: string}, name: {type: string}}
+"""
+
+
+def test_a_discriminator_whose_values_its_enum_does_not_allow_is_left_out(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addParty"], PARTY_SPEC)
+    request = model(generated, "AddPartyRequest").model_validate({"body": {"kind": "FIRM"}})
+
+    sent = sent_by("addParty", request, PARTY_SPEC)
+
+    assert json.loads(sent.content) == {"kind": "FIRM"}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = model(generated, "PartyInput").model_validate({"kind": "PersonParty"})
+
+
+def test_a_discriminator_only_a_response_reaches_and_a_missing_target_are_ignored(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addPerson"], PARTY_SPEC)
+    request = model(generated, "AddPersonRequest").model_validate(
+        {"body": {"person": {"role": "person", "name": "Ann"}, "contact": {"role": "person"}}}
+    )
+
+    sent = sent_by("addPerson", request, PARTY_SPEC)
+
+    assert json.loads(sent.content) == {
+        "person": {"role": "person", "name": "Ann"},
+        "contact": {"role": "person"},
+    }
+    with pytest.raises(ValidationError, match="role"):
+        _ = model(generated, "PersonInput").model_validate({"role": "human"})
