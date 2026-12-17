@@ -1,5 +1,6 @@
 """No log line or span names the person researched, the place, the prompt or the answer, however
-a research ends; every value below comes only from the caller or the space."""
+a research ends; every value below comes only from the caller or the space.
+"""
 
 import asyncio
 from collections.abc import Iterator
@@ -55,8 +56,7 @@ DONE = "2026-12-11T10:00:00.000Z"
 
 @pytest.fixture
 def spans() -> Iterator[InMemorySpanExporter]:
-    """The spans of one test, redacted as `configure_tracing` redacts them in production, outbound
-    calls included."""
+    """The spans of one test, redacted as production redacts them, outbound calls included."""
     provider = trace.get_tracer_provider()
     if not isinstance(provider, TracerProvider):
         provider = TracerProvider()

@@ -21,7 +21,8 @@ def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:
 
 def get_caller(ctx: Context) -> str | None:
     """The grant of the sign-in that calls (its token's subject); None on a server without
-    sign-in, which a server with sign-in refuses rather than run under the shared scope."""
+    sign-in, which a server with sign-in refuses rather than run under the shared scope.
+    """
     token = get_access_token()
     if token is not None:
         return token.subject

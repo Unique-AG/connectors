@@ -787,6 +787,22 @@ async def test_stops_an_overdue_run_whose_chat_cannot_be_read(
     assert space.deleted == ["chat_1"]
 
 
+async def test_stops_an_overdue_run_whose_answer_still_needs_a_follow_up(
+    upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, caller=CALLER)
+    space.answer = {"text": "Still drawing the radar.", "completedAt": "2026-12-15T10:00:00Z"}
+    space.hold = False
+    clock.now += network_settings.max_run_seconds + 1
+
+    with pytest.raises(JobFailedError, match="in the shape"):
+        await jobs.start(ADA, to_end=True, caller=CALLER)
+
+    assert space.deleted[0] == "chat_1"
+
+
 async def test_gives_up_on_stopping_an_overdue_run_after_one_more_run_time(
     upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
 ) -> None:

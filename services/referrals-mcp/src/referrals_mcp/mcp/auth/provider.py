@@ -271,7 +271,8 @@ class StaticClientAuthProvider(OAuthProvider):
 
 class _BasicAuthInForm:
     """Rewrites a Basic-auth `/token` request into the form the client is registered for (see the
-    README's sign-in section), and caps the body, read before the client is known, at 16 KiB."""
+    README's sign-in section), and caps the body, read before the client is known, at 16 KiB.
+    """
 
     def __init__(self, app: ASGIApp) -> None:
         self._app: ASGIApp = app

@@ -110,24 +110,29 @@ class Jobs:
         caller: str,
         to_end: bool,
         on_progress: OnProgress | None = None,
+        on_admitted: Callable[[], None] | None = None,
     ) -> JobStatus:
         """Starts a job for `request` and waits for it a while, or with `to_end` until it ends,
         passing `on_progress` where it stands after each poll that leaves it running. `caller`
-        names the sign-in whose hourly starts it counts against.
+        names the sign-in whose hourly starts it counts against; `on_admitted` runs once the
+        limits let the job start, before its chat opens.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
         can cancel: cancelling it deletes the job's chat, which stops the space's run. A chat
         `keep_chats` keeps is not deleted, so its run goes on.
         """
         wait = self._new_wait(caller=caller, to_end=to_end, on_progress=on_progress)
-        state = await self._open(request, caller=caller, restarted=False, issued_at=None)
+        state = await self._open(
+            request, caller=caller, restarted=False, issued_at=None, on_admitted=on_admitted
+        )
         return await self._follow(state, opened=True, wait=wait)
 
     async def get(
         self, job_id: str, *, caller: str, on_progress: OnProgress | None = None
     ) -> JobStatus:
         """Waits a while for the job and returns where it stands; a job whose chat is gone is made
-        again, against `caller`'s hourly starts."""
+        again, against `caller`'s hourly starts.
+        """
         state = self._handles.open(job_id)
         if state is None:
             raise UnknownJobError(
@@ -179,10 +184,18 @@ class Jobs:
         )
 
     async def _open(
-        self, request: JobRequest, *, caller: str, restarted: bool, issued_at: float | None
+        self,
+        request: JobRequest,
+        *,
+        caller: str,
+        restarted: bool,
+        issued_at: float | None,
+        on_admitted: Callable[[], None] | None = None,
     ) -> JobState:
         """Opens the job's chat for `caller`; `issued_at` is when its request was first made."""
-        await self.admit(caller)
+        await self._admit(caller)
+        if on_admitted is not None:
+            on_admitted()
         started = self._clock()
         self._starts.setdefault(caller, []).append(started)
         self._opening += 1
@@ -216,7 +229,7 @@ class Jobs:
             restarted=restarted,
         )
 
-    async def admit(self, caller: str) -> None:
+    async def _admit(self, caller: str) -> None:
         """Refuses a job that `max_running` or `caller`'s hourly starts leave no room for."""
         await self._stop_overdue()
         self._claim_place()
@@ -224,7 +237,8 @@ class Jobs:
 
     async def _stop_overdue(self) -> None:
         """Frees the places of overdue runs: one that ended keeps its chat for a poll, one still
-        going is deleted; one not deleted keeps its place for one more run time."""
+        going is deleted; one not deleted keeps its place for one more run time.
+        """
         now = self._clock()
         self._overrun = {
             chat: at for chat, at in self._overrun.items() if now < self._handles.expires_at(at)
@@ -240,7 +254,8 @@ class Jobs:
 
     async def _stop_overdue_run(self, chat_id: str) -> None:
         try:
-            ended = (await read_chat(self._upstream, chat_id)).answer is not None
+            answer = (await read_chat(self._upstream, chat_id)).answer
+            ended = answer is not None and follow_up(answer.text) is None
         except ChatGoneError, SpaceAnswerError:
             ended = True
         except Exception:
@@ -465,8 +480,7 @@ class Jobs:
     async def _delete_chat(
         self, chat_id: str, *, retry_after_seconds: float, ended: bool = False
     ) -> None:
-        """Deletes the chat, which stops its run; the run keeps its place until it has `ended` or
-        its chat is gone."""
+        """Deletes the chat to stop its run, which keeps its place until `ended` or deleted."""
         if self._settings.keep_chats:
             _ = self._running.pop(chat_id, None)
             _LOGGER.info("Kept a space chat", extra={"chat_id": chat_id})

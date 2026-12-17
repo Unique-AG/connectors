@@ -182,9 +182,9 @@ lasts a day from when the lead was asked for. A job id is not a network id, nor 
 
 A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, when it
 started, when its request was first made and whether it was restarted. The server keeps no job's
-state; the pod holds only the limits' counts below in memory. A caller can neither read the person's
-name in the id nor make one up for another chat. Each `get_job` opens the id and reads the chat, so
-any pod, or the same pod after a restart, carries on with the job.
+state; the pod holds in memory only the limits' counts below and the progress board. A caller can
+neither read the person's name in the id nor make one up for another chat. Each `get_job` opens the
+id and reads the chat, so any pod, or the same pod after a restart, carries on with the job.
 
 - The key is derived from `MCP_AUTH_TOKEN_SIGNING_KEY` under a label of its own, so no new secret
   is needed. A new signing key ends every job id, as it ends every token: the client makes the
