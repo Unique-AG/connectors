@@ -23,3 +23,6 @@ space. The [README](README.md) says how it works and why. A change keeps these r
   `uv run poe codegen`, never from a hand edit. Never call node-chat's old public API.
 - Never log the people the tools name, the prompt, the network answer or an `UpstreamError`'s
   message.
+- What one sign-in learns stays under its grant (`get_caller()`): the progress board's keys and
+  the research rate limit start with it. Never key per-caller state by what a job is about alone.
+- A tool never returns the space's own failure text, which may name people.

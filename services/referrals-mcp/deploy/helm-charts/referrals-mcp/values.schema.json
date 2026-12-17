@@ -2349,7 +2349,7 @@
         },
         "jobs": {
           "type": "object",
-          "description": "How a tool call waits for the research job it starts.",
+          "description": "How a tool call waits for the research job it starts, and how many jobs run.",
           "properties": {
             "waitSeconds": {
               "type": [
@@ -2367,6 +2367,22 @@
               ],
               "description": "JOBS_POLL_INTERVAL_SECONDS. How often a call asks unique-api whether the space has answered. App default: 2.",
               "exclusiveMinimum": 0
+            },
+            "maxRunning": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "JOBS_MAX_RUNNING. How many researches may run at once; a job holds its place until it ends or NETWORK_MAX_RUN_SECONDS has passed. App default: 10.",
+              "minimum": 1
+            },
+            "startsPerHour": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "JOBS_STARTS_PER_HOUR. How many researches one sign-in may start per hour, counting a job get_job makes again; polling a running job is not counted. App default: 30.",
+              "minimum": 1
             }
           },
           "additionalProperties": false

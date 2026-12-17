@@ -93,23 +93,39 @@ class Jobs:
         self._clock: Callable[[], float] = clock
         # The chats calls of this process are waiting on, each kept while a call waits on it.
         self._chats: weakref.WeakValueDictionary[str, _Chat] = weakref.WeakValueDictionary()
+        # The chats whose run may still go on, with when it must have ended, and the chats being
+        # opened: what `max_running` counts.
+        self._running: dict[str, float] = {}
+        self._opening: int = 0
+        # When each caller opened its chats in the last hour: what `starts_per_hour` counts.
+        self._starts: dict[str, list[float]] = {}
 
     async def start(
-        self, request: JobRequest, *, to_end: bool, on_progress: OnProgress | None = None
+        self,
+        request: JobRequest,
+        *,
+        caller: str,
+        to_end: bool,
+        on_progress: OnProgress | None = None,
     ) -> JobStatus:
         """Starts a job for `request` and waits for it a while, or with `to_end` until it ends,
-        passing `on_progress` where it stands after each poll that leaves it running.
+        passing `on_progress` where it stands after each poll that leaves it running. `caller`
+        names the sign-in whose hourly starts it counts against.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
         can cancel: cancelling it deletes the job's chat, which stops the space's run. A chat
         `keep_chats` keeps is not deleted, so its run goes on.
         """
-        wait = self._new_wait(to_end=to_end, on_progress=on_progress)
-        state = await self._open(request, restarted=False)
+        wait = self._new_wait(caller=caller, to_end=to_end, on_progress=on_progress)
+        state = await self._open(request, caller=caller, restarted=False, issued_at=None)
         return await self._follow(state, opened=True, wait=wait)
 
-    async def get(self, job_id: str, *, on_progress: OnProgress | None = None) -> JobStatus:
-        """Waits a while for the job, and returns where it stands."""
+    async def get(
+        self, job_id: str, *, caller: str, on_progress: OnProgress | None = None
+    ) -> JobStatus:
+        """Waits a while for the job, and returns where it stands. A job whose chat is gone is
+        made again, which counts against `caller`'s hourly starts.
+        """
         state = self._handles.open(job_id)
         if state is None:
             raise UnknownJobError(
@@ -117,7 +133,9 @@ class Jobs:
                 "request again."
             )
         return await self._follow(
-            state, opened=False, wait=self._new_wait(to_end=False, on_progress=on_progress)
+            state,
+            opened=False,
+            wait=self._new_wait(caller=caller, to_end=False, on_progress=on_progress),
         )
 
     def network(self, network_id: str) -> NetworkSource:
@@ -148,30 +166,92 @@ class Jobs:
             )
         return lead
 
-    def _new_wait(self, *, to_end: bool, on_progress: OnProgress | None) -> _Wait:
+    def _new_wait(self, *, caller: str, to_end: bool, on_progress: OnProgress | None) -> _Wait:
         now = asyncio.get_running_loop().time()
         return _Wait(
+            caller=caller,
             to_end=to_end,
             started=now,
             deadline=now + self._settings.wait_seconds,
             on_progress=on_progress,
         )
 
-    async def _open(self, request: JobRequest, *, restarted: bool) -> JobState:
+    async def _open(
+        self, request: JobRequest, *, caller: str, restarted: bool, issued_at: float | None
+    ) -> JobState:
+        """Opens the job's chat for `caller`. `issued_at` is when its request was first made;
+        None for now.
+        """
+        self.admit(caller)
+        started = self._clock()
+        self._starts.setdefault(caller, []).append(started)
+        self._opening += 1
         try:
-            chat_id = await open_chat(self._upstream, self._question(request))
-        except UpstreamError:
-            # Its message names Unique's URL and quotes the error body, which may echo the
-            # request.
-            _LOGGER.warning("Could not start a job", exc_info=True)
-            raise JobFailedError(_UNIQUE_FAILED) from None
+            chat_id = await open_chat(
+                self._upstream, self._question(request), visible=self._settings.keep_chats
+            )
+        except BaseException as error:
+            # No chat, as when it failed or the call was cancelled: nothing to count.
+            if started in (counted := self._starts.get(caller, [])):
+                counted.remove(started)
+            if isinstance(error, UpstreamError):
+                # Its message names Unique's URL and quotes the error body, which may echo the
+                # request.
+                _LOGGER.warning("Could not start a job", exc_info=True)
+                raise JobFailedError(_UNIQUE_FAILED) from None
+            raise
+        finally:
+            self._opening -= 1
+        now = self._clock()
+        self._running[chat_id] = now + self._network.max_run_seconds
         span = trace.get_current_span()
         span.set_attribute("job.kind", request.kind)
         span.set_attribute("job.chat_id", chat_id)
         _LOGGER.info("Job started", extra={"chat_id": chat_id, "job_kind": request.kind})
         return JobState(
-            request=request, chat_id=chat_id, started_at=self._clock(), restarted=restarted
+            request=request,
+            chat_id=chat_id,
+            started_at=now,
+            issued_at=now if issued_at is None else issued_at,
+            restarted=restarted,
         )
+
+    def admit(self, caller: str) -> None:
+        """Refuses, as starting a job would, a job that `max_running` or `caller`'s hourly starts
+        leave no room for.
+        """
+        self._claim_place()
+        self._check_starts(caller)
+
+    def _claim_place(self) -> None:
+        """Refuses a new run while `max_running` are under way."""
+        now = self._clock()
+        self._running = {chat: until for chat, until in self._running.items() if until > now}
+        if len(self._running) + self._opening >= self._settings.max_running:
+            _LOGGER.warning(
+                "Refused a job: too many running", extra={"running": len(self._running)}
+            )
+            raise TooManyJobsError(
+                "This server already runs as many researches as it may at once "
+                f"({self._settings.max_running}). Try again once one of them has finished."
+            )
+
+    def _check_starts(self, caller: str) -> None:
+        """Refuses `caller` a start once it has `starts_per_hour` counted in the last hour."""
+        now = self._clock()
+        self._starts = {
+            who: kept
+            for who, at in self._starts.items()
+            if (kept := [when for when in at if when > now - 3600])
+        }
+        starts = self._starts.setdefault(caller, [])
+        if len(starts) >= self._settings.starts_per_hour:
+            _LOGGER.warning("Refused a job: too many started in the last hour")
+            raise TooManyJobsError(
+                f"This sign-in has started {len(starts)} researches in the last hour, as many "
+                "as it may. Try again later. Polling a job with get_job and show_progress is "
+                "not limited, so the researches already running can still be followed."
+            )
 
     async def _follow(self, state: JobState, *, opened: bool, wait: _Wait) -> JobStatus:
         """Waits for the job, following it to a new chat once when its chat is gone.
@@ -205,7 +285,7 @@ class Jobs:
         self, state: JobState, chat: _Chat, *, moved: bool, wait: _Wait
     ) -> JobStatus | _Moved:
         while True:
-            step = await self._step(state, chat, moved=moved)
+            step = await self._step(state, chat, moved=moved, caller=wait.caller)
             if isinstance(step, _Moved):
                 return step
             if step is not None:
@@ -228,7 +308,9 @@ class Jobs:
                 return self._status(state, None, progress)
             await asyncio.sleep(self._settings.poll_interval_seconds)
 
-    async def _step(self, state: JobState, chat: _Chat, *, moved: bool) -> _Result | _Moved | None:
+    async def _step(
+        self, state: JobState, chat: _Chat, *, moved: bool, caller: str
+    ) -> _Result | _Moved | None:
         """Moves the job on once, or takes what another call made of it."""
         async with chat.lock:
             if chat.result is not None:
@@ -237,15 +319,25 @@ class Jobs:
                 raise JobFailedError(chat.failure)
             if chat.moved_to is not None:
                 return _Moved(state=chat.moved_to, opened=False)
+            # A job this process did not open, as after a restart, holds its place too.
+            _ = self._running.setdefault(
+                state.chat_id, state.started_at + self._network.max_run_seconds
+            )
             try:
                 return await self._advance(state, chat)
             except ChatGoneError:
+                _ = self._running.pop(state.chat_id, None)
                 if moved:
                     chat.failure = "The job's chat was deleted while it ran."
                     raise JobFailedError(chat.failure) from None
                 _LOGGER.info("Job restarted", extra={"chat_id": state.chat_id})
                 try:
-                    chat.moved_to = await self._open(_again(state.request), restarted=True)
+                    chat.moved_to = await self._open(
+                        _again(state.request),
+                        caller=caller,
+                        restarted=True,
+                        issued_at=state.issued_at,
+                    )
                 except JobFailedError as error:
                     chat.failure = str(error)
                     raise
@@ -277,7 +369,9 @@ class Jobs:
         chat.questions, chat.steps = read.questions, read.steps
         next_question = None if read.answer is None else follow_up(read.answer.text)
         if read.answer is not None and next_question is None:
-            network, source = read_network(state.request, read.answer.text)
+            network, source = read_network(
+                state.request, read.answer.text, issued_at=state.issued_at
+            )
             chat.result = _Result(network=network, source=source)
             await self._delete_chat(
                 state.chat_id, retry_after_seconds=self._settings.poll_interval_seconds
@@ -318,6 +412,8 @@ class Jobs:
         raise JobFailedError(reason)
 
     async def _delete_chat(self, chat_id: str, *, retry_after_seconds: float) -> None:
+        # The run ends with its chat, kept or not.
+        _ = self._running.pop(chat_id, None)
         if self._settings.keep_chats:
             _LOGGER.info("Kept a space chat", extra={"chat_id": chat_id})
             return
@@ -342,13 +438,11 @@ class Jobs:
         )
         network = None
         if result is not None:
-            network = result.network.model_copy(
-                update={
-                    "network_id": None
-                    if result.source is None
-                    else self._handles.seal(result.source)
-                }
-            )
+            network_id = None if result.source is None else self._handles.seal(result.source)
+            if network_id is not None and self._handles.open_network(network_id) is None:
+                # A lead's research may end after its network's day, when its id opens nothing.
+                network_id = None
+            network = result.network.model_copy(update={"network_id": network_id})
         if (
             isinstance(state.request, ResearchNetwork | GetNetwork)
             and network is not None
@@ -441,6 +535,8 @@ class _Chat:
 class _Wait(BaseModel):
     """How long a call waits for its job, and what it tells while it waits."""
 
+    # The sign-in a chat this call opens counts against.
+    caller: str
     to_end: bool
     # The event loop's time when the call began, and when it stops waiting unless `to_end`.
     started: float
@@ -563,6 +659,12 @@ class JobProgress(BaseModel):
 
 class JobFailedError(Exception):
     """The job ran but gave no result. Its message says why, for the caller."""
+
+
+class TooManyJobsError(JobFailedError):
+    """`max_running` jobs are under way, or the caller started `starts_per_hour` in the last
+    hour, so no new one starts.
+    """
 
 
 class UnknownJobError(Exception):

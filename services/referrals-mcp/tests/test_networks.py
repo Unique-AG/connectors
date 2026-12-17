@@ -3,9 +3,7 @@ import json
 from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
 import pytest
 
-from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import JobStatus
-from referrals_mcp.contexts import NetworkSource
 from tests.calls import error_text
 from tests.calls import get_job
 from tests.calls import network
@@ -19,6 +17,7 @@ from tests.network_data import network_id
 from tests.network_data import OTHER_CLIENT
 from tests.network_data import PERSON
 from tests.network_data import RESULT_FILE
+from tests.network_data import sealed_file
 from tests.offline_server import FakeSpace
 from tests.offline_server import HANDLE_KEY
 from tests.offline_server import McpClient
@@ -71,9 +70,7 @@ async def test_gives_a_network_id_that_seals_the_result_file_and_its_client(
     result = network(status(await client.call_tool("research_network", NAMED)))
 
     assert result.network_id is not None
-    assert Handles(HANDLE_KEY).open_network(result.network_id) == NetworkSource(
-        content_id="cont_1", client_id="cw-ab12cd"
-    )
+    assert sealed_file(HANDLE_KEY, result.network_id) == ("cont_1", "cw-ab12cd")
     assert "cont_1" not in result.network_id
 
 
@@ -292,7 +289,7 @@ async def test_reports_a_failed_request_with_the_space_s_reason(
         raise_on_error=False,
     )
 
-    assert error_text(result) == "The research failed: no client cw-zz99zz"
+    assert error_text(result) == "The research failed in its space. Try again later."
 
 
 async def test_returns_the_one_lead_a_lead_request_asks_about_with_its_sources(
@@ -327,9 +324,7 @@ async def test_keeps_the_network_a_lead_request_named(client: McpClient, space: 
     found = network(status(await client.call_tool("research_lead", lead_arguments())))
 
     assert found.network_id is not None
-    assert Handles(HANDLE_KEY).open_network(found.network_id) == NetworkSource(
-        content_id="cont_1", client_id="cw-ab12cd"
-    )
+    assert sealed_file(HANDLE_KEY, found.network_id) == ("cont_1", "cw-ab12cd")
 
 
 async def test_fails_a_lead_request_answered_about_another_client(

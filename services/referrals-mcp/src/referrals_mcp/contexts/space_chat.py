@@ -78,17 +78,21 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
     )
 
 
-async def open_chat(upstream: Upstream, question: Question) -> str:
+async def open_chat(upstream: Upstream, question: Question, *, visible: bool) -> str:
     """Opens a chat of the question's space, asks the question in it and returns the chat's id.
 
-    The chat is visible to the run user until it is deleted, so its title never names the
-    subject. A run needs a chat: the API has no way to run a space without one.
+    A hidden chat stays out of the run user's chat list, though it can be read by id. Its title
+    never names the subject either way. A run needs a chat: the API has no way to run a space
+    without one.
     """
     chat = await upstream.call(
         SPACE_CONTROLLER_CREATE_CHAT,
         SpaceControllerCreateChatRequest(
             body=CreateSpaceChatRequestDtoInput(
-                assistant_id=question.space_id, title=question.title, source="AGENT", visible=True
+                assistant_id=question.space_id,
+                title=question.title,
+                source="AGENT",
+                visible=visible,
             )
         ),
     )

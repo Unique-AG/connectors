@@ -7,9 +7,11 @@ the tools that read the network at any other file.
 """
 
 import base64
+from collections.abc import Callable
 from datetime import timedelta
 import hashlib
 import hmac
+import time
 from typing import Annotated, ClassVar
 
 from cryptography.fernet import Fernet
@@ -24,7 +26,8 @@ from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
 
-# A handle older than this is refused, so a forgotten one cannot start a run days later.
+# A handle is refused this long after the request it comes from was first made, however often it
+# was sealed again since, so a forgotten one cannot start a run, or open a network, days later.
 _HANDLE_TTL = timedelta(hours=24)
 _LABEL = b"referrals-mcp job handles"
 
@@ -41,15 +44,16 @@ class Handles:
     model forbids the other's fields, so one kind of id never opens as the other.
     """
 
-    def __init__(self, key: bytes) -> None:
+    def __init__(self, key: bytes, clock: Callable[[], float] = time.time) -> None:
         self._fernet: Fernet = Fernet(key)
+        self._clock: Callable[[], float] = clock
 
     def seal(self, sealed: JobState | NetworkSource) -> str:
         return self._fernet.encrypt(sealed.model_dump_json().encode()).decode()
 
     def open(self, job_id: str) -> JobState | None:
         """The state sealed in `job_id`, or None for an id this server did not seal, with
-        another key, or more than a day ago.
+        another key, or whose request was first made more than a day ago.
         """
         return self._open(job_id, JobState)
 
@@ -57,12 +61,13 @@ class Handles:
         """The source sealed in `network_id`, or None as `open` gives it."""
         return self._open(network_id, NetworkSource)
 
-    def _open[T: BaseModel](self, handle: str, model: type[T]) -> T | None:
+    def _open[T: JobState | NetworkSource](self, handle: str, model: type[T]) -> T | None:
+        ttl = _HANDLE_TTL.total_seconds()
         try:
-            sealed = self._fernet.decrypt(handle, ttl=int(_HANDLE_TTL.total_seconds()))
-            return model.model_validate_json(sealed)
+            opened = model.model_validate_json(self._fernet.decrypt(handle, ttl=int(ttl)))
         except InvalidToken, ValidationError:
             return None
+        return opened if self._clock() - opened.issued_at <= ttl else None
 
 
 type JobRequest = Annotated[
@@ -77,5 +82,8 @@ class JobState(BaseModel):
     chat_id: str
     # Seconds since the epoch: the next call may come to another process.
     started_at: float
+    # When the request this job comes from was first made, kept through restarts and handed on
+    # to the network it finds; the handle's age counts from it.
+    issued_at: float
     # The request was made again after the chat of an earlier run was gone.
     restarted: bool = False

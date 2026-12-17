@@ -12,6 +12,7 @@ from pydantic import JsonValue
 
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_board
+from referrals_mcp.mcp.dependencies import get_caller
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.mcp.progress import ProgressView
@@ -59,7 +60,7 @@ async def show_progress(
             f"These are not arguments {tool} takes. Call show_progress with the arguments you "
             f"called {tool} with, exactly as you passed them."
         )
-    view = board.read(request)
+    view = board.read(get_caller(), request)
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "
         "again. With a background task, end your turn: the research's result comes when its "
