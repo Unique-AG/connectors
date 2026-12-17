@@ -30,7 +30,7 @@ or later) needs none of that. The two research tools are declared `task=optional
 a task handle straight away, polls `tasks/get` itself and receives the finished result, and can
 cancel the task, which cancels the job and deletes its chat. Any other client keeps the rounds
 above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod and a
-restart loses them, while a `job_id` outlives it. A finished task's result is kept for the
+restart loses them, while a `job_id` outlives it. A finished task's result is kept for
 `NETWORK_MAX_RUN_SECONDS` plus an hour, rather than the engine's 15 minutes.
 
 While a job runs, it says how far it has got after each poll of its chat, such as "Researching the
