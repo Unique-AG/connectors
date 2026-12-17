@@ -106,12 +106,13 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
 | What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
+| `[tool.importlinter]` equals what `render_importlinter` renders. `[tool.ruff]` extends `code_style.toml` and `[tool.basedpyright]` extends `type_check.json`, and neither ignores, excludes, turns off or downgrades a rule they set, nor does a `ruff.toml`, `pyrightconfig.json` or `.importlinter` file or a basedpyright baseline stand in for the tables. An exception is an `allow` entry in `[tool.mcp-architecture]` with a reason. | `uv run poe architecture` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
 
 Never loosen a rule to make a change pass. CI runs each tool with the MCP's own configuration, so
-nothing stops an edit to `[tool.ruff]`, `[tool.basedpyright]` or `[tool.importlinter]`, or a
-file-wide suppression comment, but review.
+`uv run poe architecture` fails an edit to `[tool.ruff]`, `[tool.basedpyright]` or
+`[tool.importlinter]` that loosens them, and only review stops a file-wide suppression comment.
 Treat that as yours to hold. When a check fails, try everything else first: move the code to where
 it belongs, change its design, or narrow its types. Only when the line truly cannot comply, name
 the rule in a `# noqa: <rule>` or `# pyright: ignore[<rule>]` on that one line, with the reason
