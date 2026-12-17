@@ -1,0 +1,425 @@
+{
+  "mcp_configs.logging.LoggingSettings": {
+    "diagnostics_data_policy": {
+      "default": "conceal",
+      "required": false,
+      "type": "DiagnosticsDataPolicy",
+      "variables": [
+        "LOGS_DIAGNOSTICS_DATA_POLICY",
+        "DIAGNOSTICS_DATA_POLICY"
+      ]
+    },
+    "error_details_policy": {
+      "default": "redact",
+      "required": false,
+      "type": "ErrorDetailsPolicy",
+      "variables": [
+        "ERROR_DETAILS_POLICY"
+      ]
+    },
+    "library_log_levels": {
+      "default": {},
+      "required": false,
+      "type": "dict[str, LogLevel]",
+      "variables": [
+        "LIBRARY_LOG_LEVELS"
+      ]
+    },
+    "log_format": {
+      "default": "json",
+      "required": false,
+      "type": "LogFormat",
+      "variables": [
+        "LOG_FORMAT"
+      ]
+    },
+    "log_level": {
+      "default": "INFO",
+      "required": false,
+      "type": "LogLevel",
+      "variables": [
+        "LOG_LEVEL"
+      ]
+    },
+    "unsafe_library_log_levels": {
+      "default": {},
+      "required": false,
+      "type": "dict[str, LogLevel]",
+      "variables": [
+        "UNSAFE_LIBRARY_LOG_LEVELS"
+      ]
+    }
+  },
+  "mcp_configs.postgres.PostgresSettings": {
+    "host": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "DB_HOST"
+      ]
+    },
+    "max_overflow": {
+      "default": 10,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "DB_MAX_OVERFLOW"
+      ]
+    },
+    "name": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "DB_NAME"
+      ]
+    },
+    "password": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "DB_PASSWORD"
+      ]
+    },
+    "pool_size": {
+      "default": 5,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "DB_POOL_SIZE"
+      ]
+    },
+    "port": {
+      "default": 5432,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "DB_PORT"
+      ]
+    },
+    "ssl_mode": {
+      "default": null,
+      "required": false,
+      "type": "Literal['disable', 'allow', 'prefer', 'require', 'verify-ca', 'verify', 'verify-full'] | None",
+      "variables": [
+        "PG_DATABASE_SSL_MODE",
+        "DB_SSL_MODE"
+      ]
+    },
+    "ssl_root_cert": {
+      "default": null,
+      "required": false,
+      "type": "Path | None",
+      "variables": [
+        "DB_SSL_ROOT_CERT"
+      ]
+    },
+    "url": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "DB_URL",
+        "DATABASE_URL"
+      ]
+    },
+    "user": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "DB_USER"
+      ]
+    }
+  },
+  "mcp_configs.rate_limit.RateLimitSettings": {
+    "tool_calls_per_window": {
+      "default": 60,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_RATE_LIMIT_TOOL_CALLS_PER_WINDOW"
+      ]
+    },
+    "window_seconds": {
+      "default": 60,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "MCP_RATE_LIMIT_WINDOW_SECONDS"
+      ]
+    }
+  },
+  "mcp_configs.retry.RetrySettings": {
+    "max_attempts": {
+      "default": 5,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "UPSTREAM_RETRY_MAX_ATTEMPTS"
+      ]
+    },
+    "max_wait_seconds": {
+      "default": 30,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "UPSTREAM_RETRY_MAX_WAIT_SECONDS"
+      ]
+    },
+    "statuses": {
+      "default": [
+        429,
+        503
+      ],
+      "required": false,
+      "type": "frozenset[int]",
+      "variables": [
+        "UPSTREAM_RETRY_STATUSES"
+      ]
+    }
+  },
+  "mcp_configs.server.ServerSettings": {
+    "host": {
+      "default": "127.0.0.1",
+      "required": false,
+      "type": "str",
+      "variables": [
+        "HOST"
+      ]
+    },
+    "mcp_allowed_origins": {
+      "default": "<computed from other fields>",
+      "required": false,
+      "type": "list[AnyHttpUrl]",
+      "variables": [
+        "MCP_ALLOWED_ORIGINS"
+      ]
+    },
+    "mcp_base_url": {
+      "default": "<computed from other fields>",
+      "required": false,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "MCP_BASE_URL"
+      ]
+    },
+    "port": {
+      "default": 8000,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "PORT"
+      ]
+    }
+  },
+  "morningstar_mcp.mcp.auth.redirects.RedirectAllowlistSettings": {
+    "allowed_redirect_hosts": {
+      "default": [
+        "claude.ai",
+        "claude.com",
+        "chatgpt.com",
+        "cursor.com",
+        "www.cursor.com",
+        "vscode.dev",
+        "insiders.vscode.dev",
+        "grok.com",
+        "www.perplexity.ai",
+        "enterprise.perplexity.ai",
+        "app.dust.tt",
+        "dust.tt",
+        "eu.dust.tt",
+        "console.mistral.ai",
+        "api.devin.ai",
+        "teams.microsoft.com",
+        "global.consent.azure-apim.net",
+        "replit.com",
+        "lovable.app",
+        "lovable.dev",
+        "api.v0.dev",
+        "app.langdock.com",
+        "cloud.arcade.dev",
+        "oauth.n8n.cloud"
+      ],
+      "required": false,
+      "type": "tuple[str, Ellipsis]",
+      "variables": [
+        "MCP_AUTH_ALLOWED_REDIRECT_HOSTS"
+      ]
+    },
+    "allowed_redirect_schemes": {
+      "default": [
+        "cursor"
+      ],
+      "required": false,
+      "type": "tuple[str, Ellipsis]",
+      "variables": [
+        "MCP_AUTH_ALLOWED_REDIRECT_SCHEMES"
+      ]
+    },
+    "extra_redirect_hosts": {
+      "default": [],
+      "required": false,
+      "type": "tuple[str, Ellipsis]",
+      "variables": [
+        "MCP_AUTH_EXTRA_REDIRECT_HOSTS"
+      ]
+    }
+  },
+  "morningstar_mcp.mcp.auth.settings.AuthSettings": {
+    "access_token_minutes": {
+      "default": 15,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_AUTH_ACCESS_TOKEN_MINUTES"
+      ]
+    },
+    "allowed_redirect_hosts": {
+      "default": [
+        "claude.ai",
+        "claude.com",
+        "chatgpt.com",
+        "cursor.com",
+        "www.cursor.com",
+        "vscode.dev",
+        "insiders.vscode.dev",
+        "grok.com",
+        "www.perplexity.ai",
+        "enterprise.perplexity.ai",
+        "app.dust.tt",
+        "dust.tt",
+        "eu.dust.tt",
+        "console.mistral.ai",
+        "api.devin.ai",
+        "teams.microsoft.com",
+        "global.consent.azure-apim.net",
+        "replit.com",
+        "lovable.app",
+        "lovable.dev",
+        "api.v0.dev",
+        "app.langdock.com",
+        "cloud.arcade.dev",
+        "oauth.n8n.cloud"
+      ],
+      "required": false,
+      "type": "tuple[str, Ellipsis]",
+      "variables": [
+        "MCP_AUTH_ALLOWED_REDIRECT_HOSTS"
+      ]
+    },
+    "allowed_redirect_schemes": {
+      "default": [
+        "cursor"
+      ],
+      "required": false,
+      "type": "tuple[str, Ellipsis]",
+      "variables": [
+        "MCP_AUTH_ALLOWED_REDIRECT_SCHEMES"
+      ]
+    },
+    "extra_redirect_hosts": {
+      "default": [],
+      "required": false,
+      "type": "tuple[str, Ellipsis]",
+      "variables": [
+        "MCP_AUTH_EXTRA_REDIRECT_HOSTS"
+      ]
+    },
+    "failed_sign_in_window_minutes": {
+      "default": 15,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_AUTH_FAILED_SIGN_IN_WINDOW_MINUTES"
+      ]
+    },
+    "max_failed_sign_ins": {
+      "default": 10,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_AUTH_MAX_FAILED_SIGN_INS"
+      ]
+    },
+    "refresh_token_days": {
+      "default": 30,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "MCP_AUTH_REFRESH_TOKEN_DAYS"
+      ]
+    },
+    "store_password": {
+      "default": false,
+      "required": false,
+      "type": "bool",
+      "variables": [
+        "MCP_AUTH_STORE_PASSWORD"
+      ]
+    }
+  },
+  "morningstar_mcp.mcp.http.SessionSettings": {
+    "stateful_http": {
+      "default": false,
+      "required": false,
+      "type": "bool",
+      "variables": [
+        "MCP_STATEFUL_HTTP"
+      ]
+    }
+  },
+  "morningstar_mcp.persistence.auth.store.AuthStoreSettings": {
+    "encryption_key": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "MCP_AUTH_ENCRYPTION_KEY"
+      ]
+    }
+  },
+  "morningstar_mcp.upstream.settings.UpstreamSettings": {
+    "api_url": {
+      "default": "https://www.emea-api.morningstar.com/",
+      "required": false,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "UPSTREAM_API_URL"
+      ]
+    },
+    "mcp_url": {
+      "default": "https://mcp.morningstar.com/mcp",
+      "required": false,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "UPSTREAM_MCP_URL"
+      ]
+    },
+    "retry": {
+      "default": {
+        "max_attempts": 5,
+        "max_wait_seconds": 30.0,
+        "statuses": [
+          429,
+          503
+        ]
+      },
+      "required": false,
+      "type": "RetrySettings",
+      "variables": [
+        "UPSTREAM_RETRY"
+      ]
+    },
+    "timeout_seconds": {
+      "default": 30,
+      "required": false,
+      "type": "float",
+      "variables": [
+        "UPSTREAM_TIMEOUT_SECONDS"
+      ]
+    }
+  }
+}

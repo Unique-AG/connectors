@@ -1,0 +1,224 @@
+{
+  "mcp_configs.logging.LoggingSettings": {
+    "diagnostics_data_policy": {
+      "default": "conceal",
+      "required": false,
+      "type": "DiagnosticsDataPolicy",
+      "variables": [
+        "LOGS_DIAGNOSTICS_DATA_POLICY",
+        "DIAGNOSTICS_DATA_POLICY"
+      ]
+    },
+    "error_details_policy": {
+      "default": "redact",
+      "required": false,
+      "type": "ErrorDetailsPolicy",
+      "variables": [
+        "ERROR_DETAILS_POLICY"
+      ]
+    },
+    "library_log_levels": {
+      "default": {},
+      "required": false,
+      "type": "dict[str, LogLevel]",
+      "variables": [
+        "LIBRARY_LOG_LEVELS"
+      ]
+    },
+    "log_format": {
+      "default": "json",
+      "required": false,
+      "type": "LogFormat",
+      "variables": [
+        "LOG_FORMAT"
+      ]
+    },
+    "log_level": {
+      "default": "INFO",
+      "required": false,
+      "type": "LogLevel",
+      "variables": [
+        "LOG_LEVEL"
+      ]
+    },
+    "unsafe_library_log_levels": {
+      "default": {},
+      "required": false,
+      "type": "dict[str, LogLevel]",
+      "variables": [
+        "UNSAFE_LIBRARY_LOG_LEVELS"
+      ]
+    }
+  },
+  "mcp_configs.server.ServerSettings": {
+    "host": {
+      "default": "127.0.0.1",
+      "required": false,
+      "type": "str",
+      "variables": [
+        "HOST"
+      ]
+    },
+    "mcp_allowed_origins": {
+      "default": "<computed from other fields>",
+      "required": false,
+      "type": "list[AnyHttpUrl]",
+      "variables": [
+        "MCP_ALLOWED_ORIGINS"
+      ]
+    },
+    "mcp_base_url": {
+      "default": "<computed from other fields>",
+      "required": false,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "MCP_BASE_URL"
+      ]
+    },
+    "port": {
+      "default": 8000,
+      "required": false,
+      "type": "int",
+      "variables": [
+        "PORT"
+      ]
+    }
+  },
+  "mcp_configs.zitadel.ZitadelSettings": {
+    "base_url": {
+      "default": null,
+      "required": true,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "ZITADEL_BASE_URL"
+      ]
+    },
+    "client_id": {
+      "default": null,
+      "required": true,
+      "type": "str",
+      "variables": [
+        "ZITADEL_CLIENT_ID"
+      ]
+    },
+    "client_secret": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "ZITADEL_CLIENT_SECRET"
+      ]
+    },
+    "jwt_signing_key": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "ZITADEL_JWT_SIGNING_KEY"
+      ]
+    },
+    "org_id": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "ZITADEL_ORG_ID"
+      ]
+    }
+  },
+  "space_config_mcp.mcp.auth.settings.AuthSettings": {
+    "allow_ephemeral_oauth_storage": {
+      "default": false,
+      "required": false,
+      "type": "bool",
+      "variables": [
+        "ALLOW_EPHEMERAL_OAUTH_STORAGE"
+      ]
+    },
+    "database_url": {
+      "default": null,
+      "required": false,
+      "type": "PostgresDsn | None",
+      "variables": [
+        "DATABASE_URL"
+      ]
+    },
+    "encryption_key": {
+      "default": null,
+      "required": false,
+      "type": "SecretStr | None",
+      "variables": [
+        "ENCRYPTION_KEY"
+      ]
+    },
+    "public_base_url": {
+      "default": null,
+      "required": true,
+      "type": "HttpUrl",
+      "variables": [
+        "UNIQUE_MCP_PUBLIC_BASE_URL",
+        "PUBLIC_BASE_URL"
+      ]
+    },
+    "zitadel_base_url": {
+      "default": null,
+      "required": true,
+      "type": "AnyHttpUrl",
+      "variables": [
+        "ZITADEL_BASE_URL"
+      ]
+    },
+    "zitadel_client_id": {
+      "default": null,
+      "required": true,
+      "type": "str",
+      "variables": [
+        "ZITADEL_CLIENT_ID"
+      ]
+    },
+    "zitadel_jwt_signing_key": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "ZITADEL_JWT_SIGNING_KEY"
+      ]
+    }
+  },
+  "space_config_mcp.persistence.settings.PersistenceSettings": {
+    "kb_scope_id": {
+      "default": null,
+      "required": false,
+      "type": "str | None",
+      "variables": [
+        "SPACE_CONFIG_MCP_KB_SCOPE_ID"
+      ]
+    }
+  },
+  "space_config_mcp.upstream.settings.UpstreamSettings": {
+    "unique_api_base": {
+      "default": "https://gateway.unique.app/public/chat-gen2",
+      "required": false,
+      "type": "str",
+      "variables": [
+        "SPACE_CONFIG_MCP_UNIQUE_API_BASE"
+      ]
+    },
+    "unique_api_key": {
+      "default": null,
+      "required": true,
+      "type": "SecretStr",
+      "variables": [
+        "SPACE_CONFIG_MCP_UNIQUE_API_KEY"
+      ]
+    },
+    "unique_app_id": {
+      "default": null,
+      "required": true,
+      "type": "str",
+      "variables": [
+        "SPACE_CONFIG_MCP_UNIQUE_APP_ID"
+      ]
+    }
+  }
+}

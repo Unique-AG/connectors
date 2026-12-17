@@ -14,6 +14,7 @@ file names them, the tools we looked at instead, and why we keep the code.
 | `masks_error_details` | An unexpected error reaches the client without its message | Needs to call a tool that raises on the built server |
 | `settings_showing_input_in_errors` | A settings error does not print its input | Needs every loaded settings class |
 | `tool_surface` | What a client sees matches a snapshot | MCP-specific: needs the tools the server lists |
+| `settings_surface` | The env variables of the settings match a snapshot, and a breaking change says so | Needs every loaded settings class, and the classification of a change is ours |
 | `mcp_architecture.check` | Runs every check above but `FeaturePrivacyContract`, which runs in `lint-imports`, as `poe architecture` | A pytest run lets a `conftest.py` skip or rewrite a check's outcome |
 
 ## Alternatives we looked at
@@ -48,6 +49,7 @@ two CI steps, and rules that disagree when a chain is indirect, all to retire on
 |---|---|---|
 | `masks_error_details`, `settings_showing_input_in_errors` | A Semgrep rule | Matches the source, not the built object, so a server or settings class built indirectly slips past. Adds a tool for two checks |
 | `undescribed_tools`, `tools_with_a_root_combinator` | A Semgrep rule on `Field(description=...)` | Cannot see the schema FastMCP generates, nor tools served from an OpenAPI spec |
+| `settings_surface` | syrupy or pytest-regressions | Same: the comparison runs in pytest, and a plain diff cannot tell a breaking change from the rest |
 | `tool_surface` | syrupy or pytest-regressions | Both compare inside pytest, where a `conftest.py` can skip the comparison |
 
 ## Why we keep the code

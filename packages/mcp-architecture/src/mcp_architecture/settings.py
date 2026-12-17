@@ -1,7 +1,9 @@
 """The settings an MCP reads from its environment, which may hold its secrets."""
 
 import importlib
+import sys
 from collections.abc import Iterator
+from typing import cast
 
 from pydantic_settings import BaseSettings
 
@@ -18,6 +20,32 @@ def settings_showing_input_in_errors(package: str) -> list[str]:
         for settings in _subclasses(BaseSettings)
         if settings.__module__.partition(".")[0] == package
         and not settings.model_config.get("hide_input_in_errors")
+    )
+
+
+def package_settings(package: str) -> list[type[BaseSettings]]:
+    """The settings classes `package` reads from its environment: its own, the ones they extend and
+    the shared ones its modules import, such as `mcp_configs.ZitadelSettings`. A shared class no
+    module of `package` imports is loaded with `mcp_configs` but never read."""
+    importlib.import_module(f"{package}.main")
+    own = [
+        settings
+        for settings in _subclasses(BaseSettings)
+        if settings.__module__.partition(".")[0] == package
+    ]
+    imported = {
+        value
+        for name, module in list(sys.modules.items())
+        if name.partition(".")[0] == package
+        for value in cast(dict[str, object], vars(module)).values()
+        if isinstance(value, type) and issubclass(value, BaseSettings)
+    }
+    bases = {
+        base for settings in own for base in settings.__mro__ if issubclass(base, BaseSettings)
+    }
+    return sorted(
+        {*own, *imported, *bases} - {BaseSettings},
+        key=lambda settings: (settings.__module__, settings.__qualname__),
     )
 
 

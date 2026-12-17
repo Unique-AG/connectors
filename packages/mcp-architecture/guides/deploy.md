@@ -8,6 +8,10 @@
   the Argo overlay.
 - `values.schema.json` is generated: after changing `values.additional.schema.json`, run
   `scripts/render-values-schema.sh` from the repository root.
+- `tests/settings_surface.generated.json` records every env variable. `uv run poe architecture`
+  fails when one changes, `uv run poe surface` records it. A new required, removed, renamed or
+  retyped variable breaks every deployment: update the chart values, `.env.example` and this
+  guide together.
 - A new env variable goes in `.env.example`, and in `values.yaml` under `env` unless it is a
   secret.
 - release-please bumps the versions in `pyproject.toml`, `uv.lock`, `Chart.yaml` and the image
