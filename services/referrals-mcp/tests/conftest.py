@@ -22,10 +22,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from pydantic import AnyHttpUrl
 import pytest
 
-from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.upstream import UpstreamSettings
 from tests.offline_server import build_server
-from tests.offline_server import fake_report_settings
 from tests.offline_server import fake_upstream_settings
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
@@ -103,27 +101,20 @@ def upstream_settings() -> UpstreamSettings:
 
 
 @pytest.fixture
-def report_settings() -> ReportSettings:
-    return fake_report_settings()
-
-
-@pytest.fixture
 def space() -> FakeSpace:
     """Stands in for Unique's space API."""
     return FakeSpace()
 
 
 @pytest.fixture
-def server(
-    upstream_settings: UpstreamSettings, report_settings: ReportSettings, space: FakeSpace
-) -> FastMCP:
-    return build_server(upstream_settings, report_settings, space.transport())
+def server(upstream_settings: UpstreamSettings, space: FakeSpace) -> FastMCP:
+    return build_server(upstream_settings, space.transport())
 
 
 @pytest.fixture
 async def client(server: FastMCP) -> AsyncIterator[McpClient]:
     """A client that never negotiates the tasks extension, so it polls with a job id as every
-    client did before tasks. One per test, so the reports it starts live for the whole test.
+    client did before tasks. One per test, so the jobs it starts live for the whole test.
     """
     async with PollingClient(server) as connected:
         yield connected

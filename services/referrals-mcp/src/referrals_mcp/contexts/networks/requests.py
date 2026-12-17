@@ -70,13 +70,26 @@ class GetNetwork(_Request):
     client: Subject | str = Field(description="The person by name and place, or an id.")
 
 
+class NetworkSource(_Request):
+    """What a network id seals: the result file a finished network keeps in the knowledge base,
+    and the client it must be about, since the run user may read the files of other clients.
+    """
+
+    content_id: str = Field(min_length=1)
+    client_id: str = Field(min_length=1)
+
+
 class ResearchLead(_Request):
-    """Research one lead of a client further."""
+    """Research one lead of a client's network further."""
 
     kind: Literal["research_lead"] = "research_lead"
-    client: str = Field(description="The client's id.")
+    network: NetworkSource
     lead: str = Field(min_length=1, description="The lead's id or name.")
     focus: str | None = None
+
+    @property
+    def client(self) -> str:
+        return self.network.client_id
 
 
 type NetworkRequest = ResearchNetwork | GetNetwork | ResearchLead

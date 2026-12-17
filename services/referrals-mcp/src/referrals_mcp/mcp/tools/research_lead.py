@@ -1,9 +1,9 @@
+from datetime import timedelta
 from typing import Annotated
 
-from fastmcp.apps import app_config_to_meta_dict
-from fastmcp.apps import AppConfig
 from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
+from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from fastmcp.tools import tool
 from fastmcp.utilities.tasks import TaskConfig
@@ -12,10 +12,10 @@ from pydantic import Field
 
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_jobs
+from referrals_mcp.mcp.inputs.network import NetworkId
 from referrals_mcp.mcp.inputs.person import LongLine
 from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.jobs import start_job
-from referrals_mcp.mcp.progress import PROGRESS_APP_URI
 
 
 @tool(
@@ -24,22 +24,15 @@ from referrals_mcp.mcp.progress import PROGRESS_APP_URI
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),
-    task=TaskConfig(mode="optional"),
-    # The progress view opens with the call and shows the job's progress until it ends.
-    meta={"ui": app_config_to_meta_dict(AppConfig(resource_uri=PROGRESS_APP_URI))},
+    # No view, as research_network has none.
+    task=TaskConfig(mode="optional", poll_interval=timedelta(seconds=10)),
 )
 async def research_lead(
     *,
-    client_id: Annotated[
-        str,
-        Field(
-            pattern=r"^cw-[a-z0-9]{6}$",
-            description="The `cw-…` id of the client whose network holds the lead.",
-        ),
-    ],
+    network_id: NetworkId,
     lead: Annotated[
         OneLine,
-        Field(description="The lead's `cn-…` id from the network result, or their name."),
+        Field(description="The lead's `cn-…` id from the network's leads, or their name."),
     ],
     focus: Annotated[
         LongLine | None,
@@ -52,12 +45,18 @@ async def research_lead(
     and the checks, each answer with its sources.
 
     Use it, not a web search, when the user asks for more on one person of a network, e.g.
-    "Tell me more about Ben Example" or "Look into Ben Example's company sale": the client_id
-    and the lead's id come from the network result, the name the user gave will do for lead, and
-    what they want looked into goes in focus. Without a network result in this conversation, call
-    get_network first. As soon as it comes back as a background task, before its result, call
-    show_progress with `research_lead` and the same arguments; never after the result.
-    Otherwise, while status is `running`, call get_job with the job_id until status is `done`.
+    "Tell me more about Ben Example" or "Look into Ben Example's company sale": network_id is
+    the network result's, the lead's id comes from its leads (get_network_people lists
+    the rest), the name the user gave will do for lead, and what they want looked into goes in
+    focus. As soon as the call comes back, as a background task or with a job_id, call
+    show_progress once with `research_lead` and the same arguments. With a background task, then
+    end your turn; with a job_id, call get_job until status is `done`. Once it is done, answer
+    the user from the result, then call show_network with network_id and the lead's id as the
+    last step.
     """
-    request = contexts.ResearchLead(client=client_id, lead=lead, focus=focus)
+    try:
+        network = jobs.network(network_id)
+    except contexts.UnknownJobError as error:
+        raise ToolError(str(error)) from None
+    request = contexts.ResearchLead(network=network, lead=lead, focus=focus)
     return await start_job(jobs, request, ctx)

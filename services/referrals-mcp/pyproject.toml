@@ -1,8 +1,8 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 [project]
 name = "referrals-mcp"
-version = "0.0.0"
-description = "Researches people in public sources through preconfigured Unique spaces: a due-diligence report on a person, and the referral network around them."
+version = "0.0.1"
+description = "Researches the referral network around a person in public sources through a preconfigured Unique space."
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
@@ -103,7 +103,7 @@ requests-module = "referrals_mcp.upstream.generated.vendor_requests"
 requests-output = "src/referrals_mcp/upstream/generated/vendor_requests.py"
 operations-output = "src/referrals_mcp/upstream/generated/operations.py"
 
-# The fields a report reads. The rest, such as the model request in gptRequest and debugInfo, is
+# The fields a job reads. The rest, such as the model request in gptRequest and debugInfo, is
 # never parsed.
 [tool.mcp-openapi.fields]
 ChatDto = ["id"]

@@ -7,7 +7,7 @@
   "properties": {
     "mcpConfig": {
       "type": "object",
-      "description": "Per-deployment, non-secret settings mapped to environment variables on the app container. A field renders only when set, so an empty or null one keeps the app default. Takes precedence over the same variable under env. Secrets stay in envVars. With mcpConfig enabled, server.baseUrl, unique.companyId, unique.userId and reports.spaceId and network.spaceId are required, and auth.client.clientId and auth.client.redirectUris when auth.mode is client.",
+      "description": "Per-deployment, non-secret settings mapped to environment variables on the app container. A field renders only when set, so an empty or null one keeps the app default. Takes precedence over the same variable under env. Secrets stay in envVars. With mcpConfig enabled, server.baseUrl, unique.companyId, unique.userId and network.spaceId are required, and auth.client.clientId and auth.client.redirectUris when auth.mode is client.",
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -119,30 +119,9 @@
           },
           "additionalProperties": false
         },
-        "reports": {
-          "type": "object",
-          "description": "The space that runs the research_person prompt.",
-          "properties": {
-            "spaceId": {
-              "type": "string",
-              "pattern": "^[^\\s]*$",
-              "description": "REPORTS_SPACE_ID. The space (its assistant id) that runs the prompt, with web search on."
-            },
-            "prompt": {
-              "type": ["string", "null"],
-              "description": "REPORTS_PROMPT. Replaces the built-in prompt. It names the person as {first_name}, {last_name} and {location}, each at least once, and doubles a literal brace. App default: the built-in prompt."
-            },
-            "maxRunSeconds": {
-              "type": ["number", "null"],
-              "description": "REPORTS_MAX_RUN_SECONDS. A report running longer fails. App default: 900.",
-              "exclusiveMinimum": 0
-            }
-          },
-          "additionalProperties": false
-        },
         "network": {
           "type": "object",
-          "description": "The space that runs the network research skill, for research_network, get_network and research_lead.",
+          "description": "The space that runs the network research skill, for research_network and research_lead.",
           "properties": {
             "spaceId": {
               "type": "string",
@@ -248,7 +227,7 @@
             }
           },
           "then": {
-            "required": ["server", "unique", "reports", "network"],
+            "required": ["server", "unique", "network"],
             "properties": {
               "server": {
                 "required": ["baseUrl"],
@@ -265,14 +244,6 @@
                     "minLength": 1
                   },
                   "userId": {
-                    "minLength": 1
-                  }
-                }
-              },
-              "reports": {
-                "required": ["spaceId"],
-                "properties": {
-                  "spaceId": {
                     "minLength": 1
                   }
                 }
@@ -341,7 +312,7 @@
     },
     "strategy": {
       "type": "object",
-      "description": "Recreate only: a rolling update would run reports on two pods at once.",
+      "description": "Recreate only: a rolling update would run research jobs on two pods at once.",
       "properties": {
         "type": {
           "const": "Recreate"

@@ -246,9 +246,9 @@ class _BasicAuthInForm:
     """Moves the client id and secret of a Basic `Authorization` header into the `/token` form.
 
     OAuth lets a client send them either way (RFC 6749, section 2.3.1): the Unique MCP Hub uses
-    Basic auth, Claude the form, and the Hub leaves the id out of the form. The MCP SDK reads the
-    secret from the one place the client is registered for, so the client is registered for the
-    form and a Basic request is rewritten into one. The SDK checks the id and the secret
+    Basic auth, other clients the form, and the Hub leaves the id out of the form. The MCP SDK
+    reads the secret from the one place the client is registered for, so the client is registered
+    for the form and a Basic request is rewritten into one. The SDK checks the id and the secret
     afterwards. A request that uses both ways, names two clients or repeats a parameter is
     refused, as section 5.2 says.
     """

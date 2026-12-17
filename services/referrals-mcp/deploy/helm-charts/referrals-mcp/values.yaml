@@ -57,20 +57,9 @@ mcpConfig:
       maxAttempts: null
       # UPSTREAM_RETRY_MAX_WAIT_SECONDS. App default: 30.
       maxWaitSeconds: null
-  reports:
-    # REPORTS_SPACE_ID, the space (its assistant id) that runs the research_person prompt, with
-    # web search on. Required.
-    spaceId: ""
-    # REPORTS_PROMPT. Replaces the built-in prompt, to try a change without a release. It names
-    # the person as {first_name}, {last_name} and {location}, each at least once, and doubles a
-    # literal brace; anything else in braces fails the server's start. App default: the built-in
-    # prompt.
-    prompt: null
-    # REPORTS_MAX_RUN_SECONDS. A report running longer fails. App default: 900.
-    maxRunSeconds: null
   network:
     # NETWORK_SPACE_ID, the space (its assistant id) with the remy-referral-network-research
-    # skill and web search on, for research_network, get_network and research_lead. Required.
+    # skill and web search on, for research_network and research_lead. Required.
     spaceId: ""
     # NETWORK_PROMPT. Replaces the message the space is sent, to try a change without a release.
     # It names {request}, where the request's JSON object goes, at least once, and doubles a
@@ -125,7 +114,7 @@ strategy:
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/referrals-mcp
-  tag: 0.0.0 # x-release-please-version
+  tag: 0.0.1 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:

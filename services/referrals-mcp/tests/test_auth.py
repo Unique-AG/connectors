@@ -13,7 +13,6 @@ from pydantic import TypeAdapter
 import pytest
 from starlette.testclient import TestClient
 
-from referrals_mcp.contexts import ReportSettings
 from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import http_app
 from referrals_mcp.mcp import StaticClientAuthProvider
@@ -55,12 +54,11 @@ def provider(auth_settings: ClientAuthSettings) -> StaticClientAuthProvider:
 @pytest.fixture
 def server(
     upstream_settings: UpstreamSettings,
-    report_settings: ReportSettings,
     *,
     space: FakeSpace,
     provider: StaticClientAuthProvider,
 ) -> FastMCP:
-    return build_server(upstream_settings, report_settings, space.transport(), auth=provider)
+    return build_server(upstream_settings, space.transport(), auth=provider)
 
 
 @pytest.fixture
@@ -289,7 +287,7 @@ def test_refuses_a_token_another_server_signed(
 
 
 def form_token(http: TestClient, data: dict[str, str]) -> dict[str, object]:
-    """Posts to `/token` as Claude does: the id and secret in the form, no Basic auth."""
+    """Posts to `/token` with the id and secret in the form, no Basic auth."""
     response = http.post("/token", data=data)
     return {"status": response.status_code, **JSON.validate_json(response.content)}
 
@@ -429,7 +427,6 @@ def test_takes_percent_encoded_basic_credentials(
     *,
     auth_settings: ClientAuthSettings,
     upstream_settings: UpstreamSettings,
-    report_settings: ReportSettings,
     space: FakeSpace,
 ) -> None:
     """A form encoder such as the browser's turns `~` into `%7E`."""
@@ -437,7 +434,6 @@ def test_takes_percent_encoded_basic_credentials(
     settings = auth_settings.model_copy(update={"client_secret": Secret(secret)})
     server = build_server(
         upstream_settings,
-        report_settings,
         space.transport(),
         auth=StaticClientAuthProvider(base_url=BASE_URL, settings=settings),
     )
@@ -460,13 +456,11 @@ def test_tokens_survive_a_restart(
     *,
     auth_settings: ClientAuthSettings,
     upstream_settings: UpstreamSettings,
-    report_settings: ReportSettings,
     space: FakeSpace,
 ) -> None:
     tokens = sign_in(http)
     restarted = build_server(
         upstream_settings,
-        report_settings,
         space.transport(),
         auth=StaticClientAuthProvider(base_url=BASE_URL, settings=auth_settings),
     )

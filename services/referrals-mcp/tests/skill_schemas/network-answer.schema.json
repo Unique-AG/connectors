@@ -767,7 +767,7 @@
     },
     "people_left_out": {
       "default": 0,
-      "description": "In the final message: the ranked leads it has no room for. `get_lead` gives any of them in full.",
+      "description": "In the final message: the ranked leads it has no room for. The file `result` has everyone, and `get_lead` gives any of them in full.",
       "minimum": 0,
       "title": "People Left Out",
       "type": "integer"
@@ -797,7 +797,7 @@
       "additionalProperties": {
         "$ref": "#/$defs/AnswerFile"
       },
-      "description": "`result` (this answer in full, with the text and the people), `leads` (the leads export), `radar_png`, `radar_svg`, `page` and `narrative`.",
+      "description": "With a network answer, the files to download by `content_id`: `result` (this answer in full, with everyone and their `sources`), `leads` (the leads export), `radar_png`, `radar_svg`, `page` and `narrative`. An id stays the same when the result is drawn again.",
       "title": "Files",
       "type": "object"
     },

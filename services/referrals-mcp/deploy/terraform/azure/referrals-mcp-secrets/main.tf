@@ -1,28 +1,18 @@
-# The caller's client secret and the key that signs its tokens, each optional. The service README
-# explains rotation.
+# The placeholder for the caller's client secret and the generated key that signs its tokens, each
+# optional. The service README explains rotation.
 
-# ---
-# @description OAuth client secret of the one caller allowed in, which a person copies into the
-#   caller's MCP client.
-# @length 32 bytes, hex (64 chars), safe in HTTP Basic auth without encoding
-# @type random_bytes#hex
-# @env MCP_AUTH_CLIENT_SECRET
-# ---
-resource "random_bytes" "client_secret" {
-  count   = var.create_client_secret ? 1 : 0
-  keepers = { rotation = var.rotation }
-  length  = 32
-}
-
+# The OAuth client secret of the one caller allowed in is set by hand once, because the caller
+# enters the same value in its MCP client. The placeholder keeps Terraform off the value.
 resource "azurerm_key_vault_secret" "client_secret" {
   count           = var.create_client_secret ? 1 : 0
   name            = var.client_secret_name
-  value           = random_bytes.client_secret[0].hex
+  value           = "<TO BE SET MANUALLY>"
   content_type    = "text/plain"
-  key_vault_id    = coalesce(var.key_vault_sensitive_id, var.key_vault_id)
+  key_vault_id    = var.key_vault_id
   expiration_date = "2099-12-31T23:59:59Z"
   lifecycle {
     prevent_destroy = true
+    ignore_changes  = [value, tags, content_type, expiration_date]
   }
 }
 

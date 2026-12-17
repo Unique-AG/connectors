@@ -3,56 +3,82 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Network map</title>
+<title>Network research</title>
 <!--
-  Remy's relationship graph (monorepo html-apps, remy/pages/client/components/RelationshipGraph)
-  in plain JS: the same layout, labels, filters, list, detail panel, wording and colours. Keep it
-  in step with that component when it changes.
+  Follows a network research and shows its network. show_progress opens it as a progress card,
+  which polls show_progress until the research ends and then offers the map; show_network opens
+  it as the map. The map loads the network's best people through get_network_people, and a lead's sources through
+  get_lead_details once the lead is opened, so no tool result carries the whole network.
+
+  The map is Remy's relationship graph (monorepo html-apps,
+  remy/pages/client/components/RelationshipGraph) in plain JS: the same layout, labels, filters,
+  list, detail panel, wording and colours. Keep it in step with that component when it changes.
+
+  The host's style variables (hostContext.styles.variables, as a host passes them) set the text,
+  border and surface colours and the font, so the view reads as part of the chat; Remy's palette
+  is the fallback, and its accent colours stay.
 -->
 <style>
   .viz-root {
     color-scheme: light;
-    --background: #ffffff; --foreground: #0a0a0a; --card: #ffffff;
-    --primary: #95d7d1; --primary-variant: #53aeab; --muted: #fafaf9; --muted-foreground: #737373;
-    --border: #d4d4d4; --destructive: #dc2626; --attention: #facc15;
+    --d-background: #ffffff; --d-foreground: #0a0a0a; --d-muted: #fafaf9; --d-muted-foreground: #737373; --d-border: #d4d4d4;
+    --primary: #95d7d1; --primary-variant: #53aeab; --d-destructive: #dc2626; --attention: #facc15;
   }
   @media (prefers-color-scheme: dark) {
     :root:where(:not([data-theme="light"])) .viz-root {
       color-scheme: dark;
-      --background: oklch(0.145 0 0); --foreground: oklch(0.985 0 0); --card: oklch(0.145 0 0);
-      --primary: oklch(0.985 0 0); --primary-variant: oklch(0.488 0.243 264.376); --muted: oklch(0.269 0 0);
-      --muted-foreground: oklch(0.708 0 0); --border: oklch(0.269 0 0); --destructive: oklch(0.637 0.237 25.331);
+      --d-background: oklch(0.145 0 0); --d-foreground: oklch(0.985 0 0); --d-muted: oklch(0.269 0 0);
+      --d-muted-foreground: oklch(0.708 0 0); --d-border: oklch(0.269 0 0);
+      --primary: oklch(0.985 0 0); --primary-variant: oklch(0.488 0.243 264.376); --d-destructive: oklch(0.637 0.237 25.331);
     }
   }
   :root[data-theme="dark"] .viz-root {
     color-scheme: dark;
-    --background: oklch(0.145 0 0); --foreground: oklch(0.985 0 0); --card: oklch(0.145 0 0);
-    --primary: oklch(0.985 0 0); --primary-variant: oklch(0.488 0.243 264.376); --muted: oklch(0.269 0 0);
-    --muted-foreground: oklch(0.708 0 0); --border: oklch(0.269 0 0); --destructive: oklch(0.637 0.237 25.331);
+    --d-background: oklch(0.145 0 0); --d-foreground: oklch(0.985 0 0); --d-muted: oklch(0.269 0 0);
+    --d-muted-foreground: oklch(0.708 0 0); --d-border: oklch(0.269 0 0);
+    --primary: oklch(0.985 0 0); --primary-variant: oklch(0.488 0.243 264.376); --d-destructive: oklch(0.637 0.237 25.331);
   }
   .viz-root {
+    /* Opaque, for halos and mixed fills; the page itself stays transparent on the host's chat. */
+    --background: var(--color-background-primary, var(--d-background));
+    --card: var(--background);
+    --foreground: var(--color-text-primary, var(--d-foreground));
+    --muted: var(--color-background-secondary, var(--d-muted));
+    --muted-foreground: var(--color-text-secondary, var(--d-muted-foreground));
+    --border: var(--color-border-primary, var(--d-border));
+    --radius: var(--border-radius-lg, 12px);
+    --destructive: var(--color-text-danger, var(--d-destructive));
+    --ring: var(--color-ring-primary, var(--primary-variant));
     /* Someone who came into money: the attention colour drawn toward the text, so it reads on the card. */
     --lead-amber: color-mix(in srgb, var(--attention) 75%, var(--foreground));
-    --link: color-mix(in srgb, var(--primary-variant) 70%, var(--foreground));
+    --link: var(--color-text-info, color-mix(in srgb, var(--primary-variant) 70%, var(--foreground)));
   }
+  /* The host's theme, not the OS's: an iframe whose scheme differs from the chat's paints an opaque canvas. */
+  :root { color-scheme: light; }
   * { box-sizing: border-box; }
-  body { margin: 0; font: 14px/1.43 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--foreground); background: var(--background); }
+  html, body { background: transparent; }
+  body { margin: 0; font: 14px/1.43 var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif); color: var(--foreground); }
+  .view { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; }
   button, input, select { font: inherit; color: inherit; }
-  .card { container-type: inline-size; border: 1px solid var(--border); border-radius: 12px; background: var(--card); padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+  .card { container-type: inline-size; border: 1px solid var(--border); border-radius: var(--radius); background: transparent; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
   .muted { color: var(--muted-foreground); }
   .xs { font-size: 12px; line-height: 16px; }
   .center { text-align: center; }
   .eyebrow { color: var(--muted-foreground); font-size: 11px; font-weight: 600; letter-spacing: 0.025em; text-transform: uppercase; margin: 0; }
-  #status { color: var(--muted-foreground); padding: 24px 0; }
+  #status { color: var(--muted-foreground); min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+  .status-text { margin: 0; max-width: 32rem; }
   .layout { display: grid; gap: 16px; }
   .head { display: flex; flex-direction: column; gap: 4px; }
+  .head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
   .head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.025em; }
   .head p { margin: 0; }
   .plot-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   .plot { display: flex; justify-content: center; min-width: 0; }
   .plot p { margin: 0; }
   .panel-col { min-width: 0; }
-  .panel { display: flex; flex-direction: column; overflow: hidden; max-height: 28rem; min-width: 0; border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+  .panel { display: flex; flex-direction: column; overflow: hidden; max-height: 28rem; min-width: 0; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  /* Stacked under the graph, a lead's panel grows with the chat rather than scrolling inside it. */
+  .panel:has(.detail-body) { max-height: none; }
   @container (min-width: 56rem) {
     .layout { grid-template-columns: minmax(0, 1fr) minmax(20rem, 24rem); }
     .head { grid-column: 1; grid-row: 1; }
@@ -60,6 +86,11 @@
     .panel-col { position: relative; grid-column: 2; grid-row: 1 / span 2; }
     .panel { position: absolute; inset: 0; max-height: none; }
   }
+  @container (max-width: 30rem) {
+    .card:not(.progress) { padding: 16px; }
+  }
+  :root[data-display="fullscreen"] .view { min-height: var(--host-height, 100vh); }
+  :root[data-display="fullscreen"] #map, :root[data-display="fullscreen"] #layout { flex: 1; }
   /* Text over circles and lines keeps a halo of the background, so it stays readable. */
   .halo { stroke: var(--background); stroke-width: 4px; paint-order: stroke; stroke-linejoin: round; }
   /* A slice name may run past the edge of the picture into the card's padding. */
@@ -73,10 +104,12 @@
   .section { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; flex: 1; }
   .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; height: 36px; }
   .search input { border: 0; outline: 0; background: transparent; flex: 1; min-width: 0; font-size: 14px; }
-  .search:focus-within { border-color: var(--primary-variant); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 40%, transparent); }
-  .filters { display: flex; gap: 6px; }
-  .filters select { flex: 1 1 auto; min-width: 0; font-size: 12px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); padding: 0 6px 0 8px; }
+  .search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 40%, transparent); }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters select { flex: 1 1 7rem; min-width: 0; font-size: 12px; height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); padding: 0 6px 0 8px; }
   .link-button { border: 0; background: none; padding: 0; color: var(--link); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font-size: 14px; }
+  .link-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 2px; }
+  .xs .link-button { font-size: inherit; }
   .scroller { flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding: 0 8px 24px 0; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
   .group { display: flex; flex-direction: column; gap: 4px; }
   .group + .group { margin-top: 12px; }
@@ -85,7 +118,7 @@
   .row { display: flex; width: 100%; align-items: flex-start; gap: 10px; border: 1px solid transparent; border-radius: 6px; padding: 6px 8px; text-align: left; background: none; cursor: pointer; transition: background-color 150ms; }
   .row:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
   .row.selected { border-color: var(--border); background: color-mix(in srgb, var(--foreground) 5%, transparent); }
-  .row:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--primary-variant); }
+  .row:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--ring); }
   .row .dot-wrap { display: flex; height: 20px; align-items: center; flex-shrink: 0; }
   .row .who { min-width: 0; flex: 1; }
   .row .name { display: block; font-size: 14px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -106,7 +139,10 @@
   .btn.ghost:hover { background: color-mix(in srgb, var(--foreground) 6%, transparent); }
   .btn.outline { border-color: var(--border); background: var(--background); }
   .btn.outline:hover { background: var(--muted); }
-  .btn:focus-visible { outline: 2px solid var(--primary-variant); outline-offset: 2px; }
+  .btn:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .btn:disabled { cursor: default; color: var(--muted-foreground); }
+  .btn:disabled:hover { background: var(--background); }
+  .btn.icon-only { width: 28px; padding: 0; justify-content: center; flex-shrink: 0; color: var(--muted-foreground); }
   .detail-body { display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow-y: auto; margin-right: -8px; padding-right: 8px; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
   .detail-head { display: flex; flex-direction: column; gap: 2px; }
   .detail-head h3 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -0.025em; overflow-wrap: anywhere; }
@@ -122,6 +158,7 @@
   .scores > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .scores dt { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .scores dd { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .scores .of { font-variant-numeric: tabular-nums; }
   .track { height: 4px; border-radius: 999px; overflow: hidden; background: var(--muted); }
   .track span { display: block; height: 100%; border-radius: 999px; background: var(--primary); }
   .reasons, .checks, .sources { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -134,8 +171,13 @@
   .checks .why { display: block; font-size: 12px; color: var(--muted-foreground); }
   .passed { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted-foreground); margin: 0; }
   .passed svg { color: var(--primary-variant); }
-  .sources li { font-size: 12px; }
-  .sources .link-button { font-size: 12px; text-align: left; }
+  .sources { gap: 8px; }
+  .sources li { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+  .sources .link-button { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 12px; text-align: left; }
+  .sources-more { font-size: 12px; align-self: flex-start; }
+  .sources-foot { margin: 0; }
+  .ask-note { margin: 0; }
+  .ask-note:not(:empty) { margin-top: 6px; }
   .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; font-size: 12px; color: var(--muted-foreground); }
   .legend > span { display: flex; align-items: center; gap: 6px; }
   .legend .title { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
@@ -149,15 +191,53 @@
     .forward, .back { animation: fade-in 150ms ease-out; }
     .fade, .row { transition: none; }
   }
+  /* The progress card: one line of where the research stands, and the map once it is done. */
+  .progress { padding: 14px 16px; gap: 10px; }
+  .p-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .p-icon { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; background: color-mix(in srgb, var(--primary-variant) 14%, transparent); color: var(--primary-variant); }
+  .p-icon .spin { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--primary-variant); animation: spin 1s linear infinite; }
+  .done .p-icon .spin, .failed .p-icon .spin, .ended .p-icon .spin { display: none; }
+  .failed .p-icon { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
+  .p-text { min-width: 0; flex: 1; }
+  .p-text h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .p-text p { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .clock { font-variant-numeric: tabular-nums; color: var(--muted-foreground); font-size: 12px; flex-shrink: 0; }
+  .p-bar { position: relative; height: 3px; border-radius: 999px; overflow: hidden; background: var(--muted); }
+  .p-bar span { position: absolute; inset: 0 auto 0 0; width: 30%; border-radius: 999px; background: var(--primary-variant); animation: slide 1.6s ease-in-out infinite; }
+  .done .p-bar, .failed .p-bar, .ended .p-bar { display: none; }
+  .p-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 28px; }
+  .p-fallback { font-size: 12px; color: var(--muted-foreground); }
+  .p-fallback .link-button { font-size: inherit; }
+  .p-foot p { margin: 0; font-size: 12px; color: var(--muted-foreground); }
+  .failed .p-foot p { color: var(--destructive); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes slide { from { left: -30%; } to { left: 100%; } }
+  @media (prefers-reduced-motion: reduce) { .p-icon .spin, .p-bar span { animation: none; } .p-bar span { width: 100%; opacity: 0.5; } }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* biome-ignore lint/complexity/noImportantStyles: hidden must beat the display rules above */
   [hidden] { display: none !important; }
 </style>
 </head>
 <body class="viz-root">
-<div class="card">
-  <div id="status" role="status">Loading the network…</div>
+<div class="view">
+<section class="card progress" id="progress" aria-label="Research progress" hidden>
+  <div class="p-head">
+    <span class="p-icon" id="p-icon" aria-hidden="true"><span class="spin"></span></span>
+    <div class="p-text"><h2 id="p-title">Researching the network</h2><p id="p-sub" hidden></p></div>
+    <span class="clock" id="p-clock" role="timer" aria-label="Time running">0:00</span>
+  </div>
+  <div class="p-bar" aria-hidden="true"><span></span></div>
+  <div class="p-foot"><p id="p-message">Starting the research.</p><span id="p-action"></span></div>
+  <p class="sr-only" id="p-announce" role="status"></p>
+</section>
+<div class="card" id="map" hidden>
+  <div id="status" role="status"><p class="status-text">Loading the network…</p></div>
   <div class="layout" id="layout" hidden>
-    <div class="head"><h2 id="title">Network map</h2><p class="muted xs" id="summary"></p></div>
+    <div class="head">
+      <div class="head-row"><h2 id="title">Network map</h2><button type="button" class="btn ghost icon-only" id="display-mode" hidden></button></div>
+      <p class="muted xs" id="summary"></p>
+      <p class="muted xs" id="lead-missing" hidden></p>
+    </div>
     <div class="plot-col">
       <div class="plot" id="plot"></div>
       <p class="muted xs center" id="left-out" hidden></p>
@@ -166,9 +246,10 @@
   </div>
   <div class="legend" id="legend" hidden>
     <span class="title">How to read it</span>
-    <span><span class="marker amber" aria-hidden="true"></span>Recent money: in the last 12 months, or expected soon</span>
-    <span><span class="marker lead dashed strong" aria-hidden="true"></span>Location unknown</span>
+    <span id="legend-money"><span class="marker amber" aria-hidden="true"></span>Recent money: in the last 12 months, or expected soon</span>
+    <span id="legend-unknown"><span class="marker lead dashed strong" aria-hidden="true"></span>Location unknown</span>
   </div>
+</div>
 </div>
 <script>
 (() => {
@@ -193,9 +274,13 @@
     "arrow-right": [["path", { d: "M5 12h14" }], ["path", { d: "m12 5 7 7-7 7" }]],
     globe: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" }], ["path", { d: "M2 12h20" }]],
     check: [["path", { d: "M20 6 9 17l-5-5" }]],
+    alert: [["circle", { cx: 12, cy: 12, r: 10 }], ["path", { d: "M12 8v4" }], ["path", { d: "M12 16h.01" }]],
     close: [["path", { d: "M18 6 6 18" }], ["path", { d: "m6 6 12 12" }]],
     "circle-dashed": [["circle", { cx: 12, cy: 12, r: 9, "stroke-dasharray": "3 3" }]],
     search: [["circle", { cx: 11, cy: 11, r: 8 }], ["path", { d: "m21 21-4.3-4.3" }]],
+    "external-link": [["path", { d: "M15 3h6v6" }], ["path", { d: "M10 14 21 3" }], ["path", { d: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" }]],
+    maximize: [["path", { d: "M15 3h6v6" }], ["path", { d: "M9 21H3v-6" }], ["path", { d: "M21 3l-7 7" }], ["path", { d: "M3 21l7-7" }]],
+    minimize: [["path", { d: "M4 14h6v6" }], ["path", { d: "M20 10h-6V4" }], ["path", { d: "M14 10l7-7" }], ["path", { d: "M3 21l7-7" }]],
   };
   const icon = (name, size = 14, label) => svgEl("svg", {
     class: "icon", width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
@@ -214,7 +299,7 @@
     searchShort: "Search people",
     networkFilter: "Network", allNetworks: "All networks",
     leadTypeFilter: "Lead type", allLeadTypes: "All types",
-    cameIntoMoney: "Recent money", moneyFilter: "Money", anyMoney: "All people",
+    cameIntoMoney: "Recent money", nodeMoney: "came into money", moneyFilter: "Money", anyMoney: "All people",
     quickFilters: { top: "Top leads", qualified: "Qualified", potential: "Potential" },
     resetFilters: "Reset filters",
     groups: { top: "Top leads", qualified: "Qualified leads", potential: "Potential leads", family: "Family · not ranked", disqualified: "Disqualified · not in the graph" },
@@ -222,15 +307,18 @@
     locationUnknown: "Location unknown",
     disqualified: "Disqualified · {{reasons}}",
     noMatch: "No one matches. Try another search or filter.",
-    summaryPeople: "{{count}} people", summaryOnePerson: "1 person",
+    summaryPeople: "{{count}} people", summaryOnePerson: "1 person", summaryTop: "Top {{shown}} of {{count}} people",
     summaryLeads: "{{count}} leads", summaryOneLead: "1 lead",
     summaryDisqualified: "{{count}} disqualified", summaryOneDisqualified: "1 disqualified",
     summaryGenerated: "generated {{date}}",
     networkChip: "Show only {{network}}",
     onePerson: "1 person", manyPeople: "{{count}} people", outside: "+{{count}} outside",
     rings: { top: "Top", qualified: "Qualified", potential: "Potential" },
+    expand: "Expand", exitFullscreen: "Exit full screen",
+    theClient: "The client",
     detail: {
       back: "All people", researchFurther: "Research further", openPerson: "Show {{name}}",
+      askedInChat: "Asked in chat", askFailed: "Couldn't send. Ask in the chat to research {{name}}.",
       leadTypeOne: { top: "Top lead", qualified: "Qualified lead", potential: "Potential lead", family: "Family", disqualified: "Disqualified" },
       rank: "#{{rank}}",
       scoresTitle: "Why they rank here",
@@ -240,13 +328,41 @@
       checks: { domicile: "Lives in your coverage", pep: "No public office", adverse_news: "No adverse news", family_office: "No family office", banking: "Not in banking" },
       results: { pass: "Passed", fail: "Failed", open: "Not settled yet" },
       moneyCame: "Recent money", moneyExpected: "Expects money", moneyEarlier: "Earlier money event",
-      unranked: "Remy did not rank {{name}}. Relatives are shown for context.",
-      disqualifiedTitle: "Why Remy left them out",
-      notAssessed: "Remy has not written down why this lead ranks here yet.",
+      unranked: "The research did not rank {{name}}. Relatives are shown for context.",
+      disqualifiedTitle: "Why the research left them out",
+      notAssessed: "The research gave no reasons for this ranking yet.",
       allChecksPassed: "All {{count}} checks passed",
       otherChecksPassed: "The other {{count}} checks passed",
       oneOtherCheckPassed: "The other check passed",
       sourcesTitle: "Sources",
+      sourcesLoading: "Loading the sources…",
+      sourcesFailed: "The sources could not be loaded.",
+      noSources: "No sources recorded.",
+      showAllSources: "Show all {{count}}",
+      openSource: "Open {{title}} in a new tab",
+      verify: "From public sources. Verify before contacting.",
+    },
+    loading: "Loading the network…",
+    loadFailed: "The map could not be loaded. A map can be opened for a day after its research; after that, ask in the chat to run the research again.",
+    retry: "Try again",
+    leadFailed: "The researched lead could not be added to the map. ",
+    noNetwork: "No one in this network to show yet.",
+    progress: {
+      titles: { research_network: "Researching {{name}}'s network", research_lead: "Researching {{name}}" },
+      fallbackTitles: { research_network: "Researching the network", research_lead: "Researching the lead" },
+      doneTitles: { research_network: "{{name}}'s network is ready", research_lead: "The research on {{name}} is ready" },
+      fallbackDoneTitles: { research_network: "The network is ready", research_lead: "The research on the lead is ready" },
+      endedTitle: "The research has ended",
+      failedTitle: "The research stopped",
+      starting: "Starting the research.",
+      running: "The answer comes once the research is done. A network takes up to two hours.",
+      finishing: "Writing up the result.",
+      steps: "{{count}} steps so far", oneStep: "1 step so far",
+      done: "Done in {{time}}.",
+      missedMap: "If the network map isn't shown, ", showMap: "show it here",
+      noLive: "The steps cannot be read here, so only the time is shown. The research is running.",
+      unclaimedTitle: "No live progress here",
+      unclaimed: "The answer comes once the research is done.",
     },
   };
 
@@ -317,10 +433,6 @@
       disqualified: raw.disqualified ?? [],
       assessment: assessmentOf(raw),
       checks: checksOf(raw),
-      // Only a link to a web page opens.
-      sources: (raw.sources ?? []).filter((source) => text(source.title)).map((source) => ({
-        title: text(source.title), date: text(source.date), url: /^https:\/\/\S+$/.test(text(source.url)) ? text(source.url) : "",
-      })),
     };
   };
 
@@ -335,7 +447,7 @@
   const NAME_ROOM_SIDE = 105, NAME_ROOM_END = 50;
   const LINE = 12;
   const EDGE = 4;
-  // Past this the picture stops being readable; the list has everyone.
+  // Past this the picture stops being readable; the list has everyone loaded.
   const MAX_DRAWN = 40;
   const MIN_GRAPH_WIDTH = 120;
   const MAX_WIDTH = 820;
@@ -388,7 +500,9 @@
     const point = (r, degrees) => ({ x: cx + r * Math.sin(radians(degrees)), y: cy - r * Math.cos(radians(degrees)) });
 
     const drawable = leads.filter(isDrawn).sort(byImportance);
-    const drawn = drawable.slice(0, MAX_DRAWN);
+    // A lead researched further is drawn even past the strongest people.
+    const strongest = drawable.filter((lead) => !lead.pinned).slice(0, MAX_DRAWN);
+    const drawn = drawable.filter((lead) => lead.pinned || strongest.includes(lead));
     const present = NETWORKS.filter((network) => leads.some((lead) => lead.network === network && lead.leadType !== "disqualified"));
     const weight = (network) => drawn.filter((lead) => lead.network === network).length + 1;
     const total = present.reduce((sum, network) => sum + weight(network), 0);
@@ -605,6 +719,10 @@
   const SCORE_MAX = 3;
   const CHECK_ORDER = { fail: 0, open: 1, pass: 2 };
 
+  // An unknown or malformed host locale falls back to English.
+  const formatDate = (when, options) => {
+    try { return new Intl.DateTimeFormat(host.locale, options).format(when); } catch { return new Intl.DateTimeFormat("en", options).format(when); }
+  };
   /** A money event's date as the research writes it, a day, a month or a year: "Mar 2026". */
   const looseDate = (date) => {
     const parts = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(date.trim());
@@ -613,14 +731,22 @@
     if (!month) { return year; }
     const when = new Date(Date.UTC(Number(year), Number(month) - 1, day ? Number(day) : 1));
     if (when.getUTCMonth() !== Number(month) - 1 || (day && when.getUTCDate() !== Number(day))) { return date.trim(); }
-    return new Intl.DateTimeFormat("en", { day: day ? "numeric" : undefined, month: "short", year: "numeric", timeZone: "UTC" }).format(when);
+    return formatDate(when, { day: day ? "numeric" : undefined, month: "short", year: "numeric", timeZone: "UTC" });
   };
   const onlyRepeats = (reason, event) =>
     reason.toLowerCase().replace(event.toLowerCase(), "").replace("came into money", "").replace(/[^\p{L}\p{N}]+/gu, "") === "";
 
   // ---- State ----
 
-  let leads = [], client = null, generatedAt = null;
+  // The map draws a network's best people only: one of 300 would be unreadable, and too long
+  // for a tool result.
+  const MAP_PEOPLE = 40;
+  let leads = [], client = null, generatedAt = null, networkId = null, top = 0, total = 0, counts = null;
+  // Each lead's sources, loaded once the lead is opened: the network's rows come without them.
+  const details = new Map();
+  // Leads already sent to the chat for more research, so a reopened panel does not offer it again.
+  const asked = new Set();
+  const host = { locale: "en", displayModes: [], displayMode: "inline" };
   let filter = { ...CLEAR_FILTER };
   let selectedId = null, openId = null, hoveredNetwork = null, graphHoverId = null;
   let layout = null, layoutWidth = 0, revealTimer = 0;
@@ -632,7 +758,8 @@
     if (hoveredNetwork !== null) { return new Set(leads.filter((lead) => lead.network === hoveredNetwork).map(({ id }) => id)); }
     return shownIds();
   };
-  const firstName = () => (client?.name ?? "").trim().split(/\s+/)[0] || "The client";
+  // Several maps can sit in one chat, so the full name tells them apart.
+  const clientName = () => text(client?.name) || COPY.theClient;
 
   // ---- The graph ----
 
@@ -650,6 +777,7 @@
       layout = null;
       layoutWidth = 0;
       $("left-out").hidden = true;
+      renderLegend();
       return;
     }
     if (layout === null || width !== layoutWidth) {
@@ -660,15 +788,25 @@
       const leftOut = $("left-out");
       leftOut.hidden = layout.leftOut === 0;
       leftOut.textContent = fill(COPY.leftOut, { count: layout.nodes.length, total: leads.length });
+      renderLegend();
     }
     updatePlot();
+  }
+
+  // The legend explains only the marks the graph draws.
+  function renderLegend() {
+    const money = layout?.nodes.some((node) => node.isAmber) ?? false;
+    const unknown = layout?.nodes.some((node) => node.isDashed) ?? false;
+    $("legend-money").hidden = !money;
+    $("legend-unknown").hidden = !unknown;
+    $("legend").hidden = !money && !unknown;
   }
 
   function buildPlot(at) {
     const { cx, cy, radii } = at;
     const svg = svgEl("svg", {
-      class: "graph", width: at.width, height: at.height, viewBox: `0 0 ${at.width} ${at.height}`, role: "img",
-      "aria-label": fill(at.nodes.length === 1 ? COPY.graphLabelOne : COPY.graphLabel, { name: client?.name ?? "", count: at.nodes.length }),
+      class: "graph", width: at.width, height: at.height, viewBox: `0 0 ${at.width} ${at.height}`, role: "group",
+      "aria-label": fill(at.nodes.length === 1 ? COPY.graphLabelOne : COPY.graphLabel, { name: clientName(), count: at.nodes.length }),
     });
     svg.append(
       svgEl("circle", { cx, cy, r: radii.potential, fill: "none", stroke: "var(--border)" }),
@@ -700,10 +838,15 @@
       svg.append(label);
       return { network: slice.network, label, title };
     });
+    const leadsById = new Map(leads.map((lead) => [lead.id, lead]));
     const nodes = at.nodes.map((node) => {
+      const lead = leadsById.get(node.id);
+      const hint = lead
+        ? [lead.name, lead.relation, lead.location === "unknown" ? COPY.locationUnknown : lead.place, lead.cameIntoMoney ? COPY.nodeMoney : ""].filter(Boolean).join(" · ")
+        : "";
       const circle = svgEl("circle", { cx: node.x, cy: node.y, r: node.r, "stroke-dasharray": node.isDashed ? "4 3" : undefined });
       const initials = svgEl("text", { x: node.x, y: node.y, "text-anchor": "middle", "dominant-baseline": "central", "font-size": Math.max(7, node.r * 0.75), "font-weight": 700, "pointer-events": "none" }, node.initials);
-      const group = svgEl("g", { class: "node fade" }, circle, initials);
+      const group = svgEl("g", { class: "node fade" }, ...(hint ? [svgEl("title", {}, hint)] : []), circle, initials);
       pointable(group, node.id);
       svg.append(group);
       return { node, group, circle, initials };
@@ -763,7 +906,7 @@
   function pointable(element, id) {
     element.addEventListener("pointerenter", () => pointOnGraph(id));
     element.addEventListener("pointerleave", () => pointOnGraph(null));
-    element.addEventListener("click", () => open(id));
+    element.addEventListener("click", () => open(id, { byUser: true }));
   }
 
   // ---- Actions ----
@@ -797,10 +940,12 @@
     renderPlot();
     if (rebuild || !$("rows")) { renderList(); } else { renderRows(); }
   }
-  function open(id) {
+  // Only a user's own click moves focus or scrolls; a lead opened for them stays put.
+  function open(id, { byUser = false } = {}) {
+    if (details.get(id)?.state === "failed") { details.delete(id); }
     openId = id;
     renderPlot();
-    renderDetail();
+    renderDetail({ byUser });
   }
   function back() {
     const returnId = openId;
@@ -842,7 +987,7 @@
       ], (value) => changeFilter({ ...filter, cameIntoMoney: value === "recent" })));
     }
     const reset = htmlEl("div", { id: "reset" }, resetButton());
-    const section = htmlEl("section", { class: `section${returnId ? " back" : ""}`, "aria-label": fill(COPY.people, { name: firstName(), count: leads.length }) },
+    const section = htmlEl("section", { class: `section${returnId ? " back" : ""}`, "aria-label": fill(COPY.people, { name: clientName(), count: leads.length }) },
       htmlEl("div", { class: "search" }, icon("search", 16), input),
       filters, reset,
       htmlEl("div", { class: "scroller", id: "rows" }));
@@ -882,7 +1027,7 @@
       htmlEl("span", { class: "who" },
         htmlEl("span", { class: `name${lead.leadType === "top" ? " top" : ""}` }, lead.name),
         ...(detail === "" ? [] : [htmlEl("span", { class: "detail", title: detail }, detail)])));
-    button.addEventListener("click", () => open(lead.id));
+    button.addEventListener("click", () => open(lead.id, { byUser: true }));
     button.addEventListener("focus", () => pointInList(lead.id));
     button.addEventListener("blur", () => pointInList(null));
     const item = htmlEl("li", { "data-lead-id": lead.id }, button);
@@ -909,7 +1054,7 @@
     window.clearTimeout(revealTimer);
     if (id === null) { return; }
     revealTimer = window.setTimeout(() => {
-      const list = $("rows"), row = list && list.querySelector(`[data-lead-id="${CSS.escape(id)}"]`);
+      const list = $("rows"), row = list?.querySelector(`[data-lead-id="${CSS.escape(id)}"]`);
       if (!row) { return; }
       const at = row.getBoundingClientRect(), box = list.getBoundingClientRect();
       const margin = 32, clearTop = box.top + margin, clearBottom = box.bottom - margin;
@@ -923,14 +1068,15 @@
 
   // ---- The panel: one person ----
 
-  function renderDetail() {
+  function renderDetail({ byUser = false } = {}) {
     const lead = leads.find(({ id }) => id === openId);
     if (!lead) { back(); return; }
     const copy = COPY.detail;
     const backButton = htmlEl("button", { type: "button", class: "btn ghost" }, icon("arrow-left"), copy.back);
     backButton.addEventListener("click", back);
-    const research = htmlEl("button", { type: "button", class: "btn outline" }, copy.researchFurther, icon("arrow-right"));
-    research.addEventListener("click", () => askAbout(lead));
+    const askNote = htmlEl("p", { class: "muted xs ask-note", role: "status" });
+    const bar = htmlEl("div", { class: "bar-buttons" }, backButton);
+    if (lead.leadType !== "disqualified") { bar.append(researchButton(lead, askNote)); }
     const leadTypeName = copy.leadTypeOne[lead.leadType];
     const standing = lead.rank === null ? leadTypeName : `${leadTypeName} · ${fill(copy.rank, { rank: lead.rank })}`;
     const subtitle = [lead.role, lead.company].filter(Boolean).join(" · ");
@@ -940,12 +1086,39 @@
       ...(subtitle ? [htmlEl("p", {}, subtitle)] : []),
       ...(lead.relation ? [htmlEl("p", { class: "muted" }, lead.relation)] : []),
       htmlEl("p", { class: "muted place" }, icon("globe", 12), lead.location === "unknown" ? COPY.locationUnknown : lead.place));
-    const body = htmlEl("div", { class: "detail-body" }, head, ...assessmentOfLead(lead), ...sourcesOf(lead));
-    const section = htmlEl("section", { class: "section forward", "aria-label": lead.name },
-      htmlEl("div", { class: "bar-buttons" }, backButton, research), body);
+    const body = htmlEl("div", { class: "detail-body" }, head, ...assessmentOfLead(lead), htmlEl("div", { id: "detail-sources", tabindex: -1 }, ...sourcesOf(lead.id)));
+    const section = htmlEl("section", { class: "section forward", "aria-label": lead.name }, htmlEl("div", {}, bar, askNote), body);
     section.addEventListener("keydown", (event) => { if (event.key === "Escape") { back(); } });
     $("panel").replaceChildren(section);
+    if (!byUser) { return; }
     backButton.focus({ preventScroll: true });
+    // Stacked under the graph, the panel may sit below what the chat shows.
+    if (getComputedStyle($("panel")).position !== "absolute") {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      $("panel").scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
+    }
+  }
+
+  function researchButton(lead, note) {
+    const copy = COPY.detail;
+    const button = htmlEl("button", { type: "button", class: "btn outline" });
+    const show = (isAsked) => {
+      button.disabled = isAsked;
+      button.replaceChildren(...(isAsked ? [copy.askedInChat] : [copy.researchFurther, icon("arrow-right")]));
+    };
+    show(asked.has(lead.id));
+    button.addEventListener("click", () => {
+      asked.add(lead.id);
+      show(true);
+      note.textContent = "";
+      askAbout(lead).catch(() => {
+        asked.delete(lead.id);
+        if (!button.isConnected) { return; }
+        show(false);
+        note.textContent = fill(copy.askFailed, { name: lead.name });
+      });
+    });
+    return button;
   }
 
   function assessmentOfLead(lead) {
@@ -976,7 +1149,7 @@
         htmlEl("h4", { class: "eyebrow" }, copy.scoresTitle),
         htmlEl("dl", { class: "scores" }, ...scores.map((score) => htmlEl("div", {},
           htmlEl("dt", {}, score.label),
-          htmlEl("dd", {}, htmlEl("span", { class: "muted xs" }, fill(copy.scoreOf, { score: score.score, max: SCORE_MAX })), bar(score.score))))),
+          htmlEl("dd", {}, htmlEl("span", { class: "muted xs of" }, fill(copy.scoreOf, { score: score.score, max: SCORE_MAX })), bar(score.score))))),
         htmlEl("ul", { class: "reasons" }, ...scores.filter(({ why }) => why !== "").map((score) =>
           htmlEl("li", {}, htmlEl("b", {}, score.label), ` · ${score.why}`)))));
     } else {
@@ -1012,48 +1185,391 @@
     return parts;
   }
 
-  function sourcesOf(lead) {
-    if (lead.sources.length === 0) { return []; }
-    const items = lead.sources.slice(0, 8).map((source) => {
-      const label = [source.title, source.date].filter(Boolean).join(", ");
-      if (!source.url) { return htmlEl("li", { class: "muted" }, label); }
-      const link = htmlEl("button", { type: "button", class: "link-button" }, label);
-      link.addEventListener("click", () => request("ui/open-link", { url: source.url }).catch(() => {}));
-      return htmlEl("li", {}, link);
-    });
-    return [htmlEl("div", { class: "block", style: "gap:4px" }, htmlEl("h4", { class: "eyebrow" }, COPY.detail.sourcesTitle), htmlEl("ul", { class: "sources" }, ...items))];
+  const SOURCES_SHOWN = 8;
+
+  function sourcesOf(id) {
+    const copy = COPY.detail;
+    const detail = details.get(id);
+    if (detail === undefined) { void loadDetail(id); }
+    const block = (...children) => [htmlEl("div", { class: "block", style: "gap:4px" }, htmlEl("h4", { class: "eyebrow" }, copy.sourcesTitle), ...children)];
+    const note = (...children) => htmlEl("p", { class: "muted xs", style: "margin:0" }, ...children);
+    const redraw = (focusOf) => {
+      const holder = $("detail-sources");
+      holder.replaceChildren(...sourcesOf(id));
+      (focusOf(holder) ?? holder).focus({ preventScroll: true });
+    };
+    if (detail?.state === "failed") {
+      const retry = htmlEl("button", { type: "button", class: "link-button" }, COPY.retry);
+      retry.addEventListener("click", () => { details.delete(id); redraw(() => null); });
+      return block(note(copy.sourcesFailed, " ", retry));
+    }
+    if (detail?.state !== "loaded") { return block(note(copy.sourcesLoading)); }
+    const verify = htmlEl("p", { class: "muted xs sources-foot" }, copy.verify);
+    if (detail.sources.length === 0) { return block(note(copy.noSources), verify); }
+    const shown = detail.expanded ? detail.sources : detail.sources.slice(0, SOURCES_SHOWN);
+    const more = [];
+    if (shown.length < detail.sources.length) {
+      const all = htmlEl("button", { type: "button", class: "link-button sources-more" }, fill(copy.showAllSources, { count: detail.sources.length }));
+      all.addEventListener("click", () => {
+        details.set(id, { ...detail, expanded: true });
+        redraw((holder) => holder.querySelectorAll(".sources li")[SOURCES_SHOWN]?.querySelector("button") ?? null);
+      });
+      more.push(all);
+    }
+    return block(htmlEl("ul", { class: "sources" }, ...shown.map(sourceItem)), ...more, verify);
   }
 
-  // The model runs research_lead on this message, which names the ids the tool takes.
-  function askAbout(lead) {
-    const of = client ? ` in the network of ${client.name} (client_id ${client.client_id})` : "";
-    const message = `Research ${lead.name} (lead ${lead.id})${of} further.`;
-    request("ui/message", { role: "user", content: [{ type: "text", text: message }] }).catch(() => {});
+  function sourceItem(source) {
+    const meta = [source.type, source.used, source.date ? looseDate(source.date) : ""].filter(Boolean).join(" · ");
+    let name = htmlEl("span", {}, source.title);
+    if (source.url) {
+      name = htmlEl("button", { type: "button", class: "link-button", "aria-label": fill(COPY.detail.openSource, { title: source.title }) },
+        source.title, icon("external-link", 12));
+      name.addEventListener("click", () => request("ui/open-link", { url: source.url }).catch(() => {}));
+    }
+    return htmlEl("li", {}, name, ...(meta ? [htmlEl("span", { class: "muted" }, meta)] : []));
+  }
+
+  async function loadDetail(id) {
+    details.set(id, { state: "loading" });
+    const lead = await fetchLead(networkId, id);
+    details.set(id, lead ? { state: "loaded", sources: sourcesOfLead(lead) } : { state: "failed" });
+    if (openId === id) { $("detail-sources")?.replaceChildren(...sourcesOf(id)); }
+  }
+
+  async function fetchLead(network, id) {
+    try {
+      const result = await request("tools/call", { name: "get_lead_details", arguments: { network_id: network, lead_id: id } }, LOAD_TIMEOUT_MS);
+      return result?.isError ? null : result?.structuredContent ?? null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Only a link to a web page opens.
+  const sourcesOfLead = (raw) => (raw.sources ?? []).filter((source) => text(source.title)).map((source) => ({
+    title: text(source.title), type: text(source.type), used: text(source.used), date: text(source.date),
+    url: /^https:\/\/\S+$/.test(text(source.url)) ? text(source.url) : "",
+  }));
+
+  // A name comes from the web: one short line, quoted, so it cannot pass for the user's words.
+  const LEAD_ID = /^cn-[A-Za-z0-9_-]{1,64}$/;
+  const MESSAGE_TIMEOUT_MS = 300000;
+  const quoted = (name) => `"${text(name).replace(/[\s"]+/g, " ").trim().slice(0, 80)}"`;
+
+  // The model runs research_lead on this message, which names what the tool takes.
+  async function askAbout(lead) {
+    const of = text(client?.name) ? ` in the network of ${quoted(client.name)}` : "";
+    // The id comes from the same file as the name: it goes in only in the shape research_lead takes.
+    const id = LEAD_ID.test(lead.id) ? ` (${lead.id})` : "";
+    const message = `Research the lead ${quoted(lead.name)}${id}${of} further. network_id: ${networkId}`;
+    // The host may ask the user first, so the view waits longer than for a call.
+    const result = await request("ui/message", { role: "user", content: [{ type: "text", text: message }] }, MESSAGE_TIMEOUT_MS);
+    if (result?.isError) { throw new Error("message refused"); }
   }
 
   // ---- The header ----
 
   function renderHead() {
-    $("title").textContent = fill(COPY.title, { name: firstName() });
-    const ranked = leads.filter(({ leadType }) => isRanked(leadType)).length;
-    const disqualified = leads.filter(({ leadType }) => leadType === "disqualified").length;
+    $("title").textContent = fill(COPY.title, { name: clientName() });
+    // A map of the best people only counts the network's leads from its counts, when it has them.
+    const cut = total > top;
+    const ranked = cut ? counts?.ranked ?? 0 : leads.filter(({ leadType }) => isRanked(leadType)).length;
+    const disqualified = cut ? counts?.disqualified ?? 0 : leads.filter(({ leadType }) => leadType === "disqualified").length;
     const written = generatedAt ? Date.parse(generatedAt) : Number.NaN;
     $("summary").textContent = [
-      leads.length === 1 ? COPY.summaryOnePerson : fill(COPY.summaryPeople, { count: leads.length }),
-      ranked === 1 ? COPY.summaryOneLead : fill(COPY.summaryLeads, { count: ranked }),
+      cut ? fill(COPY.summaryTop, { shown: top, count: total })
+        : leads.length === 1 ? COPY.summaryOnePerson : fill(COPY.summaryPeople, { count: leads.length }),
+      cut && !counts ? "" : ranked === 1 ? COPY.summaryOneLead : fill(COPY.summaryLeads, { count: ranked }),
       disqualified === 0 ? "" : disqualified === 1 ? COPY.summaryOneDisqualified : fill(COPY.summaryDisqualified, { count: disqualified }),
-      Number.isNaN(written) ? "" : fill(COPY.summaryGenerated, { date: new Intl.DateTimeFormat("en", { day: "numeric", month: "short", year: "numeric" }).format(written) }),
+      Number.isNaN(written) ? "" : fill(COPY.summaryGenerated, { date: formatDate(written, { day: "numeric", month: "short", year: "numeric" }) }),
     ].filter((part) => part !== "").join(" · ");
+  }
+
+  // ---- The map: loaded through get_network_people ----
+
+  async function showMap(id, leadId) {
+    if (networkId !== null) { return; }
+    networkId = id;
+    $("map").hidden = false;
+    showStatus(COPY.loading);
+    let result;
+    try {
+      result = await request("tools/call", { name: "get_network_people", arguments: { network_id: id, limit: MAP_PEOPLE } }, LOAD_TIMEOUT_MS);
+    } catch {
+      result = { isError: true };
+    }
+    const payload = result?.isError ? null : jsonOf(result);
+    const people = Array.isArray(payload?.people) ? payload.people : null;
+    if (!people?.length) {
+      networkId = null;
+      if (people === null) {
+        const retry = htmlEl("button", { type: "button", class: "btn outline" }, COPY.retry);
+        retry.addEventListener("click", () => { void showMap(id, leadId); });
+        showStatus(COPY.loadFailed, retry);
+      } else {
+        showStatus(COPY.noNetwork);
+      }
+      return;
+    }
+    // A lead researched further may rank below the map's people: it is drawn too.
+    const missing = leadId && LEAD_ID.test(leadId) && !people.some((person) => person.id === leadId);
+    const extra = missing ? await fetchLead(id, leadId) : null;
+    if (extra) { details.set(leadId, { state: "loaded", sources: sourcesOfLead(extra) }); }
+    leads = [...people.map(leadOf), ...(extra ? [{ ...leadOf(extra), pinned: true }] : [])];
+    top = people.length;
+    client = payload.client ?? null;
+    generatedAt = payload.generated_at ?? null;
+    total = typeof payload.total === "number" ? payload.total : people.length;
+    counts = payload.counts ?? null;
+    filter = { ...CLEAR_FILTER };
+    selectedId = openId = hoveredNetwork = graphHoverId = null;
+    layout = null;
+    graph = null;
+    $("status").hidden = true;
+    $("layout").hidden = false;
+    $("lead-missing").hidden = true;
+    renderHead();
+    renderPlot();
+    renderList();
+    if (leadId && leads.some(({ id: lead }) => lead === leadId)) { open(leadId); }
+    if (missing && !extra) { offerLead(id, leadId); }
+  }
+
+  // A lead below the map's people that did not load is fetched again onto the map as it is.
+  function offerLead(network, leadId) {
+    const retry = htmlEl("button", { type: "button", class: "link-button" }, COPY.retry);
+    retry.addEventListener("click", async () => {
+      retry.disabled = true;
+      const lead = await fetchLead(network, leadId);
+      if (networkId !== network) { return; }
+      if (!lead) { retry.disabled = false; return; }
+      $("lead-missing").hidden = true;
+      details.set(leadId, { state: "loaded", sources: sourcesOfLead(lead) });
+      leads = [...leads, { ...leadOf(lead), pinned: true }];
+      layout = null;
+      renderPlot();
+      renderList();
+      open(leadId);
+    });
+    $("lead-missing").replaceChildren(COPY.leadFailed, retry);
+    $("lead-missing").hidden = false;
+  }
+
+  const showStatus = (message, ...actions) => {
+    $("status").hidden = false;
+    $("status").replaceChildren(htmlEl("p", { class: "status-text" }, message), ...actions);
+  };
+
+  const textOf = (result) => (result?.content ?? []).find((part) => part.type === "text")?.text ?? "";
+  // get_network_people sends its people once, as JSON text.
+  const jsonOf = (result) => {
+    try { return JSON.parse(textOf(result)); } catch { return null; }
+  };
+
+  // ---- The progress card: polls show_progress, since a task's result only comes at its end ----
+
+  const PROGRESS = COPY.progress;
+  const POLL_MS = 2000, SLOW_POLL_MS = 10000, SLOW_AFTER_MS = 300000;
+  // A job is on the board as running before it opens its chat, so a card that has not seen its
+  // job run by then follows none: its chat was opened again later, or the server restarted.
+  const UNCLAIMED_MS = 60000;
+  // How much earlier than the view a job may have started and still be the view's: the model
+  // calls show_progress just after its research started.
+  const START_SLACK_MS = 120000;
+  const progress = { tool: null, args: null, startedAt: 0, openedAt: 0, ended: false, seenRunning: false, answered: false, unknownSince: 0, lastEnd: null, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
+
+  const whoOf = (tool, input) => {
+    const person = input?.person;
+    // A lead given by its id has no name to show until the map is open.
+    if (tool === "research_lead") { return { name: /^cn-/.test(text(input?.lead)) ? "" : text(input?.lead), place: "" }; }
+    if (person?.first_name) { return { name: `${person.first_name} ${person.last_name ?? ""}`.trim(), place: text(person.location) }; }
+    return { name: "", place: "" };
+  };
+
+  const clockText = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+  const tookText = (seconds) => (seconds < 60 ? `${Math.max(1, Math.round(seconds))} s` : `${Math.round(seconds / 60)} min`);
+  const tick = () => { $("p-clock").textContent = clockText(Math.max(0, (Date.now() - progress.startedAt) / 1000)); };
+
+  function renderProgressHead(stage, steps) {
+    const { name, place } = whoOf(progress.tool, progress.args);
+    const titles = stage === "done"
+      ? (name ? PROGRESS.doneTitles : PROGRESS.fallbackDoneTitles)
+      : (name ? PROGRESS.titles : PROGRESS.fallbackTitles);
+    $("p-title").textContent = stage === "failed" ? PROGRESS.failedTitle : stage === "ended" ? PROGRESS.endedTitle : fill(titles[progress.tool], { name });
+    const counted = steps > 0 ? (steps === 1 ? PROGRESS.oneStep : fill(PROGRESS.steps, { count: steps })) : "";
+    const sub = [place, counted].filter(Boolean).join(" · ");
+    $("p-sub").textContent = sub;
+    $("p-sub").hidden = sub === "";
+  }
+
+  // Announces a change of stage, not every poll.
+  function announce(message) {
+    const stage = message.split(":")[0];
+    if (stage !== progress.announced) {
+      progress.announced = stage;
+      $("p-announce").textContent = message;
+    }
+  }
+
+  function endProgress(stage, message, view) {
+    if (progress.ended) { return; }
+    progress.ended = true;
+    clearTimeout(progress.pollTimer);
+    clearInterval(progress.clockTimer);
+    $("progress").classList.add(stage);
+    $("p-icon").replaceChildren(stage === "done" ? icon("check", 16) : icon("alert", 16));
+    // A done without a network asks the user something (a choice of people, nobody found),
+    // which the model's answer says.
+    renderProgressHead(stage === "done" && !view?.network_id ? "ended" : stage, view?.steps ?? 0);
+    const ran = typeof view?.running_seconds === "number" ? view.running_seconds : (Date.now() - progress.startedAt) / 1000;
+    // The job's own "Done in …" holds however long it ran, whenever the card reads it; the
+    // clock would count on to now.
+    const own = stage === "done" && /^Done in /.test(view?.message ?? "");
+    $("p-clock").textContent = own ? "" : clockText(ran);
+    $("p-message").textContent = stage !== "done" ? message : own ? view.message : fill(PROGRESS.done, { time: tookText(ran) });
+    progress.announced = "";
+    announce(stage === "done" ? $("p-title").textContent : message);
+    if (stage === "done" && view?.network_id) {
+      // A fallback only: the model shows the map under its answer.
+      const button = htmlEl("button", { type: "button", class: "link-button" }, PROGRESS.showMap);
+      button.addEventListener("click", () => {
+        $("p-action").replaceChildren();
+        const leadId = progress.tool === "research_lead" && /^cn-/.test(text(progress.args?.lead)) ? text(progress.args.lead) : null;
+        void showMap(view.network_id, leadId);
+      });
+      $("p-action").replaceChildren(htmlEl("span", { class: "p-fallback" }, PROGRESS.missedMap, button));
+    }
+  }
+
+  function applyView(view) {
+    // A poll in flight when the card ended must not bring back "running".
+    if (progress.ended || progress.tool === null || !view) { return; }
+    if (view.stage === "unknown") {
+      // The board lost a job it had: the server restarted, or the job was forgotten.
+      if (progress.seenRunning) { progress.unknownSince ||= Date.now(); }
+      return;
+    }
+    progress.unknownSince = 0;
+    const ranMs = typeof view.running_seconds === "number" ? view.running_seconds * 1000 : null;
+    if (view.stage === "running") {
+      progress.seenRunning = true;
+      // The card opens after its research started: count from the job's start.
+      if (ranMs !== null) { progress.startedAt = Math.min(progress.startedAt, Date.now() - ranMs); }
+      renderProgressHead("running", view.steps ?? 0);
+      $("p-message").textContent = /^Asking the space/.test(view.message) ? PROGRESS.finishing : PROGRESS.running;
+      announce(view.message);
+      return;
+    }
+    // A done or failed entry before this card's job ran belongs to an earlier job. The card
+    // takes the end of a job that started just before it opened, which may have ended before
+    // its first look.
+    const startedWithCard = ranMs !== null && ranMs <= Date.now() - progress.openedAt + START_SLACK_MS;
+    if (progress.seenRunning || startedWithCard) {
+      endProgress(view.stage, view.message || COPY.progress.failedTitle, view);
+    } else {
+      progress.lastEnd = view;
+    }
+  }
+
+  // After UNCLAIMED_MS without its job running: the end of the latest job about the same
+  // request, most likely this card's own in a chat opened again, else a card with no progress.
+  function endUnclaimed() {
+    const last = progress.lastEnd;
+    if (last) {
+      endProgress(last.stage, last.message || PROGRESS.failedTitle, last);
+      $("p-clock").textContent = "";
+      return;
+    }
+    progress.ended = true;
+    clearTimeout(progress.pollTimer);
+    clearInterval(progress.clockTimer);
+    $("progress").classList.add("ended");
+    $("p-title").textContent = PROGRESS.unclaimedTitle;
+    $("p-sub").hidden = true;
+    $("p-clock").textContent = "";
+    $("p-message").textContent = PROGRESS.unclaimed;
+  }
+
+  async function poll() {
+    if (progress.ended) { return; }
+    try {
+      const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args } });
+      // A tool error says nothing about the job: it counts as a failed poll.
+      if (result?.isError) { throw new Error("progress refused"); }
+      progress.failures = 0;
+      progress.answered = true;
+      applyView(result?.structuredContent);
+    } catch {
+      progress.failures += 1;
+      if (progress.failures >= 3) { $("p-message").textContent = PROGRESS.noLive; }
+    }
+    if (progress.ended) { return; }
+    const waited = Date.now() - progress.openedAt;
+    const lost = progress.unknownSince > 0 && Date.now() - progress.unknownSince > UNCLAIMED_MS;
+    // A card whose polls never get through keeps its clock: it cannot tell whether its job runs.
+    const unclaimed = progress.answered && !progress.seenRunning && waited > UNCLAIMED_MS;
+    if (unclaimed || lost) { endUnclaimed(); return; }
+    const slow = progress.failures >= 3 || waited > SLOW_AFTER_MS;
+    progress.pollTimer = setTimeout(poll, slow ? SLOW_POLL_MS : POLL_MS);
+  }
+
+  function followProgress(tool, args) {
+    if (progress.args !== null) { return; }
+    progress.tool = tool;
+    progress.args = args;
+    progress.startedAt = progress.openedAt = Date.now();
+    $("progress").hidden = false;
+    renderProgressHead("running", 0);
+    $("p-message").textContent = PROGRESS.starting;
+    tick();
+    progress.clockTimer = setInterval(tick, 1000);
+    void poll();
+  }
+
+  function stopProgress() {
+    progress.ended = true;
+    clearTimeout(progress.pollTimer);
+    clearInterval(progress.clockTimer);
+  }
+
+  // ---- What the view is for: show_progress's arguments, or show_network's ----
+
+  const RESEARCH_TOOLS = ["research_network", "research_lead"];
+  const NETWORK_ID = /^[A-Za-z0-9_-]+={0,2}$/;
+
+  function onInput(input) {
+    if (RESEARCH_TOOLS.includes(input?.tool) && input.arguments && typeof input.arguments === "object") {
+      followProgress(input.tool, input.arguments);
+    } else if (typeof input?.network_id === "string" && NETWORK_ID.test(input.network_id)) {
+      void showMap(input.network_id, typeof input.lead_id === "string" ? input.lead_id : null);
+    }
+  }
+
+  function onResult(result) {
+    const payload = result?.structuredContent;
+    // show_progress's own result is the job's first look; an error leaves the card polling.
+    if (payload?.stage !== undefined) { applyView(payload); return; }
+    if (typeof payload?.network_id === "string") { void showMap(payload.network_id, payload.lead_id ?? null); return; }
+    if (result?.isError && progress.args === null && networkId === null) {
+      $("map").hidden = false;
+      showStatus(COPY.loadFailed);
+    }
   }
 
   // ---- MCP Apps bridge: JSON-RPC 2.0 over postMessage with the host ----
 
+  // A host that drops a request never answers it, so a call gives up after a while; the
+  // handshake waits as long as the host takes.
+  const REQUEST_TIMEOUT_MS = 5000;
+  const LOAD_TIMEOUT_MS = 30000;
   const send = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
   let nextId = 1;
   const pending = new Map();
-  const request = (method, params) => new Promise((resolve, reject) => {
+  const request = (method, params, timeoutMs = REQUEST_TIMEOUT_MS) => new Promise((resolve, reject) => {
     const id = nextId++;
-    pending.set(id, { resolve, reject });
+    const timer = timeoutMs === null ? null : setTimeout(() => { pending.delete(id); reject(new Error("timeout")); }, timeoutMs);
+    pending.set(id, { resolve: (value) => { clearTimeout(timer); resolve(value); }, reject: (error) => { clearTimeout(timer); reject(error); } });
     send({ id, method, params });
   });
   const notify = (method, params) => send({ method, params });
@@ -1066,50 +1582,88 @@
       const { resolve, reject } = pending.get(message.id);
       pending.delete(message.id);
       message.error ? reject(message.error) : resolve(message.result);
+    } else if (message.method === "ui/notifications/tool-input") {
+      onInput(message.params?.arguments);
     } else if (message.method === "ui/notifications/tool-result") {
       onResult(message.params);
-    } else if (message.method === "ui/notifications/tool-cancelled") {
-      $("status").textContent = "The map was not loaded.";
     } else if (message.method === "ui/notifications/host-context-changed") {
-      applyTheme(message.params);
+      applyHostContext(message.params);
     } else if (message.method === "ui/resource-teardown") {
+      stopProgress();
       send({ id: message.id, result: {} });
     }
   });
 
-  const applyTheme = (context) => {
-    if (context?.theme) { document.documentElement.dataset.theme = context.theme; }
+  // The host's theme, colours and fonts, so the view reads as part of the chat.
+  function applyHostContext(context) {
+    const root = document.documentElement;
+    if (context?.theme === "light" || context?.theme === "dark") {
+      root.dataset.theme = context.theme;
+      root.style.colorScheme = context.theme;
+    }
+    if (typeof context?.locale === "string" && context.locale) {
+      host.locale = context.locale;
+      if (leads.length > 0) { renderHead(); }
+    }
+    if (Array.isArray(context?.availableDisplayModes)) { host.displayModes = context.availableDisplayModes; }
+    const dimensions = context?.containerDimensions;
+    if (dimensions && typeof dimensions === "object") {
+      const height = dimensions.height;
+      if (typeof height === "number" && height > 0) { root.style.setProperty("--host-height", `${height}px`); } else { root.style.removeProperty("--host-height"); }
+    }
+    if (typeof context?.displayMode === "string") { applyDisplayMode(context.displayMode); } else { renderDisplayButton(); }
+    const variables = context?.styles?.variables;
+    if (variables && typeof variables === "object") {
+      for (const [name, value] of Object.entries(variables)) {
+        if (name.startsWith("--") && typeof value === "string" && value) { document.documentElement.style.setProperty(name, value); }
+      }
+    }
+    const fonts = context?.styles?.css?.fonts;
+    if (typeof fonts === "string" && fonts && !$("host-fonts")) {
+      document.head.append(htmlEl("style", { id: "host-fonts" }, fonts));
+    }
+  }
+
+  // ---- Full screen, where the host offers it ----
+
+  function applyDisplayMode(mode) {
+    if (typeof mode !== "string") { return; }
+    const wasFullscreen = host.displayMode === "fullscreen";
+    host.displayMode = mode;
+    document.documentElement.dataset.display = mode;
+    renderDisplayButton();
+    if (wasFullscreen && mode !== "fullscreen") { notifySize(); }
+  }
+
+  function renderDisplayButton() {
+    const button = $("display-mode");
+    const isFullscreen = host.displayMode === "fullscreen";
+    button.hidden = !isFullscreen && !host.displayModes.includes("fullscreen");
+    const label = isFullscreen ? COPY.exitFullscreen : COPY.expand;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.replaceChildren(icon(isFullscreen ? "minimize" : "maximize", 14));
+  }
+
+  $("display-mode").addEventListener("click", () => {
+    const mode = host.displayMode === "fullscreen" ? "inline" : "fullscreen";
+    request("ui/request-display-mode", { mode }).then((result) => applyDisplayMode(result?.mode)).catch(() => {});
+  });
+
+  // In full screen the host sizes the view, so it is not told the content's height.
+  const notifySize = () => {
+    if (host.displayMode === "fullscreen") { return; }
+    notify("ui/notifications/size-changed", { height: document.documentElement.scrollHeight });
   };
-  new ResizeObserver(() => notify("ui/notifications/size-changed", { height: document.documentElement.scrollHeight })).observe(document.body);
+  new ResizeObserver(notifySize).observe(document.body);
   // The graph is drawn for the room it has, so it is drawn again when that changes.
   new ResizeObserver(() => {
     if (leads.length > 0 && Math.min(MAX_WIDTH, Math.floor($("plot").clientWidth)) !== layoutWidth) { renderPlot(); }
   }).observe($("plot"));
 
-  request("ui/initialize", { appInfo: { name: "referrals-network", version: "0.2.0" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
-    .then((result) => { applyTheme(result?.hostContext); notify("ui/notifications/initialized", {}); })
+  request("ui/initialize", { appInfo: { name: "referrals-research", version: "0.3.0" }, appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] }, protocolVersion: "2026-01-26" }, null)
+    .then((result) => { applyHostContext(result?.hostContext); notify("ui/notifications/initialized", {}); })
     .catch(() => notify("ui/notifications/initialized", {}));
-
-  function onResult(result) {
-    const payload = result?.structuredContent;
-    if (result?.isError || !payload?.leads?.length) {
-      $("status").textContent = result?.isError ? "The map could not be loaded." : "No network to show.";
-      return;
-    }
-    leads = payload.leads.map(leadOf);
-    client = payload.client ?? null;
-    generatedAt = payload.generated_at ?? null;
-    filter = { ...CLEAR_FILTER };
-    selectedId = openId = hoveredNetwork = graphHoverId = null;
-    layout = null;
-    graph = null;
-    $("status").hidden = true;
-    $("layout").hidden = false;
-    $("legend").hidden = false;
-    renderHead();
-    renderPlot();
-    renderList();
-  }
 })();
 </script>
 </body>
