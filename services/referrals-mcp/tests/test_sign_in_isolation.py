@@ -15,6 +15,7 @@ from referrals_mcp.mcp import http_app
 from referrals_mcp.mcp import StaticClientAuthProvider
 from referrals_mcp.mcp.progress import ProgressView
 from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import error_text
 from tests.calls import status
 from tests.network_data import NAMED
 from tests.offline_server import build_server
@@ -23,6 +24,10 @@ from tests.test_auth import BASE_URL
 from tests.test_auth import client_auth_settings
 from tests.test_auth import sign_in
 from tests.test_auth import token
+
+LOST_SIGN_IN = (
+    "This call has lost the sign-in that made it, so it did not run. Call the tool again."
+)
 
 # The same person, written as another caller might guess it.
 GUESSED = {
@@ -114,3 +119,21 @@ async def test_a_refreshed_sign_in_still_reads_its_own_research(served: TestClie
 
     assert own.stage == "done"
     assert own.network_id is not None
+
+
+async def test_a_call_that_lost_its_sign_in_runs_nothing_on_a_server_that_requires_one(
+    app: FastMCP, space: FakeSpace
+) -> None:
+    # In process, a call carries no token, as a background task whose stored context
+    # fastmcp-tasks lost runs.
+    async with Client(app) as tokenless:
+        started = await tokenless.call_tool("research_network", NAMED, raise_on_error=False)
+        shown = await tokenless.call_tool(
+            "show_progress",
+            {"tool": "research_network", "arguments": NAMED},
+            raise_on_error=False,
+        )
+
+    assert error_text(started) == LOST_SIGN_IN
+    assert error_text(shown) == LOST_SIGN_IN
+    assert space.bodies("/space/chat") == []

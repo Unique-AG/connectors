@@ -3,6 +3,7 @@
 from typing import cast
 
 from fastmcp.dependencies import CurrentContext
+from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 from fastmcp.server.dependencies import get_access_token
 
@@ -18,9 +19,19 @@ def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:
     return cast(ProgressBoard, ctx.lifespan_context["progress"])
 
 
-def get_caller() -> str | None:
+def get_caller(ctx: Context) -> str | None:
     """The grant of the sign-in that calls, the subject of its token, which a background task
-    keeps; None without sign-in.
+    keeps; None on a server without sign-in.
+
+    A server with sign-in refuses a call without a token. Only a background task whose stored
+    context fastmcp-tasks lost makes one, and it would otherwise run under the shared scope of
+    a server without sign-in.
     """
     token = get_access_token()
-    return None if token is None else token.subject
+    if token is not None:
+        return token.subject
+    if ctx.fastmcp.auth is not None:
+        raise ToolError(
+            "This call has lost the sign-in that made it, so it did not run. Call the tool again."
+        )
+    return None

@@ -18,7 +18,7 @@ async def start_job(
     gets a job id to poll with get_job, and progress notifications when it asks for them. The
     progress view reads the progress from the board either way.
     """
-    board, caller = get_board(ctx), get_caller()
+    board, caller = get_board(ctx), get_caller(ctx)
     try:
         # Before the board, so a refused call leaves the board as it was.
         jobs.admit(caller or "")
@@ -44,13 +44,13 @@ async def start_job(
 
 async def get_job(jobs: contexts.Jobs, job_id: str, ctx: Context) -> contexts.JobStatus:
     try:
-        return await jobs.get(job_id, caller=get_caller() or "", on_progress=_reporter(ctx))
+        return await jobs.get(job_id, caller=get_caller(ctx) or "", on_progress=_reporter(ctx))
     except (contexts.JobFailedError, contexts.UnknownJobError) as error:
         raise ToolError(str(error)) from None
 
 
 def _reporter(ctx: Context) -> contexts.OnProgress:
-    board, caller = get_board(ctx), get_caller()
+    board, caller = get_board(ctx), get_caller(ctx)
 
     async def report(progress: contexts.JobProgress) -> None:
         view = ProgressView(

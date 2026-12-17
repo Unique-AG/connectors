@@ -1,9 +1,11 @@
 from pathlib import Path
 from typing import Annotated
 
+from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.exceptions import ToolError
 from fastmcp.resources import resource
+from fastmcp.server.context import Context
 from fastmcp.tools import tool
 from fastmcp.tools import ToolResult
 from mcp_types import ToolAnnotations
@@ -46,6 +48,7 @@ async def show_progress(
     ],
     jobs: contexts.Jobs = Depends(get_jobs),
     board: ProgressBoard = Depends(get_board),
+    ctx: Context = CurrentContext(),
 ) -> ToolResult:
     """Show the user the progress of a research: a card with its steps and the time it has run,
     which updates by itself until the research ends.
@@ -60,7 +63,7 @@ async def show_progress(
             f"These are not arguments {tool} takes. Call show_progress with the arguments you "
             f"called {tool} with, exactly as you passed them."
         )
-    view = board.read(get_caller(), request)
+    view = board.read(get_caller(ctx), request)
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "
         "again. With a background task, end your turn: the research's result comes when its "
