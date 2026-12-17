@@ -115,6 +115,34 @@ requests-module = "world_check_mcp.upstream.generated.vendor_requests"
 requests-output = "src/world_check_mcp/upstream/generated/vendor_requests.py"
 operations-output = "src/world_check_mcp/upstream/generated/operations.py"
 
+[tool.mcp-architecture]
+# The tools that can change something upstream, which a reviewer reads.
+write-tools = [
+    "enable_ongoing_screening",
+    "passport_check",
+    "rescreen_case",
+    "resolve_result",
+    "screen_entity",
+    "verify_passport_check",
+]
+# Tools that leave a hint to the protocol default. Set the hints and remove the tool: the
+# check fails for a name that sets all four.
+unset-hints = [
+    "generate_passport_mrz",
+    "get_case",
+    "get_case_audit_events",
+    "get_case_reference",
+    "get_case_results",
+    "get_group_settings",
+    "get_ogs_updates",
+    "get_profile",
+    "get_reference_data",
+    "get_screening_status",
+    "list_cases",
+    "list_groups",
+    "search_cases",
+]
+
 # The import contracts every MCP keeps, which packages/mcp-architecture/ARCHITECTURE.md explains.
 # Add the MCP's own below them.
 [tool.importlinter]

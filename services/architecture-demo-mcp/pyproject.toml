@@ -99,6 +99,19 @@ requests-module = "architecture_demo_mcp.upstream.generated.vendor_requests"
 requests-output = "src/architecture_demo_mcp/upstream/generated/vendor_requests.py"
 operations-output = "src/architecture_demo_mcp/upstream/generated/operations.py"
 
+[tool.mcp-architecture]
+# The tools that can change something upstream, which a reviewer reads.
+write-tools = [
+    "record_position",
+]
+# Tools that leave a hint to the protocol default. Set the hints and remove the tool: the
+# check fails for a name that sets all four.
+unset-hints = [
+    "get_daily_prices",
+    "get_iex_top_of_book",
+    "get_price_performance",
+]
+
 # The import contracts every MCP keeps, which packages/mcp-architecture/ARCHITECTURE.md explains.
 # Add the MCP's own below them.
 [tool.importlinter]

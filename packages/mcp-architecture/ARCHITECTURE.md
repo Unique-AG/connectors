@@ -17,7 +17,7 @@ Before you change a layer, read its guide in `packages/mcp-architecture/guides/`
 | Changing | Read |
 |---|---|
 | a feature in `contexts/` | [`contexts.md`](guides/contexts.md) |
-| the server, middleware or a tool in `mcp/` | [`mcp.md`](guides/mcp.md) |
+| the server, middleware or a tool in `mcp/`, a tool that writes | [`mcp.md`](guides/mcp.md) |
 | the upstream client, an OpenAPI spec or the codegen | [`upstream.md`](guides/upstream.md) |
 | Postgres, Redis or a migration | [`persistence.md`](guides/persistence.md) |
 | sign-in | [`auth.md`](guides/auth.md) |
@@ -106,6 +106,7 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
 | What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
+| Every tool sets `readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`, none left to the protocol default, and every tool that is not read-only is in `write-tools` of `[tool.mcp-architecture]` in `pyproject.toml`, which names nothing else. [`guides/mcp.md`](guides/mcp.md#tools-that-write) says how. | `uv run poe architecture` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
 
