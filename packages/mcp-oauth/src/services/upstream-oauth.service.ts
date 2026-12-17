@@ -219,12 +219,14 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
         };
       }
       // A challenge error's cause is the parsed WWW-Authenticate header; the Response is its own field.
-      const response =
+      const rawResponse =
         error instanceof client.WWWAuthenticateChallengeError
-          ? errorResponse(error.response)
+          ? error.response
           : error instanceof Error
-            ? errorResponse(error.cause)
+            ? error.cause
             : undefined;
+      await discardBody(rawResponse);
+      const response = errorResponse(rawResponse);
       return {
         outcome: 'failed',
         status: response?.status,
@@ -392,6 +394,14 @@ function errorResponse(value: unknown): { status: number; retryAfter: string | n
       ? headers.get('retry-after')
       : null;
   return { status: value.status, retryAfter: typeof retryAfter === 'string' ? retryAfter : null };
+}
+
+/** Cancels the body of a Response nobody reads, which undici otherwise holds a connection for. */
+async function discardBody(value: unknown): Promise<void> {
+  const body = typeof value === 'object' && value !== null && 'body' in value ? value.body : null;
+  if (body instanceof ReadableStream) {
+    await body.cancel().catch(() => undefined);
+  }
 }
 
 function responseStatus(value: unknown): number | undefined {

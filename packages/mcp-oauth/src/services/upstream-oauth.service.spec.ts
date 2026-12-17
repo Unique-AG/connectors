@@ -775,6 +775,19 @@ describe('UpstreamOAuthService', () => {
       });
     });
 
+    it.each([
+      ['an error status without an OAuth error', 503, {}],
+      ['an authentication challenge', 401, { 'www-authenticate': 'Bearer error="invalid_token"' }],
+    ])('cancels the unread body of %s', async (_, status, headers) => {
+      const { service, fetch, idp } = createService();
+      const response = new Response('<html>error</html>', { status, headers });
+      answerTokenRequest(fetch, idp.fetch, () => response);
+
+      await service.refreshTokens('stored-refresh-token');
+
+      expect(response.bodyUsed).toBe(true);
+    });
+
     it('keeps the tokens of a malformed token response out of the result', async () => {
       const { service, fetch, idp } = createService();
       answerTokenRequest(fetch, idp.fetch, () =>

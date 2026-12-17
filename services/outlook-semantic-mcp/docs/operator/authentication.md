@@ -255,18 +255,18 @@ The certificate only changes how the server proves it is the app registration. U
    | `MICROSOFT_CERTIFICATE_THUMBPRINT` | `mcpConfig.microsoft.certificate.thumbprint` | The SHA-1 thumbprint the app registration lists for the certificate, or its SHA-256 thumbprint (`openssl x509 -in cert.pem -noout -fingerprint -sha256`) |
    | `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` | `envVars`, from a Secret | Only when the key is encrypted |
 
-4. Restart the pods, connect a test user, and then remove the client secret from the app registration. If the Terraform module manages the app registration, remove the server's entry from `confidential_clients` instead: the module creates a client secret for every entry, so a secret deleted by hand comes back on the next apply. The module does not upload certificates, so add the certificate by hand or with your own Terraform.
+4. Apply the Helm upgrade and wait until the rollout has finished (`kubectl rollout status deployment/<release>`), so no pod still uses the client secret. Then connect a test user and remove the client secret from the app registration. If the Terraform module manages the app registration, remove the server's entry from `confidential_clients` instead: the module creates a client secret for every entry, so a secret deleted by hand comes back on the next apply. The module does not upload certificates, so add the certificate by hand or with your own Terraform.
 
 The server reads the key at startup and does not start if the key is missing, cannot be decrypted, or is not RSA. Each assertion names the certificate by its thumbprint and is addressed to the Entra token endpoint.
 
 **How to rotate:**
 
 1. Upload the new certificate to the app registration next to the old one.
-2. Store the new private key in a **new** Kubernetes Secret. Leave the mounted Secret as it is.
-3. In one Helm upgrade, point the `microsoft-certificate` volume at the new Secret and set `mcpConfig.microsoft.certificate.thumbprint` to the new thumbprint. Each new pod starts with the new key and the new thumbprint, while the pods still running keep the old pair. Entra accepts every certificate on the app registration, so both pairs work during the rollout.
-4. Connect a test user, then delete the old certificate from the app registration and the old Secret.
+2. Store the new private key in a **new** Kubernetes Secret. If the key is encrypted, store its password in a new Secret as well. Leave the Secrets the pods use now as they are.
+3. In one Helm upgrade, point the `microsoft-certificate` volume at the new Secret, set `mcpConfig.microsoft.certificate.thumbprint` to the new thumbprint, and, for an encrypted key, point the `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` entry in `envVars` at the new password Secret. Each new pod starts with the new key, password and thumbprint, while the pods still running keep the old pair. Entra accepts every certificate on the app registration, so both pairs work during the rollout.
+4. Wait until the rollout has finished (`kubectl rollout status deployment/<release>`). A pod from the old rollout still signs with the old certificate, and deleting that certificate while such a pod runs makes the pod's token requests fail. Then connect a test user and delete the old certificate from the app registration and the old Secrets.
 
-Do not overwrite the mounted Secret with the new key. The chart sets `reloader.stakater.com/auto`, so Reloader restarts the pods as soon as the Secret changes, while the thumbprint still names the old certificate. Entra then answers every token request with `invalid_client`, and the server revokes the stored tokens of each user whose refresh fails, so those users must sign in again.
+Do not overwrite the mounted Secret with the new key, or the password Secret with the new password. The chart sets `reloader.stakater.com/auto`, so Reloader restarts the pods as soon as the Secret changes, while the thumbprint still names the old certificate. Entra then answers every token request with `invalid_client`, and the server revokes the stored tokens of each user whose refresh fails, so those users must sign in again.
 
 #### `MICROSOFT_WEBHOOK_SECRET`
 
