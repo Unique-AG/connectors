@@ -1055,6 +1055,46 @@ def test_a_field_cut_by_fields_stays_as_an_extra_when_extra_fields_are_kept(
     assert validated(tmp_path, "Thing", {"name": "a", "secret": "s"})["secret"] == "s"
 
 
+NULLABLE_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /thing:
+    get:
+      operationId: getThing
+      responses:
+        "200":
+          description: ok
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Thing"}
+components:
+  schemas:
+    Thing:
+      type: object
+      required: [name, note]
+      properties:
+        name: {type: string}
+        note: {type: string, nullable: true}
+"""
+
+
+def test_a_required_nullable_field_takes_null_and_a_required_field_does_not(
+    tmp_path: Path,
+) -> None:
+    models_for(tmp_path, NULLABLE_SPEC, ["getThing"])
+    thing = generated_model(tmp_path / "models.py", "Thing")
+
+    assert thing.model_validate({"name": "a", "note": None}).model_dump() == {
+        "name": "a",
+        "note": None,
+    }
+    with pytest.raises(ValidationError):
+        _ = thing.model_validate({"name": None, "note": "n"})
+    with pytest.raises(ValidationError):
+        _ = thing.model_validate({"name": "a"})
+
+
 CASED_SPEC = """
 openapi: 3.0.3
 info: {title: t, version: "1"}
