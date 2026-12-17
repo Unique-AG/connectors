@@ -209,6 +209,10 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
         },
       )
       .then((configuration) => {
+        const metadata = configuration.serverMetadata();
+        if (!metadata.authorization_endpoint || !metadata.token_endpoint) {
+          throw new Error('The discovery document has no authorization or token endpoint');
+        }
         // The discovery timeout would otherwise also apply to the token requests.
         configuration.timeout = PROVIDER_REQUEST_TIMEOUT_SECONDS;
         return configuration;

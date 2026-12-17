@@ -175,9 +175,15 @@ https://login.microsoftonline.com/<tenant>/oauth2/v2.0/authorize
 https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token
 ```
 
-Each pod reads the `.well-known/openid-configuration` document at its first sign-in and takes the
+Each pod reads the `.well-known/openid-configuration` document when it starts and takes the
 `authorize` and `token` URLs from it. For `common` and `organizations` they keep that name. For a
 domain such as `contoso.onmicrosoft.com` they use the tenant ID the domain belongs to.
+
+If Microsoft rejects that request, for example because the tenant does not exist, the pod logs
+`The sign-in provider rejected OpenID Connect discovery` and stops before it serves requests. Check
+`MICROSOFT_SIGN_IN_TENANT_ID`. If Microsoft cannot be reached, the pod retries three times with
+backoff, then starts anyway and reads the document again at the next sign-in. Sign-ins answer 503
+until it succeeds.
 
 `<tenant>` comes from `MICROSOFT_SIGN_IN_TENANT_ID` (Helm `mcpConfig.microsoft.signInTenantId`). This is the directory the **login window should open** — the foreign tenant that holds the Enterprise Application (service principal). It is independent of `clientId`/`clientSecret` and is **not** the tenant that owns Unique's app registration.
 

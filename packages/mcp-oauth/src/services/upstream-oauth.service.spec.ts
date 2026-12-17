@@ -115,6 +115,26 @@ describe('UpstreamOAuthService', () => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['authorization', { token_endpoint: FAKE_TOKEN_ENDPOINT }],
+      ['token', { authorization_endpoint: FAKE_AUTHORIZATION_ENDPOINT }],
+    ])('stops the server when the discovery document has no %s endpoint', async (_, endpoints) => {
+      const { service, fetch } = createService();
+      fetch.mockResolvedValue(Response.json({ issuer: FAKE_ISSUER, ...endpoints }));
+
+      await expect(service.onApplicationBootstrap()).rejects.toThrow(
+        'rejected OpenID Connect discovery',
+      );
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(logged(service, 'error')).toEqual([
+        expect.objectContaining({
+          error: expect.objectContaining({
+            message: 'The discovery document has no authorization or token endpoint',
+          }),
+        }),
+      ]);
+    });
+
     it('stops the server when the discovery document is not JSON', async () => {
       const { service, fetch } = createService();
       fetch.mockResolvedValue(new Response('<html>sign in</html>', { status: 200 }));
