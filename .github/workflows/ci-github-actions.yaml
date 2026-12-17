@@ -29,5 +29,14 @@ jobs:
         with:
           node-version: "26"
 
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.33"
+
+      - name: Check and test the PR risk script
+        working-directory: .github/scripts/pr-risk
+        run: uv run --locked poe ci
+
       - name: Run action and script unit tests
         run: node --test .github/actions/pull-request-labels/*.test.mjs .github/actions/release-gate/*.test.mjs .github/actions/trivy-report-slack/*.test.mjs .github/scripts/deps-nightly/*.test.mjs

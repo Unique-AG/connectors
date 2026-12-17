@@ -108,6 +108,7 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
+| A file whose change decides a contract a reviewer must read, wherever it lives, carries the line `# review: critical` among its first 20 lines. The [PR risk comment](../../.github/scripts/pr-risk/README.md) lists it under "Read these files". Take the line out only with the file's contract. | review |
 
 Never loosen a rule to make a change pass. CI runs each tool with the MCP's own configuration, so
 nothing stops an edit to `[tool.ruff]`, `[tool.basedpyright]` or `[tool.importlinter]`, or a
