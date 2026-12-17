@@ -16,6 +16,7 @@ from swiss_registry_mcp.upstream.http import parse
 from swiss_registry_mcp.upstream.http import UpstreamError
 from swiss_registry_mcp.upstream.http import UpstreamNotFoundError
 from swiss_registry_mcp.upstream.shab_models import Notice
+from swiss_registry_mcp.upstream.shab_models import NoticeLanguage
 from swiss_registry_mcp.upstream.shab_models import PublicationPage
 
 # SHAB answers 400 to a page that reaches past its first 10,000 rows.
@@ -41,25 +42,32 @@ class ShabClient:
     async def list_publications(
         self,
         *,
-        uid: str,
         page: int,
         size: int,
+        uid: str | None = None,
+        keyword: str | None = None,
+        rubric: str | None = None,
         date_from: date | None = None,
         date_to: date | None = None,
         sub_rubric: str | None = None,
     ) -> PublicationPage:
-        """One page of the published SHAB notices that name `uid`, newest first. `uid` may be
-        written with or without its separators.
+        """One page of the published SHAB notices of the company `uid`, or whose text holds
+        `keyword`, newest first. `uid` may be written with or without its separators.
         """
         params: dict[str, str | int] = {
             # Without it the API answers 401.
             "publicationStates": "PUBLISHED",
             "tenant": "shab",
-            "uids": _formatted_uid(uid),
             "pageRequest.page": page,
             "pageRequest.size": size,
             "pageRequest.sortOrders": _NEWEST_FIRST,
         }
+        if uid is not None:
+            params["uids"] = _formatted_uid(uid)
+        if keyword is not None:
+            params["keyword"] = keyword
+        if rubric is not None:
+            params["rubrics"] = rubric
         if date_from is not None:
             params["publicationDate.start"] = date_from.isoformat()
         if date_to is not None:
@@ -103,8 +111,24 @@ def _parse_notice(body: bytes) -> Notice:
         journal_date=_journal_date(content.findtext("journalDate")),
         capital_nominal=content.findtext("commonsNew/capital/nominal"),
         capital_paid=content.findtext("commonsNew/capital/paid"),
+        company_uid=_company_uid(content.findtext("commonsNew/company/uid")),
+        company_name=content.findtext("commonsNew/company/name"),
+        language=_language(root.findtext("meta/language")),
         fields=[] if text else _leaves(content),
     )
+
+
+def _company_uid(text: str | None) -> str | None:
+    digits = re.sub(r"[^0-9]", "", text or "")
+    return digits if len(digits) == 9 else None
+
+
+def _language(text: str | None) -> NoticeLanguage | None:
+    match text:
+        case "de" | "fr" | "it":
+            return text
+        case _:
+            return None
 
 
 def _journal_date(text: str | None) -> date | None:

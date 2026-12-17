@@ -20,6 +20,7 @@ from tests.offline_server import fake_upstream_settings
 from tests.offline_server import NOTICE_ID
 from tests.offline_server import NOTICE_TEXT
 from tests.offline_server import NOTICE_XML
+from tests.offline_server import pdf_of
 from tests.offline_server import PUBLICATIONS
 
 FIRM = {"name": "Example AG", "ehraid": 1}
@@ -121,7 +122,7 @@ async def test_an_error_status_names_it_without_the_body(
     warnings = [record for record in caplog.records if record.levelno == logging.WARNING]
     assert len(warnings) == 1
     assert warnings[0].getMessage() == "Upstream request returned an error status"
-    assert warnings[0].exc_info is not None
+    assert warnings[0].exc_info is None
 
 
 async def test_an_http_error_names_the_type_method_and_url_without_query(
@@ -426,6 +427,24 @@ async def test_parses_a_notice(upstream_settings: UpstreamSettings) -> None:
     assert notice.publication_text == NOTICE_TEXT
     assert (notice.journal_number, str(notice.journal_date)) == ("1234", "2026-01-05")
     assert (notice.capital_nominal, notice.capital_paid) == ("100000.00", "50000.00")
+    assert (notice.company_uid, notice.company_name) == ("123456789", "Example AG")
+    assert notice.language == "de"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"<p><meta><language>en</language></meta><content/></p>",
+        b"<p><content><commonsNew><company><uid>CHE-1</uid></company></commonsNew></content></p>",
+    ],
+    ids=["unknown-language", "malformed-uid"],
+)
+async def test_a_notice_without_a_readable_company_or_language_leaves_them_null(
+    upstream_settings: UpstreamSettings, body: bytes
+) -> None:
+    notice = await get_notice(upstream_settings, body)
+
+    assert (notice.company_uid, notice.company_name, notice.language) == (None, None, None)
 
 
 async def test_lists_the_values_of_a_notice_without_text(
@@ -511,3 +530,127 @@ async def test_keeps_mixed_content_text_in_a_notice_without_publication_text(
 
 async def test_a_notice_with_text_lists_no_values(upstream_settings: UpstreamSettings) -> None:
     assert (await get_notice(upstream_settings, NOTICE_XML)).fields == []
+
+
+async def test_searches_the_archive_by_keyword_and_reads_a_suffixed_id(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    row = {
+        "id": "4000001_conflict",
+        "heading": "hr",
+        "title": "Example AG, Bern",
+        "publicationTime": "2008-04-25T00:00:00.000Z",
+    }
+    answers = Answers(httpx2.Response(200, json={"content": [row], "total": 1}))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        page = await upstream.shab_archive.search(
+            '"Muster, Hans"', page=2, size=50, date_to=date(2010, 1, 31)
+        )
+
+    assert dict(answers.requests[0].url.params) == {
+        "tenant": "shab",
+        "keyword": '"Muster, Hans"',
+        "pageRequest.page": "2",
+        "pageRequest.size": "50",
+        "publicationDate.end": "2010-01-31",
+    }
+    assert [(found.id, found.publication_time.year) for found in page.content] == [
+        ("4000001_conflict", 2008)
+    ]
+
+
+@pytest.mark.parametrize(
+    ("closing", "register_id"),
+    [
+        ("Tagebuch Nr. 9 vom 25.03.2003 (00000042 / CH-020.3.000.000-0)", "02030000000"),
+        ("Tagesregister-Nr. 9 vom 19.08.2014 / CHE-000.000.000 / 00000042", "000000000"),
+        ("Tagesregister-Nr. 9 / CHE-000.000.000 / 00000043", None),
+    ],
+)
+async def test_reads_an_archive_notice_and_the_company_its_closing_line_names(
+    upstream_settings: UpstreamSettings, closing: str, register_id: str | None
+) -> None:
+    pdf = pdf_of(
+        "Example AG, in Zihlschlacht-",
+        "Sitterdorf. Eingetragene Personen: Muster, Hans, Mitglied des Verwaltungs-",
+        "rates.",
+        closing,
+    )
+    answers = Answers(httpx2.Response(200, content=pdf))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        notice = await upstream.shab_archive.get_notice("42")
+
+    assert answers.requests[0].url.path == "/api/v1/archive/42/pdf"
+    assert notice is not None
+    assert notice.text.startswith(
+        "Example AG, in Zihlschlacht-Sitterdorf. Eingetragene Personen: Muster, Hans, Mitglied "
+        "des Verwaltungsrates."
+    )
+    assert notice.register_id == register_id
+
+
+async def test_keeps_only_the_notice_of_a_shared_pdf_whose_closing_line_names_the_id(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    pdf = pdf_of(
+        "Example Other AG, in Bern. Eingetragene Personen: Klein, Max, von Kleinstadt, in Bern,",
+        "Mitglied des Verwaltungsrates. Tagebuch Nr. 1 (00000041 / CH-020.3.000.001-8)",
+        "Example AG, in Zuerich. Eingetragene Personen: Muster, Hans, von Musterdorf, in",
+        "Zuerich, Mitglied des Verwaltungsrates. Tagebuch Nr. 2 (00000042 / CH-020.3.000.000-0)",
+        "Example Third AG, in Basel.",
+    )
+    answers = Answers(httpx2.Response(200, content=pdf))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        notice = await upstream.shab_archive.get_notice("42")
+
+    assert notice is not None
+    assert (notice.text, notice.register_id) == (
+        "Example AG, in Zuerich. Eingetragene Personen: Muster, Hans, von Musterdorf, in "
+        "Zuerich, Mitglied des Verwaltungsrates. Tagebuch Nr. 2 (00000042 / CH-020.3.000.000-0)",
+        "02030000000",
+    )
+
+
+@pytest.mark.parametrize(
+    ("lines", "text"),
+    [
+        (
+            ["in La Chaux-", "de-Fonds. Mitglied des Verwaltungs-", "rates."],
+            "in La Chaux-de-Fonds. Mitglied des Verwaltungsrates.",
+        ),
+        (["in Bourg-", "en-Bresse."], "in Bourg-en-Bresse."),
+        (["in Basa-", "dingen-Schlattingen."], "in Basadingen-Schlattingen."),
+        (["Muster-", "Beispiel, Anna, in Bern."], "Muster-Beispiel, Anna, in Bern."),
+    ],
+)
+async def test_keeps_a_hard_hyphen_and_drops_a_soft_one_at_a_line_end(
+    upstream_settings: UpstreamSettings, lines: list[str], text: str
+) -> None:
+    pdf = pdf_of(*lines, "Tagesregister-Nr. 9 / CHE-000.000.000 / 00000042")
+    answers = Answers(httpx2.Response(200, content=pdf))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        notice = await upstream.shab_archive.get_notice("42")
+
+    assert notice is not None
+    assert notice.text.startswith(text)
+
+
+async def test_an_archive_notice_that_is_not_a_pdf_is_an_upstream_error(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    answers = Answers(httpx2.Response(200, content=b"not a pdf"))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        with pytest.raises(UpstreamError, match="Unexpected response"):
+            await upstream.shab_archive.get_notice("42")
+
+
+async def test_a_missing_archive_notice_is_none(upstream_settings: UpstreamSettings) -> None:
+    answers = Answers(httpx2.Response(404))
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(answers)) as upstream:
+        assert await upstream.shab_archive.get_notice("42") is None

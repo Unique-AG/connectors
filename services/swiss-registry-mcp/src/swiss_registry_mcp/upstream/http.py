@@ -9,6 +9,8 @@ from pydantic import AnyHttpUrl
 from pydantic import TypeAdapter
 from pydantic import ValidationError
 
+from swiss_registry_mcp.shared import may_retry
+
 _LOGGER = logging.getLogger(__name__)
 # The largest Zefix detail seen is 17 kB, a 500-row search 211 kB, a SHAB notice 124k chars.
 _MAX_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -48,9 +50,18 @@ async def fetch(
     Errors name the status, method and URL without its query, and never the body.
     """
     url = request.url.copy_with(query=None)
+    attempts = 0
+
+    async def attempt() -> bytes:
+        nonlocal attempts
+        attempts += 1
+        if attempts > 1 and not may_retry():
+            raise UpstreamError(f"The request cap stopped a retry of {request.method} {url}")
+        return await _attempt(http, request)
+
     try:
         async with asyncio.timeout(deadline):
-            return await retry_policy.retrying()(_attempt, http, request)
+            return await retry_policy.retrying()(attempt)
     except TimeoutError as error:
         _LOGGER.warning(
             "Upstream request timed out",
@@ -70,7 +81,6 @@ async def fetch(
                 "url": str(url),
                 "status": error.response.status_code,
             },
-            exc_info=True,
         )
         raise UpstreamError(message) from error
     except httpx2.HTTPError as error:

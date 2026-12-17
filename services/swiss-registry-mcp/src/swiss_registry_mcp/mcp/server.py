@@ -17,6 +17,7 @@ from mcp_observability import observability_mcp_middleware
 from mcp_observability import RateLimitMiddleware
 from mcp_observability import validate_trace_declarations
 
+from swiss_registry_mcp import contexts
 from swiss_registry_mcp.persistence import Persistence
 from swiss_registry_mcp.upstream import open_upstream
 from swiss_registry_mcp.upstream import UpstreamSettings
@@ -37,6 +38,7 @@ def create_server(
     *,
     auth: AuthProvider | None,
     rate_limit: RateLimitSettings | None,
+    persons: contexts.PersonSettings,
 ) -> FastMCP:
     """Build the server. `open_persistence` opens every store, so the tests can open their own."""
 
@@ -46,7 +48,11 @@ def create_server(
             open_upstream(upstream, transport) as upstream_resource,
             open_persistence() as persistence_resource,
         ):
-            yield {"upstream": upstream_resource, "persistence": persistence_resource}
+            yield {
+                "upstream": upstream_resource,
+                "persistence": persistence_resource,
+                "persons": persons,
+            }
 
     mcp = FastMCP(
         name="Swiss Registry MCP",
