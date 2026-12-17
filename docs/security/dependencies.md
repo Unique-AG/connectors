@@ -215,7 +215,7 @@ Packages that changed in the lock files (1):
 
 ---
 
-The nightly dependency job made this change. It only uses versions that are at least 3 days old.
+The nightly dependency job made this change. It only adds versions that are at least 3 days old.
 
 ### Projects that moved
 

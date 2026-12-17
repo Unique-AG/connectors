@@ -104,7 +104,7 @@ export function renderBody({ entry, changes, projects, cooldownDays }) {
     '',
     '---',
     '',
-    `The nightly dependency job made this change. It only uses versions that are at least ${cooldownDays} days old.`,
+    `The nightly dependency job made this change. It only adds versions that are at least ${cooldownDays} days old.`,
     '',
     ...(major
       ? ['This is a major bump. A person must read the release notes before the merge.', '']
