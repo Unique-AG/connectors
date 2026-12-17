@@ -41,39 +41,43 @@ waits, with the seconds the call has waited as the progress, and a running `get_
 it in `progress`. Passing it on is best effort: a failed report is logged and the job goes on.
 
 A client that shows MCP Apps also gets a progress card, in the view `mcp/apps/research.html`, which
-`show_progress` and `show_network` name; the research tools name no view. A host may run a tool whose
-`tools/list` entry names a view only as an ordinary call, never as a task, so a
-research tool with a view would wait in one call and then fall back to `get_job` for hours. The
-tools instead tell the model to call `show_progress` once, as soon as the research comes back as a
-task or with a `job_id`, with that tool's name and the same arguments: an ordinary call, whose view
-opens at once. The view takes the host's colours and fonts (`hostContext.styles`; the fonts come
-from the host's font domain, which its CSP lets in) and draws no border of its own. It shows a timer at
-once, and every 2 seconds calls `show_progress` with the tool and arguments to ask where the job
-stands, since a task's result only comes at its end. The server keeps each job's latest progress on
-a board in memory (`mcp/progress.py`), under a hash of what the job is about (the kind of request
-and the person, or the client and lead), so it holds no names, for a day, with how long the job has
-run. A tool marks its job as starting before the job opens its chat, and the view ignores a finished
-entry until it has seen the job running or has its own result, so it never shows the end of an
-earlier job for the same person. A view opened by `show_progress` never gets the research's result,
-so it also takes the end of a job that started at most two minutes before it opened, which may have
-ended before its first look, and counts its timer from the job's start. Once the job is done, the
-board holds its `network_id` too, and the card ends with "If the network map isn't shown, show
-it here", a link that opens the map in place, for when the model forgets `show_network`. `show_progress` refuses
-arguments the research tool would refuse, so the model learns it passed the wrong ones, and an
-error leaves the view polling. The view polls every 2 seconds, then every 10 after 5 minutes or
-after three failed polls in a row, and never stops on failures. A view whose polls are answered but
-that has not seen its job running after a minute follows none, as when a chat is opened again after the board forgot the
-job or the server restarted: it shows the end of the latest job about the same request if the
-board has one, else "No live progress here". A failure is kept as "The research stopped.", since
-its reason may quote the space. Two calls about the same person at once share one entry, so each view shows the latest of
-the two, and when one of them is cancelled or fails, the other view shows "The research stopped." Any caller of the server can ask `show_progress`
-about a person, and learn whether and how long ago a job about them ran, and get the finished
-job's `network_id`, which opens its people, which is fine while one company is its only caller. A view that has seen its job running and then reads nothing of it for a
-minute, since the server restarted or forgot it, ends with "No live progress here" too. A host
-that does not pass the view's tool calls on leaves the card's timer running, with a note that its
-steps cannot be read here.
+`show_progress` and `show_network` name; the research tools name no view. A host may run a tool
+whose `tools/list` entry names a view only as an ordinary call, never as a task, so a research tool
+with a view would wait in one call and then fall back to `get_job` for hours. The tools instead tell
+the model to call `show_progress` once, as soon as the research comes back as a task or with a
+`job_id`, with that tool's name and the same arguments: an ordinary call, whose view opens at once.
+The view takes the host's colours and fonts (`hostContext.styles`; the fonts come from the host's
+font domain, which its CSP lets in) and draws no border of its own. It shows a timer at once, and
+every 2 seconds calls `show_progress` with the tool and arguments to ask where the job stands, since
+a task's result only comes at its end. The server keeps each job's latest progress on a board in
+memory (`mcp/progress.py`), under a hash of the caller's grant and what the job is about (the kind
+of request and the person, or the client and lead), so it holds no names, for a day, with how long
+the job has run. A lead's progress is found by its network id even after that id's day. A tool marks
+its job as starting before the job opens its chat, and the view ignores a finished entry until it
+has seen the job running or has its own result, so it never shows the end of an earlier job for the
+same person. A view opened by `show_progress` never gets the research's result, so it also takes the
+end of a job that started at most two minutes before it opened, which may have ended before its
+first look, and counts its timer from the job's start. Once the job is done, the board holds its
+`network_id` too, and the card ends with "If the network map isn't shown, show it here", a link that
+opens the map in place, for when the model forgets `show_network`. `show_progress` refuses arguments
+the research tool would refuse, so the model learns it passed the wrong ones, and an error leaves
+the view polling. The view polls every 2 seconds, then every 10 after 5 minutes or after three
+failed polls in a row, and never stops on failures. A view whose polls are answered but that has not
+seen its job running after a minute follows none, as when a chat is opened again after the board
+forgot the job or the server restarted: it shows the end of the latest job about the same request if
+the board has one, else "No live progress here". A failure is kept as "The research stopped.", since
+its reason may quote the space. Two calls about the same person at once share one entry, so each
+view shows the latest of the two, and when one of them is cancelled or fails, the other view shows
+"The research stopped." The board keeps each sign-in's jobs apart: its keys start with the grant the
+caller's token carries, so a caller that signed in on its own, or a token of another sign-in, reads
+"No live progress here" about a person another sign-in researched, never whether or when that ran
+nor its `network_id`. A token renewed with its refresh token keeps its grant and so its board. A
+view that has seen its job running and then reads nothing of it for a minute, since the server
+restarted or forgot it, ends with "No live progress here" too. A host that does not pass the view's
+tool calls on leaves the card's timer running, with a note that its steps cannot be read here.
 
-Each job runs in a new chat of its space, visible to the run user (`visible: true`), titled without the
+Each job runs in a new chat of its space, hidden from the run user's chat list (`visible: false`;
+unique-api still reads a hidden chat by its id), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
 deleted when the job ends, when it fails, and when its task is cancelled; a failed delete is
 tried once more. The answer is in once the space has written a complete answer: an answer split into
@@ -98,7 +102,8 @@ in the same chat, at most twice, asking the space to finish with the block; afte
 fails. An answer whose last block is of another shape fails
 the job at once: the space answered without the skill, most often because the skill is not
 installed in it, and asking again gets the same answer. A block whose status is `failed` fails
-the job with the space's reason.
+the job with "The research failed in its space. Try again later.", never the space's own reason,
+which is the space's text and may name people or the sources it read.
 
 A finished network's block is the final message: the client, the counts, the narrative, and its
 best ranked leads without their sources (`serve-mock` gives 10, the skill about a dozen), with
@@ -168,20 +173,36 @@ line that the sources are public and to verify them before contacting anyone. A 
 that fail to load offer "Try again", and a `network_id` past its day says to run the research
 again.
 
-A `network_id` is sealed as a job id is, under the same key and for a day, so a caller cannot
-point the tools at any other file. A job id is not a network id, nor the other way round.
+A `network_id` is sealed as a job id is, under the same key, and lasts a day from when its research
+was first asked for, so a caller cannot point the tools at any other file. A lead's research
+returns the network's `network_id` as it was, so it cannot renew one, while the lead's own job id
+lasts a day from when the lead was asked for. A job id is not a network id, nor the other way round.
 
 ### Job ids
 
-The server keeps nothing about a job. A `job_id` is the job's state, sealed with Fernet: the
-request, the chat it runs in, when it started and whether it was restarted. A caller can neither read the person's name in
-it nor make one up for another chat. Each `get_job` opens the id and reads the chat, so any pod,
-or the same pod after a restart, carries on with the job.
+A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, when it
+started, when its request was first made and whether it was restarted. The server keeps no job's
+state; the pod holds in memory only the limits' counts below and the progress board. A caller can
+neither read the person's name in the id nor make one up for another chat. Each `get_job` opens the
+id and reads the chat, so any pod, or the same pod after a restart, carries on with the job.
 
 - The key is derived from `MCP_AUTH_TOKEN_SIGNING_KEY` under a label of its own, so no new secret
   is needed. A new signing key ends every job id, as it ends every token: the client makes the
   request again. With `MCP_AUTH_MODE=none` each process draws a key of its own.
-- An id is refused a day after it was last returned, as is one this server did not seal.
+- An id is refused a day after its request was first made, however often it was returned since and
+  through any restart, as is one this server did not seal. A job is not made again once its new id
+  would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
+- At most `JOBS_MAX_RUNNING` jobs (20 by default) run at once: another research is refused until
+  a call sees one end, or one has run `NETWORK_MAX_RUN_SECONDS`. Then the next start reads the chat
+  of a job nobody polled: a run that has ended frees its place and keeps its chat for a later poll,
+  and one still going is stopped by deleting its chat. A run whose chat could not be deleted keeps
+  its place, tried again at each start, for one more `NETWORK_MAX_RUN_SECONDS`. A refused restart
+  is not reported as a failure, and a later `get_job` tries again. A job another pod or an earlier
+  process started counts once it is polled. Each sign-in opens at most `JOBS_STARTS_PER_HOUR`
+  chats (30 by default) in an hour: a research, and a job `get_job` makes again. A start refused
+  for either limit, or whose chat could not be opened, is not counted. Polling a running job with
+  `get_job`, `show_progress` and the network tools are not counted, so a two-hour run is polled to
+  its end. A new sign-in gets a new hourly count. Both live in the pod's memory, as MCP tasks do.
 - The chat is deleted once the job has its result or fails. `get_job` with the id of a job whose
   chat is gone, because the job already ended or the chat was cleared, makes the request again
   and says so with `restarted: true` from then on. A network request is read back from
@@ -272,8 +293,10 @@ without dynamic client registration does it:
 - `MCP_AUTH_REDIRECT_URIS`: the caller's OAuth callback URLs. A code is only ever sent to one of
   them.
 - `/token` takes the id and secret either way OAuth allows: by Basic auth, as the Unique MCP Hub
-  sends them, with or without the id in the form, or in the form, as other clients do. A request
-  that sends the secret both ways is refused.
+  sends them, with or without the id in the form, or in the form, as other clients do (RFC 6749,
+  section 2.3.1). The MCP SDK reads the secret from the form, so a Basic request is rewritten into
+  one. A request that sends the secret both ways, names two clients or repeats a parameter is
+  refused (section 5.2).
 - `MCP_AUTH_TOKEN_SIGNING_KEY`: signs the tokens, and a key derived from it seals the job ids.
   Only this server uses it; the caller never sees it. A new value ends every token and every job
   id, so it stays the same between rotations.
@@ -291,12 +314,18 @@ with both new values; until then the old secret and tokens still work. Restart i
 values are synced, and check that an old token gets a 401.
 
 `/authorize` shows no sign-in page: it sends a code straight to the registered callback. The code
-is worth nothing without the client secret and the PKCE verifier at `/token`. A code lasts 60
-seconds, and at most 1000 wait for an exchange. A full store refuses new sign-ins with
-`temporarily_unavailable` rather than drop a waiting code, so a flood of `/authorize` requests
-can delay a sign-in but not break one under way. Access tokens
+is worth nothing without the client secret and the PKCE verifier at `/token`. The code is the
+sign-in's details (client, callback, PKCE challenge, scopes) sealed with Fernet under a key derived
+from `MCP_AUTH_TOKEN_SIGNING_KEY`, so the server stores nothing until it is exchanged, and a flood of
+`/authorize` requests fills no store. A code lasts 60 seconds and is exchanged once: the server
+keeps the grants of the codes it exchanged until the codes would have expired, in memory, so a
+code exchanged just before a restart can be exchanged again by its client within those seconds. `/token` refuses a body over 16 KiB
+with 413. Each sign-in draws a grant id, `g-…`, which is the subject of its access tokens and
+carried in its refresh tokens, so a renewed token keeps it. The progress board and the hourly
+limit are kept per grant. A token issued before sign-ins had grants is refused, so such a caller
+signs in again. Access tokens
 (`MCP_AUTH_ACCESS_TOKEN_MINUTES`) and refresh tokens (`MCP_AUTH_REFRESH_TOKEN_DAYS`) are signed
-JWTs whose subject is the client id, so they survive a restart. They cannot be revoked one by
+JWTs, so they survive a restart. They cannot be revoked one by
 one: raise the module's `rotation` to cut the caller off. Client registration
 (`/register`) and revocation (`/revoke`) are not offered.
 
@@ -339,8 +368,8 @@ uv run referrals-mcp
 With `MCP_AUTH_MODE=none` it serves `http://127.0.0.1:8000/mcp` without sign-in, and only on
 loopback. `UPSTREAM_API_URL` points at unique-api of a local Unique stack.
 
-`JOBS_KEEP_CHATS=true` leaves every space chat in Unique instead of deleting it, so you can open
-it as the run user and read what the space did. A kept chat names the person researched, so the
+`JOBS_KEEP_CHATS=true` leaves every space chat in Unique instead of deleting it, and opens it
+visible, so you can find it in the run user's chats and read what the space did. A kept chat names the person researched, so the
 server refuses to start with it unless it listens on loopback (`HOST`), and the chart has no
 value for it. `MCP_BASE_URL` may still be a tunnel, so a remote client can reach it.
 A job id whose job is done reads its kept chat again rather than making the request again, and

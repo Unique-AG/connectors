@@ -24,13 +24,8 @@ STARTING = "Starting the research."
 
 
 class ProgressBoard:
-    """The latest progress of each job this process runs, for the progress view to read.
-
-    The view has only the arguments of the research call it follows, since a task's result
-    comes at its end, so a job is found by what it is about: the client, or the client and
-    lead. Keys are hashes, so the board holds no names. It is in memory, like the tasks, which
-    the one replica the chart runs keeps. Two calls about the same person at once share one
-    entry, so each view shows the latest of the two jobs.
+    """The latest progress of each job, keyed by a hash of the caller's grant and what the job
+    is about, so a sign-in never reads another's job and the board holds no names. In memory.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -38,32 +33,36 @@ class ProgressBoard:
         # Each job's last update, when it started, and where it stands.
         self._entries: OrderedDict[str, tuple[float, float, ProgressView]] = OrderedDict()
 
-    def start(self, request: contexts.JobRequest) -> None:
+    def start(self, caller: str | None, request: contexts.JobRequest) -> None:
         """Marks a job as starting, before it opens its chat: a view then never takes the end of
         an earlier job for the same request as this one's.
         """
-        self._put(request, self._clock(), ProgressView(stage="running", message=STARTING))
+        self._put(
+            _request_key(caller, request),
+            self._clock(),
+            ProgressView(stage="running", message=STARTING),
+        )
 
-    def record(self, request: contexts.JobRequest, view: ProgressView) -> None:
+    def record(self, caller: str | None, request: contexts.JobRequest, view: ProgressView) -> None:
         """Keeps `view` as the job's latest. A failure is kept as `STOPPED`: its reason may quote
         the space, which may name a person. The model gets the reason from the research's own
         result and tells the user.
         """
         if view.stage == "failed":
             view = ProgressView(stage="failed", message=STOPPED, steps=view.steps)
-        entry = self._entries.get(_request_key(request))
-        self._put(request, self._clock() if entry is None else entry[1], view)
+        key = _request_key(caller, request)
+        entry = self._entries.get(key)
+        self._put(key, self._clock() if entry is None else entry[1], view)
 
-    def _put(self, request: contexts.JobRequest, started_at: float, view: ProgressView) -> None:
-        key = _request_key(request)
+    def _put(self, key: str, started_at: float, view: ProgressView) -> None:
         self._entries[key] = (self._clock(), started_at, view)
         self._entries.move_to_end(key)
         while len(self._entries) > _MAX_ENTRIES:
             _ = self._entries.popitem(last=False)
 
-    def read(self, request: contexts.JobRequest | None) -> ProgressView:
-        """The latest progress of the job for `request`."""
-        entry = None if request is None else self._entries.get(_request_key(request))
+    def read(self, caller: str | None, request: contexts.JobRequest | None) -> ProgressView:
+        """The latest progress of the caller's job for `request`."""
+        entry = None if request is None else self._entries.get(_request_key(caller, request))
         if entry is None or self._clock() - entry[0] > _KEEP_SECONDS:
             return ProgressView(stage="unknown", message="")
         return entry[2].model_copy(update={"running_seconds": self._clock() - entry[1]})
@@ -99,7 +98,10 @@ def request_of(
     try:
         if tool == "research_lead":
             lead = _LeadArguments.model_validate(arguments)
-            return contexts.ResearchLead(network=jobs.network(lead.network_id), lead=lead.lead)
+            # A lead's research may outlive its network's day, and reading progress reads no
+            # network, so its id is taken at any age.
+            network = jobs.network(lead.network_id, any_age=True)
+            return contexts.ResearchLead(network=network, lead=lead.lead)
         person = _NetworkArguments.model_validate(arguments).person
         return contexts.ResearchNetwork(client=client_of(person))
     except ValidationError, contexts.UnknownJobError:
@@ -115,16 +117,19 @@ class _NetworkArguments(BaseModel):
     person: Person
 
 
-def _request_key(request: contexts.JobRequest) -> str:
+def _request_key(caller: str | None, request: contexts.JobRequest) -> str:
+    # Without sign-in, on loopback, every call is the one local caller.
+    scope = caller or ""
     if isinstance(request, contexts.ResearchLead):
-        return _key("lead", request.client, request.lead)
+        return _key(scope, "lead", request.client, request.lead)
     # research_network, and the network a finished one is read again as: one network.
     client = request.client
     if isinstance(client, str):
-        return _key("network", client)
-    return _key("network", client.first_name, client.last_name, client.location)
+        return _key(scope, "network", client)
+    return _key(scope, "network", client.first_name, client.last_name, client.location)
 
 
-def _key(*parts: str) -> str:
-    text = "\x1f".join(" ".join(part.split()).casefold() for part in parts)
+def _key(scope: str, *parts: str) -> str:
+    """The scope as it is, then the parts however they are spaced or cased."""
+    text = "\x1f".join([scope, *(" ".join(part.split()).casefold() for part in parts)])
     return hashlib.sha256(text.encode()).hexdigest()

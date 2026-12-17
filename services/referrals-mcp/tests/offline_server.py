@@ -228,10 +228,11 @@ def build_server(
     upstream_transport: httpx2.MockTransport,
     *,
     auth: AuthProvider | None = None,
+    jobs: JobSettings | None = None,
 ) -> FastMCP:
     return create_server(
         upstream_settings,
-        jobs=fake_job_settings(),
+        jobs=jobs or fake_job_settings(),
         network=fake_network_settings(),
         auth=auth,
         handle_key=HANDLE_KEY,

@@ -3,6 +3,7 @@ deleted.
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime
 from datetime import UTC
 from http import HTTPStatus
@@ -78,24 +79,36 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
     )
 
 
-async def open_chat(upstream: Upstream, question: Question) -> str:
+async def open_chat(
+    upstream: Upstream,
+    question: Question,
+    *,
+    visible: bool,
+    on_left: Callable[[str], None] | None = None,
+) -> str:
     """Opens a chat of the question's space, asks the question in it and returns the chat's id.
+    When asking fails and the chat cannot be deleted, `on_left` gets its id, as its run may go on.
 
-    The chat is visible to the run user until it is deleted, so its title never names the
-    subject. A run needs a chat: the API has no way to run a space without one.
+    A hidden chat stays out of the run user's chat list, though it can be read by id. Its title
+    never names the subject either way. A run needs a chat: the API has no way to run a space
+    without one.
     """
     chat = await upstream.call(
         SPACE_CONTROLLER_CREATE_CHAT,
         SpaceControllerCreateChatRequest(
             body=CreateSpaceChatRequestDtoInput(
-                assistant_id=question.space_id, title=question.title, source="AGENT", visible=True
+                assistant_id=question.space_id,
+                title=question.title,
+                source="AGENT",
+                visible=visible,
             )
         ),
     )
     try:
         await send(upstream, space_id=question.space_id, chat_id=chat.id, text=question.text)
     except BaseException:
-        await delete_chat(upstream, chat_id=chat.id, retry_after_seconds=0)
+        if not await delete_chat(upstream, chat_id=chat.id, retry_after_seconds=0) and on_left:
+            on_left(chat.id)
         raise
     return chat.id
 
@@ -169,8 +182,9 @@ def _position(message: MessageDto) -> tuple[int, datetime]:
     )
 
 
-async def delete_chat(upstream: Upstream, *, chat_id: str, retry_after_seconds: float) -> None:
-    """Deletes the chat, which the API only marks deleted until its retention job removes it.
+async def delete_chat(upstream: Upstream, *, chat_id: str, retry_after_seconds: float) -> bool:
+    """Deletes the chat, which the API only marks deleted until its retention job removes it, and
+    says whether the chat is gone, deleted now or before.
 
     A chat left behind keeps the prompt, so a failed delete is tried once more after
     `retry_after_seconds`, or at once while the run is being cancelled, as at shutdown. A
@@ -180,14 +194,16 @@ async def delete_chat(upstream: Upstream, *, chat_id: str, retry_after_seconds: 
     request = SpaceControllerDeleteChatRequest(path=SpaceControllerDeleteChatPath(chat_id=chat_id))
     try:
         _ = await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
-        return
-    except UpstreamError:
+        return True
+    except UpstreamError as error:
+        if error.status_code == HTTPStatus.NOT_FOUND:
+            return True
         _LOGGER.warning(
             "A space chat was not deleted, trying again", extra=log_fields, exc_info=True
         )
     except Exception:
         _LOGGER.warning("Could not delete a space chat", extra=log_fields, exc_info=True)
-        return
+        return False
     cancelled: asyncio.CancelledError | None = None
     task = asyncio.current_task()
     if task is None or task.cancelling() == 0:
@@ -195,12 +211,19 @@ async def delete_chat(upstream: Upstream, *, chat_id: str, retry_after_seconds: 
             await asyncio.sleep(retry_after_seconds)
         except asyncio.CancelledError as error:
             cancelled = error
+    deleted = False
     try:
         _ = await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, request)
+        deleted = True
+    except UpstreamError as error:
+        deleted = error.status_code == HTTPStatus.NOT_FOUND
+        if not deleted:
+            _LOGGER.warning("Could not delete a space chat", extra=log_fields, exc_info=True)
     except Exception:
         _LOGGER.warning("Could not delete a space chat", extra=log_fields, exc_info=True)
     if cancelled is not None:
         raise cancelled
+    return deleted
 
 
 class Question(BaseModel):

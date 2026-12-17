@@ -3,6 +3,7 @@ names, which holds everyone with their sources.
 """
 
 import json
+import time
 
 from pydantic import JsonValue
 
@@ -121,6 +122,26 @@ def answer(block: dict[str, object], text: str | None = None) -> dict[str, objec
     return {"text": body, "completedAt": "2026-12-15T10:00:00.000Z"}
 
 
-def network_id(handle_key: bytes, content_id: str = "cont_1", client_id: str = "cw-ab12cd") -> str:
-    """A network id the server with `handle_key` gave."""
-    return Handles(handle_key).seal(NetworkSource(content_id=content_id, client_id=client_id))
+def network_id(
+    handle_key: bytes,
+    content_id: str = "cont_1",
+    client_id: str = "cw-ab12cd",
+    *,
+    issued_at: float | None = None,
+) -> str:
+    """A network id the server with `handle_key` gave, for a request made at `issued_at`, or
+    now.
+    """
+    return Handles(handle_key).seal(
+        NetworkSource(
+            content_id=content_id,
+            client_id=client_id,
+            issued_at=time.time() if issued_at is None else issued_at,
+        )
+    )
+
+
+def sealed_file(handle_key: bytes, network_id: str) -> tuple[str, str] | None:
+    """The result file and client a network id seals."""
+    source = Handles(handle_key).open_network(network_id)
+    return None if source is None else (source.content_id, source.client_id)

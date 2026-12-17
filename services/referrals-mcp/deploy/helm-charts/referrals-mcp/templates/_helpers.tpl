@@ -49,6 +49,8 @@ other value when not null, so 0 and false still render.
   (list $network.maxRunSeconds "NETWORK_MAX_RUN_SECONDS")
   (list $jobs.waitSeconds "JOBS_WAIT_SECONDS")
   (list $jobs.pollIntervalSeconds "JOBS_POLL_INTERVAL_SECONDS")
+  (list $jobs.maxRunning "JOBS_MAX_RUNNING")
+  (list $jobs.startsPerHour "JOBS_STARTS_PER_HOUR")
 }}
 {{- range $pair := $values }}
 {{- if not (kindIs "invalid" (first $pair)) }}

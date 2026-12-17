@@ -40,7 +40,7 @@ async def test_returns_the_network_when_the_space_answers_within_the_call(
     assert network(result).narrative == "## Ada Example\nOne lead to ask first."
 
 
-async def test_runs_the_request_in_a_visible_chat_of_the_configured_space(
+async def test_runs_the_request_in_a_hidden_chat_of_the_configured_space(
     client: McpClient, space: FakeSpace
 ) -> None:
     await client.call_tool(TOOL, NAMED)
@@ -50,7 +50,7 @@ async def test_runs_the_request_in_a_visible_chat_of_the_configured_space(
         "assistantId": NETWORK_SPACE_ID,
         "title": "Referral research",
         "source": "AGENT",
-        "visible": True,
+        "visible": False,
     }
     [message] = space.bodies("/space/message")
     assert message["assistantId"] == NETWORK_SPACE_ID

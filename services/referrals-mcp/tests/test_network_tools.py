@@ -100,6 +100,17 @@ async def test_gives_one_lead_with_their_sources(client: McpClient) -> None:
     assert lead.checks["pep"].why == "No public office."
 
 
+async def test_names_no_file_of_the_run_user_s_knowledge_base_in_a_lead_s_sources(
+    client: McpClient,
+) -> None:
+    result = await client.call_tool(
+        "get_lead_details",
+        {"network_id": network_id(HANDLE_KEY), "lead_id": "cn-0123456789ab"},
+    )
+
+    assert "notes.md" not in json.dumps(result.structured_content)
+
+
 async def test_says_when_the_network_has_no_such_lead(client: McpClient) -> None:
     result = await client.call_tool(
         "get_lead_details",

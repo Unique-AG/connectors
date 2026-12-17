@@ -407,11 +407,6 @@
                                 "description": "The day the source is of, when it has one.",
                                 "type": "string"
                               },
-                              "doc": {
-                                "default": "",
-                                "description": "A file in the research's knowledge base, for a source kept there.",
-                                "type": "string"
-                              },
                               "title": {
                                 "description": "What the source is or says.",
                                 "type": "string"
@@ -1099,11 +1094,6 @@
                 "description": "The day the source is of, when it has one.",
                 "type": "string"
               },
-              "doc": {
-                "default": "",
-                "description": "A file in the research's knowledge base, for a source kept there.",
-                "type": "string"
-              },
               "title": {
                 "description": "What the source is or says.",
                 "type": "string"
@@ -1652,11 +1642,6 @@
                               "date": {
                                 "default": "",
                                 "description": "The day the source is of, when it has one.",
-                                "type": "string"
-                              },
-                              "doc": {
-                                "default": "",
-                                "description": "A file in the research's knowledge base, for a source kept there.",
                                 "type": "string"
                               },
                               "title": {
@@ -2634,11 +2619,6 @@
                               "date": {
                                 "default": "",
                                 "description": "The day the source is of, when it has one.",
-                                "type": "string"
-                              },
-                              "doc": {
-                                "default": "",
-                                "description": "A file in the research's knowledge base, for a source kept there.",
                                 "type": "string"
                               },
                               "title": {
