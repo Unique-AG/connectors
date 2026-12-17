@@ -772,7 +772,7 @@ async def test_fails_a_job_whose_overdue_run_was_stopped_rather_than_run_it_agai
     assert len(space.bodies("/space/chat")) == 2
 
 
-async def test_stops_an_overdue_run_whose_chat_cannot_be_read(
+async def test_keeps_an_overdue_run_whose_chat_cannot_be_read_until_it_can_be(
     upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
 ) -> None:
     jobs = capped_jobs(upstream, clock)
@@ -781,10 +781,27 @@ async def test_stops_an_overdue_run_whose_chat_cannot_be_read(
     clock.now += network_settings.max_run_seconds + 1
     space.garbled_polls = 1
 
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, caller=CALLER)
     later = await jobs.start(ADA, to_end=False, caller=CALLER)
 
     assert later.status == "running"
     assert space.deleted == ["chat_1"]
+
+
+async def test_keeps_a_run_counted_whose_question_failed_and_chat_was_not_deleted(
+    upstream: Upstream, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = hourly_jobs(upstream, clock, max_running=1)
+    space.message_errors = [422]
+    space.delete_errors = [500, 500]
+    with pytest.raises(JobFailedError):
+        await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    with pytest.raises(TooManyJobsError, match="at once"):
+        await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    assert space.deleted == []
 
 
 async def test_stops_an_overdue_run_whose_answer_still_needs_a_follow_up(

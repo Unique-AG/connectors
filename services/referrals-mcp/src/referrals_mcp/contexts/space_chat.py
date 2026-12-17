@@ -3,6 +3,7 @@ deleted.
 """
 
 import asyncio
+from collections.abc import Callable
 from datetime import datetime
 from datetime import UTC
 from http import HTTPStatus
@@ -78,8 +79,15 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
     )
 
 
-async def open_chat(upstream: Upstream, question: Question, *, visible: bool) -> str:
+async def open_chat(
+    upstream: Upstream,
+    question: Question,
+    *,
+    visible: bool,
+    on_left: Callable[[str], None] | None = None,
+) -> str:
     """Opens a chat of the question's space, asks the question in it and returns the chat's id.
+    When asking fails and the chat cannot be deleted, `on_left` gets its id, as its run may go on.
 
     A hidden chat stays out of the run user's chat list, though it can be read by id. Its title
     never names the subject either way. A run needs a chat: the API has no way to run a space
@@ -99,7 +107,8 @@ async def open_chat(upstream: Upstream, question: Question, *, visible: bool) ->
     try:
         await send(upstream, space_id=question.space_id, chat_id=chat.id, text=question.text)
     except BaseException:
-        await delete_chat(upstream, chat_id=chat.id, retry_after_seconds=0)
+        if not await delete_chat(upstream, chat_id=chat.id, retry_after_seconds=0) and on_left:
+            on_left(chat.id)
         raise
     return chat.id
 

@@ -199,13 +199,24 @@ class Jobs:
         started = self._clock()
         self._starts.setdefault(caller, []).append(started)
         self._opening += 1
+        left_behind = False
+
+        def keep_counted(chat_id: str) -> None:
+            nonlocal left_behind
+            left_behind = True
+            _LOGGER.warning("Kept a job that failed to start counted", extra={"chat_id": chat_id})
+            self._running[chat_id] = self._clock() + self._network.max_run_seconds
+
         try:
             chat_id = await open_chat(
-                self._upstream, self._question(request), visible=self._settings.keep_chats
+                self._upstream,
+                self._question(request),
+                visible=self._settings.keep_chats,
+                on_left=keep_counted,
             )
         except BaseException as error:
-            # No chat, as when it failed or the call was cancelled: nothing to count.
-            if started in (counted := self._starts.get(caller, [])):
+            # No chat left, as when it failed or the call was cancelled: nothing to count.
+            if not left_behind and started in (counted := self._starts.get(caller, [])):
                 counted.remove(started)
             if isinstance(error, UpstreamError):
                 # Its message names Unique's URL and quotes the error body, which may echo the
@@ -259,10 +270,11 @@ class Jobs:
         except ChatGoneError, SpaceAnswerError:
             ended = True
         except Exception:
+            # It may hold a finished answer, so it stays counted until it can be read.
             _LOGGER.warning(
                 "Could not read an overdue job", extra={"chat_id": chat_id}, exc_info=True
             )
-            ended = False
+            return
         if ended:
             _ = self._running.pop(chat_id, None)
             return
