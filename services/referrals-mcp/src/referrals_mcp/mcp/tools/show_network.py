@@ -59,7 +59,7 @@ async def show_network(
         raise ToolError(str(error)) from None
     shown = ShownNetwork(network_id=network_id, lead_id=lead_id)
     return ToolResult(
-        # A client may show MCP Apps without declaring them, as Claude does, so only a
+        # A client may show MCP Apps without declaring them, so only a
         # declaration is taken as a sign that the user sees the map.
         content=(
             "The map of the network is shown to the user. Do not draw it yourself."

@@ -287,7 +287,7 @@ def test_refuses_a_token_another_server_signed(
 
 
 def form_token(http: TestClient, data: dict[str, str]) -> dict[str, object]:
-    """Posts to `/token` as Claude does: the id and secret in the form, no Basic auth."""
+    """Posts to `/token` with the id and secret in the form, no Basic auth."""
     response = http.post("/token", data=data)
     return {"status": response.status_code, **JSON.validate_json(response.content)}
 
