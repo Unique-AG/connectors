@@ -5,7 +5,7 @@ from fastmcp.apps import ResourceCSP
 # One app follows a research and shows its network: the progress card can open the map in
 # place when the model does not call show_network.
 RESEARCH_VIEW_URI = "ui://referrals/research.html"
-# Claude passes its fonts as @font-face rules that load from here.
+# A host may pass its fonts as @font-face rules that load from its own domain, such as this one.
 _HOST_FONTS = "https://assets.claude.ai"
 
 

@@ -41,13 +41,13 @@ waits, with the seconds the call has waited as the progress, and a running `get_
 it in `progress`. Passing it on is best effort: a failed report is logged and the job goes on.
 
 A client that shows MCP Apps also gets a progress card, in the view `mcp/apps/research.html`, which
-`show_progress` and `show_network` name; the research tools name no view. Claude runs a tool whose
-`tools/list` entry names a view as an ordinary call from a claude.ai chat, never as a task, so a
+`show_progress` and `show_network` name; the research tools name no view. A host may run a tool whose
+`tools/list` entry names a view only as an ordinary call, never as a task, so a
 research tool with a view would wait in one call and then fall back to `get_job` for hours. The
 tools instead tell the model to call `show_progress` once, as soon as the research comes back as a
 task or with a `job_id`, with that tool's name and the same arguments: an ordinary call, whose view
 opens at once. The view takes the host's colours and fonts (`hostContext.styles`; the fonts come
-from `assets.claude.ai`, which its CSP lets in) and draws no border of its own. It shows a timer at
+from the host's font domain, which its CSP lets in) and draws no border of its own. It shows a timer at
 once, and every 2 seconds calls `show_progress` with the tool and arguments to ask where the job
 stands, since a task's result only comes at its end. The server keeps each job's latest progress on
 a board in memory (`mcp/progress.py`), under a hash of what the job is about (the kind of request
@@ -57,8 +57,8 @@ entry until it has seen the job running or has its own result, so it never shows
 earlier job for the same person. A view opened by `show_progress` never gets the research's result,
 so it also takes the end of a job that started at most two minutes before it opened, which may have
 ended before its first look, and counts its timer from the job's start. Once the job is done, the
-board holds its `network_id` too, and the card ends with "If Claude didn't show the network map,
-show it here", a link that opens the map in place, for when the model forgets `show_network`. `show_progress` refuses
+board holds its `network_id` too, and the card ends with "If the network map isn't shown, show
+it here", a link that opens the map in place, for when the model forgets `show_network`. `show_progress` refuses
 arguments the research tool would refuse, so the model learns it passed the wrong ones, and an
 error leaves the view polling. The view polls every 2 seconds, then every 10 after 5 minutes or
 after three failed polls in a row, and never stops on failures. A view whose polls are answered but
@@ -111,7 +111,7 @@ another client fails the job.
 A network result that names its file comes with a `network_id`, which seals the file's
 `content_id` and the client's `cw-…` id. `get_network_people` and `get_lead_details` read the file
 through `GET /content/{id}/file` with it: its people without sources, or one lead with them.
-A network holds 10 to 300 people, at about 900 characters each, and Claude drops a tool result
+A network holds 10 to 300 people, at about 900 characters each, and a host may drop a tool result
 over about 150,000, so `get_network_people` pages them in the file's order, best first: `limit`
 people (40 by default, at most 100) from `offset`, with `total` and a `next_offset` while more
 follow. It sends them once, as compact JSON text with no structured content, which the model and
@@ -140,8 +140,8 @@ unreadable, and its header then reads "Top 40 of 300 people" with the network's 
 lead `show_network` names that ranks below them is read with `get_lead_details` and drawn too.
 It loads a lead's sources through `get_lead_details` when
 the user opens them, so neither passes through the model, and a large network stays under
-Claude's limit on a tool result (about 150,000 characters, over which an app gets no data). Every
-client gets the `network_id`, whatever extensions it declares: Claude renders MCP Apps without
+a host's limit on a tool result (about 150,000 characters, over which an app gets no data). Every
+client gets the `network_id`, whatever extensions it declares: a host may render MCP Apps without
 declaring `io.modelcontextprotocol/ui`. A client that does not render MCP Apps shows the text
 alone.
 
@@ -160,7 +160,7 @@ chat, and the button is not offered for a disqualified person. Keep the port in 
 component when it changes.
 
 What the port adds for a chat: it takes its colours, fonts and light or dark scheme from the host's
-`hostContext`, so it matches Claude's chat in either theme. "Expand"
+`hostContext`, so it matches the host's chat in either theme. "Expand"
 asks the host for full screen (`ui/request-display-mode`), where the map and the list sit side by
 side. In a narrow chat the network names leave the graph and the filters wrap. A source shows
 its title as a link, then its type, how the research used it and its date, eight at first, under a
@@ -272,7 +272,7 @@ without dynamic client registration does it:
 - `MCP_AUTH_REDIRECT_URIS`: the caller's OAuth callback URLs. A code is only ever sent to one of
   them.
 - `/token` takes the id and secret either way OAuth allows: by Basic auth, as the Unique MCP Hub
-  sends them, with or without the id in the form, or in the form, as Claude does. A request
+  sends them, with or without the id in the form, or in the form, as other clients do. A request
   that sends the secret both ways is refused.
 - `MCP_AUTH_TOKEN_SIGNING_KEY`: signs the tokens, and a key derived from it seals the job ids.
   Only this server uses it; the caller never sees it. A new value ends every token and every job
@@ -342,7 +342,7 @@ loopback. `UPSTREAM_API_URL` points at unique-api of a local Unique stack.
 `JOBS_KEEP_CHATS=true` leaves every space chat in Unique instead of deleting it, so you can open
 it as the run user and read what the space did. A kept chat names the person researched, so the
 server refuses to start with it unless it listens on loopback (`HOST`), and the chart has no
-value for it. `MCP_BASE_URL` may still be a tunnel, so a client such as Claude can reach it.
+value for it. `MCP_BASE_URL` may still be a tunnel, so a remote client can reach it.
 A job id whose job is done reads its kept chat again rather than making the request again, and
 cancelling a job's task leaves its run going in the kept chat. A chat whose question could not be
 sent is still deleted, since it holds no run.

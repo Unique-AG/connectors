@@ -17,7 +17,7 @@ from referrals_mcp.mcp.inputs.network import PeopleOffset
         read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
     ),
     # Sent once, as text the model and the map both read: as structured content too, a page of
-    # a hundred people would pass Claude's limit on a tool result, and the map get nothing.
+    # a hundred people would pass a host's limit on a tool result, and the map get nothing.
     output_schema=None,
 )
 async def get_network_people(

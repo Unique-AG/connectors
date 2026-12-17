@@ -210,8 +210,8 @@ async def test_claims_no_map_on_screen_to_a_client_that_declares_no_apps(
 
 
 async def test_opens_the_view_only_from_show_progress_and_show_network(client: McpClient) -> None:
-    """Claude's chat never runs a tool that names a view as a task, so the research tools name
-    none.
+    """A host may run a tool that names a view only as an ordinary call, never as a task, so the
+    research tools name none.
     """
     views = {tool.name: view_of(tool.meta or {}) for tool in await client.list_tools()}
 
