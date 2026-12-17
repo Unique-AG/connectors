@@ -54,10 +54,10 @@ export function withOverrides(packageJson, members, locked) {
 
 export const needsRelock = (behind, lockIsCurrent) => behind.length > 0 || !lockIsCurrent();
 
-export function uvLockArgs(members, cooldownFlag) {
+export function uvLockArgs(members, cooldownFlags) {
   return [
     'lock',
-    ...cooldownFlag,
+    ...cooldownFlags,
     ...members.flatMap(({ name, to }) => ['--upgrade-package', `${name}==${to}`]),
   ];
 }

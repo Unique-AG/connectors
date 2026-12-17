@@ -17,6 +17,7 @@ import {
   pinnedVersion,
   restoreUvLockHeader,
   transitiveUpdates,
+  uvCooldownFlags,
   uvFolderUpdates,
   youngVersionOf,
 } from './locks.mjs';
@@ -207,6 +208,75 @@ name = "a"
       'version = 1\nrevision = 5\nrequires-python = ">=3.14"\n\n[[package]]\nname = "a"\n',
     );
   });
+
+  it('removes the table of package exemptions', () => {
+    const after = `version = 1
+
+[options]
+exclude-newer = "0001-01-01T00:00:00Z" # This has no effect.
+exclude-newer-span = "P3D"
+
+[options.exclude-newer-package]
+idna = "2026-12-14T09:00:00Z"
+redis = "2026-12-14T14:36:39Z"
+
+[[package]]
+name = "a"
+`;
+    assert.strictEqual(
+      restoreUvLockHeader(after, 'version = 1\n'),
+      'version = 1\n\n[[package]]\nname = "a"\n',
+    );
+  });
+});
+
+describe('uvCooldownFlags', () => {
+  const now = Date.parse('2026-12-17T02:00:00Z');
+  const uvPackage = (name, version, ...times) => `
+[[package]]
+name = "${name}"
+version = "${version}"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+${times.map((time) => `    { url = "https://files/${name}.whl", upload-time = "${time}" },`).join('\n')}
+]
+`;
+  const flags = (lock, pyproject = '[project]\n') =>
+    uvCooldownFlags({ pyproject, lock, cooldownDays: 3, now });
+
+  it('passes only the cooldown when every locked version is old enough', () => {
+    assert.deepStrictEqual(flags(uvPackage('idna', '3.1', '2026-12-01T00:00:00Z')), [
+      '--exclude-newer',
+      '3 days',
+    ]);
+  });
+
+  it('keeps a locked version younger than the cooldown available, and nothing newer', () => {
+    const lock =
+      uvPackage('idna', '3.1', '2026-12-01T00:00:00Z') +
+      uvPackage('redis', '8.2.1', '2026-12-14T14:36:36.881Z', '2026-12-14T14:36:38.114Z');
+    assert.deepStrictEqual(flags(lock), [
+      '--exclude-newer',
+      '3 days',
+      '--exclude-newer-package',
+      'redis=2026-12-14T14:36:39.114Z',
+    ]);
+  });
+
+  it('uses the last upload of a package that the lock holds in two versions', () => {
+    const lock =
+      uvPackage('redis', '8.2.1', '2026-12-15T00:00:00Z') +
+      uvPackage('redis', '7.9.9', '2026-12-14T12:00:00Z');
+    assert.deepStrictEqual(flags(lock).slice(2), [
+      '--exclude-newer-package',
+      'redis=2026-12-15T00:00:01.000Z',
+    ]);
+  });
+
+  it('passes nothing when the project sets its own cooldown', () => {
+    const lock = uvPackage('redis', '8.2.1', '2026-12-15T00:00:00Z');
+    assert.deepStrictEqual(flags(lock, '[tool.uv]\nexclude-newer = "3 days"\n'), []);
+  });
 });
 
 describe('parseUvDryRun', () => {
@@ -262,6 +332,26 @@ describe('findUnplanned', () => {
       ['qs', ['6.17.1']],
       ['confbox', ['0.3.2']],
     ]);
+    assert.deepStrictEqual(findUnplanned(before, after, members), [
+      'confbox changed but is not in the entry',
+    ]);
+  });
+
+  it('accepts a new package and a new version next to the old one', () => {
+    const held = new Map([
+      ['tar-fs', ['3.1.3']],
+      ['tar-stream', ['3.1.7']],
+    ]);
+    const after = new Map([
+      ['tar-fs', ['3.1.4']],
+      ['tar-stream', ['3.1.7', '3.3.0']],
+      ['bare-buffer', ['3.7.4']],
+    ]);
+    assert.deepStrictEqual(findUnplanned(held, after, [{ name: 'tar-fs', to: '3.1.4' }]), []);
+  });
+
+  it('reports a package that the lock lost', () => {
+    const after = new Map([['qs', ['6.17.1']]]);
     assert.deepStrictEqual(findUnplanned(before, after, members), [
       'confbox changed but is not in the entry',
     ]);

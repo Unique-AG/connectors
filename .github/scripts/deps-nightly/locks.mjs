@@ -1,6 +1,8 @@
 import assert from 'node:assert';
 import { compareVersions, newestVersion } from './versions.mjs';
 
+const SECOND_MS = 1000;
+const DAY_MS = 24 * 60 * 60 * SECOND_MS;
 const PNPM_PACKAGE_KEY = /^ {2}'?((?:@[^/@']+\/)?[^@'/]+)@(\d[^'(]*)'?:$/;
 const UV_PACKAGE = /\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"\nsource = \{ registry/g;
 const REQUIREMENT = /"([A-Za-z0-9][\w.-]*)(\[[^\]]*\])?([<>=!~][^";]*)(?:;[^"]*)?"/g;
@@ -48,7 +50,7 @@ export function changedPackages(before, after) {
 export function findUnplanned(before, after, members) {
   const planned = new Map(members.map(({ name, to }) => [name, to]));
   const strays = changedPackages(before, after)
-    .filter(({ name }) => !planned.has(name))
+    .filter(({ name, from }) => from.length > 0 && !planned.has(name))
     .map(({ name }) => `${name} changed but is not in the entry`);
   const missing = [...planned].flatMap(([name, to]) =>
     to
@@ -107,6 +109,7 @@ export function pinEdit(pyproject, name, to) {
 export function restoreUvLockHeader(after, before) {
   const revision = /^revision = \d+$/m.exec(before)?.[0];
   const withoutCooldown = after
+    .replace(/^\[options\.exclude-newer-package\]\n(?:.+\n)*\n/m, '')
     .replace(/^exclude-newer(?:-span)? = .*\n/gm, '')
     .replace(/\[options\]\n\n/, '');
   return revision ? withoutCooldown.replace(/^revision = \d+$/m, revision) : withoutCooldown;
@@ -153,6 +156,33 @@ export function uvFolderUpdates({ result, folder, cooldownDays }) {
 
 export function hasUvCooldown(pyproject) {
   return /^exclude-newer\b/m.test(pyproject);
+}
+
+function lastUploads(lock) {
+  return lock
+    .split('[[package]]\n')
+    .slice(1)
+    .reduce((uploads, block) => {
+      const name = /^name = "([^"]+)"/.exec(block)[1];
+      const times = [...block.matchAll(/upload-time = "([^"]+)"/g)].map(([, time]) =>
+        Date.parse(time),
+      );
+      return new Map(uploads).set(name, Math.max(uploads.get(name) ?? 0, ...times));
+    }, new Map());
+}
+
+export function uvCooldownFlags({ pyproject, lock, cooldownDays, now }) {
+  if (hasUvCooldown(pyproject)) {
+    return [];
+  }
+  const cooldownStart = now - cooldownDays * DAY_MS;
+  const exemptions = [...lastUploads(lock)]
+    .filter(([, uploaded]) => uploaded >= cooldownStart)
+    .flatMap(([name, uploaded]) => [
+      '--exclude-newer-package',
+      `${name}=${new Date(uploaded + SECOND_MS).toISOString()}`,
+    ]);
+  return ['--exclude-newer', `${cooldownDays} days`, ...exemptions];
 }
 
 export function findMissing(lock, names) {
