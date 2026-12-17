@@ -90,6 +90,9 @@ async def get_person_mandates(
             left_out=left_out,
         )
         elsewhere = residence is not None and not _lives_in(person, residence)
+        also = _also_fitting(
+            person, found, f"{first_name} {last_name}", origin=origin, residence=residence
+        )
         budget.release()
         firms = await _firms(
             upstream, sorted({event.company_id for event in person.events}), budget
@@ -111,6 +114,8 @@ async def get_person_mandates(
                 f"No notice read gives the residence {residence}: this is the one person of this "
                 "name and origin they name."
             )
+        if also:
+            notes.append(also)
         if left_out:
             notes.append(left_out)
         if any(period.ended_by is None for mandate in mandates for period in mandate.periods):
@@ -151,9 +156,7 @@ def _choose(
     unread: int,
     left_out: str = "",
 ) -> Candidate:
-    fitting = [c for c in found if places_fit(c.places, origin_places(origin))]
-    # A residence only picks between people: one that no notice gives leaves them all.
-    living = [c for c in fitting if residence and _lives_in(c, residence)]
+    fitting, living = _fitting(found, origin=origin, residence=residence)
     matching = living or fitting
     where = f" living in {residence}" if living else ""
     if not matching:
@@ -172,16 +175,43 @@ def _choose(
     if len(matching) > 1 and len(exact) == 1:
         return exact[0]
     if len(matching) > 1:
-        options = " ".join(
-            f"{index}. {_option(candidate, [other for other in fitting if other is not candidate])}"
-            for index, candidate in enumerate(matching, start=1)
-        )
+        options = _options(matching, fitting)
         nowhere = f" None lives in {residence}." if residence and not living else ""
         raise PersonNotFoundError(
             f"{len(matching)} people named {name} of {origin}{where} fit, and the notices do not "
             f"say which is meant.{nowhere} {options}"
         )
     return matching[0]
+
+
+def _fitting(
+    found: list[Candidate], *, origin: str, residence: str | None
+) -> tuple[list[Candidate], list[Candidate]]:
+    """Who fits `origin`, and those of them who live in `residence`."""
+    fitting = [c for c in found if places_fit(c.places, origin_places(origin))]
+    # A residence only picks between people: one that no notice gives leaves them all.
+    return fitting, [c for c in fitting if residence and _lives_in(c, residence)]
+
+
+def _also_fitting(
+    person: Candidate, found: list[Candidate], name: str, *, origin: str, residence: str | None
+) -> str:
+    """The others who fit when the exact origin chose `person`, and what picks each out."""
+    fitting, living = _fitting(found, origin=origin, residence=residence)
+    others = [c for c in living or fitting if c is not person]
+    return (
+        f"Also fitting {name} of {origin}, though not by exactly that origin: "
+        f"{_options(others, fitting)}"
+        if others
+        else ""
+    )
+
+
+def _options(listed: list[Candidate], fitting: list[Candidate]) -> str:
+    return " ".join(
+        f"{index}. {_option(candidate, [other for other in fitting if other is not candidate])}"
+        for index, candidate in enumerate(listed, start=1)
+    )
 
 
 def _lives_in(candidate: Candidate, residence: str) -> bool:

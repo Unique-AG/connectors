@@ -993,6 +993,39 @@ async def test_mandates_say_so_when_zefix_deletions_leave_no_active_role(
     )
 
 
+async def test_mandates_name_another_person_the_origin_fits_when_the_exact_origin_picks(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for number, origin, residence in (
+        (1000010, "Beispielhausen", "Bern"),
+        (1000011, "Beispielhausen und Adorf", "Cdorf"),
+    ):
+        notice = archived(
+            number,
+            "2017-05-01",
+            f"Example AG, in Zuerich, {HEAD_UID}. {ENTERED} Beispiel, Berta, von {origin},",
+            f"in {residence}, {BOARD}.",
+            title="Example AG, Zuerich",
+            closing=NEW_CLOSING % HEAD_UID,
+        )
+        monkeypatch.setitem(ARCHIVE, str(number), notice)
+    for keyword in ('"Beispiel, Berta"', '"Beispiel, Berta" "Beispielhausen"'):
+        monkeypatch.setitem(ARCHIVE_SEARCHES, keyword, ["1000010", "1000011"])
+
+    result = await call(
+        "get_person_mandates",
+        {"last_name": "Beispiel", "first_name": "Berta", "origin": "Beispielhausen"},
+    )
+
+    mandates = contexts.PersonMandates.model_validate(result.structured_content)
+    assert mandates.origin == "Beispielhausen"
+    assert (
+        "Also fitting Berta Beispiel of Beispielhausen, though not by exactly that origin: 1. "
+        "Berta, of Beispielhausen und Adorf, in Cdorf 2017-2017, 1 notices: pass origin "
+        '"Beispielhausen und Adorf" or residence Cdorf.'
+    ) in mandates.notes
+
+
 async def test_mandates_name_the_notices_the_cap_left_unread_when_no_person_fits(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

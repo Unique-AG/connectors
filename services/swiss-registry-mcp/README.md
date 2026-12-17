@@ -71,7 +71,8 @@ The person tools read those changes on demand, from no index of their own:
   gives, and a company's deletion in Zefix ends every role there. A Swiss branch's notices
   count toward its head office, whose people it lists. `places_fit` in
   `contexts/persons/identity.py` decides whether two origins fit. `get_person_mandates` also tests
-  an asked-for origin for equality, to pick one of several people who fit.
+  an asked-for origin for equality, to pick one of several people who fit, and its notes name
+  the others and what picks each out.
 - `PERSON_LOOKBACK_YEARS` (10 by default) is how far back a person is shown. `find_persons` and
   `get_person_mandates` leave out a person with no role open or ended within that many years,
   and one who passes keeps every older role; `get_board_history` leaves out a holder whose last
