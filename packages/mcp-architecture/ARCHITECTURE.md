@@ -105,7 +105,7 @@ unused `upstream`, `persistence` or `shared` stays as an `__init__.py` with an e
 | Every tool's input schema is a plain object, with no `anyOf`, `oneOf`, `allOf` or `not` at its root, which some clients reject. | `uv run poe architecture` |
 | An unexpected error inside a tool reaches the client without its message: `FastMCP(mask_error_details=True)`. | `uv run poe architecture` |
 | A settings error does not print the value it was given, which may be a secret: every settings class builds its `model_config` with `mcp_configs.shared_config`. | `uv run poe architecture` |
-| What every tool shows a client matches `tests/tool_surface.generated.json`. | `uv run poe architecture` |
+| What a client reads, every tool, the server instructions, every resource and prompt, matches `tests/tool_surface.generated.json` and `tests/server_surface.generated.json`, and a change to it raises `surface-version`. | `uv run poe architecture`, `uv run poe surface` |
 | `contexts/` is flat: each folder in it is a feature named for its domain, and a feature never contains another. A module beside the features holds what several of them use and none owns, such as paging through a list, and imports no feature. A tool folder does not nest. A feature's module leads with its one public function. | review |
 | No file changes its own type check or turns a lint rule off beyond one line: no file-level `# pyright:` comment, and no `# ruff: noqa` or `# ruff: disable` outside `upstream/generated/`. | review |
 
@@ -163,9 +163,38 @@ uv run poe fix            # ruff format and ruff check --fix
 uv run poe typecheck
 uv run poe imports
 uv run poe architecture
-uv run poe surface        # records what a client sees, when you meant the change
+uv run poe surface        # records what a client reads, once surface-version carries the change
 uv run poe test
 uv run poe codegen        # an OpenAPI upstream: regenerate from the spec, --refresh-spec to fetch it
 # serve on http://127.0.0.1:8000/mcp, after cp .env.example .env
 uv run <name>
 ```
+
+## The surface version
+
+An agent reads a tool description as an API contract, so the surface has a version of its own:
+`surface-version` (semver) under `[tool.mcp-architecture]` in the MCP's `pyproject.toml`, which
+every MCP starts at `1.0.0`. two snapshots record what a client reads and the version it was
+recorded at: `tests/tool_surface.generated.json`, the tools, as it always was, and
+`tests/server_surface.generated.json`, the server instructions, resources, resource templates,
+prompts, the hash of each served skill's text, and `surface-version`. The surface that is versioned
+and compared is both together.
+
+To change the surface: change the code, read the level `uv run poe architecture` names, raise
+`surface-version` to the version it gives, then run `uv run poe surface`. `surface` refuses to
+record before the raise and prints the version to set and why.
+
+| Level | A change that needs it |
+|---|---|
+| Major | A tool, resource, resource template or prompt removed or renamed. A parameter or argument removed or renamed, made required, or new and required. A narrowed type, enum or bound of a parameter. An output field, or the output, removed. |
+| Minor | Anything else that differs: a description or the instructions changed, a new tool, resource, prompt, optional parameter or output field, an annotation changed, a served skill's text edited, a widened type, enum or bound. |
+
+There is no patch level: a change to what a client reads is never invisible. A change that
+differs from the snapshot in a way that needs no raise, such as a raise on its own, is recorded
+as it is. The version only goes up. The rules live in `surface_version.py`.
+
+The surface version is not the release version. release-please owns `project.version` and moves
+it from the commits since the last release, whether or not the surface changed. The surface
+version moves only with a change to what a client reads, in the pull request that makes it. A
+major surface raise breaks a client, so write the commit as a breaking change and release-please
+raises the major of the release too; a minor raise is a `feat`. Nothing checks the two agree.
