@@ -218,7 +218,13 @@ export class UpstreamOAuthService implements OnApplicationBootstrap {
           retryAfter: error.response.headers.get('retry-after'),
         };
       }
-      const response = error instanceof Error ? errorResponse(error.cause) : undefined;
+      // A challenge error's cause is the parsed WWW-Authenticate header; the Response is its own field.
+      const response =
+        error instanceof client.WWWAuthenticateChallengeError
+          ? errorResponse(error.response)
+          : error instanceof Error
+            ? errorResponse(error.cause)
+            : undefined;
       return {
         outcome: 'failed',
         status: response?.status,

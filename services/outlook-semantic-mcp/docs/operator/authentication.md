@@ -240,7 +240,7 @@ Zero-downtime rotation is supported because Microsoft allows multiple active cli
 
 Set `MICROSOFT_AUTH_MODE=certificate` (Helm `mcpConfig.microsoft.authMode: certificate`) when the app registration must not have a client secret. The server then signs a short-lived client assertion with the certificate's private key each time it calls the Entra token endpoint, both when it exchanges a sign-in code and when it refreshes a user's token, and sends no client secret.
 
-The certificate only changes how the server proves it is the app registration. Users still sign in themselves, the server still requests delegated permissions, and it can only reach the mailboxes of users who signed in. The app registration needs no application permissions.
+The certificate only changes how the server proves it is the app registration. Users still sign in themselves and the server still requests delegated permissions, so it reaches only the mailboxes the signed-in users' delegated permissions allow. That can include a shared mailbox whose owner never signs in. The app registration needs no application permissions.
 
 **Set up:**
 
@@ -259,7 +259,14 @@ The certificate only changes how the server proves it is the app registration. U
 
 The server reads the key at startup and does not start if the key is missing, cannot be decrypted, or is not RSA. Each assertion names the certificate by its thumbprint and is addressed to the Entra token endpoint.
 
-**How to rotate:** Upload the new certificate next to the old one, switch the mounted key and the thumbprint, restart the pods, and delete the old certificate once a test user connects. Entra accepts every certificate on the app registration, so rotation has no downtime.
+**How to rotate:**
+
+1. Upload the new certificate to the app registration next to the old one.
+2. Store the new private key in a **new** Kubernetes Secret. Leave the mounted Secret as it is.
+3. In one Helm upgrade, point the `microsoft-certificate` volume at the new Secret and set `mcpConfig.microsoft.certificate.thumbprint` to the new thumbprint. Each new pod starts with the new key and the new thumbprint, while the pods still running keep the old pair. Entra accepts every certificate on the app registration, so both pairs work during the rollout.
+4. Connect a test user, then delete the old certificate from the app registration and the old Secret.
+
+Do not overwrite the mounted Secret with the new key. The chart sets `reloader.stakater.com/auto`, so Reloader restarts the pods as soon as the Secret changes, while the thumbprint still names the old certificate. Entra then answers every token request with `invalid_client`, and the server revokes the stored tokens of each user whose refresh fails, so those users must sign in again.
 
 #### `MICROSOFT_WEBHOOK_SECRET`
 

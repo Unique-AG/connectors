@@ -756,6 +756,25 @@ describe('UpstreamOAuthService', () => {
       });
     });
 
+    it('reports an authentication challenge as failed with its status and Retry-After', async () => {
+      const { service, fetch, idp } = createService();
+      answerTokenRequest(
+        fetch,
+        idp.fetch,
+        () =>
+          new Response(null, {
+            status: 401,
+            headers: { 'www-authenticate': 'Bearer error="invalid_token"', 'retry-after': '600' },
+          }),
+      );
+
+      await expect(service.refreshTokens('stored-refresh-token')).resolves.toMatchObject({
+        outcome: 'failed',
+        status: 401,
+        retryAfter: '600',
+      });
+    });
+
     it('keeps the tokens of a malformed token response out of the result', async () => {
       const { service, fetch, idp } = createService();
       answerTokenRequest(fetch, idp.fetch, () =>
