@@ -158,31 +158,46 @@ export function hasUvCooldown(pyproject) {
   return /^exclude-newer\b/m.test(pyproject);
 }
 
-function lastUploads(lock) {
+function uvReleases(lock) {
   return lock
     .split('[[package]]\n')
     .slice(1)
-    .reduce((uploads, block) => {
-      const name = /^name = "([^"]+)"/.exec(block)[1];
-      const times = [...block.matchAll(/upload-time = "([^"]+)"/g)].map(([, time]) =>
-        Date.parse(time),
-      );
-      return new Map(uploads).set(name, Math.max(uploads.get(name) ?? 0, ...times));
-    }, new Map());
+    .map((block) => ({
+      name: /^name = "([^"]+)"/.exec(block)[1],
+      version: /^version = "([^"]+)"/m.exec(block)?.[1],
+      uploaded: Math.max(
+        0,
+        ...[...block.matchAll(/upload-time = "([^"]+)"/g)].map(([, time]) => Date.parse(time)),
+      ),
+    }));
+}
+
+function youngReleases({ lock, cooldownDays, now }) {
+  return uvReleases(lock).filter(({ uploaded }) => uploaded >= now - cooldownDays * DAY_MS);
 }
 
 export function uvCooldownFlags({ pyproject, lock, cooldownDays, now }) {
   if (hasUvCooldown(pyproject)) {
     return [];
   }
-  const cooldownStart = now - cooldownDays * DAY_MS;
-  const exemptions = [...lastUploads(lock)]
-    .filter(([, uploaded]) => uploaded >= cooldownStart)
-    .flatMap(([name, uploaded]) => [
-      '--exclude-newer-package',
-      `${name}=${new Date(uploaded + SECOND_MS).toISOString()}`,
-    ]);
+  const lastUploads = new Map(
+    youngReleases({ lock, cooldownDays, now })
+      .sort((a, b) => a.uploaded - b.uploaded)
+      .map(({ name, uploaded }) => [name, uploaded]),
+  );
+  const exemptions = [...lastUploads].flatMap(([name, uploaded]) => [
+    '--exclude-newer-package',
+    `${name}=${new Date(uploaded + SECOND_MS).toISOString()}`,
+  ]);
   return ['--exclude-newer', `${cooldownDays} days`, ...exemptions];
+}
+
+export function findYoung({ before, after, cooldownDays, now }) {
+  const label = ({ name, version }) => `${name} ${version}`;
+  const held = new Set(uvReleases(before).map(label));
+  return youngReleases({ lock: after, cooldownDays, now })
+    .map(label)
+    .filter((release) => !held.has(release));
 }
 
 export function findMissing(lock, names) {

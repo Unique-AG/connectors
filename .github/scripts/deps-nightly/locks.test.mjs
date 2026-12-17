@@ -6,6 +6,7 @@ import {
   findDowngrades,
   findMissing,
   findUnplanned,
+  findYoung,
   hasUvCooldown,
   movedPnpmImporters,
   normalizeName,
@@ -230,9 +231,8 @@ name = "a"
   });
 });
 
-describe('uvCooldownFlags', () => {
-  const now = Date.parse('2026-12-17T02:00:00Z');
-  const uvPackage = (name, version, ...times) => `
+const now = Date.parse('2026-12-17T02:00:00Z');
+const uvPackage = (name, version, ...times) => `
 [[package]]
 name = "${name}"
 version = "${version}"
@@ -241,6 +241,32 @@ wheels = [
 ${times.map((time) => `    { url = "https://files/${name}.whl", upload-time = "${time}" },`).join('\n')}
 ]
 `;
+
+describe('findYoung', () => {
+  const young = (before, after) => findYoung({ before, after, cooldownDays: 3, now });
+  const held = uvPackage('redis', '8.2.1', '2026-12-16T00:00:00Z');
+
+  it('names a version younger than the cooldown that is new in the lock', () => {
+    assert.deepStrictEqual(young(held, uvPackage('redis', '8.2.2', '2026-12-15T00:00:00Z')), [
+      'redis 8.2.2',
+    ]);
+  });
+
+  it('accepts a young version that the lock already held', () => {
+    assert.deepStrictEqual(young(held, held), []);
+  });
+
+  it('accepts a new version that is old enough', () => {
+    assert.deepStrictEqual(young(held, uvPackage('redis', '8.3.0', '2026-12-13T00:00:00Z')), []);
+  });
+
+  it('accepts a local package, which has no upload time', () => {
+    const local = '\n[[package]]\nname = "mcp-auth"\nsource = { editable = "../mcp-auth" }\n';
+    assert.deepStrictEqual(young('', local), []);
+  });
+});
+
+describe('uvCooldownFlags', () => {
   const flags = (lock, pyproject = '[project]\n') =>
     uvCooldownFlags({ pyproject, lock, cooldownDays: 3, now });
 

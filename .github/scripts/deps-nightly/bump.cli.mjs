@@ -16,6 +16,7 @@ import {
   findDowngrades,
   findMissing,
   findUnplanned,
+  findYoung,
   normalizeName,
   parsePnpmPackages,
   parseUvPackages,
@@ -108,11 +109,11 @@ function bumpUv() {
     if (!needsRelock(behind, lockIsCurrent)) {
       continue;
     }
+    const cooldown = { cooldownDays: config.cooldownDays, now: Date.now() };
     const cooldownFlags = uvCooldownFlags({
       pyproject: pyprojects.get(folder),
       lock: before,
-      cooldownDays: config.cooldownDays,
-      now: Date.now(),
+      ...cooldown,
     });
     runOrThrow('uv', uvLockArgs(behind, cooldownFlags), { cwd: folder, env: sandboxEnv() });
     const after = restoreUvLockHeader(readFileSync(`${folder}/uv.lock`, 'utf8'), before);
@@ -122,6 +123,12 @@ function bumpUv() {
       behind.map(({ name }) => name),
     );
     assert.deepStrictEqual(missing, [], `The lock in ${folder} lost: ${missing.join(', ')}`);
+    const young = findYoung({ before, after, ...cooldown });
+    assert.deepStrictEqual(
+      young,
+      [],
+      `The lock in ${folder} got versions younger than ${config.cooldownDays} days: ${young.join(', ')}`,
+    );
     const downgrades = findDowngrades(held, parseUvPackages(after));
     assert.deepStrictEqual(
       downgrades,
