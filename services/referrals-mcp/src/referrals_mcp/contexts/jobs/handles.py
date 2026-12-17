@@ -1,6 +1,6 @@
 """A job's id is its whole state, sealed: the request, for a restart, and the chat it runs in.
 
-The space keeps everything else in that chat, so the server holds nothing between calls. Fernet
+The space keeps everything else in that chat, so the server holds no job's state. Fernet
 encrypts and authenticates the id: a caller can neither read the person's name in it nor forge
 one for a chat of another job. A network's id is sealed the same way, so a caller cannot point
 the tools that read the network at any other file.
@@ -57,17 +57,25 @@ class Handles:
         """
         return self._open(job_id, JobState)
 
-    def open_network(self, network_id: str) -> NetworkSource | None:
-        """The source sealed in `network_id`, or None as `open` gives it."""
-        return self._open(network_id, NetworkSource)
+    def open_network(self, network_id: str, *, any_age: bool = False) -> NetworkSource | None:
+        """The source sealed in `network_id`, or None as `open` gives it; with `any_age` also once
+        it is more than a day old.
+        """
+        return self._open(network_id, NetworkSource, any_age=any_age)
 
-    def _open[T: JobState | NetworkSource](self, handle: str, model: type[T]) -> T | None:
-        ttl = _HANDLE_TTL.total_seconds()
+    def expires_at(self, issued_at: float) -> float:
+        """When a handle of a request first made at `issued_at` stops opening."""
+        return issued_at + _HANDLE_TTL.total_seconds()
+
+    def _open[T: JobState | NetworkSource](
+        self, handle: str, model: type[T], *, any_age: bool = False
+    ) -> T | None:
+        ttl = None if any_age else int(_HANDLE_TTL.total_seconds())
         try:
-            opened = model.model_validate_json(self._fernet.decrypt(handle, ttl=int(ttl)))
+            opened = model.model_validate_json(self._fernet.decrypt(handle, ttl=ttl))
         except InvalidToken, ValidationError:
             return None
-        return opened if self._clock() - opened.issued_at <= ttl else None
+        return opened if ttl is None or self._clock() <= self.expires_at(opened.issued_at) else None
 
 
 type JobRequest = Annotated[

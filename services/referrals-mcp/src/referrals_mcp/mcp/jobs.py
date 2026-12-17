@@ -20,8 +20,8 @@ async def start_job(
     """
     board, caller = get_board(ctx), get_caller(ctx)
     try:
-        # Before the board, so a refused call leaves the board as it was.
-        jobs.admit(caller or "")
+        # Before the board, so a call refused here leaves the board as it was.
+        await jobs.admit(caller or "")
     except contexts.JobFailedError as error:
         raise ToolError(str(error)) from None
     board.start(caller, request)

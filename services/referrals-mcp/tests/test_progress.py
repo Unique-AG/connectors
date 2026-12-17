@@ -110,6 +110,17 @@ def test_finds_a_lead_s_job_by_any_network_id_of_its_network(jobs: contexts.Jobs
     assert progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs))) == RUNNING
 
 
+def test_finds_a_lead_s_job_once_its_network_id_is_more_than_a_day_old(
+    jobs: contexts.Jobs,
+) -> None:
+    board = ProgressBoard()
+    board.record(CALLER, contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
+    expired = network_id(HANDLE_KEY, issued_at=time.time() - 86_401)
+    arguments: dict[str, JsonValue] = {"network_id": expired, "lead": "Ben Example"}
+
+    assert progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs))) == RUNNING
+
+
 @pytest.mark.parametrize(
     ("tool", "arguments"),
     [

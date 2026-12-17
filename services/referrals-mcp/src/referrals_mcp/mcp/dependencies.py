@@ -20,13 +20,8 @@ def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:
 
 
 def get_caller(ctx: Context) -> str | None:
-    """The grant of the sign-in that calls, the subject of its token, which a background task
-    keeps; None on a server without sign-in.
-
-    A server with sign-in refuses a call without a token. Only a background task whose stored
-    context fastmcp-tasks lost makes one, and it would otherwise run under the shared scope of
-    a server without sign-in.
-    """
+    """The grant of the sign-in that calls (its token's subject); None on a server without
+    sign-in, which a server with sign-in refuses rather than run under the shared scope."""
     token = get_access_token()
     if token is not None:
         return token.subject

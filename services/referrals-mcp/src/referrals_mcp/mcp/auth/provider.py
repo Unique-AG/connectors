@@ -84,11 +84,8 @@ class StaticClientAuthProvider(OAuthProvider):
                 )
             )
         )
-        # The grants of the codes already exchanged, until the codes expire: a grant, not the
-        # code's text, which Fernet still opens when its base64 is written another way. Only a
-        # client with the secret and the PKCE verifier adds one, so the dict stays small. It is
-        # in memory, so a restart forgets it: a code exchanged just before one can be exchanged
-        # again, by the same client, within its 60 seconds.
+        # Grants of exchanged codes until they expire; by grant, as Fernet opens re-encoded base64.
+        # In memory: after a restart, the same client can exchange a code once more within 60 s.
         self._used_grants: dict[str, float] = {}
 
     @override
@@ -273,17 +270,8 @@ class StaticClientAuthProvider(OAuthProvider):
 
 
 class _BasicAuthInForm:
-    """Moves the client id and secret of a Basic `Authorization` header into the `/token` form,
-    and refuses a body longer than a token request ever is, since it is read before the client
-    is known.
-
-    OAuth lets a client send them either way (RFC 6749, section 2.3.1): the Unique MCP Hub uses
-    Basic auth, other clients the form, and the Hub leaves the id out of the form. The MCP SDK
-    reads the secret from the one place the client is registered for, so the client is registered
-    for the form and a Basic request is rewritten into one. The SDK checks the id and the secret
-    afterwards. A request that uses both ways, names two clients or repeats a parameter is
-    refused, as section 5.2 says.
-    """
+    """Rewrites a Basic-auth `/token` request into the form the client is registered for (see the
+    README's sign-in section), and caps the body, read before the client is known, at 16 KiB."""
 
     def __init__(self, app: ASGIApp) -> None:
         self._app: ASGIApp = app

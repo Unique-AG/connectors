@@ -24,15 +24,8 @@ STARTING = "Starting the research."
 
 
 class ProgressBoard:
-    """The latest progress of each job this process runs, for the progress view to read.
-
-    The view has only the arguments of the research call it follows, since a task's result
-    comes at its end, so a job is found by what it is about: the client, or the client and
-    lead, under the caller, the grant of the sign-in that called. A caller therefore never
-    reads another sign-in's job, nor learns that one ran, by naming its person. Keys are
-    hashes, so the board holds no names. It is in memory, like the tasks, which the one replica
-    the chart runs keeps. Two calls of one caller about the same person at once share one
-    entry, so each view shows the latest of the two jobs.
+    """The latest progress of each job, keyed by a hash of the caller's grant and what the job
+    is about, so a sign-in never reads another's job and the board holds no names. In memory.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -105,7 +98,10 @@ def request_of(
     try:
         if tool == "research_lead":
             lead = _LeadArguments.model_validate(arguments)
-            return contexts.ResearchLead(network=jobs.network(lead.network_id), lead=lead.lead)
+            # A lead's research may outlive its network's day, and reading progress reads no
+            # network, so its id is taken at any age.
+            network = jobs.network(lead.network_id, any_age=True)
+            return contexts.ResearchLead(network=network, lead=lead.lead)
         person = _NetworkArguments.model_validate(arguments).person
         return contexts.ResearchNetwork(client=client_of(person))
     except ValidationError, contexts.UnknownJobError:

@@ -24,6 +24,7 @@ from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import Upstream
 from referrals_mcp.upstream import UpstreamSettings
 from tests.network_data import answer
+from tests.network_data import DONE_BLOCK
 from tests.network_data import LEAD_BLOCK
 from tests.offline_server import fake_job_settings
 from tests.offline_server import fake_network_settings
@@ -711,6 +712,167 @@ async def test_holds_the_place_of_a_job_nobody_polls_until_its_run_time_is_up(
     later = await jobs.start(ADA, to_end=False, caller=CALLER)
 
     assert later.status == "running"
+    # The overdue run was stopped before the new one opened.
+    assert [(r.method, r.url.path) for r in space.requests if r.method != "GET"] == [
+        ("POST", "/space/chat"),
+        ("POST", "/space/message"),
+        ("DELETE", "/space/chat/chat_1"),
+        ("POST", "/space/chat"),
+        ("POST", "/space/message"),
+    ]
+
+
+async def test_keeps_the_place_of_an_overdue_run_its_chat_could_not_be_deleted_for(
+    upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, caller=CALLER)
+    clock.now += network_settings.max_run_seconds + 1
+    space.delete_errors = [500, 500]
+
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, caller=CALLER)
+    later = await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    assert later.status == "running"
+    assert space.deleted == ["chat_1"]
+
+
+async def test_frees_the_place_of_an_overdue_run_that_ended_and_keeps_its_answer(
+    upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    finished = await jobs.start(ADA, to_end=False, caller=CALLER)
+    space.hold = False
+    clock.now += network_settings.max_run_seconds + 1
+
+    later = await jobs.start(ADA, to_end=False, caller=CALLER)
+    collected = await jobs.get(finished.job_id, caller=CALLER)
+
+    assert later.status == "done"
+    assert collected.status == "done"
+    assert collected.restarted is False
+    assert space.deleted == ["chat_2", "chat_1"]
+
+
+async def test_fails_a_job_whose_overdue_run_was_stopped_rather_than_run_it_again(
+    upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    overdue = await jobs.start(ADA, to_end=False, caller=CALLER)
+    clock.now += network_settings.max_run_seconds + 1
+    _ = await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+        await jobs.get(overdue.job_id, caller=CALLER)
+
+    assert len(space.bodies("/space/chat")) == 2
+
+
+async def test_stops_an_overdue_run_whose_chat_cannot_be_read(
+    upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, caller=CALLER)
+    clock.now += network_settings.max_run_seconds + 1
+    space.garbled_polls = 1
+
+    later = await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    assert later.status == "running"
+    assert space.deleted == ["chat_1"]
+
+
+async def test_gives_up_on_stopping_an_overdue_run_after_one_more_run_time(
+    upstream: Upstream, clock: Clock, *, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, caller=CALLER)
+    clock.now += network_settings.max_run_seconds + 1
+    space.delete_errors = [500, 500]
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, caller=CALLER)
+    clock.now += network_settings.max_run_seconds
+
+    later = await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    assert later.status == "running"
+    assert space.deleted == []
+
+
+async def test_frees_the_place_of_a_run_that_ended_without_a_result_though_its_chat_stayed(
+    upstream: Upstream, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.answer = {"text": "No block here.", "completedAt": "2026-12-15T10:00:00Z"}
+    space.delete_errors = [500, 500]
+    with pytest.raises(JobFailedError, match="in the shape the request asks for"):
+        await jobs.start(ADA, to_end=True, caller=CALLER)
+    space.answer = answer(DONE_BLOCK)
+
+    later = await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    assert later.status == "done"
+
+
+async def test_keeps_the_place_of_a_cancelled_run_its_chat_could_not_be_deleted_for(
+    upstream: Upstream, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = capped_jobs(upstream, clock)
+    space.hold = True
+    space.delete_errors = [500, 500]
+    task = asyncio.create_task(jobs.start(ADA, to_end=True, caller=CALLER))
+    while not space.bodies("/space/message"):
+        await asyncio.sleep(0.001)
+    _ = task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, caller=CALLER)
+
+    assert space.deleted == []
+
+
+async def test_reports_no_failure_for_a_restart_the_limits_refused(
+    upstream: Upstream, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = hourly_jobs(upstream, clock)
+    space.hold = True
+    first = await jobs.start(ADA, to_end=False, caller=CALLER)
+    _ = await jobs.start(ADA, to_end=False, caller=CALLER)
+    space.deleted.append("chat_1")
+    reported: list[JobProgress] = []
+
+    async def record(progress: JobProgress) -> None:
+        reported.append(progress)
+
+    with pytest.raises(TooManyJobsError):
+        await jobs.get(first.job_id, caller=CALLER, on_progress=record)
+    clock.now += 3601
+    again = await jobs.get(first.job_id, caller=CALLER)
+
+    assert reported == []
+    assert again.restarted is True
+
+
+async def test_runs_no_job_again_whose_new_id_would_expire_before_its_run_could_end(
+    jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
+) -> None:
+    space.hold = True
+    running = await jobs.start(ADA, to_end=False, caller=CALLER)
+    space.deleted.append("chat_1")
+    clock.now += 86_400 - network_settings.max_run_seconds + 1
+
+    with pytest.raises(UnknownJobError, match="made too long ago to run it again"):
+        await jobs.get(running.job_id, caller=CALLER)
+
+    assert len(space.bodies("/space/chat")) == 1
 
 
 async def test_counts_a_job_another_process_started_once_it_is_polled(
