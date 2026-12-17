@@ -21,7 +21,7 @@ class JobSettings(BaseSettings):
     # How many jobs may run at once. A job holds its place until this server sees it end, when a
     # call polls it, or its space's NETWORK_MAX_RUN_SECONDS has passed, since the space runs on
     # whether or not anyone polls it.
-    max_running: int = Field(default=10, ge=1)
+    max_running: int = Field(default=20, ge=1)
     # How many chats one sign-in may open per hour: its researches, and the jobs get_job makes
     # again once their chat is gone. Polling a running job, with get_job or the progress view, is
     # not counted, so a run of hours is followed to its end.

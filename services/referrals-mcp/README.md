@@ -189,7 +189,7 @@ or the same pod after a restart, carries on with the job.
   request again. With `MCP_AUTH_MODE=none` each process draws a key of its own.
 - An id is refused a day after its request was first made, however often it was returned since and
   through any restart, as is one this server did not seal.
-- At most `JOBS_MAX_RUNNING` jobs (10 by default) run at once: another research is refused until
+- At most `JOBS_MAX_RUNNING` jobs (20 by default) run at once: another research is refused until
   a call sees one end, or one has run `NETWORK_MAX_RUN_SECONDS`: a job nobody polls holds its place
   that long. A job another pod or an earlier
   process started counts once it is polled. Each sign-in opens at most `JOBS_STARTS_PER_HOUR`

@@ -75,8 +75,8 @@ mcpConfig:
     # JOBS_POLL_INTERVAL_SECONDS. How often a call asks unique-api whether the space has
     # answered. App default: 2.
     pollIntervalSeconds: null
-    # JOBS_MAX_RUNNING. How many researches may run at once. A job holds its place until it
-    # ends or NETWORK_MAX_RUN_SECONDS has passed, polled or not. App default: 10.
+    # JOBS_MAX_RUNNING. How many researches may run at once. A job holds its place until a call
+    # sees it end, or NETWORK_MAX_RUN_SECONDS has passed if nobody polls it. App default: 20.
     maxRunning: null
     # JOBS_STARTS_PER_HOUR. How many researches one sign-in may start per hour, counting a job
     # get_job makes again. Polling a running job is not counted. App default: 30.

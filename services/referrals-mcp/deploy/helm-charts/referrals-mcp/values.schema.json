@@ -2373,7 +2373,7 @@
                 "integer",
                 "null"
               ],
-              "description": "JOBS_MAX_RUNNING. How many researches may run at once; a job holds its place until it ends or NETWORK_MAX_RUN_SECONDS has passed. App default: 10.",
+              "description": "JOBS_MAX_RUNNING. How many researches may run at once; a job holds its place until a call sees it end, or NETWORK_MAX_RUN_SECONDS has passed if nobody polls it. App default: 20.",
               "minimum": 1
             },
             "startsPerHour": {
