@@ -39,8 +39,10 @@ export {
   type McpOAuthModuleOptions,
   type McpOAuthModuleOptionsInput,
   OAUTH_STORE_TOKEN,
+  type UpstreamFetch,
 } from './mcp-oauth.module-definition';
+export { loadMicrosoftGraphProfile, microsoftEntraIssuer } from './providers/microsoft-entra';
 export * from './services/client.service';
 export * from './services/mcp-oauth.service';
-export { OAuthStrategyService, type PassportUser } from './services/oauth-strategy.service';
 export * from './services/opaque-token.service';
+export type { UpstreamUser } from './services/upstream-oauth.service';
