@@ -54,10 +54,10 @@ export function withOverrides(packageJson, members, locked) {
 
 export const needsRelock = (behind, lockIsCurrent) => behind.length > 0 || !lockIsCurrent();
 
-export function uvLockArgs(members, cooldownFlag) {
+export function uvLockArgs(members, cooldownFlags) {
   return [
     'lock',
-    ...cooldownFlag,
+    ...cooldownFlags,
     ...members.flatMap(({ name, to }) => ['--upgrade-package', `${name}==${to}`]),
   ];
 }
@@ -104,7 +104,7 @@ export function renderBody({ entry, changes, projects, cooldownDays }) {
     '',
     '---',
     '',
-    `The nightly dependency job made this change. It only uses versions that are at least ${cooldownDays} days old.`,
+    `The nightly dependency job made this change. It only adds versions that are at least ${cooldownDays} days old.`,
     '',
     ...(major
       ? ['This is a major bump. A person must read the release notes before the merge.', '']
