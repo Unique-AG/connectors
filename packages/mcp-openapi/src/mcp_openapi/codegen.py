@@ -2,7 +2,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import cast
@@ -10,6 +10,7 @@ from typing import cast
 import httpx2
 from openapi_pydantic.v3.v3_0 import (
     DataType,
+    Discriminator,
     OpenAPI,
     Parameter,
     ParameterLocation,
@@ -242,7 +243,12 @@ def _with_bases_in_place(
         if isinstance(part, Reference):
             base, below = next(bases)
             copied = _with_bases_in_place(base, spec, below, for_request=for_request)
-            writable = _writable_schema(copied) if for_request else copied
+            # A copy is no base, so the discriminator stays with the base's own model.
+            writable = (
+                _writable_schema(copied.model_copy(update={"discriminator": None}))
+                if for_request
+                else copied
+            )
             parts.append(_without_fields(writable, own))
         else:
             parts.append(part)
@@ -307,7 +313,91 @@ def _openapi_3_0(spec: dict[str, object]) -> OpenAPI:
         raise ValueError(
             f"only OpenAPI 3.0 specs are supported, got {version or 'no openapi field'}"
         )
-    return OpenAPI.model_validate(spec)
+    return OpenAPI.model_validate(_with_allof_spliced(spec))
+
+
+# Keys whose value maps names the spec chooses (paths, status codes, media types, header and
+# component names) to objects, so a key in it is never read as a keyword.
+_NAMED_MAPS = frozenset(
+    {
+        "paths",
+        "responses",
+        "content",
+        "headers",
+        "encoding",
+        "callbacks",
+        "parameters",
+        "requestBodies",
+        "securitySchemes",
+    }
+)
+
+
+def _with_allof_spliced(node: object, *, named: bool = False) -> object:
+    """`node`, a spec or part of one, with `_spliced_schema` applied where 3.0 holds schemas:
+    `schema` keys and `components.schemas`. `named`: `node` maps names to objects."""
+    if isinstance(node, list):
+        return [_with_allof_spliced(item) for item in cast(list[object], node)]
+    if not isinstance(node, dict):
+        return node
+    fields = cast(dict[str, object], node)
+    if named:
+        return {name: _with_allof_spliced(value) for name, value in fields.items()}
+
+    def spliced(key: str, value: object) -> object:
+        if key == "schema":
+            return _spliced_schema(value)
+        if key == "schemas" and isinstance(value, dict):
+            return {
+                name: _spliced_schema(schema)
+                for name, schema in cast(dict[str, object], value).items()
+            }
+        if key in ("example", "examples", "links") or key.startswith("x-"):
+            return value
+        return _with_allof_spliced(value, named=key in _NAMED_MAPS)
+
+    return {key: spliced(key, value) for key, value in fields.items()}
+
+
+def _spliced_schema(node: object) -> object:
+    """`node`, a schema, with each allOf part that is an allOf itself spliced into its parent,
+    here and in every nested schema. Data such as a default or an enum is left alone."""
+    if not isinstance(node, dict):
+        return node
+    fields = cast(dict[str, object], node)
+    if "$ref" in fields:
+        return fields
+    spliced = dict(fields)
+    for key in ("items", "additionalProperties", "not"):
+        if key in fields:
+            spliced[key] = _spliced_schema(fields[key])
+    properties = fields.get("properties")
+    if isinstance(properties, dict):
+        spliced["properties"] = {
+            name: _spliced_schema(prop)
+            for name, prop in cast(dict[str, object], properties).items()
+        }
+    for key in ("oneOf", "anyOf", "allOf"):
+        parts = fields.get(key)
+        if isinstance(parts, list):
+            spliced[key] = [_spliced_schema(part) for part in cast(list[object], parts)]
+    parts = spliced.get("allOf")
+    if isinstance(parts, list):
+        spliced["allOf"] = [item for part in cast(list[object], parts) for item in _spliced(part)]
+    return spliced
+
+
+def _spliced(part: object) -> list[object]:
+    """The allOf parts `part` stands for: itself, or its own allOf parts and the rest of it when
+    the rest does more than document it. A `$ref` stays as it is, since 3.0 ignores its siblings."""
+    if not isinstance(part, dict):
+        return [part]
+    fields = cast(dict[str, object], part)
+    inner = fields.get("allOf")
+    if not isinstance(inner, list) or "$ref" in fields:
+        return [part]
+    rest = {key: value for key, value in fields.items() if key != "allOf"}
+    return [*cast(list[object], inner), *([rest] if rest.keys() - _DOCUMENTATION.keys() else [])]
 
 
 def generate_response_models(
@@ -333,7 +423,7 @@ def generate_response_models(
     The spec is read from `spec_path` or fetched from `spec_url`, with `client` if given.
     """
     spec = _load_spec(spec_path, spec_url, client)
-    declared = (spec.components.schemas if spec.components else None) or {}
+    declared = _component_schemas(spec)
     operations = _selected_operations(spec, operation_ids)
     trimmed = fields or {}
     untrimmed = {
@@ -421,14 +511,16 @@ def generate_request_models(
     Each field is named in snake_case and serialized to the spec's name, so a request is built
     with Python names and sent with the vendor's, whatever `snake-case-fields` says for the
     responses. A model rejects a field it does not have. A component schema becomes
-    `<Name>Input`, so it does not clash with the `<Name>` the responses parse into. Headers are
-    left to the client, and readOnly properties are left out. An operation `call` cannot send,
-    such as one with a body that is not JSON, gets no model: it is returned with the reason, and
-    only `call_untyped` calls it.
+    `<Name>Input`, so it does not clash with the `<Name>` the responses parse into. Each schema a
+    discriminator the models keep selects declares the property itself, required and limited to
+    the values that select it. Headers are left to the client, and readOnly properties are left
+    out, apart from such a discriminator property. An operation `call` cannot send, such as one
+    with a body that is not JSON, gets no model: it is returned with the reason, and only
+    `call_untyped` calls it.
     """
     spec = _load_spec(spec_path, spec_url, client)
-    components = (spec.components.schemas if spec.components else None) or {}
-    by_input_name = {f"{name}Input": schema for name, schema in components.items()}
+    components = _component_schemas(spec)
+    by_input_name = {f"{name}Input": name for name in components}
     operations = _selected_operations(spec, operation_ids)
     untyped = {
         operation_id: reason
@@ -447,12 +539,75 @@ def generate_request_models(
 
     # Each input is flattened before its refs are followed, so a base copied into a subtype is not
     # written as well, and a component no request sends cannot fail the run.
-    def schema_of(name: str) -> Reference | Schema | None:
-        if name in requests:
-            return requests[name]
-        return _request_schema(by_input_name[name], spec) if name in by_input_name else None
+    def reached_with(
+        selected_by: Mapping[str, Mapping[str, set[tuple[str, ...]]]],
+    ) -> dict[str, Reference | Schema]:
+        def schema_of(name: str) -> Reference | Schema | None:
+            if name in requests:
+                return requests[name]
+            if name not in by_input_name:
+                return None
+            component = by_input_name[name]
+            return _request_schema(pinned(component, selected_by), spec, component)
 
-    available = {**_schemas_reached(list(requests.values()), schema_of), **requests}
+        return _schemas_reached(list(requests.values()), schema_of, mapped=True)
+
+    def pinned(
+        component: str, selected_by: Mapping[str, Mapping[str, set[tuple[str, ...]]]]
+    ) -> Reference | Schema:
+        return _with_discriminator_values(components[component], selected_by.get(component, {}))
+
+    bodies = [
+        schema
+        for operation_id, operation in operations.items()
+        if operation_id not in untyped
+        and (body := _request_body(operation, spec))
+        and (schema := _json_schema(body))
+    ]
+
+    def values_in(
+        names: Iterable[str],
+        selected_by: Mapping[str, Mapping[str, set[tuple[str, ...]]]],
+        *,
+        mapped_first: bool,
+        unwritten: Collection[str] = (),
+    ) -> dict[str, dict[str, set[tuple[str, ...]]]]:
+        roots: list[tuple[str | None, Reference | Schema]] = [
+            *((None, body) for body in bodies),
+            *((name, pinned(name, selected_by)) for name in names),
+        ]
+        inherited = {name: set(_allof_descendants(name, spec)) for name in unwritten}
+        return _discriminator_values(roots, spec, mapped_first=mapped_first, inherited=inherited)
+
+    # The discriminators the requests reach pin the schemas they select. Pinning copies some
+    # bases into their subtypes, and a base no model writes then pins only what inherits it.
+    sent = frozenset(by_input_name[name] for name in reached_with({}) if name in by_input_name)
+
+    def settled(
+        written: frozenset[str],
+    ) -> tuple[dict[str, dict[str, set[tuple[str, ...]]]], dict[str, Reference | Schema]]:
+        unwritten = sent - written
+        selected_by = values_in(sorted(written | sent), {}, mapped_first=True, unwritten=unwritten)
+        return selected_by, {**reached_with(selected_by), **requests}
+
+    def written_in(available: Mapping[str, Reference | Schema]) -> frozenset[str]:
+        return frozenset(by_input_name[name] for name in available if name in by_input_name)
+
+    seen = [sent]
+    selected_by, available = settled(sent)
+    while (written := written_in(available)) != seen[-1]:
+        if written in seen:
+            raise ValueError("the schemas discriminators pin keep changing which bases are written")
+        seen.append(written)
+        selected_by, available = settled(written)
+    # A mapped value may only beat an implied name whose discriminator no written model keeps;
+    # a kept one would send the name.
+    checked = [
+        *((target, values) for target, values in selected_by.items() if target in written),
+        *values_in(sorted(written), selected_by, mapped_first=False).items(),
+    ]
+    for target, values in sorted(checked, key=lambda item: item[0]):
+        _ = _single_values(target, values)
     selected = {
         name: available[name].model_dump(by_alias=True, exclude_none=True, mode="json")
         for name in sorted(available)
@@ -471,11 +626,306 @@ def generate_request_models(
     return untyped
 
 
-def _request_schema(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
-    """`node` as a request model is generated from."""
-    flat = _flattened(node, spec, for_request=True)
+def _request_schema(
+    node: Reference | Schema, spec: OpenAPI, name: str | None = None
+) -> Reference | Schema:
+    """`node`, the component schema `name` if it is one, as a request model is generated from."""
+    flat = _with_input_mappings(_flattened(node, spec, for_request=True), name, spec, node)
     # Whole numbers first, so a default is checked against the integer it becomes.
     return _as_input(_writable(_without_mistyped_defaults(_whole_numbers(flat), spec)))
+
+
+def _discriminator_mapping(
+    discriminator: Discriminator,
+    node: Schema,
+    name: str | None,
+    spec: OpenAPI,
+    declared: Reference | Schema | None = None,
+) -> dict[str, str]:
+    """The component schema each value of `discriminator` on `node`, the component `name` if any,
+    selects; empty when the property on `declared` (else `node`) or a target forbids a value."""
+    components = _component_schemas(spec)
+    explicit = {
+        key: target
+        for key, ref in (discriminator.mapping or {}).items()
+        if (target := ref.rsplit("/", 1)[-1]) in components
+    }
+    branches = [*(node.oneOf or []), *(node.anyOf or [])]
+    if branches:
+        implied = [_ref_name(branch) for branch in branches if isinstance(branch, Reference)]
+    elif name is not None:
+        implied = _allof_descendants(name, spec)
+    else:
+        implied = []
+    mapped = set(explicit.values())
+    mapping = {**{target: target for target in implied if target not in mapped}, **explicit}
+    prop = discriminator.propertyName
+    fits = all(
+        _allows(prop, value, [declared or node, _schema_reference(target)], spec)
+        for value, target in mapping.items()
+    )
+    return mapping if fits else {}
+
+
+def _allows(prop: str, value: str, holders: list[Reference | Schema], spec: OpenAPI) -> bool:
+    """Whether every declaration of `prop` that `holders` keep allows `value` as a discriminator
+    value: its enum, length bounds and pattern, a pin replacing them."""
+    return all(
+        _string_allows(declared, value, spec, frozenset())
+        for holder in holders
+        if (schema := _resolved_schema(holder, spec)) is not None
+        for declared in _declarations(prop, schema, spec, frozenset())
+    )
+
+
+def _declarations(
+    prop: str, node: Schema, spec: OpenAPI, seen: frozenset[str]
+) -> list[Reference | Schema]:
+    """The declarations of `prop` a model of `node` keeps: its own and its in-place allOf parts',
+    or, when there are none, its allOf bases'."""
+    declared = (node.properties or {}).get(prop)
+    in_place = [
+        *([] if declared is None else [declared]),
+        *(
+            found
+            for part in node.allOf or []
+            if isinstance(part, Schema)
+            for found in _declarations(prop, part, spec, seen)
+        ),
+    ]
+    return in_place or [
+        found
+        for base, below in _allof_bases(node, spec, seen)
+        for found in _declarations(prop, base, spec, below)
+    ]
+
+
+def _string_allows(
+    node: Reference | Schema, value: str, spec: OpenAPI, seen: frozenset[str]
+) -> bool:
+    """Whether the enum, length bounds and pattern of `node` and of its allOf parts allow `value`,
+    `$ref`s followed. `seen` holds the `$ref`s on the way, to refuse a cycle."""
+    if isinstance(node, Reference):
+        name = _ref_name(node)
+        if name in seen:
+            raise ValueError(f"{name} inherits from itself through allOf")
+        seen = seen | {name}
+    schema = _resolved_schema(node, spec)
+    if schema is None:
+        return True
+    in_enum = not schema.enum or value in {str(item) for item in cast(list[object], schema.enum)}
+    in_bounds = (schema.minLength is None or len(value) >= schema.minLength) and (
+        schema.maxLength is None or len(value) <= schema.maxLength
+    )
+    return (
+        in_enum
+        and in_bounds
+        and _matches(schema.pattern, value)
+        and all(_string_allows(part, value, spec, seen) for part in schema.allOf or [])
+    )
+
+
+def _matches(pattern: str | None, value: str) -> bool:
+    """Whether `value` matches `pattern`. A pattern Python cannot compile is not judged."""
+    if pattern is None:
+        return True
+    try:
+        return re.search(pattern, value) is not None
+    except re.error:
+        return True
+
+
+def _allof_descendants(name: str, spec: OpenAPI) -> list[str]:
+    """The component schemas that extend the component schema `name` through allOf, at any depth."""
+    components = _component_schemas(spec)
+    ancestors: dict[str, frozenset[str]] = {}
+
+    def ancestors_of(child: str, path: frozenset[str]) -> frozenset[str]:
+        if child not in ancestors:
+            schema = components.get(child)
+            parents = (
+                {_ref_name(part) for part in schema.allOf or [] if isinstance(part, Reference)}
+                if isinstance(schema, Schema)
+                else set[str]()
+            )
+            further = [ancestors_of(parent, path | {parent}) for parent in parents - path]
+            ancestors[child] = frozenset(parents).union(*further)
+        return ancestors[child]
+
+    return [
+        child
+        for child in components
+        if child != name and name in ancestors_of(child, frozenset({child}))
+    ]
+
+
+def _discriminator_values(
+    roots: list[tuple[str | None, Reference | Schema]],
+    spec: OpenAPI,
+    *,
+    mapped_first: bool,
+    inherited: Mapping[str, set[str]],
+) -> dict[str, dict[str, set[tuple[str, ...]]]]:
+    """By component schema and property, the value sets the discriminators in `roots` select it
+    by. A root in `inherited` itself selects only the schemas it lists."""
+    mapped: dict[str, dict[str, set[tuple[str, ...]]]] = {}
+    implied: dict[str, dict[str, set[tuple[str, ...]]]] = {}
+    for root_name, root in roots:
+        flat = _flattened(root, spec, for_request=True)
+        for target, prop, selecting, by_mapping, on_root in _selections(
+            flat, root_name, spec, root
+        ):
+            if (
+                on_root
+                and root_name is not None
+                and target not in inherited.get(root_name, {target})
+            ):
+                continue
+            found = mapped if by_mapping else implied
+            found.setdefault(target, {}).setdefault(prop, set()).add(selecting)
+
+    def merged(target: str, prop: str) -> set[tuple[str, ...]]:
+        given = mapped.get(target, {}).get(prop, set())
+        return given if mapped_first and given else given | implied.get(target, {}).get(prop, set())
+
+    return {
+        target: {
+            prop: merged(target, prop)
+            for prop in mapped.get(target, {}).keys() | implied.get(target, {}).keys()
+        }
+        for target in mapped.keys() | implied.keys()
+    }
+
+
+def _selections(
+    node: Reference | Schema | bool | None,
+    name: str | None,
+    spec: OpenAPI,
+    declared: Reference | Schema | None = None,
+    on_root: bool = True,
+) -> list[tuple[str, str, tuple[str, ...], bool, bool]]:
+    """(schema, property, values, whether a mapping gives them, whether `node` or its allOf parts
+    select) for each schema a discriminator in `node` selects, at any depth but under readOnly."""
+    if not isinstance(node, Schema):
+        return []
+    discriminator = node.discriminator
+    mapping = (
+        {}
+        if discriminator is None
+        else _discriminator_mapping(discriminator, node, name, spec, declared)
+    )
+    named = (
+        {ref.rsplit("/", 1)[-1] for ref in (discriminator.mapping or {}).values()}
+        if discriminator
+        else set[str]()
+    )
+    own = [
+        (
+            target,
+            discriminator.propertyName,
+            tuple(sorted(v for v, t in mapping.items() if t == target)),
+            target in named,
+            on_root,
+        )
+        for target in sorted(set(mapping.values()))
+        if discriminator is not None
+    ]
+    read_only = _read_only_in_place(node)
+    sent = node.model_copy(
+        update={
+            "properties": {
+                key: prop for key, prop in (node.properties or {}).items() if key not in read_only
+            }
+        }
+    )
+    return [
+        *own,
+        *(
+            found
+            for part in sent.allOf or []
+            for found in _selections(part, None, spec, None, on_root)
+        ),
+        *(
+            found
+            for child in _children(sent.model_copy(update={"allOf": None}))
+            for found in _selections(child, None, spec, None, False)
+        ),
+    ]
+
+
+def _with_discriminator_values(
+    node: Reference | Schema, values: Mapping[str, set[tuple[str, ...]]]
+) -> Reference | Schema:
+    """`node` declaring each property of `values` itself, required, not readOnly and pinned to
+    its values, in place of any declaration in its own allOf parts."""
+    if isinstance(node, Reference) or not values:
+        return node
+    pins = {prop: sorted(set[str]().union(*selecting)) for prop, selecting in values.items()}
+    in_place = _properties_in_place(node)
+
+    def pinned(prop: str) -> Schema:
+        declared = in_place.get(prop)
+        if isinstance(declared, Schema):
+            return declared.model_copy(
+                update={
+                    "type": DataType.STRING,
+                    "enum": pins[prop],
+                    "default": None,
+                    "readOnly": None,
+                }
+            )
+        return Schema(type=DataType.STRING, enum=pins[prop])
+
+    required = node.required or []
+    parts = node.allOf
+    return node.model_copy(
+        update={
+            "properties": {**(node.properties or {}), **{prop: pinned(prop) for prop in pins}},
+            "required": [*required, *(prop for prop in pins if prop not in required)],
+            "allOf": None
+            if parts is None
+            else [
+                _without_fields(part, set(pins)) if isinstance(part, Schema) else part
+                for part in parts
+            ],
+        }
+    )
+
+
+def _single_values(name: str, values: Mapping[str, set[tuple[str, ...]]]) -> dict[str, list[str]]:
+    """The one value set per property that selects `name`. Two are refused: the model could hold
+    only one, and the other union would send it."""
+    for prop, selecting in values.items():
+        if len(selecting) > 1:
+            raise ValueError(
+                f"{name}: discriminators select it by different {prop} values {sorted(selecting)}"
+            )
+    return {prop: list(next(iter(selecting))) for prop, selecting in values.items()}
+
+
+def _with_input_mappings(
+    node: Reference | Schema,
+    name: str | None,
+    spec: OpenAPI,
+    declared: Reference | Schema | None = None,
+) -> Reference | Schema:
+    """`node`, the component schema `name` if it is one, flattened from `declared`, with each
+    discriminator mapping its values to the `<Name>Input` models they select."""
+    if isinstance(node, Reference):
+        return node
+    kept = node
+    if node.discriminator is not None:
+        mapping = {
+            value: f"#/components/schemas/{target}Input"
+            for value, target in _discriminator_mapping(
+                node.discriminator, node, name, spec, declared
+            ).items()
+        }
+        discriminator = (
+            node.discriminator.model_copy(update={"mapping": mapping}) if mapping else None
+        )
+        kept = node.model_copy(update={"discriminator": discriminator})
+    return _with_children(kept, lambda child: _with_input_mappings(child, None, spec))
 
 
 def _whole_numbers(node: Reference | Schema) -> Reference | Schema:
@@ -697,7 +1147,7 @@ def _is_single_value(node: Reference | Schema | None, spec: OpenAPI) -> bool:
 def _resolved_schema(node: Reference | Schema | None, spec: OpenAPI) -> Schema | None:
     if not isinstance(node, Reference):
         return node
-    schemas = (spec.components.schemas if spec.components else None) or {}
+    schemas = _component_schemas(spec)
     resolved = schemas.get(_ref_name(node))
     assert resolved is not None, f"{node.ref} is not a schema of the spec"
     return _resolved_schema(resolved, spec)
@@ -823,18 +1273,20 @@ def _json_schema(body: RequestBody) -> Reference | Schema | None:
 def _schemas_reached(
     nodes: list[Reference | Schema | None],
     schema_of: Callable[[str], Reference | Schema | None],
+    *,
+    mapped: bool = False,
 ) -> dict[str, Reference | Schema]:
-    """Every schema `nodes` reach, nested ones included, by name, as `schema_of` gives it. The
-    refs followed are those of the schema `schema_of` returns."""
+    """Every schema `nodes` reach by name, as `schema_of` gives it, following its refs and, when
+    `mapped`, its discriminator mappings."""
     found: dict[str, Reference | Schema] = {}
-    pending = [name for node in nodes for name in _referenced_names(node)]
+    pending = [name for node in nodes for name in _referenced_names(node, mapped=mapped)]
     while pending:
         name = pending.pop()
         if name not in found:
             schema = schema_of(name)
             assert schema is not None, f"{name} is referenced but not in components.schemas"
             found[name] = schema
-            pending.extend(_referenced_names(schema))
+            pending.extend(_referenced_names(schema, mapped=mapped))
     return found
 
 
@@ -889,13 +1341,17 @@ def _response_schema(operation: OpenApiOperation, spec: OpenAPI) -> Reference | 
     return media.media_type_schema if media else None
 
 
+def _component_schemas(spec: OpenAPI) -> dict[str, Reference | Schema]:
+    return (spec.components.schemas if spec.components else None) or {}
+
+
 def _ref_name(ref: Reference) -> str:
     return ref.ref.rsplit("/", 1)[-1]
 
 
 def _component_name(ref: Reference, spec: OpenAPI) -> str:
     """The name of the component schema `ref` ends at, through components that are a `$ref`."""
-    schemas = (spec.components.schemas if spec.components else None) or {}
+    schemas = _component_schemas(spec)
     target = schemas.get(_ref_name(ref))
     return _component_name(target, spec) if isinstance(target, Reference) else _ref_name(ref)
 
@@ -1000,13 +1456,24 @@ def _response_model(
     raise ValueError(f"{operation_id}: the success response is not {shape}")
 
 
-def _referenced_names(node: Reference | Schema | bool | None) -> list[str]:
-    """Names of the schemas `node` refers to directly, at any depth of its inline parts."""
+def _referenced_names(node: Reference | Schema | bool | None, *, mapped: bool = False) -> list[str]:
+    """Names of the schemas `node` refers to directly, at any depth of its inline parts, and,
+    when `mapped`, those its discriminators map to."""
     if isinstance(node, Reference):
         return [_ref_name(node)]
     if not isinstance(node, Schema):
         return []
-    children = [
+    mapping = node.discriminator.mapping if mapped and node.discriminator else None
+    own = [target.rsplit("/", 1)[-1] for target in (mapping or {}).values()]
+    return [
+        *own,
+        *(name for child in _children(node) for name in _referenced_names(child, mapped=mapped)),
+    ]
+
+
+def _children(node: Schema) -> list[Reference | Schema | bool | None]:
+    """The schemas directly inside `node`."""
+    return [
         *(node.properties or {}).values(),
         node.items,
         node.schema_not,
@@ -1015,12 +1482,11 @@ def _referenced_names(node: Reference | Schema | bool | None) -> list[str]:
         *(node.oneOf or []),
         *(node.anyOf or []),
     ]
-    return [name for child in children for name in _referenced_names(child)]
 
 
 def _response_schema_names(operations: Collection[OpenApiOperation], spec: OpenAPI) -> set[str]:
     """Every component schema the responses of `operations` reach, nested ones included."""
-    schemas = spec.components.schemas if spec.components and spec.components.schemas else {}
+    schemas = _component_schemas(spec)
     return set(
         _schemas_reached(
             [_response_schema(operation, spec) for operation in operations], schemas.get
