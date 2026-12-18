@@ -316,17 +316,74 @@ def _openapi_3_0(spec: dict[str, object]) -> OpenAPI:
     return OpenAPI.model_validate(_with_allof_spliced(spec))
 
 
-def _with_allof_spliced(node: object) -> object:
-    """`node` with each allOf part that is an allOf itself spliced into its parent, which means
-    the same: `allOf: [{allOf: [$ref Base]}, Own]` becomes `allOf: [$ref Base, Own]`, so the
-    code that follows allOf bases finds every one a level down."""
+# Keys whose value maps names the spec chooses (paths, status codes, media types, header and
+# component names) to objects, so a key in it is never read as a keyword.
+_NAMED_MAPS = frozenset(
+    {
+        "paths",
+        "responses",
+        "content",
+        "headers",
+        "encoding",
+        "callbacks",
+        "parameters",
+        "requestBodies",
+        "securitySchemes",
+    }
+)
+
+
+def _with_allof_spliced(node: object, *, named: bool = False) -> object:
+    """`node`, a spec or a part of one, with each schema in it spliced by `_spliced_schema`. A
+    3.0 spec holds schemas under `schema` and in `components.schemas`; examples, links and
+    extensions are data and stay as they are. `named` says `node` maps names to objects."""
     if isinstance(node, list):
         return [_with_allof_spliced(item) for item in cast(list[object], node)]
     if not isinstance(node, dict):
         return node
-    spliced = {
-        key: _with_allof_spliced(value) for key, value in cast(dict[str, object], node).items()
-    }
+    fields = cast(dict[str, object], node)
+    if named:
+        return {name: _with_allof_spliced(value) for name, value in fields.items()}
+
+    def spliced(key: str, value: object) -> object:
+        if key == "schema":
+            return _spliced_schema(value)
+        if key == "schemas" and isinstance(value, dict):
+            return {
+                name: _spliced_schema(schema)
+                for name, schema in cast(dict[str, object], value).items()
+            }
+        if key in ("example", "examples", "links") or key.startswith("x-"):
+            return value
+        return _with_allof_spliced(value, named=key in _NAMED_MAPS)
+
+    return {key: spliced(key, value) for key, value in fields.items()}
+
+
+def _spliced_schema(node: object) -> object:
+    """`node`, a schema, with each allOf part that is an allOf itself spliced into its parent, in
+    it and in every schema inside it, which means the same: `allOf: [{allOf: [$ref Base]}, Own]`
+    becomes `allOf: [$ref Base, Own]`, so the code that follows allOf bases finds every one a
+    level down. Values such as a default or an enum are data and stay as they are."""
+    if not isinstance(node, dict):
+        return node
+    fields = cast(dict[str, object], node)
+    if "$ref" in fields:
+        return fields
+    spliced = dict(fields)
+    for key in ("items", "additionalProperties", "not"):
+        if key in fields:
+            spliced[key] = _spliced_schema(fields[key])
+    properties = fields.get("properties")
+    if isinstance(properties, dict):
+        spliced["properties"] = {
+            name: _spliced_schema(prop)
+            for name, prop in cast(dict[str, object], properties).items()
+        }
+    for key in ("oneOf", "anyOf", "allOf"):
+        parts = fields.get(key)
+        if isinstance(parts, list):
+            spliced[key] = [_spliced_schema(part) for part in cast(list[object], parts)]
     parts = spliced.get("allOf")
     if isinstance(parts, list):
         spliced["allOf"] = [item for part in cast(list[object], parts) for item in _spliced(part)]
@@ -604,14 +661,33 @@ def _declared_values(
         values
         for holder in holders
         if (schema := _resolved_schema(holder, spec)) is not None
-        and (
-            values := _enum_values(
-                _properties_with_bases(schema, spec, frozenset()).get(prop), spec, frozenset()
-            )
-        )
-        is not None
+        for declared in _declarations(prop, schema, spec, frozenset())
+        if (values := _enum_values(declared, spec, frozenset())) is not None
     ]
     return set[str].intersection(*enums) if enums else None
+
+
+def _declarations(
+    prop: str, node: Schema, spec: OpenAPI, seen: frozenset[str]
+) -> list[Reference | Schema]:
+    """The declarations of `prop` that a model of `node` keeps: its own and those of its allOf
+    parts written in place, or, when it has none, those of its allOf `$ref` bases. A model keeps
+    its own declaration of a field over a base's."""
+    declared = (node.properties or {}).get(prop)
+    in_place = [
+        *([] if declared is None else [declared]),
+        *(
+            found
+            for part in node.allOf or []
+            if isinstance(part, Schema)
+            for found in _declarations(prop, part, spec, seen)
+        ),
+    ]
+    return in_place or [
+        found
+        for base, below in _allof_bases(node, spec, seen)
+        for found in _declarations(prop, base, spec, below)
+    ]
 
 
 def _enum_values(

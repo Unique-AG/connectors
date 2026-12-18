@@ -1105,8 +1105,53 @@ paths:
               discriminator: {propertyName: kind, mapping: {bird: Bird, dog: Mutt}}
       responses:
         "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /hounds:
+    post:
+      operationId: addHound
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: "#/components/schemas/Hound"}]
+              discriminator: {propertyName: kind, mapping: {dog: Hound}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /cars:
+    post:
+      operationId: addCar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: "#/components/schemas/Car"}]
+              discriminator: {propertyName: kind, mapping: {car: Car}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /notes:
+    post:
+      operationId: addNote
+      requestBody: {$ref: "#/components/requestBodies/example"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
 components:
+  requestBodies:
+    example:
+      required: true
+      content:
+        application/json:
+          schema:
+            allOf:
+              - allOf: [{$ref: "#/components/schemas/Tagged"}]
+              - {type: object, required: [id], properties: {note: {type: string}}}
   schemas:
+    Tagged: {type: object, properties: {id: {type: string}}}
+    Vehicle: {type: object, properties: {kind: {type: string, enum: [vehicle]}}}
+    Car:
+      allOf:
+        - $ref: "#/components/schemas/Vehicle"
+        - {type: object, properties: {kind: {type: string, enum: [car]}, doors: {type: integer}}}
     Animal:
       type: object
       properties: {kind: {type: string}, name: {type: string}}
@@ -1114,7 +1159,15 @@ components:
     Bird:
       allOf:
         - $ref: "#/components/schemas/Animal"
-        - {type: object, properties: {wings: {type: integer}}}
+        - type: object
+          properties:
+            wings: {type: integer}
+            tags:
+              type: object
+              additionalProperties:
+                type: array
+                items: {type: object, additionalProperties: {type: array, items: {type: string}}}
+              default: {allOf: [{allOf: [x]}]}
     Fish:
       allOf:
         - allOf: [{$ref: "#/components/schemas/Animal"}]
@@ -1127,6 +1180,12 @@ components:
       type: object
       required: [kind]
       properties: {kind: {type: string, enum: [cat, dog], allOf: [{enum: [cat]}]}}
+    Hound:
+      type: object
+      required: [kind]
+      allOf:
+        - {properties: {kind: {type: string, enum: [cat]}}}
+        - {properties: {kind: {type: string, enum: [cat, dog]}}}
 """
 
 
@@ -1135,7 +1194,7 @@ components:
     [
         (DISCRIMINATED_SPEC, ["addSource", "addPet"]),
         (INHERITED_DISCRIMINATOR_SPEC, ["addAnimal", "addBird", "addPlant"]),
-        (NESTED_ALLOF_SPEC, ["addAnimal"]),
+        (NESTED_ALLOF_SPEC, ["addAnimal", "addCar", "addNote"]),
     ],
 )
 def test_request_models_of_discriminated_bodies_pass_the_type_check(
@@ -1549,3 +1608,38 @@ def test_an_enum_that_inherits_from_itself_is_refused(requests_for: RequestsFor)
 
     with pytest.raises(ValueError, match="inherits from itself through allOf"):
         _ = requests_for(["addMutt"], spec_text)
+
+
+def test_a_mapping_one_of_several_declarations_does_not_allow_is_left_out(
+    requests_for: RequestsFor,
+) -> None:
+    hound = model(requests_for(["addHound"], NESTED_ALLOF_SPEC), "HoundInput")
+
+    assert hound.model_validate({"kind": "cat"}).model_dump()["kind"] == "cat"
+
+
+def test_data_that_looks_like_a_nested_allof_is_kept_as_it_is(
+    requests_for: RequestsFor,
+) -> None:
+    bird = model(requests_for(["addAnimal"], NESTED_ALLOF_SPEC), "BirdInput")
+
+    assert bird.model_validate({"kind": "bird"}).model_dump()["tags"] == {
+        "allOf": [{"allOf": ["x"]}]
+    }
+
+
+def test_a_subtype_declaration_overrides_the_enum_of_its_base(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addCar"], NESTED_ALLOF_SPEC)
+    car = model(generated, "CarInput")
+
+    sent = sent_by(
+        "addCar",
+        model(generated, "AddCarRequest")(body=car(kind="car", doors=3)),
+        NESTED_ALLOF_SPEC,
+    )
+
+    assert json.loads(sent.content) == {"kind": "car", "doors": 3}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = car(doors=3)
