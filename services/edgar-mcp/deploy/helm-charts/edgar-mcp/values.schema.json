@@ -311,7 +311,8 @@
         },
         "timeout": {
           "type": "string",
-          "description": "Request timeout for all routes, e.g. 60s",
+          "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$",
+          "description": "Gateway API duration for every route of routes.paths that sets no timeout of its own, e.g. 60s: rendered as rule timeouts (request and backendRequest) on the route of every gateway. Kong gets no timeout annotations from it; a konghq.com/*-timeout annotation from values stays on the Kong route and keeps the route on Kong only unless konghq.com/read-timeout carries the same value in milliseconds (connect-timeout and write-timeout count only next to it).",
           "examples": [
             "60s"
           ]
@@ -331,7 +332,7 @@
         },
         "gateway": {
           "type": "object",
-          "description": "Reference to the parent Gateway resource",
+          "description": "Single parent Gateway of every route when gateways is not set, rendered as before. With gateways set, the adapter whose default Gateway comes from it (see gateways.type) takes its name and namespace from here, and an extraRoutes parentRefs entry that names it counts as a gateway of the chart.",
           "properties": {
             "name": {
               "type": "string",
@@ -352,6 +353,40 @@
         "paths": {
           "type": "object",
           "description": "Map of named path configurations",
+          "properties": {
+            "default": {
+              "type": "object",
+              "properties": {
+                "auth": {
+                  "type": "string",
+                  "enum": [
+                    "jwt",
+                    "api-key",
+                    "public",
+                    "blocked"
+                  ],
+                  "description": "Who may call the default route: jwt (a valid user token), api-key (an app repository key), public (anyone) or blocked (nobody). Defaults to jwt, or public when routes.auth.jwt is false. Each gateway adapter enforces the mode in its own way (see gateways.type). When set, an auth annotation of an adapter in extraAnnotations (and extraPlugins) must enforce the same mode, or the render fails. Not set, a konghq.com/plugins annotation in extraAnnotations keeps the route on Kong only (see gateways).",
+                  "examples": [
+                    "public"
+                  ]
+                },
+                "blockUpgrade": {
+                  "type": "boolean",
+                  "description": "Block WebSocket upgrade requests on the route: a client that asks for a protocol upgrade must not reach the service. Default false. Needs auth. Gateways that block it by annotation do it on the route itself (kong: the unique-strip-upgrade plugin is added to konghq.com/plugins, or must already be in the annotation when it is set in extraAnnotations). Other gateway types get a policy object for their <route>-<gateway type> route (envoy: a BackendTrafficPolicy named like the route, which answers an upgrade request with 403 and repeats the timeouts of the Gateway's policy, see gatewayOptions.envoy). Only supported on HTTPRoute.",
+                  "examples": [
+                    true
+                  ]
+                },
+                "stripPrefix": {
+                  "type": "boolean",
+                  "description": "Remove routes.pathPrefix from the path before the request reaches the service. Defaults to true when routes.auth.jwt is not false. Gateways that strip by annotation do it on the route itself. The other gateway types get their own HTTPRoute <route>-<gateway type>, which strips with a URLRewrite filter whose rule matches the prefix without trailing slash and rewrites it to /. A pathPrefix of / needs no rewrite. When set, a strip annotation of an adapter in extraAnnotations that disagrees with stripPrefix fails the render; not set, a konghq.com/strip-path annotation in extraAnnotations keeps the route on Kong only.",
+                  "examples": [
+                    true
+                  ]
+                }
+              }
+            }
+          },
           "examples": [
             {
               "default": {
@@ -375,8 +410,163 @@
       "type": "object",
       "description": "Additional HTTPRoutes beyond the main route, keyed by name",
       "additionalProperties": {
-        "type": "object"
+        "type": "object",
+        "properties": {
+          "auth": {
+            "type": "string",
+            "enum": [
+              "jwt",
+              "api-key",
+              "public",
+              "blocked"
+            ],
+            "description": "Who may call the route: jwt, public, api-key or blocked, as for routes.paths.default.auth. Each gateway adapter renders the mode. An auth annotation of an adapter in annotations is kept as written; when auth is set it must enforce the same mode, or the render fails. Not set, the route keeps its existing auth configuration (konghq.com/plugins in annotations, or none): it requires a token only when those plugins enforce one, and it stays on Kong only when gateways is set, because the mode is unknown to other gateways. Set auth: jwt to require a token.",
+            "examples": [
+              "public"
+            ]
+          },
+          "blockUpgrade": {
+            "type": "boolean",
+            "description": "Block WebSocket upgrade requests on the route: a client that asks for a protocol upgrade must not reach the service. Default false. Needs auth. Gateways that block it by annotation do it on the route itself (kong: the unique-strip-upgrade plugin is added to konghq.com/plugins, or must already be in the annotation when it is set in extraAnnotations). Other gateway types get a policy object for their <route>-<gateway type> route (envoy: a BackendTrafficPolicy named like the route, which answers an upgrade request with 403 and repeats the timeouts of the Gateway's policy, see gatewayOptions.envoy). Only supported on HTTPRoute.",
+            "examples": [
+              true
+            ]
+          },
+          "stripPrefix": {
+            "type": "boolean",
+            "description": "Remove the matched path before the request reaches the service. Default false. Gateways that strip by annotation do it on the route itself. The other gateway types get their own HTTPRoute <route>-<gateway type>, which strips with one rule per match, additionalRules included: ReplacePrefixMatch / for a PathPrefix match (trailing slash removed), ReplaceFullPath / for an Exact match. A rule that rewrites its own path is copied unchanged, a URLRewrite that only sets the hostname gets the path added, and a rule copied for several matches named <name> becomes <name>-<n>. Rejected: a RegularExpression match, a kind other than HTTPRoute, a URLRewrite filter that sets the path on the route, a RequestRedirect filter on a rule that gets a rewrite, and more than 16 rules in the rewritten route. When set, a strip annotation of an adapter in annotations that disagrees fails the render; it may say \"true\" with stripPrefix false only when every rule rewrites its own path. Not set, a konghq.com/strip-path annotation keeps the route on Kong only.",
+            "examples": [
+              true
+            ]
+          },
+          "timeout": {
+            "type": "string",
+            "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$",
+            "description": "Gateway API duration, HTTPRoute only: shorthand for timeouts with request and backendRequest set to this value. It is rendered on the <route>-<gateway type> routes only, not on the route with the original name that Kong serves: Kong reads its timeouts from the konghq.com/*-timeout annotations of the Service, so a rule timeout there would change them. It still lets a route with a konghq.com/read-timeout annotation reach the other gateway types.",
+            "examples": [
+              "3600s"
+            ]
+          },
+          "timeouts": {
+            "type": "object",
+            "description": "Gateway API rule timeouts (GEP-2257), HTTPRoute only, for every rule of the route that sets no timeouts of its own, on the <route>-<gateway type> routes (not on the route with the original name that Kong serves, whose timeouts stay as without this key). Kong gets no timeout annotations from it. A backendRequest longer than a request other than 0s fails the render, as the Gateway API rejects it.",
+            "additionalProperties": false,
+            "properties": {
+              "request": {
+                "type": "string",
+                "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$",
+                "examples": [
+                  "3600s"
+                ]
+              },
+              "backendRequest": {
+                "type": "string",
+                "pattern": "^([0-9]{1,5}(h|m|s|ms)){1,4}$",
+                "examples": [
+                  "3600s"
+                ]
+              }
+            }
+          }
+        }
       }
+    },
+    "gateways": {
+      "type": "array",
+      "description": "Gateways that routes and extraRoutes attach to. Not set (or empty): every route attaches to routes.gateway and renders as before. Each entry names one Gateway resource, and each Gateway at most once; type selects the adapter that renders the product specifics, and options holds the adapter's settings. The entries of one type share one route and its annotations, so they must have the same options. Gateways that strip by annotation (kong) share the route with the original name, which renders exactly as without gateways while those entries name only the Gateway of routes.gateway. The gateways of every other type get their own HTTPRoute <route>-<type>, so adding an entry never changes an existing route. A route reaches the gateways of another type only when its neutral keys say what its Kong settings say: konghq.com/plugins and extraPlugins need auth, konghq.com/strip-path needs stripPrefix, konghq.com/read-timeout needs a timeout of the same value (connect-timeout and write-timeout count only next to it), and an extraRoute needs auth. Any other konghq.com/ annotation, a Kong plugin other than the auth and metrics plugins, or a konghq.com/strip-path or konghq.com/plugins annotation set to null (the Kong route renders it as given and then lacks what the neutral key asks for) keeps the route on Kong only. Such a route gets no <route>-<type> route, and the render names it and the reason in a comment. When no gateway in the list serves an enabled route, the render fails instead of removing the route. On a <route>-<type> route, value annotations set to null or whose prefix belongs to an adapter that serves no gateway of it are dropped, and so are external-dns.alpha.kubernetes.io/ annotations while the route with the original name renders next to it, so a hostname keeps one DNS target. extraRoutes parentRefs entries that name a gateway of the chart (an adapter default, routes.gateway or an entry here) stand for this list: the route with the original name keeps them as written, except an entry that names a gateway of another type in this list, which serves the route only through its <route>-<type> route, or not at all when the route stays on Kong only. Other entries (another Gateway, a Service) stay on the first route that renders: the route with the original name, else the first <route>-<type>. A route whose parentRefs name no gateway of the chart renders as without gateways. With networkPolicy.flavor cilium and networkPolicy.baseline.gateway.enabled not set, a chart with a rendered route attached to a gateway of type envoy admits that gateway's proxies through the label contract in networkPolicy.baseline.gateway. When no route reaches such a gateway (a gateways list of type kong only, or every route kept on Kong only), the network policy renders as without gateways: Kong stays admitted through internalServices.dependents.ingressGateway. networkPolicy.baseline.gateway.enabled overrides both: true always adds the rule, false leaves it out.",
+      "items": {
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "kong",
+              "envoy"
+            ],
+            "description": "Adapter for this Gateway. kong: Kong Ingress Controller; auth as plugins in konghq.com/plugins, strip by konghq.com/strip-path; its route renders exactly as without gateways, timeouts included (rule timeouts and the konghq.com/*-timeout annotations from values); default Gateway from routes.gateway (system/kong). envoy: Envoy Gateway with the envoy-gateway-extensions chart; auth in the gateway.envoyproxy.io/unique-auth annotation (none for jwt), strip with URLRewrite in its own route, timeouts as the Gateway API rule timeouts every route carries; default Gateway envoy-gateway-system/ingress. Network policy: envoy proxies are admitted through the label contract (networkPolicy.baseline.gateway), kong proxies through internalServices.dependents.ingressGateway, with the label contract as an opt-in. A new adapter adds a value here, an entry in $defs.gatewayOptions and a templates/_gateways.<type>.tpl file."
+          },
+          "name": {
+            "type": "string",
+            "description": "Gateway resource name. Default from the adapter.",
+            "examples": [
+              "ingress"
+            ]
+          },
+          "namespace": {
+            "type": "string",
+            "description": "Namespace of the Gateway resource. Default from the adapter.",
+            "examples": [
+              "envoy-gateway-system"
+            ]
+          },
+          "sectionName": {
+            "type": "string",
+            "description": "Listener of the Gateway the routes attach to (parentRef sectionName). Not set: every listener that admits the route.",
+            "examples": [
+              "https"
+            ]
+          },
+          "options": {
+            "type": "object",
+            "description": "Adapter settings, validated per type against $defs.gatewayOptions."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "kong"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "options": {
+                  "$ref": "#/$defs/gatewayOptions/kong"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "type": {
+                  "const": "envoy"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "options": {
+                  "$ref": "#/$defs/gatewayOptions/envoy"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "examples": [
+        [
+          {
+            "type": "kong"
+          },
+          {
+            "type": "envoy",
+            "name": "ingress",
+            "namespace": "envoy-gateway-system"
+          }
+        ],
+        [
+          {
+            "type": "envoy"
+          }
+        ]
+      ]
     },
     "prometheus": {
       "type": "object",
@@ -536,6 +726,14 @@
             80
           ]
         },
+        "targetCPUAverageValue": {
+          "type": "string",
+          "description": "Target average CPU per pod as a Kubernetes quantity. Takes precedence over targetCPUUtilizationPercentage, so the scaling point does not move when the CPU request changes.",
+          "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]+)?|[0-9]+\\.[0-9]*[1-9][0-9]*)m?$",
+          "examples": [
+            "250m"
+          ]
+        },
         "targetMemoryUtilizationPercentage": {
           "type": "integer",
           "description": "Target memory utilization percentage for HPA",
@@ -543,6 +741,17 @@
           "maximum": 100,
           "examples": [
             80
+          ]
+        },
+        "behavior": {
+          "type": "object",
+          "description": "HPA scaling behavior (autoscaling/v2 spec.behavior), rendered as given",
+          "examples": [
+            {
+              "scaleUp": {
+                "stabilizationWindowSeconds": 120
+              }
+            }
           ]
         }
       }
@@ -837,7 +1046,7 @@
     },
     "workloadIdentity": {
       "type": "object",
-      "description": "Cloud workload identity configuration (Azure / GCP)",
+      "description": "Cloud workload identity configuration (Azure / GCP / AWS)",
       "properties": {
         "azure": {
           "type": "object",
@@ -872,6 +1081,46 @@
             },
             "serviceAccountEmail": {
               "type": "string"
+            },
+            "tokenExpirationSeconds": {
+              "type": "integer",
+              "minimum": 600
+            }
+          }
+        },
+        "aws": {
+          "type": "object",
+          "description": "AWS IAM role federation (AssumeRoleWithWebIdentity) for clusters without the AWS pod identity webhook, such as AKS. With the webhook (EKS), set the serviceAccount annotation eks.amazonaws.com/role-arn instead and leave this disabled; setting both fails the render.",
+          "if": {
+            "properties": {
+              "enabled": {
+                "const": true
+              }
+            },
+            "required": [
+              "enabled"
+            ]
+          },
+          "then": {
+            "required": [
+              "roleArn",
+              "region"
+            ]
+          },
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "examples": [
+                false
+              ]
+            },
+            "roleArn": {
+              "type": "string",
+              "pattern": "^arn:aws[a-z-]*:iam::[0-9]{12}:role/.+$"
+            },
+            "region": {
+              "type": "string",
+              "pattern": "^[a-z]{2,4}(-[a-z]+)+-[0-9]+$"
             },
             "tokenExpirationSeconds": {
               "type": "integer",
@@ -1553,6 +1802,27 @@
                 }
               }
             },
+            "gateway": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "Ingress from the proxies of the gateways that serve the chart's routes, selected by a label contract instead of a product: pods labelled gateway.unique.ch/ingress-proxy: \"true\" in namespaces labelled gateway.unique.ch/ingress-namespace: \"true\". Ports: podPorts, else internalServices.dependents.ingressGateway.podPorts, else the application port. It is the path for gateways of type envoy and optional for kong, whose proxies stay admitted through internalServices.dependents.ingressGateway by default; this rule adds to that dependent and never replaces it.",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Turns the rule on or off. Not set: on when a route the chart renders has a parentRef to a gateways entry whose type uses the label contract (envoy); a gateways list of type kong only, or routes that all stay on Kong only, leave it off. true opts a chart in before any route reaches such a gateway (or a kong-only chart), false opts an envoy chart out."
+                },
+                "matchLabels": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Selector of the gateway proxy pods; keys need the k8s: source prefix. Default: {k8s:gateway.unique.ch/ingress-proxy: \"true\", k8s:io.cilium.k8s.namespace.labels.gateway.unique.ch/ingress-namespace: \"true\"}."
+                },
+                "podPorts": {
+                  "$ref": "#/$defs/internalServiceDependent/properties/podPorts"
+                }
+              }
+            },
             "egress": {
               "type": "object",
               "description": "Named baked-in egress rules. Each key is a rule name; set enabled: false to disable it individually.",
@@ -1826,6 +2096,46 @@
           "type": "boolean",
           "description": "Set to true when connection.url or an opaque host is used and networkPolicy is enabled. Suppresses the render-time fail; you must define the egress rule in networkPolicy.egress[] yourself."
         },
+        "ownerRole": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Opt-in owner-role hook. When set, a hook before the migration hands the database objects of the schemas over to the login-less owner role as the password admin, then sets the service login's own default role in the database (with connection.authMode: password the service login is the password admin). The hook is added only when name is set, so a chart may default command and schemas. Without name, nothing in the database is touched.",
+          "required": [
+            "command"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,63}$",
+              "description": "Owner role the objects are handed to; setting it adds the hook. It must exist and the connected logins must be able to SET ROLE to it."
+            },
+            "schemas": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,63}$"
+              },
+              "default": [
+                "public"
+              ],
+              "description": "Schemas whose objects move to the owner role. The schema public is never moved itself; any other listed schema is."
+            },
+            "command": {
+              "type": "string",
+              "description": "Command that runs a SQL file. The chart appends the file path as the last argument, so a command like 'cd /app && pnpm exec prisma db execute --file' works. It must exit nonzero on any SQL error, or the migration runs without the hand-over: with psql use 'psql \"$DATABASE_URL\" -v ON_ERROR_STOP=1 -f', because psql ignores DATABASE_URL on its own. It runs once as the password admin and once more as the service login; with authMode: password both are the service connection. With authMode: workload_identity the second run is the service login, so the command must obtain its own token like the service does; a plain psql \"$DATABASE_URL\" works only where DATABASE_URL carries a usable password or token."
+            },
+            "adminUrl": {
+              "$ref": "#/$defs/valueSourceSensitive",
+              "description": "Sensitive connection URL of the password admin. Required with connection.authMode: workload_identity, where pass 1 cannot run as the workload identity; ignored with authMode: password, where the service connection is the admin. It is delivered to the hook Jobs through the shared hooks SecretProviderClass, including the migration Job, until the admin login is separated from the workload; the app does not receive it. Not needed, and ignored, with handOver: false."
+            },
+            "handOver": {
+              "type": "boolean",
+              "default": true,
+              "description": "false skips the hand-over of existing objects, for a fresh database or once the hand-over is done; adminUrl is then not needed. The default role of the service login is still set."
+            }
+          }
+        },
         "connection": {
           "type": "object",
           "additionalProperties": false,
@@ -1851,6 +2161,15 @@
             "password": {
               "$ref": "#/$defs/valueSourceSensitive",
               "description": "Sensitive. Accepts only fromSecret or fromSecretProvider."
+            },
+            "authMode": {
+              "type": "string",
+              "enum": [
+                "password",
+                "workload_identity"
+              ],
+              "default": "password",
+              "description": "How the service logs in. password (default): url, or host+database+username+password. workload_identity: a Microsoft Entra token from the pod's workload identity. Then host, database and username are required, password and url must not be set, and the chart sets DATABASE_AUTH_MODE=workload_identity instead of DATABASE_URL."
             },
             "url": {
               "$ref": "#/$defs/valueSourceSensitive",
@@ -1888,7 +2207,12 @@
                   {
                     "required": [
                       "url"
-                    ]
+                    ],
+                    "properties": {
+                      "authMode": {
+                        "const": "password"
+                      }
+                    }
                   },
                   {
                     "required": [
@@ -1896,7 +2220,39 @@
                       "password",
                       "database",
                       "username"
-                    ]
+                    ],
+                    "properties": {
+                      "authMode": {
+                        "const": "password"
+                      }
+                    }
+                  },
+                  {
+                    "required": [
+                      "host",
+                      "database",
+                      "username",
+                      "authMode"
+                    ],
+                    "properties": {
+                      "authMode": {
+                        "const": "workload_identity"
+                      }
+                    },
+                    "not": {
+                      "anyOf": [
+                        {
+                          "required": [
+                            "password"
+                          ]
+                        },
+                        {
+                          "required": [
+                            "url"
+                          ]
+                        }
+                      ]
+                    }
                   }
                 ]
               }
@@ -2501,6 +2857,64 @@
     }
   },
   "$defs": {
+    "gatewayOptions": {
+      "kong": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Options of a gateways entry of type kong.",
+        "properties": {
+          "metricsPlugin": {
+            "type": "string",
+            "description": "Kong plugin added to konghq.com/plugins of every route for route metrics. Default unique-route-metrics; empty leaves it out.",
+            "examples": [
+              "unique-route-metrics"
+            ]
+          }
+        }
+      },
+      "envoy": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Options of a gateways entry of type envoy.",
+        "properties": {
+          "authAnnotation": {
+            "type": "string",
+            "description": "Annotation key that carries the auth mode. Default gateway.envoyproxy.io/unique-auth.",
+            "examples": [
+              "gateway.envoyproxy.io/unique-auth"
+            ]
+          },
+          "requestTimeout": {
+            "type": "string",
+            "description": "Request timeout written into the BackendTrafficPolicy of a route that has one (blockUpgrade, or a timeout above streamIdleTimeout) when the route sets no timeout of its own. A route policy replaces the policy of the Gateway, so this and the three options below must equal the Gateway's policy. Default 0s.",
+            "examples": [
+              "0s"
+            ]
+          },
+          "streamIdleTimeout": {
+            "type": "string",
+            "description": "Stream idle time of the Gateway's policy. A route whose timeout is longer gets a policy with the stream idle time set to that timeout, so a stream is not cut while it is active; otherwise the policy repeats this value. Default 60s.",
+            "examples": [
+              "60s"
+            ]
+          },
+          "connectionIdleTimeout": {
+            "type": "string",
+            "description": "Upstream connection idle time of the Gateway's policy, repeated in a route policy. Default 60s.",
+            "examples": [
+              "60s"
+            ]
+          },
+          "connectTimeout": {
+            "type": "string",
+            "description": "Upstream connect timeout of the Gateway's policy, repeated in a route policy. Default 10s.",
+            "examples": [
+              "10s"
+            ]
+          }
+        }
+      }
+    },
     "backendEndpoint": {
       "type": "object",
       "description": "A public gateway-fronted backend this webapp calls. Used to build the backend URL via base.backends.url.",
