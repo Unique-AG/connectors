@@ -1686,3 +1686,168 @@ def test_a_pattern_python_cannot_read_does_not_leave_a_mapping_out(
     assert bus.model_validate({"kind": "coach"}).model_dump()["kind"] == "coach"
     with pytest.raises(ValidationError, match="kind"):
         _ = bus.model_validate({"kind": "bus"})
+
+
+UNWRITTEN_BASE_SPEC = """
+openapi: 3.0.3
+info: {title: Pets, version: "1"}
+paths:
+  /dogs:
+    post:
+      operationId: addDog
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: "#/components/schemas/Dog"}]
+              discriminator: {propertyName: kind, mapping: {dog: Dog}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /cats:
+    post:
+      operationId: addCat
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/Cat"}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+components:
+  schemas:
+    Pet:
+      type: object
+      properties:
+        kind: {type: string}
+        owner:
+          oneOf: [{$ref: "#/components/schemas/Person"}, {$ref: "#/components/schemas/Company"}]
+          discriminator: {propertyName: ownerType, mapping: {person: Person, company: Company}}
+      discriminator: {propertyName: kind, mapping: {dog: Dog, kitty: Cat}}
+    Dog:
+      allOf:
+        - $ref: "#/components/schemas/Pet"
+        - {type: object, properties: {barks: {type: boolean}}}
+    Cat:
+      type: object
+      properties: {kind: {type: string}, purrs: {type: boolean}}
+    Party: {type: object, properties: {ownerType: {type: string}}}
+    Person:
+      allOf:
+        - $ref: "#/components/schemas/Party"
+        - {type: object, properties: {name: {type: string}}}
+    Company:
+      allOf:
+        - $ref: "#/components/schemas/Party"
+        - {type: object, properties: {vat: {type: string}}}
+"""
+
+
+def test_a_base_no_model_writes_does_not_pin_a_schema_that_does_not_inherit_it(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addDog", "addCat"], UNWRITTEN_BASE_SPEC)
+    request = model(generated, "AddCatRequest").model_validate({"body": {"kind": "tabby"}})
+
+    sent = sent_by("addCat", request, UNWRITTEN_BASE_SPEC)
+
+    assert json.loads(sent.content) == {"kind": "tabby"}
+    assert not hasattr(generated, "PetInput")
+
+
+def test_a_base_no_model_writes_does_not_pin_through_a_discriminator_on_its_allof_part(
+    requests_for: RequestsFor,
+) -> None:
+    spec_text = UNWRITTEN_BASE_SPEC.replace(
+        """      discriminator: {propertyName: kind, mapping: {dog: Dog, kitty: Cat}}
+""",
+        "",
+    ).replace(
+        """    Pet:
+      type: object
+""",
+        """    Pet:
+      allOf:
+        - type: object
+          discriminator: {propertyName: kind, mapping: {dog: Dog, kitty: Cat}}
+""",
+    )
+    generated = requests_for(["addDog", "addCat"], spec_text)
+    request = model(generated, "AddCatRequest").model_validate({"body": {"kind": "tabby"}})
+
+    sent = sent_by("addCat", request, spec_text)
+
+    assert json.loads(sent.content) == {"kind": "tabby"}
+
+
+def test_a_union_inside_a_base_no_model_writes_still_pins_its_branches(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addDog"], UNWRITTEN_BASE_SPEC)
+    request = model(generated, "AddDogRequest").model_validate(
+        {"body": {"kind": "dog", "owner": {"owner_type": "person", "name": "Ada"}}}
+    )
+
+    sent = sent_by("addDog", request, UNWRITTEN_BASE_SPEC)
+
+    assert json.loads(sent.content) == {
+        "kind": "dog",
+        "owner": {"ownerType": "person", "name": "Ada"},
+    }
+    assert not hasattr(generated, "PartyInput")
+    with pytest.raises(ValidationError, match="owner_type"):
+        _ = model(generated, "PersonInput").model_validate({"owner_type": "company"})
+
+
+FOLDER_SPEC = """
+openapi: 3.0.3
+info: {title: Files, version: "1"}
+paths:
+  /folders:
+    post:
+      operationId: addFolder
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/Folder"}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+components:
+  schemas:
+    Node:
+      type: object
+      properties:
+        type: {type: string}
+        child:
+          oneOf: [{$ref: "#/components/schemas/File"}]
+          discriminator: {propertyName: type, mapping: {file: File}}
+    Item:
+      type: object
+      properties:
+        type: {type: string}
+        parent:
+          oneOf: [{$ref: "#/components/schemas/Folder"}]
+          discriminator: {propertyName: type, mapping: {folder: Folder}}
+    File:
+      allOf:
+        - $ref: "#/components/schemas/Item"
+        - {type: object, properties: {size: {type: integer}}}
+    Folder:
+      allOf:
+        - $ref: "#/components/schemas/Node"
+        - {type: object, properties: {name: {type: string}}}
+"""
+
+
+def test_bases_whose_unions_select_each_others_subtypes_settle(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addFolder"], FOLDER_SPEC)
+    request = model(generated, "AddFolderRequest").model_validate(
+        {"body": {"type": "folder", "name": "docs", "child": {"type": "file", "size": 3}}}
+    )
+
+    sent = sent_by("addFolder", request, FOLDER_SPEC)
+
+    assert json.loads(sent.content) == {
+        "type": "folder",
+        "name": "docs",
+        "child": {"type": "file", "size": 3},
+    }

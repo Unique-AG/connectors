@@ -555,9 +555,7 @@ def generate_request_models(
     def pinned(
         component: str, selected_by: Mapping[str, Mapping[str, set[tuple[str, ...]]]]
     ) -> Reference | Schema:
-        return _with_discriminator_values(
-            components[component], component, selected_by.get(component, {})
-        )
+        return _with_discriminator_values(components[component], selected_by.get(component, {}))
 
     bodies = [
         schema
@@ -572,21 +570,43 @@ def generate_request_models(
         selected_by: Mapping[str, Mapping[str, set[tuple[str, ...]]]],
         *,
         mapped_first: bool,
+        unwritten: Collection[str] = (),
     ) -> dict[str, dict[str, set[tuple[str, ...]]]]:
         roots: list[tuple[str | None, Reference | Schema]] = [
             *((None, body) for body in bodies),
             *((name, pinned(name, selected_by)) for name in names),
         ]
-        return _discriminator_values(roots, spec, mapped_first=mapped_first)
+        inherited = {name: set(_allof_descendants(name, spec)) for name in unwritten}
+        return _discriminator_values(roots, spec, mapped_first=mapped_first, inherited=inherited)
 
-    # Only the discriminators the requests reach pin the values of the schemas they select.
-    sent = [by_input_name[name] for name in reached_with({}) if name in by_input_name]
-    selected_by = values_in(sent, {}, mapped_first=True)
-    available = {**reached_with(selected_by), **requests}
+    # The discriminators the requests reach pin the schemas they select. Pinning copies some
+    # bases into their subtypes, and a base no model writes then pins only what inherits it.
+    sent = frozenset(by_input_name[name] for name in reached_with({}) if name in by_input_name)
+
+    def settled(
+        written: frozenset[str],
+    ) -> tuple[dict[str, dict[str, set[tuple[str, ...]]]], dict[str, Reference | Schema]]:
+        unwritten = sent - written
+        selected_by = values_in(sorted(written | sent), {}, mapped_first=True, unwritten=unwritten)
+        return selected_by, {**reached_with(selected_by), **requests}
+
+    def written_in(available: Mapping[str, Reference | Schema]) -> frozenset[str]:
+        return frozenset(by_input_name[name] for name in available if name in by_input_name)
+
+    seen = [sent]
+    selected_by, available = settled(sent)
+    while (written := written_in(available)) != seen[-1]:
+        if written in seen:
+            raise ValueError("the schemas discriminators pin keep changing which bases are written")
+        seen.append(written)
+        selected_by, available = settled(written)
     # A mapped value may only beat an implied name whose discriminator no written model keeps;
     # a kept one would send the name.
-    written = [by_input_name[name] for name in available if name in by_input_name]
-    for target, values in sorted(values_in(written, selected_by, mapped_first=False).items()):
+    checked = [
+        *((target, values) for target, values in selected_by.items() if target in written),
+        *values_in(sorted(written), selected_by, mapped_first=False).items(),
+    ]
+    for target, values in sorted(checked, key=lambda item: item[0]):
         _ = _single_values(target, values)
     selected = {
         name: available[name].model_dump(by_alias=True, exclude_none=True, mode="json")
@@ -740,15 +760,28 @@ def _allof_descendants(name: str, spec: OpenAPI) -> list[str]:
 
 
 def _discriminator_values(
-    roots: list[tuple[str | None, Reference | Schema]], spec: OpenAPI, *, mapped_first: bool
+    roots: list[tuple[str | None, Reference | Schema]],
+    spec: OpenAPI,
+    *,
+    mapped_first: bool,
+    inherited: Mapping[str, set[str]],
 ) -> dict[str, dict[str, set[tuple[str, ...]]]]:
     """By component schema and property, the value sets the discriminators in `roots`, each
-    flattened as its model is, select it by. `mapped_first`: mapped values beat implied names."""
+    flattened as its model is, select it by. A root in `inherited` itself selects only those it
+    lists."""
     mapped: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     implied: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     for root_name, root in roots:
         flat = _flattened(root, spec, for_request=True)
-        for target, prop, selecting, by_mapping in _selections(flat, root_name, spec, root):
+        for target, prop, selecting, by_mapping, on_root in _selections(
+            flat, root_name, spec, root
+        ):
+            if (
+                on_root
+                and root_name is not None
+                and target not in inherited.get(root_name, {target})
+            ):
+                continue
             found = mapped if by_mapping else implied
             found.setdefault(target, {}).setdefault(prop, set()).add(selecting)
 
@@ -770,9 +803,10 @@ def _selections(
     name: str | None,
     spec: OpenAPI,
     declared: Reference | Schema | None = None,
-) -> list[tuple[str, str, tuple[str, ...], bool]]:
-    """(schema, property, values, whether a mapping gives them) for each schema a discriminator in
-    `node` selects, at any depth but under a readOnly property."""
+    on_root: bool = True,
+) -> list[tuple[str, str, tuple[str, ...], bool, bool]]:
+    """(schema, property, values, whether a mapping gives them, whether `node` or its allOf parts
+    select) for each schema a discriminator in `node` selects, at any depth but under readOnly."""
     if not isinstance(node, Schema):
         return []
     discriminator = node.discriminator
@@ -792,6 +826,7 @@ def _selections(
             discriminator.propertyName,
             tuple(sorted(v for v, t in mapping.items() if t == target)),
             target in named,
+            on_root,
         )
         for target in sorted(set(mapping.values()))
         if discriminator is not None
@@ -804,17 +839,29 @@ def _selections(
             }
         }
     )
-    return [*own, *(found for child in _children(sent) for found in _selections(child, None, spec))]
+    return [
+        *own,
+        *(
+            found
+            for part in sent.allOf or []
+            for found in _selections(part, None, spec, None, on_root)
+        ),
+        *(
+            found
+            for child in _children(sent.model_copy(update={"allOf": None}))
+            for found in _selections(child, None, spec, None, False)
+        ),
+    ]
 
 
 def _with_discriminator_values(
-    node: Reference | Schema, name: str, values: Mapping[str, set[tuple[str, ...]]]
+    node: Reference | Schema, values: Mapping[str, set[tuple[str, ...]]]
 ) -> Reference | Schema:
-    """`node`, the component `name`, declaring each property of `values` itself, required, not
-    readOnly and pinned to its values, in place of any declaration in its own allOf parts."""
+    """`node` declaring each property of `values` itself, required, not readOnly and pinned to
+    its values, in place of any declaration in its own allOf parts."""
     if isinstance(node, Reference) or not values:
         return node
-    pins = _single_values(name, values)
+    pins = {prop: sorted(set[str]().union(*selecting)) for prop, selecting in values.items()}
     in_place = _properties_in_place(node)
 
     def pinned(prop: str) -> Schema:
