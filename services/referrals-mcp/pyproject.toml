@@ -20,7 +20,7 @@ dependencies = [
     "pydantic==2.14.4",
     "starlette==1.10.0",
     "tenacity==9.2.1",
-    "uvicorn[standard]==0.55.0",
+    "uvicorn[standard]==0.57.0",
     "fastmcp-tasks==4.2.8",
 ]
 
