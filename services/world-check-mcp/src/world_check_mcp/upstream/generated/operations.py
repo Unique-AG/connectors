@@ -19,6 +19,8 @@ from world_check_mcp.upstream.generated.vendor_requests import GetRecordRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetResolutionToolkitsForGroupRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetResultsRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetSearchFiltersRequest
+from world_check_mcp.upstream.generated.vendor_requests import MrzDataValidationRequest
+from world_check_mcp.upstream.generated.vendor_requests import ResolveResultsRequest
 from world_check_mcp.upstream.generated.vendor_requests import SearchCasesRequest
 from world_check_mcp.upstream.generated.vendor_requests import (
     ToggleOngoingScreeningByProviderTypesRequest,
@@ -93,3 +95,7 @@ GET_ONGOING_SCREENING_UPDATES = Operation[
 GET_MRZ_DATA = Operation[MRZGenerationResponse, GetMrzDataRequest](
     "getMrzData", TypeAdapter(MRZGenerationResponse)
 )
+MRZ_DATA_VALIDATION = Operation[None, MrzDataValidationRequest](
+    "mrzDataValidation", TypeAdapter(None)
+)
+RESOLVE_RESULTS = Operation[None, ResolveResultsRequest]("resolveResults", TypeAdapter(None))

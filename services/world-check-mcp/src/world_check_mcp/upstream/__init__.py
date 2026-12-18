@@ -3,11 +3,8 @@
 from mcp_openapi.upstream import UpstreamError
 
 from world_check_mcp.upstream.actions import PARTIAL_UPDATE_CASE
-from world_check_mcp.upstream.actions import RESOLVE_RESULTS
 from world_check_mcp.upstream.actions import SAVE_AND_SCREEN
 from world_check_mcp.upstream.actions import ScreenedCaseWire
-from world_check_mcp.upstream.actions import TOGGLE_ONGOING_SCREENING
-from world_check_mcp.upstream.actions import VERIFY_PASSPORT
 from world_check_mcp.upstream.case import CaseWire
 from world_check_mcp.upstream.case import GET_CASE
 from world_check_mcp.upstream.client import open_upstream
@@ -27,6 +24,9 @@ from world_check_mcp.upstream.generated.operations import GET_PROVIDERS
 from world_check_mcp.upstream.generated.operations import GET_RECORD
 from world_check_mcp.upstream.generated.operations import GET_RESOLUTION_TOOLKITS_FOR_GROUP
 from world_check_mcp.upstream.generated.operations import GET_SEARCH_FILTERS
+from world_check_mcp.upstream.generated.operations import MRZ_DATA_VALIDATION
+from world_check_mcp.upstream.generated.operations import RESOLVE_RESULTS
+from world_check_mcp.upstream.generated.operations import TOGGLE_ONGOING_SCREENING_BY_PROVIDER_TYPES
 from world_check_mcp.upstream.generated.vendor_requests import CaseBulkOngoingScreeningRequestInput
 from world_check_mcp.upstream.generated.vendor_requests import CaseSearchRequestInput
 from world_check_mcp.upstream.generated.vendor_requests import CaseSystemId
@@ -55,9 +55,16 @@ from world_check_mcp.upstream.generated.vendor_requests import GetResolutionTool
 from world_check_mcp.upstream.generated.vendor_requests import GetResultsPath
 from world_check_mcp.upstream.generated.vendor_requests import GetResultsRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetSearchFiltersRequest
+from world_check_mcp.upstream.generated.vendor_requests import MrzDataValidationPath
+from world_check_mcp.upstream.generated.vendor_requests import MrzDataValidationRequest
+from world_check_mcp.upstream.generated.vendor_requests import MRZResolutionRequestInput
 from world_check_mcp.upstream.generated.vendor_requests import OgsUpdateFilterInput
 from world_check_mcp.upstream.generated.vendor_requests import PaginationReferenceRequestInput
+from world_check_mcp.upstream.generated.vendor_requests import ResolveResultsPath
+from world_check_mcp.upstream.generated.vendor_requests import ResolveResultsRequest
+from world_check_mcp.upstream.generated.vendor_requests import ResultId
 from world_check_mcp.upstream.generated.vendor_requests import ResultsFilterRequestInput
+from world_check_mcp.upstream.generated.vendor_requests import ResultsResolutionRequestInput
 from world_check_mcp.upstream.generated.vendor_requests import SearchCasesRequest
 from world_check_mcp.upstream.generated.vendor_requests import SortCriterionInput
 from world_check_mcp.upstream.generated.vendor_requests import (
@@ -132,6 +139,10 @@ __all__ = [
     "GetResultsRequest",
     "GetSearchFiltersRequest",
     "GroupSummary",
+    "MRZ_DATA_VALIDATION",
+    "MRZResolutionRequestInput",
+    "MrzDataValidationPath",
+    "MrzDataValidationRequest",
     "OgsUpdateFilterInput",
     "PARTIAL_UPDATE_CASE",
     "PaginationReferenceRequestInput",
@@ -139,8 +150,12 @@ __all__ = [
     "RESOLVE_RESULTS",
     "ResolutionField",
     "ResolutionToolkitResponse",
+    "ResolveResultsPath",
+    "ResolveResultsRequest",
+    "ResultId",
     "ResultWire",
     "ResultsFilterRequestInput",
+    "ResultsResolutionRequestInput",
     "SAVE_AND_SCREEN",
     "SEARCH_CASES",
     "ScreenedCaseWire",
@@ -150,12 +165,11 @@ __all__ = [
     "StatusResolutionField",
     "WatchlistResults",
     "WebApp",
-    "TOGGLE_ONGOING_SCREENING",
+    "TOGGLE_ONGOING_SCREENING_BY_PROVIDER_TYPES",
     "ToggleOngoingScreeningByProviderTypesRequest",
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",
-    "VERIFY_PASSPORT",
     "next_page",
     "open_upstream",
     "primary_name",

@@ -1073,7 +1073,7 @@ def test_an_operation_all_of_whose_success_responses_agree_names_no_empty_status
     assert "empty_statuses" not in generated
 
 
-def test_an_operation_with_a_range_success_code_names_no_empty_statuses(tmp_path: Path) -> None:
+def test_a_bodyless_range_success_code_keeps_the_type_of_the_body(tmp_path: Path) -> None:
     spec = tmp_path / "spec.yml"
     spec.write_text(
         WRITES_SPEC.replace(
@@ -1093,7 +1093,9 @@ def test_an_operation_with_a_range_success_code_names_no_empty_statuses(tmp_path
         output=output,
     )
 
-    assert "empty_statuses" not in output.read_text()
+    generated = output.read_text()
+    assert "empty_statuses" not in generated
+    assert 'Operation[Order]("createOrder", TypeAdapter(Order))' in generated
 
 
 def test_a_write_without_a_json_success_response_answers_none(tmp_path: Path) -> None:

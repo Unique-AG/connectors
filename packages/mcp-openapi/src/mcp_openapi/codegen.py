@@ -427,8 +427,7 @@ def generate_request_models(
     `<Name>Input`, so it does not clash with the `<Name>` the responses parse into. Other headers
     are left to the client, and readOnly properties are left out. An operation `call` cannot
     send, such as one with a body that is not JSON, gets no model: it is returned with the
-    reason, and only `call_untyped` calls it. A name in `header_parameters`, matched without
-    case, that no operation takes as a header parameter is a ValueError.
+    reason, and only `call_untyped` calls it.
     """
     spec = _load_spec(spec_path, spec_url, client)
     components = (spec.components.schemas if spec.components else None) or {}
@@ -986,18 +985,18 @@ def _not_json_codes(operation: OpenApiOperation, spec: OpenAPI) -> list[str]:
 
 
 def _may_answer_empty(operation: OpenApiOperation, spec: OpenAPI) -> bool:
-    """Whether a 2xx response of `operation` has no body, which `call` parses as None."""
-    return any(not response.content for response in _success_responses(operation, spec))
+    """Whether a 2xx status of `operation` has no body. A range such as `2XX` names no status, so
+    a bodyless one does not make the type `| None`."""
+    return bool(_empty_statuses(operation, spec))
 
 
 def _empty_statuses(operation: OpenApiOperation, spec: OpenAPI) -> list[int] | None:
-    """The 2xx statuses without a body when another 2xx has one, or None when all agree or a code
-    is a range such as `2XX`."""
+    """The exact 2xx statuses without a body when a 2xx has one, or None when none has one."""
     by_code = _success_by_code(operation, spec)
-    bodyless = [code for code, response in by_code if not response.content]
-    if not bodyless or len(bodyless) == len(by_code):
+    if not any(response.content for _, response in by_code):
         return None
-    return [int(code) for code in bodyless] if all(code.isdigit() for code, _ in by_code) else None
+    bodyless = [int(code) for code, response in by_code if not response.content and code.isdigit()]
+    return bodyless or None
 
 
 def _ref_name(ref: Reference) -> str:
@@ -1200,11 +1199,6 @@ def generate_operations(
     named in `response_models` as `generate_response_models` returns them, and, when
     `requests_module` is given, the `<Operation>Request` from it that `call` takes. An operation
     that `call` cannot send has none, and a comment above its constant says why.
-
-    The model is that of the lowest 2xx response with a body, `| None` when another 2xx
-    response has no body, and None when no 2xx response has one. An operation with a 2xx body
-    that is not JSON is a ValueError. `header_parameters` names the
-    header parameters the request models type, as `generate_request_models` takes them.
 
     `operation_module` is where `Operation` is imported from.
     """

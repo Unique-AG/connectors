@@ -115,15 +115,13 @@ class OperationClient:
         *,
         headers: Mapping[str, str] | None = None,
     ) -> T:
-        """Call an operation with its generated `<Operation>Request`, whose `path`, `query`,
-        `headers` and `body` the type check verifies. Use it for every operation the spec gets
-        right.
+        """Call an operation with its generated `<Operation>Request`, whose `path`, `query` and
+        `body` the type check verifies. Use it for every operation the spec gets right.
 
-        A query or header parameter left as None is not sent. The body sends the fields that were
-        set, so one set to None is sent as null. `headers` carries what the client does not set
-        itself, and the request's own `headers` win over it. UpstreamError on HTTP or body
-        problems, ValueError on a path value that is empty, `.` or `..`, which would send the
-        request to another endpoint.
+        A query parameter left as None is not sent. The body sends the fields that were set, so
+        one set to None is sent as null. `headers` carries what the client does not set itself.
+        UpstreamError on HTTP or body problems, ValueError on a path value that is empty, `.` or
+        `..`, which would send the request to another endpoint. The request's typed `headers` win.
         """
         return (await self.call_response(operation, request, headers=headers)).body
 

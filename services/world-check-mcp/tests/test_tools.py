@@ -278,6 +278,10 @@ def _world_check(request: httpx2.Request) -> httpx2.Response:
         return _case("no-cases-1", ["WATCHLIST"])
     if path.endswith("/cases/other-failed-1"):
         return _case("other-failed-1", ["WATCHLIST"])
+    if path.endswith("/cases/blank-200-1"):
+        return _case("blank-200-1", ["WATCHLIST"])
+    if path.endswith("/cases/null-200-1"):
+        return _case("null-200-1", ["WATCHLIST"])
     if request.method == "GET" and path.endswith("/cases/sys-pass"):
         return _json(
             200,
@@ -594,6 +598,12 @@ def _world_check(request: httpx2.Request) -> httpx2.Response:
             return _json(
                 200,
                 {"summary": {"totalCases": 1, "success": 0, "failed": 1}, "failedCases": []},
+            )
+        if body["caseSystemIds"] == ["blank-200-1"]:
+            return httpx2.Response(200)
+        if body["caseSystemIds"] == ["null-200-1"]:
+            return httpx2.Response(
+                200, content=b"null", headers={"content-type": "application/json"}
             )
         if body["caseSystemIds"] == ["no-cases-1"]:
             return _json(200, {"summary": {"totalCases": 0, "failed": 0}})
@@ -1404,6 +1414,18 @@ async def test_enable_ongoing_screening_reports_a_failure_body() -> None:
     assert screening is not None
     assert screening["enabled"] is False
     assert screening["failures"] == ["Case cannot be monitored."]
+
+
+@pytest.mark.parametrize(
+    ("case", "problem"),
+    [("blank-200-1", "empty body with status 200"), ("null-200-1", "null body with status 200")],
+)
+async def test_enable_ongoing_screening_refuses_a_200_without_its_failure_report(
+    case: str, problem: str
+) -> None:
+    async with Client(_server()) as client:
+        with pytest.raises(ToolError, match=problem):
+            await client.call_tool("enable_ongoing_screening", {"case": case})
 
 
 # LSEG keeps 30 days of updates and the tool refuses a window outside them, so the window the
