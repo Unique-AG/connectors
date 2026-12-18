@@ -766,9 +766,8 @@ def _discriminator_values(
     mapped_first: bool,
     inherited: Mapping[str, set[str]],
 ) -> dict[str, dict[str, set[tuple[str, ...]]]]:
-    """By component schema and property, the value sets the discriminators in `roots`, each
-    flattened as its model is, select it by. A root in `inherited` itself selects only those it
-    lists."""
+    """By component schema and property, the value sets the discriminators in `roots` select it
+    by. A root in `inherited` itself selects only the schemas it lists."""
     mapped: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     implied: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     for root_name, root in roots:
