@@ -6,7 +6,7 @@ An experimental MCP server for Outlook leveraging the Microsoft Graph API.
 
 | Repository | Name | Version |
 |------------|------|---------|
-| oci://ghcr.io/unique-ag/helm | base | 0.1.0-3aa55e |
+| oci://ghcr.io/unique-ag/helm | base | 0.1.0-ae375d |
 
 ## Installation
 
