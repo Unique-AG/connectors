@@ -74,9 +74,9 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
-    `max_response_bytes` refuses a success once its decoded body passes that many bytes and cuts
-    an error's body there, and needs a client that does not follow redirects. None reads every
-    body whole.
+    `max_response_bytes` refuses a 2xx once its decoded body passes that many bytes and cuts any
+    other status's body there, and needs a client that does not follow redirects. None reads
+    every body whole.
     """
 
     def __init__(
@@ -328,9 +328,9 @@ _UNREAD_HEADERS = frozenset({"content-encoding", "content-length", "transfer-enc
 
 
 async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response:
-    """Read the streamed `response` up to `limit` decoded bytes: a success past it raises
-    `ResponseTooLargeError`, an error is cut there. Drops headers describing the undecoded body."""
-    failed = response.is_error
+    """Read the streamed `response` up to `limit` decoded bytes: a 2xx past it raises
+    `ResponseTooLargeError`, any other status is cut there. Drops the undecoded body's headers."""
+    failed = not response.is_success
     try:
         declared = response.headers.get("content-length", "")
         if not failed and _has_body(response) and declared.isdigit() and int(declared) > limit:
