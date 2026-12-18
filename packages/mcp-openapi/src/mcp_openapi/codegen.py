@@ -479,7 +479,11 @@ def generate_request_models(
     ]
     sent = [by_input_name[name] for name in reached_with({}) if name in by_input_name]
     selected_by = _discriminator_values(
-        [*((None, body) for body in bodies), *((name, components[name]) for name in sent)], spec
+        [
+            *((None, body) for body in bodies),
+            *((name, components[name]) for name in sent),
+        ],
+        spec,
     )
     available = {**reached_with(selected_by), **requests}
     selected = {
@@ -504,20 +508,21 @@ def _request_schema(
     node: Reference | Schema, spec: OpenAPI, name: str | None = None
 ) -> Reference | Schema:
     """`node`, the component schema `name` if it is one, as a request model is generated from."""
-    flat = _flattened(_with_input_mappings(node, name, spec), spec, for_request=True)
+    flat = _with_input_mappings(_flattened(node, spec, for_request=True), name, spec, node)
     # Whole numbers first, so a default is checked against the integer it becomes.
     return _as_input(_writable(_without_mistyped_defaults(_whole_numbers(flat), spec)))
 
 
 def _discriminator_mapping(
-    discriminator: Discriminator, node: Schema, name: str | None, spec: OpenAPI
+    discriminator: Discriminator,
+    node: Schema,
+    name: str | None,
+    spec: OpenAPI,
+    declared: Reference | Schema | None = None,
 ) -> dict[str, str]:
-    """The component schema each value of `discriminator` selects, on `node`, the component schema
-    `name` if it is one. A schema its mapping leaves out is selected by its own name: an anyOf or
-    oneOf branch or, for a component, a schema that extends it through allOf, at any depth. A
-    target that is not a component schema is left out. When a value is not one the property's
-    enum allows, as when a spec leaves the mapping out and its values are not schema names, the
-    mapping is empty: the request models then leave the discriminator out."""
+    """The component schema each value of `discriminator` on `node`, the component `name` if any,
+    selects. Empty when a value is not one the enums of `declared`, `node` as the spec writes it
+    when it is flattened, and of its target allow."""
     components = _component_schemas(spec)
     explicit = {
         key: target
@@ -533,8 +538,14 @@ def _discriminator_mapping(
         implied = []
     mapped = set(explicit.values())
     mapping = {**{target: target for target in implied if target not in mapped}, **explicit}
-    allowed = _declared_values(discriminator.propertyName, [node, *branches], spec)
-    return mapping if allowed is None or mapping.keys() <= allowed else {}
+    prop = discriminator.propertyName
+    fits = all(
+        (allowed := _declared_values(prop, [declared or node, _schema_reference(target)], spec))
+        is None
+        or value in allowed
+        for value, target in mapping.items()
+    )
+    return mapping if fits else {}
 
 
 def _declared_values(
@@ -598,24 +609,31 @@ def _discriminator_values(
     roots: list[tuple[str | None, Reference | Schema]], spec: OpenAPI
 ) -> dict[str, dict[str, set[tuple[str, ...]]]]:
     """For each component schema, by discriminator property, the values each discriminator in
-    `roots`, schemas with their component name if they are one, that selects it gives it."""
+    `roots`, schemas with their component name if they are one, that selects it gives it. Each
+    root is searched as its request model is generated from it, its bases copied in place."""
     values: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     for root_name, root in roots:
-        for target, prop, selecting in _selections(root, root_name, spec):
+        flat = _flattened(root, spec, for_request=True)
+        for target, prop, selecting in _selections(flat, root_name, spec, root):
             values.setdefault(target, {}).setdefault(prop, set()).add(selecting)
     return values
 
 
 def _selections(
-    node: Reference | Schema | bool | None, name: str | None, spec: OpenAPI
+    node: Reference | Schema | bool | None,
+    name: str | None,
+    spec: OpenAPI,
+    declared: Reference | Schema | None = None,
 ) -> list[tuple[str, str, tuple[str, ...]]]:
-    """(schema, property, values) for each schema a discriminator in `node` selects, at any depth,
-    with the values that select it."""
+    """(schema, property, values) for each schema a discriminator in `node` selects, at any depth
+    but under a readOnly property, with the values that select it."""
     if not isinstance(node, Schema):
         return []
     discriminator = node.discriminator
     mapping = (
-        {} if discriminator is None else _discriminator_mapping(discriminator, node, name, spec)
+        {}
+        if discriminator is None
+        else _discriminator_mapping(discriminator, node, name, spec, declared)
     )
     own = [
         (
@@ -626,17 +644,22 @@ def _selections(
         for target in sorted(set(mapping.values()))
         if discriminator is not None
     ]
-    return [*own, *(found for child in _children(node) for found in _selections(child, None, spec))]
+    read_only = _read_only_in_place(node)
+    sent = node.model_copy(
+        update={
+            "properties": {
+                key: prop for key, prop in (node.properties or {}).items() if key not in read_only
+            }
+        }
+    )
+    return [*own, *(found for child in _children(sent) for found in _selections(child, None, spec))]
 
 
 def _with_discriminator_values(
     node: Reference | Schema, name: str, values: Mapping[str, set[tuple[str, ...]]]
 ) -> Reference | Schema:
     """`node`, the component schema `name`, declaring each discriminator property of `values`
-    itself, required and limited to the values that select it. Its model then types the property
-    as a `Literal` of its own instead of narrowing the `str` a base declares, which the type check
-    refuses. A schema that discriminators select by different values of one property is refused:
-    its model can only hold one of them, so it would send the wrong one to the others."""
+    itself, required, sent and limited to the one value that selects it."""
     if isinstance(node, Reference) or not values:
         return node
     for prop, selecting in values.items():
@@ -651,7 +674,12 @@ def _with_discriminator_values(
         declared = properties.get(prop)
         if isinstance(declared, Schema):
             return declared.model_copy(
-                update={"type": DataType.STRING, "enum": pins[prop], "default": None}
+                update={
+                    "type": DataType.STRING,
+                    "enum": pins[prop],
+                    "default": None,
+                    "readOnly": None,
+                }
             )
         return Schema(type=DataType.STRING, enum=pins[prop])
 
@@ -665,11 +693,13 @@ def _with_discriminator_values(
 
 
 def _with_input_mappings(
-    node: Reference | Schema, name: str | None, spec: OpenAPI
+    node: Reference | Schema,
+    name: str | None,
+    spec: OpenAPI,
+    declared: Reference | Schema | None = None,
 ) -> Reference | Schema:
-    """`node`, the component schema `name` if it is one, with each discriminator mapping every
-    value to the `<Name>Input` it selects, so a request sends the value the spec gives, not the
-    name of the model."""
+    """`node`, the component schema `name` if it is one, flattened from `declared`, with each
+    discriminator mapping its values to the `<Name>Input` models they select."""
     if isinstance(node, Reference):
         return node
     kept = node
@@ -677,7 +707,7 @@ def _with_input_mappings(
         mapping = {
             value: f"#/components/schemas/{target}Input"
             for value, target in _discriminator_mapping(
-                node.discriminator, node, name, spec
+                node.discriminator, node, name, spec, declared
             ).items()
         }
         discriminator = (
@@ -1035,9 +1065,8 @@ def _schemas_reached(
     *,
     mapped: bool = False,
 ) -> dict[str, Reference | Schema]:
-    """Every schema `nodes` reach, nested ones included, by name, as `schema_of` gives it. The
-    refs followed are those of the schema `schema_of` returns, and, when `mapped`, the schemas
-    their discriminators map to."""
+    """Every schema `nodes` reach by name, as `schema_of` gives it, following its refs and, when
+    `mapped`, its discriminator mappings."""
     found: dict[str, Reference | Schema] = {}
     pending = [name for node in nodes for name in _referenced_names(node, mapped=mapped)]
     while pending:

@@ -1106,3 +1106,198 @@ def test_a_discriminator_only_a_response_reaches_and_a_missing_target_are_ignore
     }
     with pytest.raises(ValidationError, match="role"):
         _ = model(generated, "PersonInput").model_validate({"role": "human"})
+
+
+DISCRIMINATOR_EDGES_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /archive:
+    post:
+      operationId: addArchived
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                old:
+                  readOnly: true
+                  oneOf: [{$ref: "#/components/schemas/Person"}]
+                  discriminator: {propertyName: role, mapping: {human: Person}}
+                older:
+                  readOnly: true
+                  oneOf: [{$ref: "#/components/schemas/Person"}]
+                  discriminator: {propertyName: role, mapping: {archived: Person}}
+                person: {$ref: "#/components/schemas/Person"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /owners:
+    post:
+      operationId: addOwner
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Owner"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /pets:
+    post:
+      operationId: addPet
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Pet"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /critters:
+    post:
+      operationId: addCritter
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Critter"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /animals:
+    post:
+      operationId: addAnimal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                animal:
+                  oneOf: [{$ref: "#/components/schemas/Cat"}, {$ref: "#/components/schemas/Dog"}]
+                  discriminator: {propertyName: kind, mapping: {cat: Cat, dog: Dog}}
+                machine:
+                  oneOf: [{$ref: "#/components/schemas/Dog"}]
+                  discriminator: {propertyName: kind, mapping: {robot: Robot}}
+                robot: {$ref: "#/components/schemas/Robot"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+components:
+  schemas:
+    Person: {type: object, properties: {role: {type: string}, name: {type: string}}}
+    Household:
+      type: object
+      properties:
+        id: {type: string}
+        pet:
+          oneOf: [{$ref: "#/components/schemas/Cat"}]
+          discriminator: {propertyName: kind, mapping: {cat: Cat}}
+        guard:
+          oneOf: [{$ref: "#/components/schemas/Dog"}]
+          discriminator: {propertyName: kind, mapping: {hound: Dog}}
+    Owner:
+      allOf:
+        - $ref: "#/components/schemas/Household"
+        - {type: object, required: [id], properties: {name: {type: string}}}
+    Cat: {type: object, required: [kind], properties: {kind: {type: string, enum: [cat]}}}
+    Dog: {type: object, required: [kind], properties: {kind: {type: string}}}
+    Robot: {type: object, required: [kind], properties: {kind: {type: string, enum: [ROBOT]}}}
+    Pet:
+      type: object
+      properties: {kind: {type: string, readOnly: true, enum: [cat, dog]}}
+      oneOf: [{$ref: "#/components/schemas/Tabby"}]
+      discriminator: {propertyName: kind}
+    Tabby: {type: object, properties: {kind: {type: string}, purrs: {type: boolean}}}
+    Creature:
+      type: object
+      properties: {kind: {type: string, readOnly: true, enum: [cat, dog]}, name: {type: string}}
+    Critter:
+      allOf:
+        - $ref: "#/components/schemas/Creature"
+        - {type: object, required: [name]}
+      oneOf: [{$ref: "#/components/schemas/Tabby"}]
+      discriminator: {propertyName: kind}
+"""
+
+
+def test_a_discriminator_on_a_read_only_property_selects_nothing(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addArchived"], DISCRIMINATOR_EDGES_SPEC)
+    request = model(generated, "AddArchivedRequest").model_validate(
+        {"body": {"person": {"role": "guest"}}}
+    )
+
+    sent = sent_by("addArchived", request, DISCRIMINATOR_EDGES_SPEC)
+
+    assert json.loads(sent.content) == {"person": {"role": "guest"}}
+
+
+def test_a_discriminator_in_a_base_copied_in_place_sends_its_mapped_value(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addOwner"], DISCRIMINATOR_EDGES_SPEC)
+    request = model(generated, "AddOwnerRequest").model_validate(
+        {"body": {"id": "h1", "pet": {"kind": "cat"}}}
+    )
+
+    sent = sent_by("addOwner", request, DISCRIMINATOR_EDGES_SPEC)
+
+    assert type(cast(object, dict(request)["body"])).__name__ == "OwnerInput"
+    assert json.loads(sent.content) == {"id": "h1", "pet": {"kind": "cat"}}
+
+
+def test_an_enum_on_one_branch_does_not_drop_the_value_of_another(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addAnimal"], DISCRIMINATOR_EDGES_SPEC)
+    request = model(generated, "AddAnimalRequest").model_validate(
+        {"body": {"animal": {"kind": "dog"}}}
+    )
+
+    sent = sent_by("addAnimal", request, DISCRIMINATOR_EDGES_SPEC)
+
+    assert json.loads(sent.content) == {"animal": {"kind": "dog"}}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = model(generated, "DogInput").model_validate({"kind": "Dog"})
+
+
+def test_a_mapping_its_target_enum_does_not_allow_keeps_the_target_enum(
+    requests_for: RequestsFor,
+) -> None:
+    robot = model(requests_for(["addAnimal"], DISCRIMINATOR_EDGES_SPEC), "RobotInput")
+
+    assert robot.model_validate({"kind": "ROBOT"}).model_dump() == {"kind": "ROBOT"}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = robot.model_validate({"kind": "robot"})
+
+
+def test_a_discriminator_in_a_copied_base_is_refused_when_another_selects_by_another_value(
+    requests_for: RequestsFor,
+) -> None:
+    with pytest.raises(ValueError, match=r"Dog: discriminators select it by different kind"):
+        _ = requests_for(["addOwner", "addAnimal"], DISCRIMINATOR_EDGES_SPEC)
+
+
+def test_a_read_only_discriminator_property_keeps_its_enum_when_values_are_checked(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addPet"], DISCRIMINATOR_EDGES_SPEC)
+    request = model(generated, "AddPetRequest").model_validate(
+        {"body": {"kind": "cat", "purrs": True}}
+    )
+
+    sent = sent_by("addPet", request, DISCRIMINATOR_EDGES_SPEC)
+
+    assert json.loads(sent.content) == {"kind": "cat", "purrs": True}
+
+
+def test_a_read_only_discriminator_property_of_a_copied_base_keeps_its_enum(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addCritter"], DISCRIMINATOR_EDGES_SPEC)
+    request = model(generated, "AddCritterRequest").model_validate({"body": {"kind": "cat"}})
+
+    sent = sent_by("addCritter", request, DISCRIMINATOR_EDGES_SPEC)
+
+    assert json.loads(sent.content) == {"kind": "cat"}
