@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.6.0](https://github.com/Unique-AG/connectors/compare/teams-mcp@0.5.4...teams-mcp@0.6.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp-oauth,outlook-semantic-mcp:** the mcp-oauth option `clientSecret` is replaced by `clientAuthentication`, either `{ method: "client_secret_post", clientSecret }` or `{ method: "private_key_jwt", privateKey, certificateThumbprint }`. outlook-semantic-mcp refreshes Microsoft tokens through mcp-oauth, and some stored refresh-failure codes are renamed. Existing outlook-semantic-mcp deployments keep working unchanged, because `MICROSOFT_AUTH_MODE` defaults to `client_secret`.
+* **mcp-oauth:** mcp-oauth signs in with openid-client instead of passport. The module options drop `provider.strategy` and `provider.strategyOptions` and take `provider.issuer`, `provider.scopes`, `provider.loadProfile` and an optional `provider.fetch`; `OAuthStrategyService` and `PassportUser` are no longer exported, and `passport` is no longer a peer dependency. At startup the server now discovers the provider and stops on a 4xx or an invalid discovery document, and sign-in checks the ID token's issuer and audience.
+
+### Features
+
+* **mcp-oauth,outlook-semantic-mcp:** sign in to Microsoft Entra with a certificate ([#2250](https://github.com/Unique-AG/connectors/issues/2250)) ([524e1cd](https://github.com/Unique-AG/connectors/commit/524e1cde5743508d891a636efa30c9116c9e7d6a))
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+* **outlook-semantic-mcp,teams-mcp:** accept any client name in OAuth client registration ([#2383](https://github.com/Unique-AG/connectors/issues/2383)) ([f376ca9](https://github.com/Unique-AG/connectors/commit/f376ca930cdc7f661ff13ba994839ca8549dcdbb))
+* **services,scripts,ci:** test the Confluence docs on pull requests ([#2179](https://github.com/Unique-AG/connectors/issues/2179)) ([70a8a3c](https://github.com/Unique-AG/connectors/commit/70a8a3cf6082974e6c15456443910e317ca0db3d))
+
+
+### Code Refactoring
+
+* **mcp-oauth:** sign users in with openid-client instead of passport ([#2249](https://github.com/Unique-AG/connectors/issues/2249)) ([d7904d2](https://github.com/Unique-AG/connectors/commit/d7904d25b4036934f0499ebdedb49c2bf7687e7a))
+
+
+### Dependencies
+
+* **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
+
 ## [0.5.4](https://github.com/Unique-AG/connectors/compare/teams-mcp@0.5.3...teams-mcp@0.5.4) (2026-12-08)
 
 
