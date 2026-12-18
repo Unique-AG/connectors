@@ -181,6 +181,33 @@ class MRZGenerationRequestInput(RequestModel):
     )
 
 
+class MRZResolutionRequestInput(RequestModel):
+    mrz_matched: bool = Field(
+        ...,
+        description="Manual check of the MRZ code generated against documentation presented. True if its a valid identification document and False if invalid identification document.",
+        serialization_alias="mrzMatched",
+    )
+    note: str | None = Field(
+        default=None,
+        description="Audit note to record the passport validation action.",
+        max_length=1000,
+    )
+
+
+class MrzDataValidationPath(RequestModel):
+    case_system_id: str = Field(
+        ...,
+        description="System generated ID for the Case.",
+        max_length=192,
+        serialization_alias="caseSystemId",
+    )
+
+
+class MrzDataValidationRequest(RequestModel):
+    path: MrzDataValidationPath
+    body: MRZResolutionRequestInput | None = None
+
+
 class PaginationReferenceRequestInput(RequestModel):
     items_per_page: int | None = Field(
         default=None,
@@ -191,6 +218,53 @@ class PaginationReferenceRequestInput(RequestModel):
         default=None,
         description="A reference to a specific page.",
         serialization_alias="pageReference",
+    )
+
+
+class ResolveResultsPath(RequestModel):
+    case_system_id: str = Field(
+        ...,
+        description="System generated ID for the Case.",
+        max_length=192,
+        serialization_alias="caseSystemId",
+    )
+
+
+class ResultId(RootModel[str]):
+    root: str = Field(..., max_length=255)
+
+
+class ResultsResolutionRequestInput(RequestModel):
+    status_id: str = Field(
+        ...,
+        description="Unique status ID defined in Group's resolution toolkit and used when resolving this Result. Get the available\nstatus IDs and their details via `GET /groups/{groupId}/resolution-toolkits`.\n",
+        max_length=255,
+        serialization_alias="statusId",
+    )
+    risk_id: str = Field(
+        ...,
+        description="Unique risk ID defined in Group's resolution toolkit and used when resolving this Result. Get the available\nrisk IDs and their details via `GET /groups/{groupId}/resolution-toolkits`.\n",
+        max_length=255,
+        serialization_alias="riskId",
+    )
+    reason_id: str | None = Field(
+        default=None,
+        description="Unique reason ID defined in Group's resolution toolkit and used when resolving this Result. Get the available\nreason IDs and their details via `GET /groups/{groupId}/resolution-toolkits`.\n",
+        max_length=255,
+        serialization_alias="reasonId",
+    )
+    resolution_remark: str | None = Field(
+        default=None,
+        description="Resolution remark added when resolving this Result.",
+        max_length=1000,
+        serialization_alias="resolutionRemark",
+    )
+    result_ids: list[ResultId] = Field(
+        ...,
+        description="Identifiers of a set of results linked to one Case.",
+        max_length=3000,
+        min_length=1,
+        serialization_alias="resultIds",
     )
 
 
@@ -217,6 +291,11 @@ class CaseBulkOngoingScreeningRequestInput(RequestModel):
 
 class GetMrzDataRequest(RequestModel):
     body: MRZGenerationRequestInput
+
+
+class ResolveResultsRequest(RequestModel):
+    path: ResolveResultsPath
+    body: ResultsResolutionRequestInput
 
 
 class SortCriterionInput(RequestModel):

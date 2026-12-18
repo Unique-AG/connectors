@@ -107,6 +107,8 @@ operation-ids = [
     "toggleOngoingScreeningByProviderTypes",
     "getOngoingScreeningUpdates",
     "getMrzData",
+    "mrzDataValidation",
+    "resolveResults",
 ]
 operation-module = "mcp_openapi.upstream"
 models-module = "world_check_mcp.upstream.generated.vendor_responses"

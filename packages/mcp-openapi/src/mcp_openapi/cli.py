@@ -26,7 +26,8 @@ class CodegenConfig(BaseModel):
 
     `operation_ids`, `response_operation_ids` and `fields` are either written out or a
     `"module:NAME"` reference to a value in code. `spec_source` is where the vendored `spec` is
-    fetched again from by `--refresh-spec`: a URL, or a path.
+    fetched again from by `--refresh-spec`: a URL, or a path. `header_parameters` names the
+    header parameters the request models type, which needs `requests_module`.
     """
 
     model_config: ClassVar[ConfigDict] = ConfigDict(
@@ -46,6 +47,7 @@ class CodegenConfig(BaseModel):
     models_output: Path
     requests_module: str | None = None
     requests_output: Path | None = None
+    header_parameters: list[str] = []
     operations_output: Path
 
     @field_validator("operation_ids", "response_operation_ids", "fields", mode="before")
@@ -62,6 +64,12 @@ class CodegenConfig(BaseModel):
     def _requests_module_and_output_together(self) -> Self:
         if (self.requests_module is None) != (self.requests_output is None):
             raise ValueError("requests-module and requests-output go together")
+        return self
+
+    @model_validator(mode="after")
+    def _header_parameters_with_request_models(self) -> Self:
+        if self.header_parameters and self.requests_module is None:
+            raise ValueError("header-parameters types request models, so it needs requests-module")
         return self
 
     @model_validator(mode="after")
@@ -230,6 +238,7 @@ def _generate(root: Path, config: CodegenConfig, label: str) -> None:
             spec_path=spec_path,
             spec_url=config.spec_url,
             operation_ids=config.operation_ids,
+            header_parameters=config.header_parameters,
             output=root / config.requests_output,
         )
         for operation_id, reason in untyped.items():
@@ -243,6 +252,7 @@ def _generate(root: Path, config: CodegenConfig, label: str) -> None:
         models_module=config.models_module,
         response_models=response_models,
         requests_module=config.requests_module,
+        header_parameters=config.header_parameters,
         output=root / config.operations_output,
     )
 

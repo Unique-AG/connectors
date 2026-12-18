@@ -19,6 +19,8 @@ from world_check_mcp.upstream.generated.vendor_requests import GetRecordRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetResolutionToolkitsForGroupRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetResultsRequest
 from world_check_mcp.upstream.generated.vendor_requests import GetSearchFiltersRequest
+from world_check_mcp.upstream.generated.vendor_requests import MrzDataValidationRequest
+from world_check_mcp.upstream.generated.vendor_requests import ResolveResultsRequest
 from world_check_mcp.upstream.generated.vendor_requests import SearchCasesRequest
 from world_check_mcp.upstream.generated.vendor_requests import (
     ToggleOngoingScreeningByProviderTypesRequest,
@@ -81,11 +83,19 @@ GET_CASE_AUDIT_EVENTS_BY_CASE_SYSTEM_ID = Operation[
     AuditSearchResponse, GetCaseAuditEventsByCaseSystemIdRequest
 ]("getCaseAuditEventsByCaseSystemId", TypeAdapter(AuditSearchResponse))
 TOGGLE_ONGOING_SCREENING_BY_PROVIDER_TYPES = Operation[
-    CaseBulkResponse, ToggleOngoingScreeningByProviderTypesRequest
-]("toggleOngoingScreeningByProviderTypes", TypeAdapter(CaseBulkResponse))
+    CaseBulkResponse | None, ToggleOngoingScreeningByProviderTypesRequest
+](
+    "toggleOngoingScreeningByProviderTypes",
+    TypeAdapter(CaseBulkResponse | None),
+    empty_statuses=frozenset({204}),
+)
 GET_ONGOING_SCREENING_UPDATES = Operation[
     OgsUpdatesFilteredNotifications, GetOngoingScreeningUpdatesRequest
 ]("getOngoingScreeningUpdates", TypeAdapter(OgsUpdatesFilteredNotifications))
 GET_MRZ_DATA = Operation[MRZGenerationResponse, GetMrzDataRequest](
     "getMrzData", TypeAdapter(MRZGenerationResponse)
 )
+MRZ_DATA_VALIDATION = Operation[None, MrzDataValidationRequest](
+    "mrzDataValidation", TypeAdapter(None)
+)
+RESOLVE_RESULTS = Operation[None, ResolveResultsRequest]("resolveResults", TypeAdapter(None))

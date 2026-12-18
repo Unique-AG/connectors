@@ -24,7 +24,7 @@ from mcp_openapi.codegen import (
     generate_request_models,
     generate_response_models,
 )
-from mcp_openapi.headers import only_headers
+from mcp_openapi.headers import OWN_HEADERS, only_headers
 from mcp_openapi.lock import LockConfig, RequestLock
 from mcp_openapi.openapi import load_spec, mcp_name, route_map, set_tool_hints
 from mcp_openapi.retry import RetryAfterPolicy, RetryPolicy
@@ -712,6 +712,38 @@ def test_the_headers_a_request_cannot_be_sent_without_are_always_kept() -> None:
     asyncio.run(only_headers(frozenset(), {}, origin="https://upstream.example")(request))
     assert {"host", "content-length"} <= set(request.headers)
     assert "x-other" not in request.headers
+
+
+@pytest.mark.parametrize(
+    ("url", "kept"),
+    [("https://upstream.example/x", True), ("https://other.example/x", False)],
+)
+def test_the_headers_a_call_was_given_are_kept_on_requests_to_the_origin_only(
+    url: str, kept: bool
+) -> None:
+    request = httpx2.Request(
+        "GET",
+        url,
+        headers={"Request-ID": "r-1", "X-Other": "1"},
+        extensions={OWN_HEADERS: frozenset({"request-id"})},
+    )
+    asyncio.run(only_headers(frozenset(), {}, origin="https://upstream.example")(request))
+    assert ("request-id" in request.headers) is kept
+    assert "x-other" not in request.headers
+
+
+def test_a_fixed_header_wins_over_one_a_call_was_given() -> None:
+    request = httpx2.Request(
+        "GET",
+        "https://upstream.example/x",
+        headers={"Authorization": "from-the-call"},
+        extensions={OWN_HEADERS: frozenset({"authorization"})},
+    )
+    hook = only_headers(
+        frozenset(), {"Authorization": "Token k"}, origin="https://upstream.example"
+    )
+    asyncio.run(hook(request))
+    assert request.headers.get_list("authorization") == ["Token k"]
 
 
 def test_allow_list_names_are_case_insensitive() -> None:
@@ -2368,9 +2400,11 @@ def test_a_returned_schema_whose_model_name_another_model_took_is_imported_under
     assert validated(tmp_path, "Venue1", {"city": "c"}) == {"city": "c"}
 
 
-def test_a_response_without_a_json_body_is_named(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="delete-empty: the success response has no JSON body"):
-        operations_for(tmp_path, ["delete-empty"], SHAPES_SPEC, response_models={})
+def test_an_operation_whose_success_response_has_no_body_answers_none(tmp_path: Path) -> None:
+    generated = operations_for(tmp_path, ["delete-empty"], SHAPES_SPEC, response_models={})
+
+    assert 'DELETE_EMPTY = Operation[None]("delete-empty", TypeAdapter(None))\n' in generated
+    assert "from models import" not in generated
 
 
 def test_an_operation_id_without_letters_or_digits_is_refused(tmp_path: Path) -> None:
