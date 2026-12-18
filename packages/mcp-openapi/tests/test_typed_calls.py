@@ -993,11 +993,158 @@ def test_a_branch_extending_a_base_without_a_discriminator_sends_its_value(
         _ = model(generated, "CatInput").model_validate({"pet_type": "Cat"})
 
 
-def test_request_models_of_discriminated_bodies_pass_the_type_check(tmp_path: Path) -> None:
+INHERITED_DISCRIMINATOR_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /animals:
+    post:
+      operationId: addAnimal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/Bird"
+                - $ref: "#/components/schemas/Fish"
+                - $ref: "#/components/schemas/Lizard"
+              discriminator: {propertyName: kind, mapping: {bird: Bird, fish: Fish, lizard: Lizard}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /birds:
+    post:
+      operationId: addBird
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Bird"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /zoos:
+    post:
+      operationId: addZoo
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, properties: {resident: {$ref: "#/components/schemas/Animal"}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /plants:
+    post:
+      operationId: addPlant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: "#/components/schemas/Tree"}, {$ref: "#/components/schemas/Shrub"}]
+              discriminator: {propertyName: kind, mapping: {tree: Tree, shrub: Shrub}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+components:
+  schemas:
+    Animal:
+      type: object
+      properties: {kind: {type: string}, name: {type: string}}
+      discriminator: {propertyName: kind}
+    Bird:
+      allOf:
+        - $ref: "#/components/schemas/Animal"
+        - {type: object, properties: {wings: {type: integer}}}
+    Fish:
+      allOf:
+        - $ref: "#/components/schemas/Animal"
+        - {type: object, properties: {fins: {type: integer}}}
+    Reptile:
+      allOf:
+        - $ref: "#/components/schemas/Animal"
+        - {type: object, properties: {scales: {type: boolean}}}
+      discriminator: {propertyName: kind}
+    Lizard:
+      allOf:
+        - $ref: "#/components/schemas/Reptile"
+        - {type: object, properties: {legs: {type: integer}}}
+    Plant: {type: object, properties: {kind: {type: string}, name: {type: string}}}
+    Tree:
+      allOf:
+        - $ref: "#/components/schemas/Plant"
+        - {type: object, properties: {kind: {type: string, enum: [tree]}, height: {type: integer}}}
+    Shrub:
+      allOf:
+        - $ref: "#/components/schemas/Plant"
+        - {type: object, properties: {kind: {type: string, enum: [shrub]}}}
+"""
+
+
+NESTED_ALLOF_SPEC = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /animals:
+    post:
+      operationId: addAnimal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/Animal"}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /mutts:
+    post:
+      operationId: addMutt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: "#/components/schemas/Bird"}, {$ref: "#/components/schemas/Mutt"}]
+              discriminator: {propertyName: kind, mapping: {bird: Bird, dog: Mutt}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+components:
+  schemas:
+    Animal:
+      type: object
+      properties: {kind: {type: string}, name: {type: string}}
+      discriminator: {propertyName: kind, mapping: {bird: Bird, fish: Fish}}
+    Bird:
+      allOf:
+        - $ref: "#/components/schemas/Animal"
+        - {type: object, properties: {wings: {type: integer}}}
+    Fish:
+      allOf:
+        - allOf: [{$ref: "#/components/schemas/Animal"}]
+        - {type: object, properties: {fins: {type: integer}}}
+    Cow:
+      allOf:
+        - allOf: [{$ref: "#/components/schemas/Animal"}]
+        - {type: object, properties: {horns: {type: integer}}}
+    Mutt:
+      type: object
+      required: [kind]
+      properties: {kind: {type: string, enum: [cat, dog], allOf: [{enum: [cat]}]}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("spec_text", "operation_ids"),
+    [
+        (DISCRIMINATED_SPEC, ["addSource", "addPet"]),
+        (INHERITED_DISCRIMINATOR_SPEC, ["addAnimal", "addBird", "addPlant"]),
+        (NESTED_ALLOF_SPEC, ["addAnimal"]),
+    ],
+)
+def test_request_models_of_discriminated_bodies_pass_the_type_check(
+    tmp_path: Path, spec_text: str, operation_ids: list[str]
+) -> None:
     spec = tmp_path / "spec.yml"
-    spec.write_text(DISCRIMINATED_SPEC)
+    spec.write_text(spec_text)
     generate_request_models(
-        spec_path=spec, operation_ids=["addSource", "addPet"], output=tmp_path / "requests.py"
+        spec_path=spec, operation_ids=operation_ids, output=tmp_path / "requests.py"
     )
     (tmp_path / "pyrightconfig.json").write_text(
         json.dumps({"typeCheckingMode": "all", "include": ["requests.py"]})
@@ -1301,3 +1448,104 @@ def test_a_read_only_discriminator_property_of_a_copied_base_keeps_its_enum(
     sent = sent_by("addCritter", request, DISCRIMINATOR_EDGES_SPEC)
 
     assert json.loads(sent.content) == {"kind": "cat"}
+
+
+def test_a_value_a_mapping_gives_wins_over_the_schema_name_a_base_implies(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addAnimal"], INHERITED_DISCRIMINATOR_SPEC)
+    request = model(generated, "AddAnimalRequest").model_validate(
+        {"body": {"kind": "lizard", "legs": 4}}
+    )
+
+    sent = sent_by("addAnimal", request, INHERITED_DISCRIMINATOR_SPEC)
+
+    assert json.loads(sent.content) == {"kind": "lizard", "legs": 4}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = model(generated, "FishInput").model_validate({"kind": "Fish"})
+
+
+def test_a_base_sent_itself_cannot_imply_a_value_a_mapping_contradicts(
+    requests_for: RequestsFor,
+) -> None:
+    with pytest.raises(ValueError, match=r"Bird: discriminators select it by different kind"):
+        _ = requests_for(["addAnimal", "addZoo"], INHERITED_DISCRIMINATOR_SPEC)
+
+
+def test_a_subtype_sent_on_its_own_requires_the_value_that_selects_it(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addAnimal", "addBird"], INHERITED_DISCRIMINATOR_SPEC)
+    bird = model(generated, "BirdInput")
+
+    sent = sent_by(
+        "addBird",
+        model(generated, "AddBirdRequest")(body=bird(kind="bird", wings=2)),
+        INHERITED_DISCRIMINATOR_SPEC,
+    )
+
+    assert json.loads(sent.content) == {"kind": "bird", "wings": 2}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = bird(wings=2)
+
+
+def test_a_value_an_allof_part_declares_stays_required_and_is_sent(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addPlant"], INHERITED_DISCRIMINATOR_SPEC)
+    tree = model(generated, "TreeInput")
+
+    sent = sent_by(
+        "addPlant",
+        model(generated, "AddPlantRequest")(body=tree(kind="tree", height=12)),
+        INHERITED_DISCRIMINATOR_SPEC,
+    )
+
+    assert json.loads(sent.content) == {"kind": "tree", "height": 12}
+    with pytest.raises(ValidationError, match="kind"):
+        _ = tree(height=12)
+
+
+def test_a_base_a_nested_allof_names_is_copied_and_selects_its_subtype(
+    requests_for: RequestsFor,
+) -> None:
+    generated = requests_for(["addAnimal"], NESTED_ALLOF_SPEC)
+    request_model = model(generated, "AddAnimalRequest")
+
+    fish = sent_by(
+        "addAnimal",
+        request_model.model_validate({"body": {"kind": "fish", "fins": 2}}),
+        NESTED_ALLOF_SPEC,
+    )
+    cow = sent_by(
+        "addAnimal",
+        request_model.model_validate({"body": {"kind": "Cow", "horns": 2}}),
+        NESTED_ALLOF_SPEC,
+    )
+
+    assert json.loads(fish.content) == {"kind": "fish", "fins": 2}
+    assert json.loads(cow.content) == {"kind": "Cow", "horns": 2}
+
+
+def test_a_mapping_an_enum_inside_an_allof_does_not_allow_is_left_out(
+    requests_for: RequestsFor,
+) -> None:
+    mutt = model(requests_for(["addMutt"], NESTED_ALLOF_SPEC), "MuttInput")
+
+    assert mutt.model_validate({"kind": "cat"}).model_dump() == {"kind": "cat"}
+
+
+def test_an_enum_that_inherits_from_itself_is_refused(requests_for: RequestsFor) -> None:
+    kind_a = '    KindA: {allOf: [{$ref: "#/components/schemas/KindB"}]}\n'
+    kind_b = (
+        '    KindB: {allOf: [{$ref: "#/components/schemas/KindA"}], type: string, enum: [cat]}\n'
+    )
+    mutt = "properties: {kind: {type: string, enum: [cat, dog], allOf: [{enum: [cat]}]}}"
+    spec_text = (
+        NESTED_ALLOF_SPEC.replace(mutt, 'properties: {kind: {$ref: "#/components/schemas/KindA"}}')
+        + kind_a
+        + kind_b
+    )
+
+    with pytest.raises(ValueError, match="inherits from itself through allOf"):
+        _ = requests_for(["addMutt"], spec_text)
