@@ -91,7 +91,9 @@ const certificateConfigSchema = z.object({
   certificatePrivateKeyPath: z
     .string()
     .min(1)
-    .describe('Path to the PEM private key of the certificate. Must be an RSA key.'),
+    .describe(
+      'Path to the PEM private key of the certificate. Must be an RSA key of at least 2048 bits.',
+    ),
   certificatePrivateKeyPassword: z
     .union([z.literal('').transform(() => undefined), redacted(z.string().min(1))])
     .optional()

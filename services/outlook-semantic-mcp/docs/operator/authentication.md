@@ -44,6 +44,11 @@ When your organization hosts Outlook Semantic MCP, your team manages the full se
 
 ### App Registration
 
+The server authenticates to Entra as the app registration with one of two credentials, chosen once per deployment. [Deployment — Microsoft Credential](./deployment.md#Microsoft-Credential) lists what to configure for each.
+
+- **Client secret** (`MICROSOFT_AUTH_MODE=client_secret`, the default): the app registration has a client secret, and the server reads it from `MICROSOFT_CLIENT_SECRET` and sends it to Entra.
+- **Certificate** (`MICROSOFT_AUTH_MODE=certificate`): the app registration has a certificate and no client secret, and the server signs each token request with the certificate's private key. See [Certificate instead of a client secret](#Certificate-instead-of-a-client-secret).
+
 #### Option 1: Terraform (Recommended)
 
 > **Prerequisite:** Assumes an existing Azure Key Vault resource (referenced as `azurerm_key_vault.main` below). The Terraform module writes the client secret to Key Vault automatically.
@@ -79,6 +84,8 @@ module "outlook_semantic_mcp_app" {
 }
 ```
 
+> **Certificate:** leave out `confidential_clients`. The module creates a client secret for every entry, and a certificate deployment has none. The module does not upload certificates; upload yours as described in [Certificate instead of a client secret](#Certificate-instead-of-a-client-secret).
+
 > **Note:** Run Terraform from the `services/outlook-semantic-mcp/` directory, or adjust the source path to the full path from your repository root (e.g., `./services/outlook-semantic-mcp/deploy/terraform/azure/outlook-semantic-mcp-entra-application`).
 
 > **`service_principal_configuration` (optional):** Defaults to `{}`. Unless it is `null`, the module creates a service principal and pre-grants delegated permissions tenant-wide via `azuread_service_principal_delegated_permission_grant`. Set it to `null` for multi-tenant deployments where admin consent is granted by each customer tenant individually.
@@ -98,9 +105,9 @@ module "outlook_semantic_mcp_app" {
    - Add the permissions your configuration requests, listed under [Required Permissions](#Required-Permissions)
    - If you will list calendar tools in `MCP_TOOLS`, also add `Calendars.ReadWrite.Shared` before listing them
 
-3. Go to **Certificates & secrets** → **New client secret**:
-   - Set description and expiration
-   - **Copy the secret value immediately** (shown only once)
+3. Go to **Certificates & secrets**:
+   - **Client secret:** **New client secret**, set description and expiration, and **copy the secret value immediately** (shown only once)
+   - **Certificate:** **Certificates** → **Upload certificate**, as described in [Certificate instead of a client secret](#Certificate-instead-of-a-client-secret)
 
 4. Go to **Overview** and note the **Application (client) ID** and **Directory (tenant) ID**
 
@@ -123,7 +130,7 @@ The redirect URI is derived from `SELF_URL`: the app registration redirect URI m
 
 ### Tenant Configuration
 
-The Entra ID app registration's **sign-in audience** controls which users can authenticate. That choice is made once at app registration time. Separately, `MICROSOFT_SIGN_IN_TENANT_ID` can pin the OAuth login window to a specific directory — see [OAuth authority](#oauth-authority-microsoft_sign_in_tenant_id).
+The Entra ID app registration's **sign-in audience** controls which users can authenticate. That choice is made once at app registration time. Separately, `MICROSOFT_SIGN_IN_TENANT_ID` can pin the OAuth login window to a specific directory — see [OAuth authority](#OAuth-authority-(MICROSOFT_SIGN_IN_TENANT_ID)).
 
 | Question | → Pick |
 |----------|--------|
@@ -244,20 +251,44 @@ The certificate only changes how the server proves it is the app registration. U
 
 **Set up:**
 
-1. Create an RSA certificate, for example in Azure Key Vault, and upload its public part (`.cer` or `.pem`) to the app registration under **Certificates & secrets** → **Certificates**.
-2. Store the private key as a PEM file in a Kubernetes Secret and mount it into the container with `volumes` and `volumeMounts` (`values.yaml` has an example).
-3. Set:
+1. Create an RSA certificate. You need two files: the private key (`key.pem`) and the certificate alone (`cert.pem`). The server reads the private key from a PEM file: PKCS#8 or PKCS#1, encrypted or not, alone or in one file with the certificate. It does not read a `.pfx`.
+   - **Azure Key Vault:** create the certificate with the content type `application/x-pem-file` (PEM) and an exportable key (the default). The Key Vault secret of the same name then holds the private key and the certificate as one PEM file, which the server reads as it is: `az keyvault secret download --vault-name <vault> --name <certificate-name> --file key.pem`. Get the certificate alone with `az keyvault certificate download --vault-name <vault> --name <certificate-name> --file cert.pem`.
+   - **A `.pfx`:** `openssl pkcs12 -in cert.pfx -nocerts -nodes -out key.pem` and `openssl pkcs12 -in cert.pfx -clcerts -nokeys -out cert.pem`. An older `.pfx` may need `-legacy` with OpenSSL 3.
+   - **Self-signed:** `openssl req -x509 -newkey rsa:2048 -nodes -keyout key.pem -out cert.pem -days 365 -subj "/CN=outlook-semantic-mcp"`.
+2. Upload `cert.pem` to the app registration under **Certificates & secrets** → **Certificates**, or with `az ad app credential reset --id <client-id> --cert @cert.pem --append`. Without `--append`, that command deletes the app registration's client secrets and replaces its certificates. It also ends the credential after one year unless you pass `--end-date`. Never upload a file that contains the private key, such as the PEM file from Key Vault. The Terraform module does not upload certificates.
+3. Store `key.pem` in a Kubernetes Secret and mount it into the container with `volumes` and `volumeMounts`. Store an encrypted key's password in a Secret of its own and load it through `envVars`. [Manual provisioning](./deployment.md#Manual-provisioning) shows the `kubectl` commands, and [Microsoft Credential Values](./deployment.md#Microsoft-Credential-Values) the Helm values. With the External Secrets Operator, have an `ExternalSecret` read the Key Vault secret named after the certificate into the Secret's `key.pem` key.
+4. Set:
 
    | Variable | Helm key | Value |
    |----------|----------|-------|
    | `MICROSOFT_AUTH_MODE` | `mcpConfig.microsoft.authMode` | `certificate` |
    | `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | `mcpConfig.microsoft.certificate.privateKeyPath` | Path of the mounted PEM key |
-   | `MICROSOFT_CERTIFICATE_THUMBPRINT` | `mcpConfig.microsoft.certificate.thumbprint` | The SHA-1 thumbprint the app registration lists for the certificate, or its SHA-256 thumbprint (`openssl x509 -in cert.pem -noout -fingerprint -sha256`) |
+   | `MICROSOFT_CERTIFICATE_THUMBPRINT` | `mcpConfig.microsoft.certificate.thumbprint` | The SHA-1 thumbprint the app registration lists for the certificate, or its SHA-256 thumbprint, in hex with or without colons (see below) |
    | `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` | `envVars`, from a Secret | Only when the key is encrypted |
 
-4. Apply the Helm upgrade and wait until the rollout has finished (`kubectl rollout status deploy/outlook-semantic-mcp -n outlook-semantic-mcp`), so no pod still uses the client secret. Then connect a test user and remove the client secret from the app registration. If the Terraform module manages the app registration, remove the server's entry from `confidential_clients` instead: the module creates a client secret for every entry, so a secret deleted by hand comes back on the next apply. The module does not upload certificates, so add the certificate by hand or with your own Terraform.
+   Print the thumbprint with `-sha1` or `-sha256`:
 
-The server reads the key at startup and does not start if the key is missing, cannot be decrypted, or is not RSA. Each assertion names the certificate by its thumbprint and is addressed to the Entra token endpoint.
+   ```bash
+   openssl x509 -in cert.pem -noout -fingerprint -sha1 | cut -d= -f2
+   ```
+
+   Do not set `MICROSOFT_CLIENT_SECRET`, and leave it out of `envVars`.
+5. Deploy and connect a test user.
+
+The server reads the key at startup and does not start if the key is missing, cannot be decrypted, or is not an RSA key of at least 2048 bits. When the key file also holds the certificate, as the PEM file from Key Vault does, the server also checks that the certificate belongs to the key, that `MICROSOFT_CERTIFICATE_THUMBPRINT` is its thumbprint, and that it is valid today. It cannot check that the certificate is uploaded to the app registration. A failed check logs one of these messages:
+
+| Message | Cause |
+|---------|-------|
+| `Cannot read MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH (…): ENOENT` | Nothing is mounted at `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` |
+| `Cannot load the private key … MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD is not its password …` | `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` is not the key's password, or the file holds no PEM private key, for example a `.pfx` or only the certificate |
+| `Cannot load the private key … the key is encrypted and MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD is not set …` | The key is encrypted and has no password, or the file holds no PEM private key |
+| `must be an RSA private key of at least 2048 bits` | The key is not RSA, or shorter than 2048 bits |
+| `No certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH belongs to its private key` | The certificates in the file were issued for another key |
+| `Cannot read the certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | A certificate block in the file is not a valid certificate |
+| `MICROSOFT_CERTIFICATE_THUMBPRINT is not the thumbprint of the certificate …` | The thumbprint names another certificate |
+| `… is valid only from … to …` | The certificate in the file has expired or is not valid yet |
+
+Each assertion names the certificate by its thumbprint and is addressed to the Entra token endpoint.
 
 **How to rotate:**
 
@@ -266,7 +297,7 @@ The server reads the key at startup and does not start if the key is missing, ca
 3. In one Helm upgrade, point the `microsoft-certificate` volume at the new Secret, set `mcpConfig.microsoft.certificate.thumbprint` to the new thumbprint, and, for an encrypted key, point the `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD` entry in `envVars` at the new password Secret. Each new pod starts with the new key, password and thumbprint, while the pods still running keep the old pair. Entra accepts every certificate on the app registration, so both pairs work during the rollout.
 4. Wait until the rollout has finished (`kubectl rollout status deploy/outlook-semantic-mcp -n outlook-semantic-mcp`). A pod from the old rollout still signs with the old certificate, and deleting that certificate while such a pod runs makes the pod's token requests fail. Then connect a test user and delete the old certificate from the app registration and the old Secrets.
 
-Do not overwrite the mounted Secret with the new key, or the password Secret with the new password. The chart sets `reloader.stakater.com/auto`, so Reloader restarts the pods as soon as the Secret changes, while the thumbprint still names the old certificate. Entra then answers every token request with `invalid_client`, and the server revokes the stored tokens of each user whose refresh fails, so those users must sign in again.
+Do not overwrite the mounted Secret with the new key, or the password Secret with the new password. The chart sets `reloader.stakater.com/auto`, so Reloader restarts the pods as soon as the Secret changes, while the thumbprint still names the old certificate. Entra then answers every token request with `invalid_client`: no one can sign in, and token refreshes fail until the thumbprint matches the key again. Stored tokens are kept, so users do not have to sign in again once it does, but each waits up to 30 minutes, or as long as Entra's `Retry-After` asks, before the server tries their refresh again.
 
 #### `MICROSOFT_WEBHOOK_SECRET`
 

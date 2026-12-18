@@ -170,7 +170,7 @@ export class TokenProvider implements AuthenticationProvider {
 
     if (refreshed.outcome === 'rejected') {
       const failureCode = `http_${refreshed.status}_${refreshed.error}`;
-      // Neither a dead grant nor a broken app registration succeeds on retry, so the tokens go.
+      // A dead grant does not succeed on retry, nor does an app the user's tenant deleted or disabled.
       if (isPermanentUpstreamOAuthError(refreshed.error) || isAppLevelOAuthError(refreshed.error)) {
         return await this.revokeUpstreamCredential(userProfile, {
           reason: refreshed.errorDescription,

@@ -62,11 +62,26 @@ function assertFailed(refresh: UpstreamTokenRefresh) {
   return refresh;
 }
 
-const AADSTS7000215 = rejected(401, 'invalid_client', {
-  errorDescription:
-    "AADSTS7000215: Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID, for a secret added to app 'ba326974-edcf-49ef-bf7a-74b3e0ea450a'.",
-  errorCodes: [7000215],
-});
+const CREDENTIAL_REJECTIONS = [
+  [
+    'a wrong client secret (AADSTS7000215)',
+    rejected(401, 'invalid_client', {
+      errorDescription:
+        "AADSTS7000215: Invalid client secret provided. Ensure the secret being sent in the request is the client secret value, not the client secret ID, for a secret added to app 'ba326974-edcf-49ef-bf7a-74b3e0ea450a'.",
+      errorCodes: [7000215],
+    }),
+    'http_401_invalid_client',
+  ],
+  [
+    'a certificate the app registration does not have (AADSTS700027)',
+    rejected(401, 'invalid_client', {
+      errorDescription:
+        'AADSTS700027: The certificate with identifier used to sign the client assertion is not registered on application.',
+      errorCodes: [700027],
+    }),
+    'http_401_invalid_client',
+  ],
+] as const;
 
 describe('TokenProvider', () => {
   const mockConfig = {
@@ -271,25 +286,32 @@ describe('TokenProvider', () => {
       expect(onPermanentAuthFailure).not.toHaveBeenCalled();
     });
 
-    it('clears Graph tokens and revokes the MCP session on invalid_client (AADSTS7000215)', async () => {
-      const mockUserProfile = {
+    it('clears Graph tokens and revokes the MCP session when the tenant removed the app (AADSTS700016)', async () => {
+      const onPermanentAuthFailure = vi.fn().mockResolvedValue(undefined);
+      mockDependencies.drizzle.__nextQueryUserProfile = {
         id: 'user-profile-123',
         refreshToken: 'ZW5jcnlwdGVkLXJlZnJlc2gtdG9rZW4=',
       };
-      const onPermanentAuthFailure = vi.fn().mockResolvedValue(undefined);
-
-      mockDependencies.drizzle.__nextQueryUserProfile = mockUserProfile;
-      mockRefresh.mockResolvedValue(AADSTS7000215);
-
+      mockRefresh.mockResolvedValue(
+        rejected(400, 'unauthorized_client', {
+          errorDescription:
+            "AADSTS700016: Application with identifier 'ba326974-edcf-49ef-bf7a-74b3e0ea450a' was not found in the directory.",
+          errorCodes: [700016],
+        }),
+      );
       const unit = new TokenProvider(mockConfig, {
         ...mockDependencies,
         onPermanentAuthFailure,
       } as any);
 
-      await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'AADSTS7000215: Invalid client secret provided.',
+      await expect(unit.refreshAccessToken('user-profile-123')).rejects.toBeInstanceOf(
+        UpstreamCredentialRevokedError,
       );
-      expect(mockDependencies.drizzle.update).toHaveBeenCalled();
+      expect(
+        mockDependencies.drizzle.update.mock.results.map(
+          (result) => result.value.set.mock.calls[0]?.[0],
+        ),
+      ).toContainEqual(expect.objectContaining({ accessToken: null, refreshToken: null }));
       expect(onPermanentAuthFailure).toHaveBeenCalledWith('user-profile-123');
     });
 
@@ -490,22 +512,28 @@ describe('TokenProvider', () => {
       ]);
     });
 
-    it('doubles the backoff with each consecutive failure', async () => {
-      mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(3);
-      mockRefresh.mockResolvedValue(rejected(503, 'temporarily_unavailable'));
-      const unit = new TokenProvider(mockConfig, mockDependencies as any);
+    it.each([
+      ['a server error', failed({ status: 503 }), 'http_503'],
+      ['a rejected credential', CREDENTIAL_REJECTIONS[0][1], CREDENTIAL_REJECTIONS[0][2]],
+    ])(
+      'doubles the backoff with each consecutive failure on %s',
+      async (_name, outcome, failureCode) => {
+        mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(3);
+        mockRefresh.mockResolvedValue(outcome);
+        const unit = new TokenProvider(mockConfig, mockDependencies as any);
 
-      await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
-        'Token refresh failed: http_503_temporarily_unavailable',
-      );
-      expect(savedUpdates()).toEqual([
-        expect.objectContaining({
-          tokenRefreshFailureCount: 4,
-          tokenRefreshFailureCode: 'http_503_temporarily_unavailable',
-          tokenRefreshRetryAt: minutesFromNow(8),
-        }),
-      ]);
-    });
+        await expect(unit.refreshAccessToken('user-profile-123')).rejects.toThrow(
+          `Token refresh failed: ${failureCode}`,
+        );
+        expect(savedUpdates()).toEqual([
+          expect.objectContaining({
+            tokenRefreshFailureCount: 4,
+            tokenRefreshFailureCode: failureCode,
+            tokenRefreshRetryAt: minutesFromNow(8),
+          }),
+        ]);
+      },
+    );
 
     it('caps the backoff at 30 minutes', async () => {
       mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(9);
@@ -650,6 +678,32 @@ describe('TokenProvider', () => {
       );
       expect(logged).not.toContain('AADSTS70011:');
     });
+
+    it.each(CREDENTIAL_REJECTIONS)(
+      'keeps the tokens and the MCP session and backs off on %s',
+      async (_name, rejection, failureCode) => {
+        const onPermanentAuthFailure = vi.fn();
+        mockDependencies.drizzle.__nextQueryUserProfile = profileWithFailures(0);
+        mockRefresh.mockResolvedValue(rejection);
+        const unit = new TokenProvider(mockConfig, {
+          ...mockDependencies,
+          onPermanentAuthFailure,
+        } as any);
+
+        const refresh = unit.refreshAccessToken('user-profile-123');
+        await expect(refresh).rejects.toThrow(`Token refresh failed: ${failureCode}`);
+        await expect(refresh).rejects.not.toBeInstanceOf(UpstreamCredentialRevokedError);
+        expect(savedUpdates()).toEqual([
+          {
+            tokenRefreshFailedAt: now,
+            tokenRefreshFailureCount: 1,
+            tokenRefreshFailureCode: failureCode,
+            tokenRefreshRetryAt: minutesFromNow(1),
+          },
+        ]);
+        expect(onPermanentAuthFailure).not.toHaveBeenCalled();
+      },
+    );
 
     it('keeps the tokens and the MCP session on a transient failure', async () => {
       const onPermanentAuthFailure = vi.fn();

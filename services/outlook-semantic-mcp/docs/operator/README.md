@@ -64,7 +64,7 @@ flowchart LR
 
 ### Unique SaaS
 
-After granting admin consent through the `/admin/consent` link of your deployment (see [Authentication](./authentication.md#unique-saas) for why this is needed), provide the following to Unique Support or Solution Engineering:
+After granting admin consent through the `/admin/consent` link of your deployment (see [Authentication](./authentication.md#Unique-SaaS) for why this is needed), provide the following to Unique Support or Solution Engineering:
 
 - [ ] **Backend mode** — controls how email search works; see [Deployment Modes](./configuration.md#Deployment-Modes) for the full trade-offs:
   - `microsoft_graph` — live KQL search directly against Microsoft Graph; no email ingestion into Unique KB; lighter deployment
@@ -115,8 +115,8 @@ Follow these steps to go from zero to a running deployment:
    1. Check the OAuth metadata endpoint: `curl https://<your-domain>/.well-known/oauth-authorization-server`
    2. Connect with an MCP client and complete the OAuth flow
    3. *(Mode A only)* Call `verify_inbox_connection` to confirm the webhook subscription is `active`, draft a test email to the connected account, wait a moment, then use `search_emails` to confirm it appears
-   5. *(Mode B only)* Draft a test email to the connected account, call `search_emails` with a simple KQL query to confirm it returns results from Microsoft Graph
-9. **(Optional) Enable delegated access** — If your organization uses Exchange mailbox delegation (Full Access or folder-level), set `delegatedAccess.scan` to `full_access_only` or `granular_access` in your Helm values. For ordinary user mailboxes, both users (delegate and owner) must connect their accounts. For Microsoft 365 shared mailboxes with no sign-in, list the addresses in `delegatedAccess.sharedMailboxEmails` instead of logging in as the shared mailbox; only the delegates need to connect. See [Configuration — DELEGATED_ACCESS_SCAN](./configuration.md#DELEGATED_ACCESS_SCAN) and [DELEGATED_ACCESS_SHARED_MAILBOX_EMAILS](./configuration.md#DELEGATED_ACCESS_SHARED_MAILBOX_EMAILS).
+   4. *(Mode B only)* Draft a test email to the connected account, call `search_emails` with a simple KQL query to confirm it returns results from Microsoft Graph
+9. **(Optional) Enable delegated access** — If your organization uses Exchange mailbox delegation (Full Access or folder-level), set `mcpConfig.delegatedAccess.scan` to `full_access_only` or `granular_access` in your Helm values. For ordinary user mailboxes, both users (delegate and owner) must connect their accounts. For Microsoft 365 shared mailboxes with no sign-in, list the addresses in `mcpConfig.delegatedAccess.sharedMailboxEmails` instead of logging in as the shared mailbox; only the delegates need to connect. See [Configuration — DELEGATED_ACCESS_SCAN](./configuration.md#DELEGATED_ACCESS_SCAN) and [DELEGATED_ACCESS_SHARED_MAILBOX_EMAILS](./configuration.md#DELEGATED_ACCESS_SHARED_MAILBOX_EMAILS).
 
 ## Scaling Considerations
 

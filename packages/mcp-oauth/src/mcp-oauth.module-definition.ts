@@ -17,8 +17,11 @@ const privateKeyJwtSchema = z.object({
   privateKey: z
     .custom<KeyObject>(
       (value) =>
-        value instanceof KeyObject && value.type === 'private' && value.asymmetricKeyType === 'rsa',
-      'must be an RSA private key',
+        value instanceof KeyObject &&
+        value.type === 'private' &&
+        value.asymmetricKeyType === 'rsa' &&
+        (value.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048,
+      'must be an RSA private key of at least 2048 bits',
     )
     .describe('The private key of the certificate registered with the provider.'),
   certificateThumbprint: z

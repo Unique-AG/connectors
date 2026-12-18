@@ -48,6 +48,8 @@ These must be provided via Kubernetes secrets:
 | `UNIQUE_ZITADEL_CLIENT_SECRET` | String | Zitadel OAuth client secret | `external` service auth, when Unique is needed |
 | `PROXY_PASSWORD` | String | Proxy password. Inline value or `os.environ/ENV_VAR_NAME`. | `username_password` proxy auth only |
 
+With a certificate, the private key is a file mounted from a Kubernetes Secret, not an environment variable; see [Deployment — Microsoft Credential](./deployment.md#Microsoft-Credential).
+
 **Connection string formats:**
 
 - `DATABASE_URL`: `postgresql://user:password@host:5432/dbname?sslmode=require` — see [PostgreSQL connection string docs](https://www.postgresql.org/docs/current/libpq-connect.html#LIBPQ-CONNSTRING)
@@ -79,7 +81,7 @@ Set via `mcpConfig.microsoft` in Helm values:
 |----------|----------|---------|-------------|
 | `MICROSOFT_CLIENT_ID` | `clientId` | (required) | Entra app client ID |
 | `MICROSOFT_AUTH_MODE` | `authMode` | `client_secret` | How the server proves to Entra that it is the app registration: `client_secret` or `certificate` — see [Certificate instead of a client secret](./authentication.md#Certificate-instead-of-a-client-secret) |
-| `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | `certificate.privateKeyPath` | (required for `certificate`) | Path of the certificate's PEM private key in the container. Must be an RSA key |
+| `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | `certificate.privateKeyPath` | (required for `certificate`) | Path of the certificate's PEM private key in the container. Must be an RSA key of at least 2048 bits. The file may also hold the certificate, which is then checked against the key and thumbprint at startup |
 | `MICROSOFT_CERTIFICATE_THUMBPRINT` | `certificate.thumbprint` | (required for `certificate`) | SHA-1 thumbprint of the certificate as the app registration lists it (40 hex characters), or its SHA-256 thumbprint (64) |
 | `MICROSOFT_SIGN_IN_TENANT_ID` | `signInTenantId` | `common` | Sign-in tenant ID the OAuth login should open. Set a GUID when sign-in must use the Enterprise Application (service principal) in a foreign tenant. Leave as `common` when users choose their directory at login. Independent of how the server authenticates; not the tenant that owns the app registration |
 | `MICROSOFT_ADMIN_CONSENT_REDIRECT_URI` | `adminConsentRedirectUri` | `https://www.unique.ai/setup/consent-completed/entra-id` | Where Microsoft Entra sends a tenant admin after they grant admin consent through `/admin/consent`. Must be registered as a redirect URI on the app registration |
@@ -98,8 +100,8 @@ The server talks to Unique only when an enabled feature needs it: `MCP_BACKEND=m
 |----------|----------|---------|-------------|
 | `UNIQUE_ATTACHMENTS` | `attachments` | `enabled` | `enabled` lets `draft_email` and `add_attachments_to_draft_email` attach `unique://content/{contentId}` files from the Unique knowledge base. `disabled` accepts only `data:` URIs |
 | `UNIQUE_SERVICE_AUTH_MODE` | `serviceAuthMode` | `cluster_local` | Auth mode: `cluster_local` or `external` |
-| `UNIQUE_INGESTION_SERVICE_BASE_URL` | `ingestionServiceBaseUrl` | (required when Unique is needed) | Unique ingestion service endpoint |
-| `UNIQUE_SCOPE_MANAGEMENT_SERVICE_BASE_URL` | `scopeManagementServiceBaseUrl` | (required when Unique is needed) | Unique scope management service endpoint |
+| `UNIQUE_INGESTION_SERVICE_BASE_URL` | `ingestionServiceBaseUrl` | Built from `internalServices.dependencies.ingestion`; set it for `external` | Unique ingestion service endpoint |
+| `UNIQUE_SCOPE_MANAGEMENT_SERVICE_BASE_URL` | `scopeManagementServiceBaseUrl` | Built from `internalServices.dependencies.scopeManagement`; set it for `external` | Unique scope management service endpoint |
 | `UNIQUE_STORE_INTERNALLY` | `storeInternally` | `enabled` | Store emails as files in the Knowledge Base — see [UNIQUE_STORE_INTERNALLY](#UNIQUE_STORE_INTERNALLY) |
 | `UNIQUE_SERVICE_EXTRA_HEADERS` | `serviceExtraHeaders` | (required for `cluster_local`, when Unique is needed) | `x-company-id` and `x-user-id` headers for `cluster_local` mode — see [UNIQUE_SERVICE_EXTRA_HEADERS](#UNIQUE_SERVICE_EXTRA_HEADERS) |
 | `UNIQUE_ZITADEL_CLIENT_ID` | `zitadel.clientId` | (required for `external`, when Unique is needed) | Zitadel OAuth client ID |
@@ -248,7 +250,7 @@ Set via `mcpConfig.ingestion` in Helm values:
 
 ### Runtime Configuration
 
-Set via `server.env` in Helm values for plain config, or via `server.envVars` (with `valueFrom.secretKeyRef`) for secrets:
+Set via `env` in Helm values for plain config, or via `envVars` (with `valueFrom.secretKeyRef`) for secrets:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -265,47 +267,55 @@ Set via `server.env` in Helm values for plain config, or via `server.envVars` (w
 
 ### Mode A Minimal Values Example
 
-```yaml
-server:
-  envVars:
-    - name: DATABASE_URL
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: DATABASE_URL
-    - name: AMQP_URL
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: AMQP_URL
-    - name: MICROSOFT_CLIENT_SECRET
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: MICROSOFT_CLIENT_SECRET
-    - name: MICROSOFT_WEBHOOK_SECRET
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: MICROSOFT_WEBHOOK_SECRET
-    - name: AUTH_HMAC_SECRET
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: AUTH_HMAC_SECRET
-    - name: ENCRYPTION_KEY
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: ENCRYPTION_KEY
+The Microsoft credential's values depend on whether you use a client secret or a certificate; add them from [Deployment — Microsoft Credential Values](./deployment.md#Microsoft-Credential-Values).
 
-  env:
-    LOG_LEVEL: info
-    MAX_HEAP_MB: 850
-    NODE_ENV: production
-    OTEL_METRICS_EXPORTER: prometheus
-    OTEL_EXPORTER_PROMETHEUS_HOST: "0.0.0.0"
-    OTEL_EXPORTER_PROMETHEUS_PORT: "51346"
+```yaml
+postgresql:
+  connection:
+    url:
+      fromSecret:
+        name: outlook-semantic-mcp-secrets
+        key: DATABASE_URL
+
+rabbitmq:
+  connection:
+    url:
+      fromSecret:
+        name: outlook-semantic-mcp-secrets
+        key: AMQP_URL
+
+envVars:
+  - name: MICROSOFT_WEBHOOK_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-secrets
+        key: MICROSOFT_WEBHOOK_SECRET
+  - name: AUTH_HMAC_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-secrets
+        key: AUTH_HMAC_SECRET
+  - name: ENCRYPTION_KEY
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-secrets
+        key: ENCRYPTION_KEY
+  # Plus the entries for your Microsoft credential, see Deployment — Microsoft Credential Values
+
+env:
+  LOG_LEVEL: info
+  MAX_HEAP_MB: 850
+  NODE_ENV: production
+  OTEL_METRICS_EXPORTER: prometheus
+  OTEL_EXPORTER_PROMETHEUS_HOST: "0.0.0.0"
+  OTEL_EXPORTER_PROMETHEUS_PORT: "51346"
+
+internalServices:
+  dependencies:
+    ingestion:
+      namespace: <unique-namespace>
+    scopeManagement:
+      namespace: <unique-namespace>
 
 mcpConfig:
   enabled: true
@@ -338,17 +348,18 @@ mcpConfig:
 
   microsoft:
     clientId: "12345678-1234-1234-1234-123456789012"
+    # Plus the settings for your Microsoft credential, see Deployment — Microsoft Credential Values
     # signInTenantId: common  # optional; set a foreign-tenant GUID to pin login to that service principal
     # publicWebhookUrl: https://outlook.semantic.mcp.example.com  # optional, defaults to selfUrl
 
   unique:
     serviceAuthMode: cluster_local
-    ingestionServiceBaseUrl: http://node-ingestion.unique:8091
-    scopeManagementServiceBaseUrl: http://node-scope-management.unique:8092
+    # The Unique service URLs come from internalServices.dependencies; see cluster_local below
     serviceExtraHeaders:
       x-company-id: "<your-company-id>"
       x-user-id: "<your-zitadel-service-user-id>"
-    # For external auth mode, replace serviceExtraHeaders with zitadel: — see Zitadel Service Account section below
+    # For external service auth, replace serviceExtraHeaders with zitadel, set ingestionServiceBaseUrl and
+    # scopeManagementServiceBaseUrl, and add UNIQUE_ZITADEL_CLIENT_SECRET to envVars; see external below
 
   ingestion:
     defaultMailFilters:
@@ -377,51 +388,51 @@ grafana:
   dashboard:
     enabled: true
     folder: mcp-servers
-
-alerts:
-  enabled: true
-  defaultAlerts:
-    graphql:
-      enabled: true
-    uniqueApi:
-      enabled: true
 ```
 
 ### Mode B Minimal Values Example
 
+Add the Microsoft credential's values from [Deployment — Microsoft Credential Values](./deployment.md#Microsoft-Credential-Values).
+
 ```yaml
-server:
-  envVars:
-    - name: DATABASE_URL
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: DATABASE_URL
-    - name: AMQP_URL
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: AMQP_URL
-    - name: MICROSOFT_CLIENT_SECRET
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: MICROSOFT_CLIENT_SECRET
-    - name: MICROSOFT_WEBHOOK_SECRET
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: MICROSOFT_WEBHOOK_SECRET
-    - name: AUTH_HMAC_SECRET
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: AUTH_HMAC_SECRET
-    - name: ENCRYPTION_KEY
-      valueFrom:
-        secretKeyRef:
-          name: outlook-semantic-mcp-secrets
-          key: ENCRYPTION_KEY
+postgresql:
+  connection:
+    url:
+      fromSecret:
+        name: outlook-semantic-mcp-secrets
+        key: DATABASE_URL
+
+rabbitmq:
+  connection:
+    url:
+      fromSecret:
+        name: outlook-semantic-mcp-secrets
+        key: AMQP_URL
+
+envVars:
+  - name: MICROSOFT_WEBHOOK_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-secrets
+        key: MICROSOFT_WEBHOOK_SECRET
+  - name: AUTH_HMAC_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-secrets
+        key: AUTH_HMAC_SECRET
+  - name: ENCRYPTION_KEY
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-secrets
+        key: ENCRYPTION_KEY
+  # Plus the entries for your Microsoft credential, see Deployment — Microsoft Credential Values
+
+internalServices:
+  dependencies:
+    ingestion:
+      namespace: <unique-namespace>
+    scopeManagement:
+      namespace: <unique-namespace>
 
 mcpConfig:
   enabled: true
@@ -443,18 +454,19 @@ mcpConfig:
 
   microsoft:
     clientId: "12345678-1234-1234-1234-123456789012"
+    # Plus the settings for your Microsoft credential, see Deployment — Microsoft Credential Values
     # signInTenantId: common  # optional; set a foreign-tenant GUID to pin login to that service principal
 
   unique:
     serviceAuthMode: cluster_local
-    ingestionServiceBaseUrl: http://node-ingestion.unique:8091
-    scopeManagementServiceBaseUrl: http://node-scope-management.unique:8092
+    # The Unique service URLs come from internalServices.dependencies; see cluster_local below
     serviceExtraHeaders:
       x-company-id: "<your-company-id>"
       x-user-id: "<your-service-account-user-id>"
-    # For external auth mode, replace serviceExtraHeaders with zitadel: — see Zitadel Service Account section below
+    # For external service auth, replace serviceExtraHeaders with zitadel, set ingestionServiceBaseUrl and
+    # scopeManagementServiceBaseUrl, and add UNIQUE_ZITADEL_CLIENT_SECRET to envVars; see external below
 
-  # No mcpConfig.ingestion section — omit entirely for microsoft_graph mode
+  # No mcpConfig.ingestion section needed: microsoft_graph mode ignores it
 ```
 
 ### Service Auth Modes
@@ -463,15 +475,24 @@ mcpConfig:
 
 For deployments within the same Kubernetes cluster as Unique. Uses in-cluster service URLs with `x-company-id` and `x-user-id` headers passed to all Unique API requests.
 
+The chart builds `ingestionServiceBaseUrl` and `scopeManagementServiceBaseUrl` from `internalServices.dependencies`, which also gives the network policy its egress rules. The defaults are the `ingestion` Service on port `8091` and the `scope-management` Service on port `8094`, both with pod port `8080`, in the release's namespace. Set `namespace`, and `name` or the ports if they differ, to where Unique runs. The network policy selects the pods by the label `app.kubernetes.io/name` with the value of `name`; if Unique's pods carry another label, set `podSelectorLabels`.
+
 !!! warning "`x-user-id` must be a real Zitadel service user"
     The `x-user-id` value **must** be the ID of an actual service user created in Zitadel — it cannot be an arbitrary value. See [Zitadel Service Account](#Zitadel-Service-Account) for setup instructions.
 
 ```yaml
+internalServices:
+  dependencies:
+    ingestion:
+      name: ingestion
+      namespace: <unique-namespace>
+    scopeManagement:
+      name: scope-management
+      namespace: <unique-namespace>
+
 mcpConfig:
   unique:
     serviceAuthMode: cluster_local
-    ingestionServiceBaseUrl: http://node-ingestion.unique:8091
-    scopeManagementServiceBaseUrl: http://node-scope-management.unique:8092
     serviceExtraHeaders:
       x-company-id: "<your-company-id>"
       x-user-id: "<your-zitadel-service-user-id>"
@@ -479,14 +500,22 @@ mcpConfig:
 
 #### external
 
-For deployments outside the Unique cluster. Uses Zitadel OAuth for service-to-service authentication. `UNIQUE_ZITADEL_CLIENT_SECRET` must be provided as a Kubernetes secret.
+For deployments outside the Unique cluster. Uses Zitadel OAuth for service-to-service authentication. `UNIQUE_ZITADEL_CLIENT_SECRET` must be provided as a Kubernetes secret ([Deployment — Manual provisioning](./deployment.md#Manual-provisioning) creates it) and loaded through `envVars`. Set the Unique URLs explicitly, since the in-cluster defaults do not apply.
 
 ```yaml
+envVars:
+  # ...the other entries...
+  - name: UNIQUE_ZITADEL_CLIENT_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: outlook-semantic-mcp-zitadel-secret
+        key: UNIQUE_ZITADEL_CLIENT_SECRET
+
 mcpConfig:
   unique:
     serviceAuthMode: external
-    ingestionServiceBaseUrl: https://ingestion.unique.app
-    scopeManagementServiceBaseUrl: https://scope-management.unique.app
+    ingestionServiceBaseUrl: https://api.unique.app/ingestion
+    scopeManagementServiceBaseUrl: https://api.unique.app/scope-management
     zitadel:
       clientId: "<zitadel-client-id>"
       oauthTokenUrl: "https://your-zitadel-instance.zitadel.cloud/oauth/v2/token"
@@ -499,7 +528,7 @@ mcpConfig:
 2. Use an external secret manager (e.g., AWS Secrets Manager, Azure Key Vault, HashiCorp Vault) rather than static Kubernetes secrets
 3. Keep `LOGS_DIAGNOSTICS_DATA_POLICY` set to `conceal` (the default) in production to avoid logging sensitive data
 4. Enable network policies to restrict inbound and outbound traffic to only required services
-5. Monitor deployments using the provided Grafana dashboards and alert rules (`grafana.dashboard.enabled: true`, `alerts.enabled: true`)
+5. Monitor deployments using the provided Grafana dashboard (`grafana.dashboard.enabled: true`) and alert rules (rendered when the Prometheus Operator CRDs exist; `prometheus.enabled: false` opts out)
 
 ## Zitadel Service Account
 
@@ -537,7 +566,7 @@ Detailed documentation for variables that require more context than the tables a
 
 #### PORT
 
-The server listens on `PORT` (default `9542`). In Helm deployments, `server.ports.application` (default `51345`) overrides this value — the Helm chart injects the port via the deployment spec, so `PORT` typically does not need to be set explicitly.
+The server listens on `PORT` (default `9542`). In Helm deployments, `ports.application` (default `51345`) overrides this value — the chart sets `PORT` from `ports.application`, so `PORT` does not need to be set explicitly.
 
 #### MAX_HEAP_MB
 

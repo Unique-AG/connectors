@@ -634,6 +634,10 @@ describe('UpstreamOAuthService', () => {
     it.each([
       ['a public key', createPublicKey(certificateKey)],
       ['an EC key', generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey],
+      [
+        'an RSA key under 2048 bits',
+        generateKeyPairSync('rsa', { modulusLength: 1024 }).privateKey,
+      ],
     ])('refuses %s as the certificate key', (_name, privateKey) => {
       expect(() =>
         createService(
@@ -646,7 +650,7 @@ describe('UpstreamOAuthService', () => {
             },
           },
         ),
-      ).toThrow('must be an RSA private key');
+      ).toThrow('must be an RSA private key of at least 2048 bits');
     });
 
     it('refuses a thumbprint whose length does not match its algorithm', () => {

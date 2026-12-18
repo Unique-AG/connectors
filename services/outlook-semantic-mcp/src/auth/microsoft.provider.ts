@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { createPrivateKey } from 'node:crypto';
+import { createPrivateKey, type KeyObject, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   type ClientAuthentication,
@@ -9,7 +9,12 @@ import {
   type UpstreamFetch,
 } from '@unique-ag/mcp-oauth';
 import { type Dispatcher, fetch as undiciFetch } from 'undici';
-import { loadFeaturesConfig, type MicrosoftConfig, resolveScopes } from '~/config';
+import {
+  loadFeaturesConfig,
+  type MicrosoftCertificateConfig,
+  type MicrosoftConfig,
+  resolveScopes,
+} from '~/config';
 
 export function getScopes(): string[] {
   return resolveScopes(loadFeaturesConfig());
@@ -20,14 +25,88 @@ export function microsoftClientAuthentication(microsoft: MicrosoftConfig): Clien
   if (microsoft.authMode === 'client_secret') {
     return { method: 'client_secret_post', clientSecret: microsoft.clientSecret.value };
   }
+  const keyFile = readKeyFile(microsoft.certificatePrivateKeyPath);
+  const privateKey = loadPrivateKey(keyFile, microsoft.certificatePrivateKeyPassword?.value);
+  const certificates = readCertificates(keyFile);
+  if (certificates.length > 0) {
+    assertCertificateMatches(certificates, privateKey, microsoft.certificateThumbprint);
+  }
   return {
     method: 'private_key_jwt',
-    privateKey: createPrivateKey({
-      key: readFileSync(microsoft.certificatePrivateKeyPath),
-      passphrase: microsoft.certificatePrivateKeyPassword?.value,
-    }),
+    privateKey,
     certificateThumbprint: microsoft.certificateThumbprint,
   };
+}
+
+const PEM_CERTIFICATE_BLOCK = /-----BEGIN CERTIFICATE-----[\s\S]+?-----END CERTIFICATE-----/g;
+
+function readKeyFile(path: string): string {
+  try {
+    return readFileSync(path, 'utf-8');
+  } catch (error) {
+    throw new Error(
+      `Cannot read MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH (${path}): ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+function loadPrivateKey(keyFile: string, password: string | undefined): KeyObject {
+  try {
+    return createPrivateKey({ key: keyFile, passphrase: password });
+  } catch (error) {
+    const hint = password
+      ? 'MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD is not its password, or the file holds no PEM private key'
+      : 'the key is encrypted and MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD is not set, or the file holds no PEM private key';
+    throw new Error(
+      `Cannot load the private key from MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH: ${hint} (${errorMessage(error)})`,
+      { cause: error },
+    );
+  }
+}
+
+function readCertificates(keyFile: string): X509Certificate[] {
+  try {
+    return (keyFile.match(PEM_CERTIFICATE_BLOCK) ?? []).map((block) => new X509Certificate(block));
+  } catch (error) {
+    throw new Error(
+      `Cannot read the certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH: ${errorMessage(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+/** Only possible when the key file also holds the certificate, as Azure Key Vault's PEM export does. */
+function assertCertificateMatches(
+  certificates: X509Certificate[],
+  privateKey: KeyObject,
+  thumbprint: MicrosoftCertificateConfig['certificateThumbprint'],
+): void {
+  // A chain may list its CA first, and a renewal may keep the key, so any certificate of the key counts.
+  const ofKey = certificates.filter((candidate) => candidate.checkPrivateKey(privateKey));
+  assert.ok(
+    ofKey.length > 0,
+    'No certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH belongs to its private key',
+  );
+  const certificate = ofKey.find(
+    (candidate) =>
+      (thumbprint.algorithm === 'sha256' ? candidate.fingerprint256 : candidate.fingerprint)
+        .replaceAll(':', '')
+        .toLowerCase() === thumbprint.hex,
+  );
+  assert.ok(
+    certificate,
+    'MICROSOFT_CERTIFICATE_THUMBPRINT is not the thumbprint of the certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH',
+  );
+  const now = new Date();
+  assert.ok(
+    certificate.validFromDate <= now && now <= certificate.validToDate,
+    `The certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH is valid only from ${certificate.validFrom} to ${certificate.validTo}`,
+  );
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function extractTid(accessToken: string): string {

@@ -2813,7 +2813,7 @@
               "properties": {
                 "privateKeyPath": {
                   "type": "string",
-                  "description": "Path of the certificate's PEM private key in the container. Must be an RSA key. Env var: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH"
+                  "description": "Path of the certificate's PEM private key in the container. Must be an RSA key of at least 2048 bits. Env var: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH"
                 },
                 "thumbprint": {
                   "type": "string",

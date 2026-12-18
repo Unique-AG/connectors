@@ -51,6 +51,13 @@ env:
 #         secretKeyRef:
 #           name: outlook-semantic-mcp-secret
 #           key: PROXY_PASSWORD
+#     # For an encrypted certificate key (required when mcpConfig.microsoft.authMode is 'certificate'
+#     # and the key has a password)
+#     - name: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD
+#       valueFrom:
+#         secretKeyRef:
+#           name: outlook-semantic-mcp-certificate-password
+#           key: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD
 envVars: []
 
 image:
@@ -440,7 +447,7 @@ mcpConfig:
     #   mcpConfig.microsoft.certificate.privateKeyPath: /app/microsoft-certificate/key.pem
     # An encrypted key's password is loaded from a secret into MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD, see envVars.
     certificate:
-      # -- Path of the certificate's PEM private key in the container. Must be an RSA key.
+      # -- Path of the certificate's PEM private key in the container. Must be an RSA key of at least 2048 bits.
       # Env var: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH
       privateKeyPath: ""
       # -- Thumbprint of the certificate: the SHA-1 thumbprint the App Registration lists (40 hex

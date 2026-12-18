@@ -1,10 +1,11 @@
-import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync, X509Certificate } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type McpOAuthModuleOptions, UpstreamOAuthService } from '@unique-ag/mcp-oauth';
 import { MockAgent } from 'undici';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MicrosoftConfig } from '~/config';
 import { Redacted } from '~/utils/redacted';
 import {
@@ -177,14 +178,18 @@ describe(microsoftClientAuthentication.name, () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  const certificateConfig = (keyFile: string, password?: string) => {
+  const certificateConfig = (
+    keyFile: string,
+    password?: string,
+    certificateThumbprint: { algorithm: 'sha1' | 'sha256'; hex: string } = thumbprint,
+  ) => {
     const certificatePrivateKeyPath = join(directory, 'key.pem');
     writeFileSync(certificatePrivateKeyPath, keyFile);
     return {
       authMode: 'certificate',
       certificatePrivateKeyPath,
       certificatePrivateKeyPassword: password ? new Redacted(password) : undefined,
-      certificateThumbprint: thumbprint,
+      certificateThumbprint,
     } as MicrosoftConfig;
   };
 
@@ -234,7 +239,149 @@ describe(microsoftClientAuthentication.name, () => {
 
     expect(() =>
       microsoftClientAuthentication(certificateConfig(keyFile, 'wrong-password')),
-    ).toThrow();
+    ).toThrow(
+      'Cannot load the private key from MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD is not its password',
+    );
+  });
+
+  it('names the password setting when an encrypted key has no password', () => {
+    const keyFile = privateKey
+      .export({ type: 'pkcs8', format: 'pem', cipher: 'aes-256-cbc', passphrase: 'key-password' })
+      .toString();
+
+    expect(() => microsoftClientAuthentication(certificateConfig(keyFile))).toThrow(
+      'the key is encrypted and MICROSOFT_CERTIFICATE_PRIVATE_KEY_PASSWORD is not set',
+    );
+  });
+
+  it('names the path setting when no key is mounted', () => {
+    const config = certificateConfig('');
+    rmSync(join(directory, 'key.pem'));
+
+    expect(() => microsoftClientAuthentication(config)).toThrow(
+      `Cannot read MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH (${join(directory, 'key.pem')}): ENOENT`,
+    );
+  });
+
+  describe('with the certificate in the key file', () => {
+    // Node cannot issue a certificate, so openssl makes a self-signed one valid for a day.
+    const selfSigned = () => {
+      const dir = mkdtempSync(join(tmpdir(), 'microsoft-certificate-'));
+      try {
+        execFileSync(
+          'openssl',
+          [
+            'req',
+            '-x509',
+            '-newkey',
+            'rsa:2048',
+            '-nodes',
+            '-days',
+            '1',
+            '-subj',
+            '/CN=outlook-semantic-mcp-test',
+            '-keyout',
+            join(dir, 'key.pem'),
+            '-out',
+            join(dir, 'cert.pem'),
+          ],
+          { stdio: 'ignore' },
+        );
+        const key = readFileSync(join(dir, 'key.pem'), 'utf-8');
+        const cert = readFileSync(join(dir, 'cert.pem'), 'utf-8');
+        return { key, cert, x509: new X509Certificate(cert) };
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    };
+    const hex = (fingerprint: string) => fingerprint.replaceAll(':', '').toLowerCase();
+    let issued: ReturnType<typeof selfSigned>;
+    let other: ReturnType<typeof selfSigned>;
+    const sha256 = () => ({ algorithm: 'sha256' as const, hex: hex(issued.x509.fingerprint256) });
+    const sha1 = () => ({ algorithm: 'sha1' as const, hex: hex(issued.x509.fingerprint) });
+
+    beforeAll(() => {
+      issued = selfSigned();
+      other = selfSigned();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it.each([
+      ['SHA-256', sha256],
+      ['SHA-1', sha1],
+    ])('accepts the %s thumbprint of the certificate', (_name, thumbprintOf) => {
+      const certificateThumbprint = thumbprintOf();
+      const keyFile = `${issued.key}${issued.cert}`;
+
+      expect(
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, certificateThumbprint)),
+      ).toMatchObject({ method: 'private_key_jwt', certificateThumbprint });
+    });
+
+    it('finds the certificate of the key in a chain that lists another certificate first', () => {
+      const keyFile = `${issued.key}${other.cert}${issued.cert}`;
+
+      expect(
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, sha256())),
+      ).toMatchObject({ method: 'private_key_jwt' });
+    });
+
+    it('names the path setting when the certificate cannot be parsed', () => {
+      const keyFile = `${issued.key}-----BEGIN CERTIFICATE-----\nbm90IGEgY2VydGlmaWNhdGU=\n-----END CERTIFICATE-----\n`;
+
+      expect(() =>
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, sha256())),
+      ).toThrow('Cannot read the certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH');
+    });
+
+    it('refuses a thumbprint of another certificate', () => {
+      const keyFile = `${issued.key}${issued.cert}`;
+      const otherThumbprint = { algorithm: 'sha256' as const, hex: hex(other.x509.fingerprint256) };
+
+      expect(() =>
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, otherThumbprint)),
+      ).toThrow('MICROSOFT_CERTIFICATE_THUMBPRINT is not the thumbprint of the certificate');
+    });
+
+    it('refuses a certificate of another key', () => {
+      const keyFile = `${issued.key}${other.cert}`;
+      const otherThumbprint = { algorithm: 'sha256' as const, hex: hex(other.x509.fingerprint256) };
+
+      expect(() =>
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, otherThumbprint)),
+      ).toThrow(
+        'No certificate in MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH belongs to its private key',
+      );
+    });
+
+    it('refuses a certificate that is not valid yet', () => {
+      vi.useFakeTimers({ now: issued.x509.validFromDate.getTime() - 1000, toFake: ['Date'] });
+      const keyFile = `${issued.key}${issued.cert}`;
+
+      expect(() =>
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, sha256())),
+      ).toThrow(`is valid only from ${issued.x509.validFrom} to ${issued.x509.validTo}`);
+    });
+
+    it('reads a key file with Windows line endings', () => {
+      const keyFile = `${issued.key}${issued.cert}`.replaceAll('\n', '\r\n');
+
+      expect(
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, sha256())),
+      ).toMatchObject({ method: 'private_key_jwt' });
+    });
+
+    it('refuses an expired certificate', () => {
+      vi.useFakeTimers({ now: issued.x509.validToDate.getTime() + 1000, toFake: ['Date'] });
+      const keyFile = `${issued.key}${issued.cert}`;
+
+      expect(() =>
+        microsoftClientAuthentication(certificateConfig(keyFile, undefined, sha256())),
+      ).toThrow(`is valid only from ${issued.x509.validFrom} to ${issued.x509.validTo}`);
+    });
   });
 });
 
