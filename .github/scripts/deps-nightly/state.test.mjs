@@ -5,6 +5,7 @@ import {
   closedBodiesOf,
   closedKeysOf,
   entryKey,
+  isPersonCommit,
   markerKeyOf,
   markerOf,
 } from './state.mjs';
@@ -69,6 +70,29 @@ describe('classifyOpenPull', () => {
   it('replaces a pull request for other versions, and one with no marker', () => {
     assert.strictEqual(classifyOpenPull({ key: entryKey(entry('11.3.0')), pull }), 'replace');
     assert.strictEqual(classifyOpenPull({ key, pull: { ...pull, body: '' } }), 'replace');
+  });
+});
+
+describe('isPersonCommit', () => {
+  it('counts a commit of the job, or one GitHub made for it, as no person', () => {
+    for (const commit of [
+      { author: 'github-actions[bot]', committer: 'github-actions[bot]' },
+      { author: 'gh-workflow-automations[bot]', committer: 'web-flow' },
+      { author: 'github-actions[bot]', committer: 'web-flow' },
+    ]) {
+      assert.strictEqual(isPersonCommit(commit), false);
+    }
+  });
+
+  it('counts a commit a person wrote, amended, or that no account matches, as a person', () => {
+    for (const commit of [
+      { author: 'octocat', committer: 'web-flow' },
+      { author: 'gh-workflow-automations[bot]', committer: 'octocat' },
+      { author: 'cursoragent', committer: 'cursoragent' },
+      { author: null, committer: null },
+    ]) {
+      assert.strictEqual(isPersonCommit(commit), true);
+    }
   });
 });
 

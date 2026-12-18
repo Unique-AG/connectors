@@ -57,8 +57,7 @@ for service in $services; do
   git worktree add --quiet --detach "$tree" "$base"
   printf '%s\n' "$stamp" > "$tree/$file"
   git -C "$tree" add "$file"
-  git -C "$tree" commit --quiet --message "$title"
-  git -C "$tree" push --quiet origin "HEAD:refs/heads/${branch}"
+  (cd "$tree" && bash "$here/../signed-commit.sh" "$branch" HEAD "$title")
   git worktree remove --force "$tree"
   if [ "$action" = open ]; then
     gh pr create --base main --head "$branch" --title "$title" --label dependencies --label rebuild --body "$body"
