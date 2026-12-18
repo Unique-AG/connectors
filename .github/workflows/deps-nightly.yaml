@@ -311,7 +311,7 @@ jobs:
           branch="deps/$SLUG"
           title=$(cat "$RUNNER_TEMP/pr/pr-title.txt")
           git add -A
-          bash .github/scripts/signed-commit.sh "$branch" HEAD "$title"
+          bash .github/scripts/signed-commit.sh --force "$branch" HEAD "$title"
 
           ecosystem_label="$ECOSYSTEM"
           if [ "$ecosystem_label" = actions ]; then ecosystem_label=github-actions; fi

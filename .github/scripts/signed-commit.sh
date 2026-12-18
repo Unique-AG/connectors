@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${3:?usage: signed-commit.sh <branch> <parent> <message>, commits the staged changes on top of <parent>}"
+force=false
+if [ "${1:-}" = --force ]; then
+  force=true
+  shift
+fi
+: "${3:?usage: signed-commit.sh [--force] <branch> <parent> <message>, commits the staged changes on top of <parent>}"
 branch=$1
 parent=$(git rev-parse "$2^{commit}")
 message=$3
@@ -30,7 +35,7 @@ commit=$(jq -n --arg message "$message" --arg tree "$tree" --arg parent "$parent
   | gh api "repos/$repo/git/commits" --input - --jq .sha)
 
 if gh api "repos/$repo/git/ref/heads/$branch" --silent 2> /dev/null; then
-  gh api --method PATCH "repos/$repo/git/refs/heads/$branch" -f sha="$commit" -F force=true --silent
+  gh api --method PATCH "repos/$repo/git/refs/heads/$branch" -f sha="$commit" -F force="$force" --silent
 else
   gh api "repos/$repo/git/refs" -f ref="refs/heads/$branch" -f sha="$commit" --silent
 fi

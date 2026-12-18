@@ -33,6 +33,9 @@ import { closedBodiesOf, closedKeysOf } from './state.mjs';
 import { createTerraformLookup, planTerraform } from './terraform.mjs';
 import { isStable } from './versions.mjs';
 
+// Neither bot is a person. The App writes the signed commits, github-actions wrote the older ones.
+const AUTOMATION_AUTHORS = new Set(['github-actions[bot]', 'gh-workflow-automations[bot]']);
+
 const CLOSED_PULLS_QUERY = `query($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: CLOSED, labels: ["dependencies"], first: 100, after: $endCursor) {
@@ -201,7 +204,7 @@ const openPulls = openPullRequests
       behindBy: Number(compare.stdout),
       humanCommits: JSON.parse(
         gh('pr', 'view', String(number), '--json', 'commits', '--jq', '[.commits[].authors[].login]'),
-      ).some((login) => login !== 'github-actions[bot]'),
+      ).some((login) => !AUTOMATION_AUTHORS.has(login)),
     };
   });
 const [owner, repositoryName] = repository.split('/');
