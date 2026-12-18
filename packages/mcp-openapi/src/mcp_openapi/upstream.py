@@ -326,10 +326,8 @@ _UNREAD_HEADERS = frozenset({"content-encoding", "content-length", "transfer-enc
 
 
 async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response:
-    """Read the streamed `response` up to `limit` bytes. A success past it raises
-    `ResponseTooLargeError`. An error is cut at `limit` instead, so its status and `Retry-After`
-    still reach the retry policy and the message. Headers describing the undecoded body are
-    dropped."""
+    """Read the streamed `response` up to `limit` decoded bytes: a success past it raises
+    `ResponseTooLargeError`, an error is cut there. Drops headers describing the undecoded body."""
     failed = response.is_error
     try:
         declared = response.headers.get("content-length", "")
@@ -337,12 +335,11 @@ async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response
             raise _too_large(response.request, limit)
         body = bytearray()
         async for chunk in response.aiter_bytes():
-            if len(body) + len(chunk) > limit:
-                if not failed:
-                    raise _too_large(response.request, limit)
-                body += chunk[: limit - len(body)]
+            if not failed and len(body) + len(chunk) > limit:
+                raise _too_large(response.request, limit)
+            body += chunk[: limit - len(body)]
+            if failed and len(body) == limit:
                 break
-            body += chunk
     finally:
         await response.aclose()
     return httpx2.Response(
