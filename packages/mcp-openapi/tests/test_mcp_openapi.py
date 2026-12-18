@@ -645,6 +645,25 @@ def test_an_error_response_past_the_cap_is_still_sent_again_as_retry_after_asks(
     assert sent == 2
 
 
+class CapThenStall(httpx2.AsyncByteStream):
+    """Exactly `CAP` bytes, then a read that would stall, as an upstream that stops sending."""
+
+    @override
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
+        yield b"x" * CAP
+        raise AssertionError("read past the cap")
+
+
+def test_an_error_response_that_reaches_the_cap_is_not_read_further() -> None:
+    result, sent = capped(
+        [httpx2.Response(503, headers={"Retry-After": "0"}, stream=CapThenStall()), ok()],
+        retry_policy=NO_BACKOFF,
+    )
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
 class RetryAnything:
     """A `RetryPolicy` that sends again after any failure, as a service could write one."""
 
