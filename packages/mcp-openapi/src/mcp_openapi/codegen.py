@@ -850,13 +850,26 @@ def _parameter_schema(parameter: Parameter) -> Reference | Schema:
 
 
 def _header_schema(parameter: Parameter, spec: OpenAPI) -> Reference | Schema:
-    """A header goes as text, so one whose schema names no type is typed as text. As `Any` it
-    would take a list and send its Python repr."""
-    schema = _parameter_schema(parameter)
-    resolved = _resolved_schema(schema, spec)
-    assert resolved is not None, f"the header parameter {parameter.name} has no schema"
-    typed = resolved.type or resolved.enum or resolved.allOf or resolved.oneOf or resolved.anyOf
-    return schema if typed else resolved.model_copy(update={"type": DataType.STRING})
+    """A header goes as text, so a schema or branch that names no type is typed as text. As `Any`
+    it would take a list and send its Python repr."""
+    return _text_where_untyped(_parameter_schema(parameter), spec)
+
+
+def _text_where_untyped(node: Reference | Schema, spec: OpenAPI) -> Reference | Schema:
+    schema = _resolved_schema(node, spec)
+    assert schema is not None, "a header parameter has no schema"
+    if schema.type or schema.enum:
+        return node
+    if schema.allOf:
+        typed = any(_text_where_untyped(part, spec) is part for part in schema.allOf)
+        return node if typed else schema.model_copy(update={"type": DataType.STRING})
+    branches = schema.anyOf or schema.oneOf
+    if not branches:
+        return schema.model_copy(update={"type": DataType.STRING})
+    texts = [_text_where_untyped(branch, spec) for branch in branches]
+    if all(text is branch for text, branch in zip(texts, branches, strict=True)):
+        return node
+    return schema.model_copy(update={"anyOf" if schema.anyOf else "oneOf": texts})
 
 
 def _request_body(operation: OpenApiOperation, spec: OpenAPI) -> RequestBody | None:
@@ -868,7 +881,7 @@ def _request_body(operation: OpenApiOperation, spec: OpenAPI) -> RequestBody | N
 
 
 def _json_schema(body: RequestBody) -> Reference | Schema | None:
-    media = next((media for kind, media in body.content.items() if "json" in kind), None)
+    media = next((media for kind, media in body.content.items() if _is_json(kind)), None)
     return None if media is None else media.media_type_schema or Schema()
 
 
@@ -942,17 +955,20 @@ def _success_responses(operation: OpenApiOperation, spec: OpenAPI) -> list[Respo
     return [response for _, response in _success_by_code(operation, spec)]
 
 
+def _is_json(media_type: str) -> bool:
+    return "json" in media_type.lower()
+
+
 def _json_body_schema(response: Response) -> Reference | Schema | None:
     media = next(
-        (media for kind, media in (response.content or {}).items() if "json" in kind), None
+        (media for kind, media in (response.content or {}).items() if _is_json(kind)), None
     )
     return media.media_type_schema if media else None
 
 
 def _response_schema(operation: OpenApiOperation, spec: OpenAPI) -> Reference | Schema | None:
-    """The schema of the lowest 2xx response with a body, which a write may answer a replayed
-    request without. None when no 2xx response has a body, or when one has a body that is not
-    JSON, since the model of another status could not parse it."""
+    """The schema of the lowest 2xx response with a body, or None when none has one or a 2xx
+    body is not JSON, which another status's model could not parse."""
     with_body = [response for response in _success_responses(operation, spec) if response.content]
     schemas = [_json_body_schema(response) for response in with_body]
     if not schemas or any(schema is None for schema in schemas):
@@ -965,7 +981,7 @@ def _not_json_codes(operation: OpenApiOperation, spec: OpenAPI) -> list[str]:
     return [
         code
         for code, response in _success_by_code(operation, spec)
-        if response.content and not any("json" in kind for kind in response.content)
+        if response.content and not any(_is_json(kind) for kind in response.content)
     ]
 
 
@@ -975,9 +991,8 @@ def _may_answer_empty(operation: OpenApiOperation, spec: OpenAPI) -> bool:
 
 
 def _empty_statuses(operation: OpenApiOperation, spec: OpenAPI) -> list[int] | None:
-    """The statuses `operation` answers without a body, when it answers another 2xx with one, so
-    the client can tell an empty success from a lost body. None when every 2xx agrees, or when a
-    code is a range such as `2XX`, which names no status."""
+    """The 2xx statuses without a body when another 2xx has one, or None when all agree or a code
+    is a range such as `2XX`."""
     by_code = _success_by_code(operation, spec)
     bodyless = [code for code, response in by_code if not response.content]
     if not bodyless or len(bodyless) == len(by_code):

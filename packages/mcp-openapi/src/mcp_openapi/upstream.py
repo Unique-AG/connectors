@@ -56,11 +56,8 @@ _R = TypeVar("_R", default=None)
 class Operation(Generic[_T, _R]):
     """An operationId and the type its response is parsed into. The second type argument is the
     `<Operation>Request` model the typed `call` takes. It is None for an operation written by
-    hand, which only `call_untyped` calls.
-
-    `empty_statuses` are the success statuses whose body the spec leaves out, for an operation
-    that answers another success status with one. When set, an empty body under any other status
-    is an `UpstreamError`. None accepts an empty body wherever the adapter's type does.
+    hand, which only `call_untyped` calls. `empty_statuses` are the only statuses whose body may be
+    empty or null; None checks nothing.
     """
 
     operation_id: str
@@ -300,7 +297,16 @@ class OperationClient:
             raise UpstreamError(
                 f"Unexpected response: empty body with status {response.status_code}"
             )
-        return self._parse(operation.adapter, response.content)
+        parsed = self._parse(operation.adapter, response.content)
+        if (
+            empty_statuses is not None
+            and parsed is None
+            and response.status_code not in empty_statuses
+        ):
+            raise UpstreamError(
+                f"Unexpected response: null body with status {response.status_code}"
+            )
+        return parsed
 
     def _parse[T](self, adapter: TypeAdapter[T], content: bytes) -> T:
         if not content.strip():

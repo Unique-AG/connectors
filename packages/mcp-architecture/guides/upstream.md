@@ -55,8 +55,8 @@ while every key is text. An operation becomes a tool in one of two ways:
   headers of the response with its body, for the `ETag` of a read or the `Location` of a
   create. An operation whose success response may have no body, such as a 204, is typed
   `Model | None`, or `None` when it never has one. When only some of its success statuses have
-  no body, the generated `Operation` names them in `empty_statuses`, and an empty body under
-  another status, such as a 200 that lost its body, is an `UpstreamError`.
+  no body, the generated `Operation` names them in `empty_statuses`, and an empty or `null` body
+  under another status, such as a 200 that lost its body, is an `UpstreamError`.
 
 Generate before you write. Before writing an `Operation` or a response model by hand, list the
 operationId under `operation-ids` and run `uv run poe codegen`. `codegen --check` sees only what

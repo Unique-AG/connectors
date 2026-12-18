@@ -14,9 +14,8 @@ def only_headers(
 ) -> Callable[[httpx2.Request], Coroutine[object, object, None]]:
     """An httpx request hook that drops every header not in `allowed`, then sets `fixed`.
 
-    The headers a request cannot be sent without are always kept, and so are the ones the service
-    passed to an `OperationClient` call, on requests to `origin`. `fixed` is only set on requests
-    to `origin`, so no other host, scheme or port gets it.
+    Transport headers are always kept. Only requests to `origin` keep the headers given to an
+    `OperationClient` call and get `fixed`, so no other host, scheme or port receives them.
     """
     allowed = frozenset(name.lower() for name in allowed) | _TRANSPORT_HEADERS
     base = httpx2.URL(origin)

@@ -923,6 +923,17 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/Order"}
+  /orders/{orderId}/label:
+    get:
+      operationId: getLabel
+      parameters:
+        - {name: orderId, in: path, required: true, schema: {type: string}}
+      responses:
+        "200":
+          description: ok
+          content:
+            Application/JSON:
+              schema: {$ref: "#/components/schemas/Order"}
   /orders/{orderId}/receipt:
     get:
       operationId: getReceipt
@@ -936,6 +947,7 @@ paths:
       parameters:
         - {name: orderId, in: path, required: true, schema: {type: string}}
         - {name: X-Note, in: header, schema: {}}
+        - {name: X-Priority, in: header, schema: {anyOf: [{}, {type: integer}]}}
       responses:
         "204": {description: noted}
   /orders/{orderId}/tags:
@@ -1117,6 +1129,14 @@ def test_a_read_keeps_its_model_when_every_success_response_has_a_body(tmp_path:
     ) in generated
 
 
+def test_a_json_media_type_is_matched_without_case(tmp_path: Path) -> None:
+    generated = write_operations(tmp_path, ["getLabel"])
+
+    assert 'GET_LABEL = Operation[Order, GetLabelRequest]("getLabel", TypeAdapter(Order))\n' in (
+        generated
+    )
+
+
 def test_a_create_returns_its_body_status_and_location(
     write_requests_for: WriteRequestsFor,
 ) -> None:
@@ -1144,6 +1164,17 @@ def test_an_empty_body_under_a_status_the_spec_gives_none_is_refused(
 
     with pytest.raises(UpstreamError, match="empty body with status 201"):
         asyncio.run(client.call(CREATE_ORDER, create_order_request(write_requests_for)))
+
+
+def test_a_null_body_is_none_only_under_a_status_the_spec_gives_no_body(
+    write_requests_for: WriteRequestsFor,
+) -> None:
+    client, _ = answered([httpx2.Response(200, json=None), httpx2.Response(201, content=b"null")])
+    request = create_order_request(write_requests_for)
+
+    assert asyncio.run(client.call(CREATE_ORDER, request)) is None
+    with pytest.raises(UpstreamError, match="null body with status 201"):
+        asyncio.run(client.call(CREATE_ORDER, request))
 
 
 def test_a_body_under_a_status_the_spec_gives_one_is_parsed(
@@ -1296,14 +1327,17 @@ def test_a_listed_header_that_is_not_a_single_value_gets_no_request_model(tmp_pa
     assert untyped == {"tagOrder": "the header parameter Request-ID is not a single value"}
 
 
-def test_a_listed_header_whose_schema_names_no_type_takes_text_only(
+def test_a_listed_header_whose_schema_or_branch_names_no_type_takes_text_only(
     write_requests_for: WriteRequestsFor,
 ) -> None:
-    headers = model(write_requests_for(["noteOrder"], ["X-Note"]), "NoteOrderHeaders")
+    generated = write_requests_for(["noteOrder"], ["X-Note", "X-Priority"])
+    headers = model(generated, "NoteOrderHeaders")
 
-    assert headers(x_note="rush").model_dump(by_alias=True) == {"X-Note": "rush"}
-    with pytest.raises(ValidationError, match="Input should be a valid string"):
-        headers(x_note=["a", "b"])
+    sent = headers(x_note="rush", x_priority=2).model_dump(by_alias=True)
+    assert sent == {"X-Note": "rush", "X-Priority": 2}
+    for field in ("x_note", "x_priority"):
+        with pytest.raises(ValidationError, match="Input should be a valid string"):
+            headers(**{field: ["a", "b"]})
 
 
 def test_a_listed_header_that_is_an_array_with_composed_constraints_gets_no_request_model(
