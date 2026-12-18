@@ -51,7 +51,7 @@ while every key is text. An operation becomes a tool in one of two ways:
 
   A write that needs headers of its own, such as a `Request-ID` that makes a retry safe or an
   `If-Match` with the `ETag` of a read, lists them under `header-parameters`, so its request
-  model types them as `headers`. `upstream.call_with_response(...)` returns the status and
+  model types them as `headers`. `upstream.call_response(...)` returns the status and
   headers of the response with its body, for the `ETag` of a read or the `Location` of a
   create. An operation whose success response may have no body, such as a 204, is typed
   `Model | None`, or `None` when it never has one. When only some of its success statuses have

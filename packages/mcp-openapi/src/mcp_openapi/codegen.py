@@ -766,7 +766,12 @@ def _request_models(
         models[model] = Schema(
             type=DataType.OBJECT,
             properties={
-                parameter.name: _request_schema(_parameter_schema(parameter), spec)
+                parameter.name: _request_schema(
+                    _header_schema(parameter, spec)
+                    if location == ParameterLocation.HEADER
+                    else _parameter_schema(parameter),
+                    spec,
+                )
                 for parameter in chosen
             },
             required=needed or None,
@@ -842,6 +847,16 @@ def _parameter_schema(parameter: Parameter) -> Reference | Schema:
     if isinstance(schema, Reference) or parameter.description is None or schema.description:
         return schema
     return schema.model_copy(update={"description": parameter.description})
+
+
+def _header_schema(parameter: Parameter, spec: OpenAPI) -> Reference | Schema:
+    """A header goes as text, so one whose schema names no type is typed as text. As `Any` it
+    would take a list and send its Python repr."""
+    schema = _parameter_schema(parameter)
+    resolved = _resolved_schema(schema, spec)
+    assert resolved is not None, f"the header parameter {parameter.name} has no schema"
+    typed = resolved.type or resolved.enum or resolved.allOf or resolved.oneOf or resolved.anyOf
+    return schema if typed else resolved.model_copy(update={"type": DataType.STRING})
 
 
 def _request_body(operation: OpenApiOperation, spec: OpenAPI) -> RequestBody | None:
@@ -935,10 +950,23 @@ def _json_body_schema(response: Response) -> Reference | Schema | None:
 
 
 def _response_schema(operation: OpenApiOperation, spec: OpenAPI) -> Reference | Schema | None:
-    """The schema of the lowest 2xx response with a JSON body. A write may answer a replayed
-    request with an empty 200 and a new one with a 201 that carries the body."""
-    schemas = (_json_body_schema(response) for response in _success_responses(operation, spec))
-    return next((schema for schema in schemas if schema is not None), None)
+    """The schema of the lowest 2xx response with a body, which a write may answer a replayed
+    request without. None when no 2xx response has a body, or when one has a body that is not
+    JSON, since the model of another status could not parse it."""
+    with_body = [response for response in _success_responses(operation, spec) if response.content]
+    schemas = [_json_body_schema(response) for response in with_body]
+    if not schemas or any(schema is None for schema in schemas):
+        return None
+    return schemas[0]
+
+
+def _not_json_codes(operation: OpenApiOperation, spec: OpenAPI) -> list[str]:
+    """The 2xx codes of `operation` whose body has no JSON media type."""
+    return [
+        code
+        for code, response in _success_by_code(operation, spec)
+        if response.content and not any("json" in kind for kind in response.content)
+    ]
 
 
 def _may_answer_empty(operation: OpenApiOperation, spec: OpenAPI) -> bool:
@@ -1061,6 +1089,9 @@ def _response_model(
         responses = _success_responses(operation, spec)
         if responses and not any(response.content for response in responses):
             return None
+        not_json = _not_json_codes(operation, spec)
+        if not_json:
+            raise ValueError(f"{operation_id}: the {', '.join(not_json)} body is not JSON")
         raise ValueError(f"{operation_id}: the success response has no JSON body")
     node, is_array = target
     if operation_id in response_models:
@@ -1155,9 +1186,9 @@ def generate_operations(
     `requests_module` is given, the `<Operation>Request` from it that `call` takes. An operation
     that `call` cannot send has none, and a comment above its constant says why.
 
-    The model is that of the lowest 2xx response with a JSON body, `| None` when another 2xx
-    response has no body, and None when no 2xx response has one. An operation whose 2xx
-    responses only have bodies that are not JSON is a ValueError. `header_parameters` names the
+    The model is that of the lowest 2xx response with a body, `| None` when another 2xx
+    response has no body, and None when no 2xx response has one. An operation with a 2xx body
+    that is not JSON is a ValueError. `header_parameters` names the
     header parameters the request models type, as `generate_request_models` takes them.
 
     `operation_module` is where `Operation` is imported from.

@@ -13,6 +13,7 @@ from fastmcp.utilities.openapi.director import RequestDirector
 from jsonschema_path import SchemaPath
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
+from mcp_openapi.headers import OWN_HEADERS
 from mcp_openapi.lock import LockConfig
 from mcp_openapi.openapi import DELIMITERS
 from mcp_openapi.retry import RetryPolicy
@@ -127,9 +128,9 @@ class OperationClient:
         problems, ValueError on a path value that is empty, `.` or `..`, which would send the
         request to another endpoint.
         """
-        return (await self.call_with_response(operation, request, headers=headers)).body
+        return (await self.call_response(operation, request, headers=headers)).body
 
-    async def call_with_response[T, R: BaseModel](
+    async def call_response[T, R: BaseModel](
         self,
         operation: Operation[T, R],
         request: R,
@@ -152,12 +153,14 @@ class OperationClient:
         body = request.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"body"})
         query = cast(dict[str, _QueryValue], parameters.get("query", {}))
         typed_headers = cast(dict[str, _Scalar], parameters.get("headers", {}))
+        merged = _merged_headers(headers, typed_headers)
         built = self._http.build_request(
             route.method,
             path,
             params=_joined(query, route) or None,
             json=cast(dict[str, object], body).get("body"),
-            headers=_merged_headers(headers, typed_headers),
+            headers=merged,
+            extensions=_own(merged),
         )
         response = await self._send(built)
         return OperationResponse(
@@ -199,6 +202,7 @@ class OperationClient:
             params=built.url.params,
             headers=headers,
             content=content,
+            extensions=_own(headers),
         )
         response = await self._send(request)
         return self._checked(self._parse_response(operation, response))
@@ -222,7 +226,9 @@ class OperationClient:
         """
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError(f"{path} is not a path")
-        request = self._http.build_request(method, path, params=params, json=json, headers=headers)
+        request = self._http.build_request(
+            method, path, params=params, json=json, headers=headers, extensions=_own(headers)
+        )
         response = await self._send(request)
         return self._checked(self._parse(adapter, response.content))
 
@@ -348,6 +354,11 @@ def _merged_headers(
     merged = httpx2.Headers(given)
     merged.update({name: _text(value) for name, value in typed.items()})
     return merged
+
+
+def _own(headers: Mapping[str, str] | None) -> dict[str, object]:
+    """The extension that lets the headers a call was given through `only_headers`."""
+    return {OWN_HEADERS: frozenset(name.lower() for name in headers or {})}
 
 
 def _text(value: _Scalar) -> str:
