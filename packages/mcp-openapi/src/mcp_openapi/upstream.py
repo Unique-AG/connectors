@@ -74,8 +74,9 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
-    `max_response_bytes` refuses a response once its decoded body passes that many bytes, and
-    needs a client that does not follow redirects. None reads every body whole.
+    `max_response_bytes` refuses a success once its decoded body passes that many bytes and cuts
+    an error's body there, and needs a client that does not follow redirects. None reads every
+    body whole.
     """
 
     def __init__(
@@ -325,16 +326,22 @@ _UNREAD_HEADERS = frozenset({"content-encoding", "content-length", "transfer-enc
 
 
 async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response:
-    """Read the streamed `response` up to `limit` bytes, or raise `ResponseTooLargeError`.
-    Headers describing the undecoded body are dropped."""
+    """Read the streamed `response` up to `limit` bytes. A success past it raises
+    `ResponseTooLargeError`. An error is cut at `limit` instead, so its status and `Retry-After`
+    still reach the retry policy and the message. Headers describing the undecoded body are
+    dropped."""
+    failed = response.is_error
     try:
         declared = response.headers.get("content-length", "")
-        if _has_body(response) and declared.isdigit() and int(declared) > limit:
+        if not failed and _has_body(response) and declared.isdigit() and int(declared) > limit:
             raise _too_large(response.request, limit)
         body = bytearray()
         async for chunk in response.aiter_bytes():
             if len(body) + len(chunk) > limit:
-                raise _too_large(response.request, limit)
+                if not failed:
+                    raise _too_large(response.request, limit)
+                body += chunk[: limit - len(body)]
+                break
             body += chunk
     finally:
         await response.aclose()

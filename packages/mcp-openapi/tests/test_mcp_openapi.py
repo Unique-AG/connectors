@@ -516,13 +516,16 @@ def test_no_policy_sends_a_request_once() -> None:
     assert isinstance(result, UpstreamError)
 
 
+ENDLESS_CHUNK = b"[" + b'{"value": 1},' * 100
+
+
 class EndlessBody(httpx2.AsyncByteStream):
     """A body that never ends, as an upstream that keeps sending could send."""
 
     @override
     async def __aiter__(self) -> AsyncGenerator[bytes]:
         while True:
-            yield b"[" + b'{"value": 1},' * 100
+            yield ENDLESS_CHUNK
 
 
 CAP = 64
@@ -615,13 +618,31 @@ def test_a_capped_client_still_waits_as_retry_after_asks() -> None:
     assert sent == 2
 
 
-def test_a_response_that_passes_the_cap_is_not_sent_again() -> None:
+def test_an_error_response_past_the_cap_keeps_its_status_and_the_start_of_its_body() -> None:
+    result, _ = capped([httpx2.Response(404, stream=EndlessBody())])
+
+    assert isinstance(result, UpstreamError)
+    assert not isinstance(result, ResponseTooLargeError)
+    assert result.status_code == 404
+    start = ENDLESS_CHUNK[:CAP].decode()
+    assert str(result) == f"404 Not Found for GET https://upstream.example/things: {start}"
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"Retry-After": "0"}, {"Retry-After": "0", "Content-Length": "1000000"}],
+    ids=["endless", "declared-past-the-cap"],
+)
+def test_an_error_response_past_the_cap_is_still_sent_again_as_retry_after_asks(
+    headers: dict[str, str],
+) -> None:
     result, sent = capped(
-        [httpx2.Response(503, stream=EndlessBody()), ok()], retry_policy=NO_BACKOFF
+        [httpx2.Response(503, headers=headers, stream=EndlessBody()), ok()],
+        retry_policy=NO_BACKOFF,
     )
 
-    assert isinstance(result, ResponseTooLargeError)
-    assert sent == 1
+    assert result == [Row(value=1)]
+    assert sent == 2
 
 
 class RetryAnything:
