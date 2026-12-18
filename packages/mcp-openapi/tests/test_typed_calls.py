@@ -1129,6 +1129,18 @@ paths:
               discriminator: {propertyName: kind, mapping: {car: Car}}
       responses:
         "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+  /buses:
+    post:
+      operationId: addBus
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf: [{$ref: "#/components/schemas/Bus"}]
+              discriminator: {propertyName: kind, mapping: {coach: Bus}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
   /notes:
     post:
       operationId: addNote
@@ -1152,6 +1164,11 @@ components:
       allOf:
         - $ref: "#/components/schemas/Vehicle"
         - {type: object, properties: {kind: {type: string, enum: [car]}, doors: {type: integer}}}
+    Short: {type: object, properties: {kind: {type: string, maxLength: 3}}}
+    Bus:
+      allOf:
+        - $ref: "#/components/schemas/Short"
+        - {type: object, properties: {seats: {type: integer}}}
     Animal:
       type: object
       properties: {kind: {type: string}, name: {type: string}}
@@ -1643,3 +1660,29 @@ def test_a_subtype_declaration_overrides_the_enum_of_its_base(
     assert json.loads(sent.content) == {"kind": "car", "doors": 3}
     with pytest.raises(ValidationError, match="kind"):
         _ = car(doors=3)
+
+
+@pytest.mark.parametrize(
+    ("bound", "allowed"),
+    [("maxLength: 3", "bus"), ("minLength: 6", "minibus"), ("pattern: '^b'", "bus")],
+)
+def test_a_mapping_an_inherited_bound_does_not_allow_is_left_out(
+    requests_for: RequestsFor, bound: str, allowed: str
+) -> None:
+    spec_text = NESTED_ALLOF_SPEC.replace("maxLength: 3", bound)
+    bus = model(requests_for(["addBus"], spec_text), "BusInput")
+
+    assert bus.model_validate({"kind": allowed}).model_dump()["kind"] == allowed
+    with pytest.raises(ValidationError, match="kind"):
+        _ = bus.model_validate({"kind": "coach"})
+
+
+def test_a_pattern_python_cannot_read_does_not_leave_a_mapping_out(
+    requests_for: RequestsFor,
+) -> None:
+    spec_text = NESTED_ALLOF_SPEC.replace("maxLength: 3", "pattern: '\\p{Ll}'")
+    bus = model(requests_for(["addBus"], spec_text), "BusInput")
+
+    assert bus.model_validate({"kind": "coach"}).model_dump()["kind"] == "coach"
+    with pytest.raises(ValidationError, match="kind"):
+        _ = bus.model_validate({"kind": "bus"})

@@ -334,9 +334,8 @@ _NAMED_MAPS = frozenset(
 
 
 def _with_allof_spliced(node: object, *, named: bool = False) -> object:
-    """`node`, a spec or a part of one, with each schema in it spliced by `_spliced_schema`. A
-    3.0 spec holds schemas under `schema` and in `components.schemas`; examples, links and
-    extensions are data and stay as they are. `named` says `node` maps names to objects."""
+    """`node`, a spec or part of one, with `_spliced_schema` applied where 3.0 holds schemas:
+    `schema` keys and `components.schemas`. `named`: `node` maps names to objects."""
     if isinstance(node, list):
         return [_with_allof_spliced(item) for item in cast(list[object], node)]
     if not isinstance(node, dict):
@@ -361,10 +360,8 @@ def _with_allof_spliced(node: object, *, named: bool = False) -> object:
 
 
 def _spliced_schema(node: object) -> object:
-    """`node`, a schema, with each allOf part that is an allOf itself spliced into its parent, in
-    it and in every schema inside it, which means the same: `allOf: [{allOf: [$ref Base]}, Own]`
-    becomes `allOf: [$ref Base, Own]`, so the code that follows allOf bases finds every one a
-    level down. Values such as a default or an enum are data and stay as they are."""
+    """`node`, a schema, with each allOf part that is an allOf itself spliced into its parent,
+    here and in every nested schema. Data such as a default or an enum is left alone."""
     if not isinstance(node, dict):
         return node
     fields = cast(dict[str, object], node)
@@ -514,10 +511,12 @@ def generate_request_models(
     Each field is named in snake_case and serialized to the spec's name, so a request is built
     with Python names and sent with the vendor's, whatever `snake-case-fields` says for the
     responses. A model rejects a field it does not have. A component schema becomes
-    `<Name>Input`, so it does not clash with the `<Name>` the responses parse into. Headers are
-    left to the client, and readOnly properties are left out. An operation `call` cannot send,
-    such as one with a body that is not JSON, gets no model: it is returned with the reason, and
-    only `call_untyped` calls it.
+    `<Name>Input`, so it does not clash with the `<Name>` the responses parse into. Each schema a
+    discriminator the models keep selects declares the property itself, required and limited to
+    the values that select it. Headers are left to the client, and readOnly properties are left
+    out, apart from such a discriminator property. An operation `call` cannot send, such as one
+    with a body that is not JSON, gets no model: it is returned with the reason, and only
+    `call_untyped` calls it.
     """
     spec = _load_spec(spec_path, spec_url, client)
     components = _component_schemas(spec)
@@ -584,9 +583,8 @@ def generate_request_models(
     sent = [by_input_name[name] for name in reached_with({}) if name in by_input_name]
     selected_by = values_in(sent, {}, mapped_first=True)
     available = {**reached_with(selected_by), **requests}
-    # A mapped value only wins over a schema name that a discriminator left out of the models
-    # implies, such as that of a base every subtype copies in place. One the models keep would
-    # send the name.
+    # A mapped value may only beat an implied name whose discriminator no written model keeps;
+    # a kept one would send the name.
     written = [by_input_name[name] for name in available if name in by_input_name]
     for target, values in sorted(values_in(written, selected_by, mapped_first=False).items()):
         _ = _single_values(target, values)
@@ -625,8 +623,7 @@ def _discriminator_mapping(
     declared: Reference | Schema | None = None,
 ) -> dict[str, str]:
     """The component schema each value of `discriminator` on `node`, the component `name` if any,
-    selects. Empty when a value is not one the enums of `declared`, `node` as the spec writes it
-    when it is flattened, and of its target allow."""
+    selects; empty when the property on `declared` (else `node`) or a target forbids a value."""
     components = _component_schemas(spec)
     explicit = {
         key: target
@@ -644,35 +641,28 @@ def _discriminator_mapping(
     mapping = {**{target: target for target in implied if target not in mapped}, **explicit}
     prop = discriminator.propertyName
     fits = all(
-        (allowed := _declared_values(prop, [declared or node, _schema_reference(target)], spec))
-        is None
-        or value in allowed
+        _allows(prop, value, [declared or node, _schema_reference(target)], spec)
         for value, target in mapping.items()
     )
     return mapping if fits else {}
 
 
-def _declared_values(
-    prop: str, holders: list[Reference | Schema], spec: OpenAPI
-) -> set[str] | None:
-    """The values the enums `holders` declare `prop` with, bases included, allow, or None when
-    none of them declares an enum for it."""
-    enums = [
-        values
+def _allows(prop: str, value: str, holders: list[Reference | Schema], spec: OpenAPI) -> bool:
+    """Whether every declaration of `prop` that `holders` keep allows `value` as a discriminator
+    value: its enum, length bounds and pattern, a pin replacing them."""
+    return all(
+        _string_allows(declared, value, spec, frozenset())
         for holder in holders
         if (schema := _resolved_schema(holder, spec)) is not None
         for declared in _declarations(prop, schema, spec, frozenset())
-        if (values := _enum_values(declared, spec, frozenset())) is not None
-    ]
-    return set[str].intersection(*enums) if enums else None
+    )
 
 
 def _declarations(
     prop: str, node: Schema, spec: OpenAPI, seen: frozenset[str]
 ) -> list[Reference | Schema]:
-    """The declarations of `prop` that a model of `node` keeps: its own and those of its allOf
-    parts written in place, or, when it has none, those of its allOf `$ref` bases. A model keeps
-    its own declaration of a field over a base's."""
+    """The declarations of `prop` a model of `node` keeps: its own and its in-place allOf parts',
+    or, when there are none, its allOf bases'."""
     declared = (node.properties or {}).get(prop)
     in_place = [
         *([] if declared is None else [declared]),
@@ -690,11 +680,11 @@ def _declarations(
     ]
 
 
-def _enum_values(
-    node: Reference | Schema | None, spec: OpenAPI, seen: frozenset[str]
-) -> set[str] | None:
-    """The values the enums of `node` and of its allOf parts all allow, `$ref`s followed, or None
-    when none of them declares an enum. `seen` holds the `$ref`s on the way, to refuse a cycle."""
+def _string_allows(
+    node: Reference | Schema, value: str, spec: OpenAPI, seen: frozenset[str]
+) -> bool:
+    """Whether the enum, length bounds and pattern of `node` and of its allOf parts allow `value`,
+    `$ref`s followed. `seen` holds the `$ref`s on the way, to refuse a cycle."""
     if isinstance(node, Reference):
         name = _ref_name(node)
         if name in seen:
@@ -702,14 +692,27 @@ def _enum_values(
         seen = seen | {name}
     schema = _resolved_schema(node, spec)
     if schema is None:
-        return None
-    own = [{str(value) for value in cast(list[object], schema.enum)}] if schema.enum else []
-    parts = [
-        values
-        for part in schema.allOf or []
-        if (values := _enum_values(part, spec, seen)) is not None
-    ]
-    return set[str].intersection(*own, *parts) if own or parts else None
+        return True
+    in_enum = not schema.enum or value in {str(item) for item in cast(list[object], schema.enum)}
+    in_bounds = (schema.minLength is None or len(value) >= schema.minLength) and (
+        schema.maxLength is None or len(value) <= schema.maxLength
+    )
+    return (
+        in_enum
+        and in_bounds
+        and _matches(schema.pattern, value)
+        and all(_string_allows(part, value, spec, seen) for part in schema.allOf or [])
+    )
+
+
+def _matches(pattern: str | None, value: str) -> bool:
+    """Whether `value` matches `pattern`. A pattern Python cannot compile is not judged."""
+    if pattern is None:
+        return True
+    try:
+        return re.search(pattern, value) is not None
+    except re.error:
+        return True
 
 
 def _allof_descendants(name: str, spec: OpenAPI) -> list[str]:
@@ -739,11 +742,8 @@ def _allof_descendants(name: str, spec: OpenAPI) -> list[str]:
 def _discriminator_values(
     roots: list[tuple[str | None, Reference | Schema]], spec: OpenAPI, *, mapped_first: bool
 ) -> dict[str, dict[str, set[tuple[str, ...]]]]:
-    """For each component schema, by discriminator property, the values each discriminator in
-    `roots`, schemas with their component name if they are one, that selects it gives it. Each
-    root is searched as its request model is generated from it, its bases copied in place. With
-    `mapped_first`, the values a mapping gives replace the schema name a discriminator implies
-    where it maps nothing."""
+    """By component schema and property, the value sets the discriminators in `roots`, each
+    flattened as its model is, select it by. `mapped_first`: mapped values beat implied names."""
     mapped: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     implied: dict[str, dict[str, set[tuple[str, ...]]]] = {}
     for root_name, root in roots:
@@ -810,9 +810,8 @@ def _selections(
 def _with_discriminator_values(
     node: Reference | Schema, name: str, values: Mapping[str, set[tuple[str, ...]]]
 ) -> Reference | Schema:
-    """`node`, the component schema `name`, declaring each discriminator property of `values`
-    itself, required, sent and limited to the one value that selects it. A declaration of the
-    property in an allOf part written in place is dropped, or the model would keep that one."""
+    """`node`, the component `name`, declaring each property of `values` itself, required, not
+    readOnly and pinned to its values, in place of any declaration in its own allOf parts."""
     if isinstance(node, Reference) or not values:
         return node
     pins = _single_values(name, values)
@@ -848,9 +847,8 @@ def _with_discriminator_values(
 
 
 def _single_values(name: str, values: Mapping[str, set[tuple[str, ...]]]) -> dict[str, list[str]]:
-    """The values that select the component schema `name`, by property. A schema discriminators
-    select by different values of one property is refused: its model can only hold one of them,
-    so it would send the wrong one to the others."""
+    """The one value set per property that selects `name`. Two are refused: the model could hold
+    only one, and the other union would send it."""
     for prop, selecting in values.items():
         if len(selecting) > 1:
             raise ValueError(
