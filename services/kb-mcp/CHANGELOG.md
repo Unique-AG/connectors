@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.1.11](https://github.com/Unique-AG/connectors/compare/kb-mcp@0.1.10...kb-mcp@0.1.11) (2026-12-18)
+
+
+### Features
+
+* **main:** add LOG_FORMAT=pretty for readable, coloured local console logs (UN-30885) ([#2165](https://github.com/Unique-AG/connectors/issues/2165)) ([f8fe5f3](https://github.com/Unique-AG/connectors/commit/f8fe5f3451c53285ec33994b66ebf1e538798672))
+
+
+### Bug Fixes
+
+* **ci,deps,packages:** fix the deps nightly and close open scan findings (UN-31353) ([#2185](https://github.com/Unique-AG/connectors/issues/2185)) ([918fa28](https://github.com/Unique-AG/connectors/commit/918fa283e32151b07c9f8aeb7dd9c93d301188c5))
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+
+
+### Dependencies
+
+* **deps:** bump cyclopts from 5.7.3 to 5.7.4 ([#2297](https://github.com/Unique-AG/connectors/issues/2297)) ([254615d](https://github.com/Unique-AG/connectors/commit/254615d1cce833ce1e698411630c8665af6dae4b))
+* **deps:** bump cyclopts from 5.7.4 to 5.7.5 ([#2318](https://github.com/Unique-AG/connectors/issues/2318)) ([2b3a4f5](https://github.com/Unique-AG/connectors/commit/2b3a4f5d24ca1e596fab7c4484cea755a5503cd1))
+* **deps:** bump fastmcp packages ([#2289](https://github.com/Unique-AG/connectors/issues/2289)) ([40aa4c9](https://github.com/Unique-AG/connectors/commit/40aa4c95c2cb2f8d2190a895d0a98d49758e8bd0))
+* **deps:** bump filelock from 4.3.3 to 4.5.0 ([#2284](https://github.com/Unique-AG/connectors/issues/2284)) ([759c515](https://github.com/Unique-AG/connectors/commit/759c5159fbb9c775b019e2367b10865338206ce6))
+* **deps:** bump filelock from 4.5.0 to 4.5.2 ([#2328](https://github.com/Unique-AG/connectors/issues/2328)) ([43ca67c](https://github.com/Unique-AG/connectors/commit/43ca67cfe587e955f710a3689ff4e0178f5aec93))
+* **deps:** bump filelock from 4.5.2 to 4.5.3 ([#2348](https://github.com/Unique-AG/connectors/issues/2348)) ([817a083](https://github.com/Unique-AG/connectors/commit/817a08313a389bddce051c66241bcc2facb88d3b))
+* **deps:** bump hf-xet from 1.8.0 to 1.8.2 ([#2261](https://github.com/Unique-AG/connectors/issues/2261)) ([6e1d0e0](https://github.com/Unique-AG/connectors/commit/6e1d0e085af34f83b39ef2fc6d7168862c622de1))
+* **deps:** bump httpx2 packages ([#2232](https://github.com/Unique-AG/connectors/issues/2232)) ([0236f29](https://github.com/Unique-AG/connectors/commit/0236f29df89c0909117cc6dd0d6f38cbabe1e4e9))
+* **deps:** bump idna from 3.21 to 3.22 ([#2298](https://github.com/Unique-AG/connectors/issues/2298)) ([f614439](https://github.com/Unique-AG/connectors/commit/f6144391c87f310b9d08c8e81599d06f9046016f))
+* **deps:** bump opentelemetry packages ([#2204](https://github.com/Unique-AG/connectors/issues/2204)) ([ee60c3f](https://github.com/Unique-AG/connectors/commit/ee60c3f0619b52fda5fa0b7ee2c8b4bc6bde55a4))
+* **deps:** bump platformdirs from 4.14.9 to 4.14.10 ([#2276](https://github.com/Unique-AG/connectors/issues/2276)) ([16e9ef9](https://github.com/Unique-AG/connectors/commit/16e9ef9d359b2a17a8f6df7221db2a642925de99))
+* **deps:** bump protobuf from 7.36.2 to 7.37.0 ([#2277](https://github.com/Unique-AG/connectors/issues/2277)) ([17dfab2](https://github.com/Unique-AG/connectors/commit/17dfab216e5fde4c3bfc986767e5976b3597f023))
+* **deps:** bump py-key-value-aio from 0.4.6 to 0.5.0 ([#2205](https://github.com/Unique-AG/connectors/issues/2205)) ([8c2fd1e](https://github.com/Unique-AG/connectors/commit/8c2fd1efce7fe03edc0d9c39545c5073e9e36ef0))
+* **deps:** bump regex from 2026.12.2 to 2026.12.10 ([#2285](https://github.com/Unique-AG/connectors/issues/2285)) ([99899b4](https://github.com/Unique-AG/connectors/commit/99899b4379d39aa7f2061fc4e388e2139f762c94))
+* **deps:** bump ruff from 0.17.6 to 0.17.7 ([#2290](https://github.com/Unique-AG/connectors/issues/2290)) ([a79fe02](https://github.com/Unique-AG/connectors/commit/a79fe022a7d8e6c6c8510a23c90a0a5b82028765))
+* **deps:** bump sse-starlette from 3.7.1 to 3.7.2 ([#2334](https://github.com/Unique-AG/connectors/issues/2334)) ([61e966c](https://github.com/Unique-AG/connectors/commit/61e966cf3f39d23b98da1865b6b4162ec448ec89))
+* **main:** bump python from 3.14-slim-trixie@f57c4c23b985 to 3.14-slim-trixie@03d49e06b761 ([#2304](https://github.com/Unique-AG/connectors/issues/2304)) ([925f15a](https://github.com/Unique-AG/connectors/commit/925f15ad40571912683ffb8af1bea4acb182c765))
+
 ## [0.1.10](https://github.com/Unique-AG/connectors/compare/kb-mcp@0.1.9...kb-mcp@0.1.10) (2026-12-08)
 
 
