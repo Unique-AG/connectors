@@ -153,6 +153,54 @@ describe('McpOAuthStore', () => {
 
       expect(result).toMatch(/^testclientapp_[a-z0-9]+$/);
     });
+
+    it('drops digits from the client ID prefix', async () => {
+      const unit = new McpOAuthStore(
+        mockDrizzle as any,
+        mockEncryption,
+        mockCache as any,
+        mockAmqp as any,
+        TEST_HMAC_SECRET,
+      );
+
+      const result = unit.generateClientId({
+        client_name: 'Cursor 1.7',
+      } as any);
+
+      expect(result).toMatch(/^cursor_[0-9a-z]{26}$/);
+    });
+
+    it('truncates the client ID prefix to 63 letters', async () => {
+      const unit = new McpOAuthStore(
+        mockDrizzle as any,
+        mockEncryption,
+        mockCache as any,
+        mockAmqp as any,
+        TEST_HMAC_SECRET,
+      );
+
+      const result = unit.generateClientId({
+        client_name: 'a'.repeat(100),
+      } as any);
+
+      expect(result).toMatch(/^a{63}_[0-9a-z]{26}$/);
+    });
+
+    it('generates a client ID without prefix when the name has no letters', async () => {
+      const unit = new McpOAuthStore(
+        mockDrizzle as any,
+        mockEncryption,
+        mockCache as any,
+        mockAmqp as any,
+        TEST_HMAC_SECRET,
+      );
+
+      const result = unit.generateClientId({
+        client_name: '305951',
+      } as any);
+
+      expect(result).toMatch(/^[0-9a-z]{26}$/);
+    });
   });
 
   describe('Authorization Code management', () => {
