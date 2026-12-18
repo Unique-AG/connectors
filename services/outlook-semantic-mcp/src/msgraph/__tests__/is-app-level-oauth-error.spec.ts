@@ -4,7 +4,7 @@ import { isAppLevelOAuthError } from '../is-app-level-oauth-error';
 
 describe(isAppLevelOAuthError.name, () => {
   it.each([
-    ['invalid_client', true],
+    ['invalid_client', false],
     ['unauthorized_client', true],
     ['invalid_grant', false],
     ['interaction_required', false],

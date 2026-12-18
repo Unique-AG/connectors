@@ -22,7 +22,10 @@ import * as packageJson from '../package.json';
 import { AMQPModule } from './amqp/amqp.module';
 import { AdminConsentController } from './auth/admin-consent.controller';
 import { McpOAuthStore } from './auth/mcp-oauth.store';
-import { createMicrosoftOAuthProvider } from './auth/microsoft.provider';
+import {
+  createMicrosoftOAuthProvider,
+  microsoftClientAuthentication,
+} from './auth/microsoft.provider';
 import {
   type AMQPConfig,
   type AppConfig,
@@ -192,9 +195,9 @@ import { deploymentSecrets } from './utils/log-secrets';
         ),
 
         clientId: configService.get('microsoft.clientId', { infer: true }),
-        clientSecret: configService.get('microsoft.clientSecret', {
-          infer: true,
-        }).value,
+        clientAuthentication: microsoftClientAuthentication(
+          configService.get('microsoft', { infer: true }),
+        ),
         hmacSecret: configService.get('auth.hmacSecret', { infer: true }).value,
 
         serverUrl: configService.get('app.selfUrl', { infer: true }).toString().slice(0, -1),

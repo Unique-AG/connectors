@@ -37,7 +37,7 @@ describe('McpAuthJwtGuard', () => {
       serverUrl: 'http://localhost:3000',
       resource: 'http://localhost:3000/mcp',
       clientId: 'test-client',
-      clientSecret: 'test-secret',
+      clientAuthentication: { method: 'client_secret_post', clientSecret: 'test-secret' },
       protectedResourceMetadata: {
         scopesSupported: ['offline_access'],
         bearerMethodsSupported: ['header'],

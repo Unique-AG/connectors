@@ -1,4 +1,4 @@
-import type { OpaqueTokenService } from '@unique-ag/mcp-oauth';
+import type { OpaqueTokenService, UpstreamOAuthService } from '@unique-ag/mcp-oauth';
 import { Client } from '@microsoft/microsoft-graph-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GraphClientFactory } from '../graph-client.factory';
@@ -27,14 +27,8 @@ import { TokenProvider } from '../token.provider';
 describe('GraphClientFactory', () => {
   const mockConfigService = {
     get: vi.fn((key: string) => {
-      if (key === 'microsoft.clientId') {
-        return 'test-client-id';
-      }
-      if (key === 'microsoft.clientSecret') {
-        return { value: 'test-client-secret' };
-      }
-      if (key === 'microsoft.signInTenantId') {
-        return 'common';
+      if (key === 'microsoft.allowedTenantIds') {
+        return ['d050ee55-f842-4802-8263-d802dc017162'];
       }
       if (key === 'app.isDebuggingOn') {
         return false;
@@ -56,6 +50,10 @@ describe('GraphClientFactory', () => {
     revokeAllTokensForUserProfile: vi.fn().mockResolvedValue(undefined),
   };
 
+  const mockUpstreamOAuthService: Pick<UpstreamOAuthService, 'refreshTokens'> = {
+    refreshTokens: vi.fn(),
+  };
+
   let factory: GraphClientFactory;
 
   beforeEach(() => {
@@ -69,6 +67,7 @@ describe('GraphClientFactory', () => {
       mockMetricService as never,
       mockProxyService as never,
       mockOpaqueTokenService as never,
+      mockUpstreamOAuthService as never,
     );
   });
 
@@ -97,20 +96,15 @@ describe('GraphClientFactory', () => {
     );
   });
 
-  it('passes proxy dispatcher to TokenProvider in always mode', () => {
+  it('refreshes the user token through mcp-oauth, which holds the client credential', () => {
     factory.createClientForUser('user-profile-123');
 
-    expect(mockGetDispatcher).toHaveBeenCalledWith({ mode: 'always' });
     expect(TokenProvider).toHaveBeenCalledWith(
-      expect.objectContaining({
+      {
         userProfileId: 'user-profile-123',
-        clientId: 'test-client-id',
-        clientSecret: 'test-client-secret',
-        signInTenantId: 'common',
-      }),
-      expect.objectContaining({
-        dispatcher: mockDispatcher,
-      }),
+        allowedTenantIds: ['d050ee55-f842-4802-8263-d802dc017162'],
+      },
+      expect.objectContaining({ upstreamOAuth: mockUpstreamOAuthService }),
     );
   });
 });
