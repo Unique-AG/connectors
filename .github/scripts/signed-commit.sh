@@ -31,6 +31,11 @@ done < <(git diff --cached --no-renames --name-status -z "$parent")
 
 tree=$(jq -n --arg base "$(git rev-parse "$parent^{tree}")" --slurpfile entries "$tmp/entries" '{base_tree: $base, tree: $entries}' \
   | gh api "repos/$repo/git/trees" --input - --jq .sha)
+staged=$(git write-tree)
+if [ "$tree" != "$staged" ]; then
+  echo "::error::GitHub built the tree $tree, but the staged tree is $staged."
+  exit 1
+fi
 commit=$(jq -n --arg message "$message" --arg tree "$tree" --arg parent "$parent" '{message: $message, tree: $tree, parents: [$parent]}' \
   | gh api "repos/$repo/git/commits" --input - --jq .sha)
 
