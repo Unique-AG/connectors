@@ -628,6 +628,18 @@ def test_an_error_response_past_the_cap_keeps_its_status_and_the_start_of_its_bo
     assert str(result) == f"404 Not Found for GET https://upstream.example/things: {start}"
 
 
+def test_a_redirect_past_the_cap_keeps_its_status() -> None:
+    response = httpx2.Response(
+        302, headers={"Location": "https://elsewhere.example/"}, stream=EndlessBody()
+    )
+
+    result, _ = capped([response])
+
+    assert isinstance(result, UpstreamError)
+    assert not isinstance(result, ResponseTooLargeError)
+    assert result.status_code == 302
+
+
 @pytest.mark.parametrize(
     "headers",
     [{"Retry-After": "0"}, {"Retry-After": "0", "Content-Length": "1000000"}],
