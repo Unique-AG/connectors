@@ -42,7 +42,7 @@ catalog:
   "@swc/core": 1.16.22
   "@types/amqplib": 0.10.8
   "@types/express": 5.0.6
-  "@types/node": 26.6.11
+  "@types/node": 26.6.12
   "@types/pg": 8.23.1
   "@types/supertest": 7.2.1
   "@vitest/coverage-istanbul": 5.1.2
