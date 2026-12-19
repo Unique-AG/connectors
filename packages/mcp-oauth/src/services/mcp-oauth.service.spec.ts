@@ -12,8 +12,8 @@ import {
 import { decodeProviderState } from '../utils/provider-state';
 import { ClientService } from './client.service';
 import { McpOAuthService } from './mcp-oauth.service';
-import { PassportUser } from './oauth-strategy.service';
 import { OpaqueTokenService } from './opaque-token.service';
+import { UpstreamUser } from './upstream-oauth.service';
 
 describe('McpOAuthService', () => {
   let service: McpOAuthService;
@@ -31,7 +31,7 @@ describe('McpOAuthService', () => {
       refreshTokenExpiresIn: 86400,
       serverUrl: 'http://localhost:3000',
       clientId: 'test-client',
-      clientSecret: 'test-secret',
+      clientAuthentication: { method: 'client_secret_post', clientSecret: 'test-secret' },
       provider: {},
     } as McpOAuthModuleOptions;
 
@@ -189,7 +189,7 @@ describe('McpOAuthService', () => {
   });
 
   describe('processAuthenticationSuccess', () => {
-    const mockUser: PassportUser = {
+    const mockUser: UpstreamUser = {
       profile: {
         id: 'user-123',
         username: 'testuser',

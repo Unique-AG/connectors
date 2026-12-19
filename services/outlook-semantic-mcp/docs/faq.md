@@ -637,6 +637,8 @@ Delegated permissions also ensure the server can only access emails the signed-i
 
 **Answer:** Microsoft Graph API uses OAuth 2.0. The `CLIENT_ID` identifies your app registration and the `CLIENT_SECRET` proves to Microsoft that your server is the legitimate application. Both are used server-side only — the client secret is never sent to AI clients.
 
+The client secret is the default (`MICROSOFT_AUTH_MODE=client_secret`). With `MICROSOFT_AUTH_MODE=certificate` the server needs no client secret: it proves who it is with a certificate uploaded to the app registration, signing each token request with the certificate's private key (`MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH`, `MICROSOFT_CERTIFICATE_THUMBPRINT`). Users still sign in themselves either way. See [Certificate instead of a client secret](./operator/authentication.md#Certificate-instead-of-a-client-secret).
+
 **See also:** [Operator Configuration](./operator/configuration.md)
 
 ### Why do I get AADSTS50194 when signing in?
@@ -645,7 +647,7 @@ Delegated permissions also ensure the server can only access emails the signed-i
 
 Set `MICROSOFT_SIGN_IN_TENANT_ID` (Helm `mcpConfig.microsoft.signInTenantId`) to that directory's GUID so the login window opens the foreign tenant's service principal. Leave it as `common` when users should choose their directory at login.
 
-**See also:** [OAuth authority](./operator/authentication.md#oauth-authority-microsoft_sign_in_tenant_id)
+**See also:** [OAuth authority](./operator/authentication.md#OAuth-authority-(MICROSOFT_SIGN_IN_TENANT_ID))
 
 ### What is the "login flicker" when users reconnect?
 
@@ -728,6 +730,8 @@ This must match exactly — including protocol, domain, and path — in both the
 ### What happens if I change the client secret?
 
 **Answer:** Update the Kubernetes secret and restart the pods. Users do not need to reconnect — the server uses the new secret transparently. This supports zero-downtime rotation.
+
+This applies to `MICROSOFT_AUTH_MODE=client_secret`. With a certificate, store the new key in a new Secret and change the thumbprint in the same Helm upgrade, as [How to rotate](./operator/authentication.md#Certificate-instead-of-a-client-secret) describes; do not overwrite the mounted key in place.
 
 **See also:** [Secret Management](./operator/authentication.md#Secret-Management) for the full rotation procedure
 

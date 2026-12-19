@@ -1,31 +1,72 @@
+import { KeyObject } from 'node:crypto';
 import { ConfigurableModuleBuilder } from '@nestjs/common';
+import type { CustomFetch } from 'openid-client';
 import * as z from 'zod';
 import { oauthUserProfileSchema } from './interfaces/oauth-provider.interface';
+
+/** A fetch the module sends its requests to the provider with, e.g. one that goes through a proxy. */
+export type UpstreamFetch = CustomFetch;
+
+const clientSecretPostSchema = z.object({
+  method: z.literal('client_secret_post'),
+  clientSecret: z.string().min(1),
+});
+
+const privateKeyJwtSchema = z.object({
+  method: z.literal('private_key_jwt'),
+  privateKey: z
+    .custom<KeyObject>(
+      (value) =>
+        value instanceof KeyObject &&
+        value.type === 'private' &&
+        value.asymmetricKeyType === 'rsa' &&
+        (value.asymmetricKeyDetails?.modulusLength ?? 0) >= 2048,
+      'must be an RSA private key of at least 2048 bits',
+    )
+    .describe('The private key of the certificate registered with the provider.'),
+  certificateThumbprint: z
+    .discriminatedUnion('algorithm', [
+      z.object({ algorithm: z.literal('sha256'), hex: z.hex().length(64) }),
+      z.object({ algorithm: z.literal('sha1'), hex: z.hex().length(40) }),
+    ])
+    .describe(
+      'Thumbprint of the certificate, sent in the assertion header (x5t#S256 or x5t) so the provider knows which registered certificate signed it.',
+    ),
+});
+
+/** How the module proves to the provider that it is the registered client at the token endpoint. */
+const clientAuthenticationSchema = z.discriminatedUnion('method', [
+  clientSecretPostSchema,
+  privateKeyJwtSchema,
+]);
+
+export type ClientAuthentication = z.infer<typeof clientAuthenticationSchema>;
 
 export const mcpOAuthModuleOptionsSchema = z.object({
   provider: z.object({
     name: z.string(),
     displayName: z.string().optional(),
-    strategy: z.any().describe('The passport strategy to use for authentication.'),
-    strategyOptions: z
-      .function({
-        input: [
-          z.object({
-            serverUrl: z.string(),
-            clientId: z.string(),
-            clientSecret: z.string(),
-            callbackPath: z.string().optional(),
-          }),
-        ],
-        output: z.any(),
-      })
-      .describe('A factory function that returns the strategy options.'),
+    issuer: z
+      .url({ protocol: /^https$/ })
+      .describe(
+        'OpenID Connect issuer the module discovers the authorization and token endpoints from, e.g. https://login.microsoftonline.com/common/v2.0.',
+      ),
+    scopes: z.array(z.string()).describe('The scopes the module requests at sign-in.'),
+    fetch: z
+      .custom<UpstreamFetch>((value) => typeof value === 'function')
+      .optional()
+      .describe(
+        'Sends the discovery and token requests to the provider. Pass one to route them through a proxy. Defaults to the global fetch.',
+      ),
+    loadProfile: z
+      .custom<(accessToken: string) => Promise<unknown>>((value) => typeof value === 'function')
+      .describe("Loads the signed-in user's profile from the provider with their access token."),
     profileMapper: z
       .function({
         input: [z.any()],
         output: oauthUserProfileSchema,
       })
-      .describe('A function that maps the profile from the strategy to the user profile.'),
+      .describe('Maps the profile loadProfile returned to the user profile.'),
     authorizeSignIn: z
       .function({
         input: [z.object({ accessToken: z.string(), profile: z.unknown() })],
@@ -42,7 +83,7 @@ export const mcpOAuthModuleOptionsSchema = z.object({
 
   // Required OAuth Provider Credentials
   clientId: z.string().describe('The client ID of the OAuth provider.'),
-  clientSecret: z.string().describe('The client secret of the OAuth provider.'),
+  clientAuthentication: clientAuthenticationSchema,
 
   // Required JWT Configuration
   hmacSecret: z.string().describe('The secret key for the MCP Server to sign HMAC tokens.'),

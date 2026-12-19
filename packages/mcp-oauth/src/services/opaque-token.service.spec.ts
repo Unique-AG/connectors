@@ -33,7 +33,7 @@ describe('OpaqueTokenService', () => {
       hmacSecret: 'test-secret',
       serverUrl: 'http://localhost:3000',
       clientId: 'test-client',
-      clientSecret: 'test-secret',
+      clientAuthentication: { method: 'client_secret_post', clientSecret: 'test-secret' },
       provider: {},
     } as McpOAuthModuleOptions;
 

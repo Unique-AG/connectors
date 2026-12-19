@@ -1,4 +1,4 @@
-import { PassportUser } from '../services/oauth-strategy.service';
+import { UpstreamUser } from '../services/upstream-oauth.service';
 import { AuthorizationCode, OAuthClient } from './oauth-client.interface';
 import { OAuthSession, OAuthUserProfile } from './oauth-provider.interface';
 
@@ -89,7 +89,7 @@ export interface IOAuthStore {
    * Upsert a user profile from an OAuth provider and return a stable profile_id.
    * The profile_id should be stable across logins for the same provider+user.
    */
-  upsertUserProfile(user: PassportUser): Promise<string>;
+  upsertUserProfile(user: UpstreamUser): Promise<string>;
 
   getUserProfileById(
     profileId: string,

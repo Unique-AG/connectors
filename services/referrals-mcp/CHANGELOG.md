@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.1.0](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.0.1...referrals-mcp@0.1.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **referrals-mcp:** keep each sign-in's research to itself and limit how many run [UN-31869] ([#2353](https://github.com/Unique-AG/connectors/issues/2353))
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+* **referrals-mcp:** keep each sign-in's research to itself and limit how many run [UN-31869] ([#2353](https://github.com/Unique-AG/connectors/issues/2353)) ([98d88f8](https://github.com/Unique-AG/connectors/commit/98d88f8f08727822a18cef6104bf684c59584854))
+* **referrals-mcp:** stop naming a specific agent and shorten AGENTS.md ([#2350](https://github.com/Unique-AG/connectors/issues/2350)) ([a17d37c](https://github.com/Unique-AG/connectors/commit/a17d37c75002f2dd15f562a94218b21636265df9))
+
+
+### Dependencies
+
+* **deps:** bump python from 3.14-slim-trixie@f57c4c23b985 to 3.14-slim-trixie@03d49e06b761 ([#2343](https://github.com/Unique-AG/connectors/issues/2343)) ([a852638](https://github.com/Unique-AG/connectors/commit/a852638cf4436a371b572be98049e79edd9cff68))
+
 ## 0.0.1 (2026-12-16)
 
 

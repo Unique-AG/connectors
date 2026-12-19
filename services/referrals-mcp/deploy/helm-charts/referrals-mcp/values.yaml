@@ -120,7 +120,7 @@ strategy:
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/referrals-mcp
-  tag: 0.0.1 # x-release-please-version
+  tag: 0.1.0 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
