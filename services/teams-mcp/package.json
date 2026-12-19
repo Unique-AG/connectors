@@ -74,7 +74,7 @@
     "@suites/unit": "catalog:",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
-    "@testcontainers/postgresql": "12.2.2",
+    "@testcontainers/postgresql": "12.2.3",
     "@types/amqplib": "catalog:",
     "@types/express": "catalog:",
     "@types/html-to-text": "9.0.4",
