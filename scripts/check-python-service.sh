@@ -102,6 +102,12 @@ fi
 
 check "Tests" "Fix the failing tests." uv run pytest
 
+if $mcp; then
+  check "Tool coverage" \
+    "Add a test that calls each tool \`uv run poe tool-coverage\` lists through a FastMCP Client." \
+    uv run poe tool-coverage
+fi
+
 if [ ${#failed[@]} -ne 0 ]; then
   echo "Failed: ${failed[*]}" >&2
   exit 1

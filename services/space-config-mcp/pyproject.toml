@@ -61,8 +61,33 @@ typecheck = "basedpyright"
 imports = "lint-imports"
 architecture = { script = "mcp_architecture.check:main" }
 surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/tool_surface.generated.json" }
+tool-coverage = { script = "mcp_architecture.check:tool_coverage", help = "fail when a tool the server lists is called by no test; run after pytest" }
 test = "pytest"
 ci = { cmd = "bash ../../scripts/check-python-service.sh .", help = "every check CI runs, in its order" }
+
+[tool.mcp-architecture]
+# Tools no test calls yet. The list only shrinks: a test that calls one removes it from here, and a
+# new tool needs its test instead of an entry.
+untested-tools = [
+    "add_space_access",
+    "delete_snapshots",
+    "delete_space_access",
+    "export_space_config",
+    "get_mcp_server_status",
+    "get_module",
+    "get_snapshot",
+    "get_space_access",
+    "get_translator_config",
+    "import_space_config",
+    "list_mcp_servers",
+    "list_modules",
+    "list_snapshots",
+    "revert_space",
+    "snapshot_space",
+    "update_module_config",
+    "update_space",
+    "update_translator_config",
+]
 
 [tool.ruff]
 # The code style every MCP keeps. Add to it here; a rule turned off here is an exception for review.

@@ -63,6 +63,7 @@ typecheck = "basedpyright"
 imports = "lint-imports"
 architecture = { script = "mcp_architecture.check:main" }
 surface = { script = "mcp_architecture.check:main(update=True)", help = "record what a client sees in tests/tool_surface.generated.json" }
+tool-coverage = { script = "mcp_architecture.check:tool_coverage", help = "fail when a tool the server lists is called by no test; run after pytest" }
 test = "pytest"
 codegen = "mcp-openapi-codegen"
 ci = { cmd = "bash ../../scripts/check-python-service.sh .", help = "every check CI runs, in its order" }

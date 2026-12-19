@@ -12,6 +12,7 @@ from typing import cast
 from fastmcp import FastMCP
 
 from mcp_architecture.settings import settings_showing_input_in_errors
+from mcp_architecture.tool_coverage import untested_tools
 from mcp_architecture.tools import (
     ServerFactory,
     masks_error_details,
@@ -30,6 +31,22 @@ def main(*, update: bool = False) -> None:
     findings = asyncio.run(check_service(Path.cwd(), update=update))
     print("\n\n".join(findings) if findings else "Every architecture check passed.")
     sys.exit(1 if findings else 0)
+
+
+def tool_coverage() -> None:
+    """Exit with 1 when a tool the MCP in the current folder serves is called by no test. Run it
+    after pytest, which records the calls."""
+    findings = asyncio.run(_tool_coverage_findings(Path.cwd()))
+    print("\n\n".join(findings) if findings else "Every tool is called by a test.")
+    sys.exit(1 if findings else 0)
+
+
+async def _tool_coverage_findings(root: Path) -> list[str]:
+    factory = _offline_server(root / OFFLINE_SERVER)
+    if factory is None:
+        return [f"{OFFLINE_SERVER} has no `offline_server()`."]
+    async with factory() as server:
+        return await untested_tools(server, root)
 
 
 async def check_service(root: Path, *, update: bool = False) -> list[str]:

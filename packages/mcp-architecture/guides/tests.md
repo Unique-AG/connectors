@@ -26,3 +26,10 @@
   that file in review. Accept a change you meant with `uv run poe surface`.
 - Tests import through the top level too. A tool a test defines is the exception: it imports
   from `mcp/dependencies.py`, as the MCP's own tools do.
+- Call every tool the server lists in a test, through a `Client`. A pytest plugin of this package
+  records each tool called, and `uv run poe tool-coverage` runs after `uv run pytest` and fails
+  with the names of the tools no test called. A tool served from an OpenAPI spec is exempt. An
+  existing MCP may name tools that predate the check in `untested-tools` of
+  `[tool.mcp-architecture]` in `pyproject.toml`: remove an entry when you test the tool, and never
+  add one for a new tool. The check also fails on an entry whose tool a test calls now or the
+  server no longer lists.
