@@ -4,8 +4,8 @@ description: >-
   Search company registries and order registry documents through Kyckr for KYC
   and KYB workflows.
 type: application
-version: 0.1.2
-appVersion: 0.1.2
+version: 0.1.3
+appVersion: 0.1.3
 dependencies:
   - name: base
     repository: oci://ghcr.io/unique-ag/helm
