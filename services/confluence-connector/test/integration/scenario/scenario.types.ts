@@ -1,8 +1,7 @@
 import type { ContentType } from '../../../src/confluence-api';
 
 export type InstanceDescriptor =
-  | { type: 'cloud'; cloudId: string; baseUrl: string }
-  | { type: 'data-center'; baseUrl: string };
+  { type: 'cloud'; cloudId: string; baseUrl: string } | { type: 'data-center'; baseUrl: string };
 
 export interface ScenarioTenantConfig {
   name: string;

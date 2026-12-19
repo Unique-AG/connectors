@@ -84,8 +84,7 @@ interface SearchRecallCheckFailureResult extends SearchRecallCommonResponse {
 }
 
 export type SearchRecallCheckCaseResult =
-  | SearchRecallCheckSuccessResult
-  | SearchRecallCheckFailureResult;
+  SearchRecallCheckSuccessResult | SearchRecallCheckFailureResult;
 
 @Injectable()
 export class RunSearchRecallCheckQuery {
