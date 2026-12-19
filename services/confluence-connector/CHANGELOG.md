@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.3.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.2.0...confluence-connector@3.3.0) (2026-12-18)
+
+
+### Features
+
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+
+
+### Dependencies
+
+* **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
+
 ## [3.2.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.1.0...confluence-connector@3.2.0) (2026-12-08)
 
 
