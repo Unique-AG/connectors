@@ -3,6 +3,7 @@
 from referrals_mcp.mcp.auth import AuthMode
 from referrals_mcp.mcp.auth import AuthSettings
 from referrals_mcp.mcp.auth import ClientAuthSettings
+from referrals_mcp.mcp.auth import RegisteredClient
 from referrals_mcp.mcp.auth import StaticClientAuthProvider
 from referrals_mcp.mcp.http import http_app
 from referrals_mcp.mcp.http import run_server
@@ -12,6 +13,7 @@ __all__ = [
     "AuthMode",
     "AuthSettings",
     "ClientAuthSettings",
+    "RegisteredClient",
     "StaticClientAuthProvider",
     "create_server",
     "http_app",

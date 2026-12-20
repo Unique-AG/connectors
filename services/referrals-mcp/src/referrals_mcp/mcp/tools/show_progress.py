@@ -15,6 +15,7 @@ from pydantic import JsonValue
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_board
 from referrals_mcp.mcp.dependencies import get_caller
+from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.mcp.progress import ProgressView
@@ -57,7 +58,7 @@ async def show_progress(
     or with a job_id, with that tool's name and the same arguments. Never call it after the
     research's result.
     """
-    request = request_of(tool, arguments, jobs)
+    request = request_of(tool, arguments, jobs, client=get_client(ctx))
     if request is None:
         raise ToolError(
             f"These are not arguments {tool} takes. Call show_progress with the arguments you "

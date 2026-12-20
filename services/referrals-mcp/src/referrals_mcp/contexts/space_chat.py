@@ -3,7 +3,6 @@ deleted.
 """
 
 import asyncio
-from collections.abc import Callable
 from datetime import datetime
 from datetime import UTC
 from http import HTTPStatus
@@ -79,15 +78,9 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
     )
 
 
-async def open_chat(
-    upstream: Upstream,
-    question: Question,
-    *,
-    visible: bool,
-    on_left: Callable[[str], None] | None = None,
-) -> str:
-    """Opens a chat of the question's space, asks the question in it and returns the chat's id.
-    When asking fails and the chat cannot be deleted, `on_left` gets its id, as its run may go on.
+async def create_chat(upstream: Upstream, question: Question, *, visible: bool) -> str:
+    """Opens a chat of the question's space, without asking anything yet, and returns its id.
+    `send` asks the question, so the caller can record the chat before its run starts.
 
     A hidden chat stays out of the run user's chat list, though it can be read by id. Its title
     never names the subject either way. A run needs a chat: the API has no way to run a space
@@ -104,12 +97,6 @@ async def open_chat(
             )
         ),
     )
-    try:
-        await send(upstream, space_id=question.space_id, chat_id=chat.id, text=question.text)
-    except BaseException:
-        if not await delete_chat(upstream, chat_id=chat.id, retry_after_seconds=0) and on_left:
-            on_left(chat.id)
-        raise
     return chat.id
 
 
@@ -183,8 +170,9 @@ def _position(message: MessageDto) -> tuple[int, datetime]:
 
 
 async def delete_chat(upstream: Upstream, *, chat_id: str, retry_after_seconds: float) -> bool:
-    """Deletes the chat, which the API only marks deleted until its retention job removes it, and
-    says whether the chat is gone, deleted now or before.
+    """Deletes the chat, which the API only marks deleted: its retention job redacts it later, and
+    only when `DATA_RETENTION_IN_DAYS` is set. Says whether the chat is gone, deleted now or
+    before.
 
     A chat left behind keeps the prompt, so a failed delete is tried once more after
     `retry_after_seconds`, or at once while the run is being cancelled, as at shutdown. A

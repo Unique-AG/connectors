@@ -4,9 +4,10 @@ mock_provider "azurerm" {}
 variables {
   key_vault_id           = "/subscriptions/0/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/common"
   key_vault_sensitive_id = "/subscriptions/0/resourceGroups/rg/providers/Microsoft.KeyVault/vaults/sensitive"
+  clients                = ["client-01", "client-02"]
 }
 
-run "puts_the_signing_key_in_the_sensitive_vault_and_the_placeholder_in_the_common_one" {
+run "puts_the_signing_key_in_the_sensitive_vault_and_the_placeholders_in_the_common_one" {
   command = plan
 
   assert {
@@ -14,8 +15,8 @@ run "puts_the_signing_key_in_the_sensitive_vault_and_the_placeholder_in_the_comm
     error_message = "The token signing key must go to the sensitive key vault."
   }
   assert {
-    condition     = azurerm_key_vault_secret.client_secret[0].key_vault_id == var.key_vault_id
-    error_message = "The client secret placeholder must go to the common key vault."
+    condition     = alltrue([for secret in azurerm_key_vault_secret.client_secrets : secret.key_vault_id == var.key_vault_id])
+    error_message = "The client secret placeholders must go to the common key vault."
   }
   assert {
     condition     = random_bytes.token_signing_key[0].length == 32
@@ -27,16 +28,19 @@ run "puts_the_signing_key_in_the_sensitive_vault_and_the_placeholder_in_the_comm
   }
 }
 
-run "leaves_the_client_secret_to_be_set_by_hand" {
+run "leaves_one_placeholder_per_client_to_be_set_by_hand" {
   command = plan
 
   assert {
-    condition     = azurerm_key_vault_secret.client_secret[0].name == "manual-referrals-mcp-client-secret"
-    error_message = "The client secret must carry the manual- prefix."
+    condition = output.client_secret_names == {
+      "client-01" = "manual-referrals-mcp-client-client-01"
+      "client-02" = "manual-referrals-mcp-client-client-02"
+    }
+    error_message = "Each client must get a manual- placeholder named for its alias."
   }
   assert {
-    condition     = azurerm_key_vault_secret.client_secret[0].value == "<TO BE SET MANUALLY>"
-    error_message = "The client secret must start as a placeholder."
+    condition     = alltrue([for secret in azurerm_key_vault_secret.client_secrets : secret.value == "<TO BE SET MANUALLY>"])
+    error_message = "A client secret must start as a placeholder."
   }
 }
 
@@ -62,7 +66,7 @@ run "falls_back_to_the_common_vault_without_a_sensitive_one" {
 
   assert {
     condition = alltrue([
-      azurerm_key_vault_secret.client_secret[0].key_vault_id == var.key_vault_id,
+      azurerm_key_vault_secret.client_secrets["client-01"].key_vault_id == var.key_vault_id,
       azurerm_key_vault_secret.token_signing_key[0].key_vault_id == var.key_vault_id,
     ])
     error_message = "Without a sensitive key vault, the secrets must go to the common one."
@@ -79,20 +83,20 @@ run "refuses_a_negative_rotation" {
   expect_failures = [var.rotation]
 }
 
-run "creates_only_the_signing_key_when_the_client_secret_comes_from_elsewhere" {
+run "creates_only_the_signing_key_without_clients" {
   command = plan
 
   variables {
-    create_client_secret = false
+    clients = []
   }
 
   assert {
-    condition     = length(azurerm_key_vault_secret.client_secret) == 0 && length(azurerm_key_vault_secret.token_signing_key) == 1
-    error_message = "Only the signing key must be created when create_client_secret is off."
+    condition     = length(azurerm_key_vault_secret.client_secrets) == 0 && length(azurerm_key_vault_secret.token_signing_key) == 1
+    error_message = "Only the signing key must be created without clients."
   }
 }
 
-run "creates_only_the_placeholder_when_the_signing_key_comes_from_elsewhere" {
+run "creates_only_the_placeholders_when_the_signing_key_comes_from_elsewhere" {
   command = plan
 
   variables {
@@ -100,8 +104,8 @@ run "creates_only_the_placeholder_when_the_signing_key_comes_from_elsewhere" {
   }
 
   assert {
-    condition     = length(azurerm_key_vault_secret.token_signing_key) == 0 && length(random_bytes.token_signing_key) == 0 && length(azurerm_key_vault_secret.client_secret) == 1
-    error_message = "Only the client secret placeholder must be created when create_token_signing_key is off."
+    condition     = length(azurerm_key_vault_secret.token_signing_key) == 0 && length(random_bytes.token_signing_key) == 0 && length(azurerm_key_vault_secret.client_secrets) == 2
+    error_message = "Only the client secret placeholders must be created when create_token_signing_key is off."
   }
   assert {
     condition     = length(output.sensitive_secrets) == 0
@@ -109,12 +113,31 @@ run "creates_only_the_placeholder_when_the_signing_key_comes_from_elsewhere" {
   }
 }
 
-run "refuses_names_key_vault_treats_as_one_secret" {
+run "refuses_an_alias_with_other_characters" {
   command = plan
 
   variables {
-    client_secret_name     = "MCP-Auth"
-    token_signing_key_name = "mcp-auth"
+    clients = ["Client_01"]
+  }
+
+  expect_failures = [var.clients]
+}
+
+run "refuses_an_alias_twice" {
+  command = plan
+
+  variables {
+    clients = ["client-01", "client-01"]
+  }
+
+  expect_failures = [var.clients]
+}
+
+run "refuses_a_signing_key_name_key_vault_treats_as_a_client_placeholder" {
+  command = plan
+
+  variables {
+    token_signing_key_name = "Manual-Referrals-MCP-Client-client-01"
   }
 
   expect_failures = [var.token_signing_key_name]

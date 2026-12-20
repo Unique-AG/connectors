@@ -17,17 +17,15 @@ other value when not null, so 0 and false still render.
 {{- $network := $config.network | default dict }}
 {{- $jobs := $config.jobs | default dict }}
 {{- $logging := $config.logging | default dict }}
-{{- $client := dict }}
+{{- $signIn := dict }}
 {{- if ne ($auth.mode | default "client") "none" }}
-{{- $client = $auth.client | default dict }}
+{{- $signIn = $auth }}
 {{- end }}
 {{- $strings := list
   (list $server.baseUrl "MCP_BASE_URL")
   (list $auth.mode "MCP_AUTH_MODE")
-  (list $client.clientId "MCP_AUTH_CLIENT_ID")
   (list $unique.apiUrl "UPSTREAM_API_URL")
   (list $unique.companyId "UPSTREAM_COMPANY_ID")
-  (list $unique.userId "UPSTREAM_USER_ID")
   (list $unique.appId "UPSTREAM_APP_ID")
   (list $network.spaceId "NETWORK_SPACE_ID")
   (list $logging.level "LOG_LEVEL")
@@ -41,16 +39,16 @@ other value when not null, so 0 and false still render.
 {{- end }}
 {{- end }}
 {{- $values := list
-  (list $client.accessTokenMinutes "MCP_AUTH_ACCESS_TOKEN_MINUTES")
-  (list $client.refreshTokenDays "MCP_AUTH_REFRESH_TOKEN_DAYS")
+  (list $signIn.accessTokenMinutes "MCP_AUTH_ACCESS_TOKEN_MINUTES")
+  (list $signIn.refreshTokenDays "MCP_AUTH_REFRESH_TOKEN_DAYS")
   (list $unique.timeoutSeconds "UPSTREAM_TIMEOUT_SECONDS")
   (list $retry.maxAttempts "UPSTREAM_RETRY_MAX_ATTEMPTS")
   (list $retry.maxWaitSeconds "UPSTREAM_RETRY_MAX_WAIT_SECONDS")
   (list $network.maxRunSeconds "NETWORK_MAX_RUN_SECONDS")
   (list $jobs.waitSeconds "JOBS_WAIT_SECONDS")
   (list $jobs.pollIntervalSeconds "JOBS_POLL_INTERVAL_SECONDS")
-  (list $jobs.maxRunning "JOBS_MAX_RUNNING")
-  (list $jobs.startsPerHour "JOBS_STARTS_PER_HOUR")
+  (list $jobs.maxJobsPerUser "JOBS_MAX_JOBS_PER_USER")
+  (list $jobs.sweepIntervalSeconds "JOBS_SWEEP_INTERVAL_SECONDS")
 }}
 {{- range $pair := $values }}
 {{- if not (kindIs "invalid" (first $pair)) }}
@@ -63,9 +61,26 @@ other value when not null, so 0 and false still render.
 - name: NETWORK_PROMPT
   value: {{ toJson $network.prompt }}
 {{- end }}
-{{- if $client.redirectUris }}
+{{- /* No secret here: each client's is MCP_AUTH_CLIENT_SECRET__<ALIAS>. */}}
+{{- if $signIn.clients }}
+{{- $clients := list }}
+{{- range $entry := $signIn.clients }}
+{{- $rendered := dict "id" $entry.id "alias" $entry.alias }}
+{{- if not (kindIs "invalid" $entry.maxRunningJobs) }}
+{{- $_ := set $rendered "max_running_jobs" $entry.maxRunningJobs }}
+{{- end }}
+{{- $clients = append $clients $rendered }}
+{{- end }}
+- name: MCP_AUTH_CLIENTS
+  value: {{ toJson $clients | quote }}
+{{- end }}
+{{- if $unique.userIds }}
+- name: UPSTREAM_USER_IDS
+  value: {{ toJson $unique.userIds | quote }}
+{{- end }}
+{{- if $signIn.redirectUris }}
 - name: MCP_AUTH_REDIRECT_URIS
-  value: {{ toJson $client.redirectUris | quote }}
+  value: {{ toJson $signIn.redirectUris | quote }}
 {{- end }}
 {{- if $logging.libraryLevels }}
 - name: LIBRARY_LOG_LEVELS

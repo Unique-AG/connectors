@@ -4,6 +4,7 @@ from fastmcp.tools import tool
 from mcp_types import ToolAnnotations
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.network import LeadId
 from referrals_mcp.mcp.inputs.network import NetworkId
@@ -16,7 +17,11 @@ from referrals_mcp.mcp.inputs.network import NetworkId
     ),
 )
 async def get_lead_details(
-    *, network_id: NetworkId, lead_id: LeadId, jobs: contexts.Jobs = Depends(get_jobs)
+    *,
+    network_id: NetworkId,
+    lead_id: LeadId,
+    jobs: contexts.Jobs = Depends(get_jobs),
+    client: contexts.ClientScope = Depends(get_client),
 ) -> contexts.Lead:
     """Get one person of a researched network in full: their scores and what each rests on,
     the checks, the money event, and the sources their row rests on.
@@ -26,6 +31,6 @@ async def get_lead_details(
     further.
     """
     try:
-        return await jobs.lead_details(network_id, lead_id)
+        return await jobs.lead_details(network_id, lead_id, client=client)
     except (contexts.JobFailedError, contexts.UnknownJobError) as error:
         raise ToolError(str(error)) from None

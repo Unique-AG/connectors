@@ -17,9 +17,13 @@ class JobSettings(BaseSettings):
     # Keeps every space chat in Unique, to read what the space did. The chats name the people
     # researched, so a server only starts with it on loopback.
     keep_chats: bool = False
-    # How many jobs may run at once. A job holds its place until a call sees it end, or after
-    # NETWORK_MAX_RUN_SECONDS until it is seen to have ended or its chat is deleted.
-    max_running: int = Field(default=20, ge=1)
-    # How many chats one sign-in may open per hour, the jobs get_job makes again included.
-    # Polling a running job is not counted.
-    starts_per_hour: int = Field(default=30, ge=1)
+    # How many jobs one pool user runs at once. Unique runs all of a user's chats in one sandbox
+    # pod, so the server runs at most this many times the pool's users.
+    max_jobs_per_user: int = Field(default=2, ge=1)
+    # How often the leases older than NETWORK_MAX_RUN_SECONDS are swept: their chats deleted
+    # and their places freed.
+    sweep_interval_seconds: float = Field(default=300, gt=0)
+
+    def max_running_jobs(self, users: int) -> int:
+        """The server's cap on running jobs, over a pool of `users`."""
+        return users * self.max_jobs_per_user

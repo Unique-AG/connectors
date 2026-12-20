@@ -128,20 +128,26 @@ def network_id(
     client_id: str = "cw-ab12cd",
     *,
     issued_at: float | None = None,
+    oauth_client: str = "",
 ) -> str:
-    """A network id the server with `handle_key` gave, for a request made at `issued_at`, or
+    """A network id the server with `handle_key` gave the OAuth client `oauth_client`, the one
+    local caller of a server without sign-in unless named, for a request made at `issued_at`, or
     now.
     """
-    return Handles(handle_key).seal(
+    handles = Handles(handle_key)
+    return handles.seal(
         NetworkSource(
             content_id=content_id,
             client_id=client_id,
+            user_id="user_fake",
+            client_key=handles.client_key(oauth_client),
             issued_at=time.time() if issued_at is None else issued_at,
         )
     )
 
 
 def sealed_file(handle_key: bytes, network_id: str) -> tuple[str, str] | None:
-    """The result file and client a network id seals."""
-    source = Handles(handle_key).open_network(network_id)
+    """The result file and client a network id seals for the local caller."""
+    handles = Handles(handle_key)
+    source = handles.open_network(network_id, client_key=handles.client_key(""))
     return None if source is None else (source.content_id, source.client_id)

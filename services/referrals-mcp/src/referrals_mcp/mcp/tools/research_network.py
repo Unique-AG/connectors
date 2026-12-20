@@ -77,6 +77,10 @@ async def research_network(
     straight away, and keep calling until status is `done`, without asking the user whether to
     go on. Once it is done, answer the user from the result, then call show_network with its
     network_id as the last step.
+
+    When as many researches run as the server allows, the call is refused rather than queued,
+    with when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,
+    and let them say when to try again.
     """
     request = contexts.ResearchNetwork(
         client=client_of(person),

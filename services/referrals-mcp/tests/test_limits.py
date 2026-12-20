@@ -1,7 +1,9 @@
-"""How many researches a server starts: per sign-in and hour, and at once."""
+"""How many researches a server runs at once: its pool users each run a few, and nothing waits."""
 
 from collections.abc import AsyncIterator
 
+from fastmcp import FastMCP
+from fastmcp_tasks import TasksExtension
 import pytest
 
 from referrals_mcp.mcp.progress import ProgressView
@@ -21,40 +23,11 @@ from tests.offline_server import PollingClient
 async def limited(
     upstream_settings: UpstreamSettings, space: FakeSpace
 ) -> AsyncIterator[PollingClient]:
-    """A server that lets a sign-in start two researches an hour, and runs one at a time."""
-    jobs = fake_job_settings().model_copy(update={"starts_per_hour": 2, "max_running": 1})
+    """A server whose three pool users run one research each."""
+    jobs = fake_job_settings().model_copy(update={"max_jobs_per_user": 1})
     server = build_server(upstream_settings, space.transport(), jobs=jobs)
     async with PollingClient(server) as connected:
         yield connected
-
-
-async def test_refuses_a_research_past_the_hourly_limit(
-    limited: McpClient, space: FakeSpace
-) -> None:
-    for _ in range(2):
-        assert status(await limited.call_tool("research_network", NAMED)).status == "done"
-
-    refused = await limited.call_tool("research_network", NAMED, raise_on_error=False)
-
-    assert error_text(refused) == (
-        "This sign-in has started 2 researches in the last hour, as many as it may. Try again "
-        "later. Polling a job with get_job and show_progress is not limited, so the researches "
-        "already running can still be followed."
-    )
-    assert len(space.bodies("/space/chat")) == 2
-
-
-async def test_counts_a_finished_research_get_job_makes_again(
-    limited: McpClient, space: FakeSpace
-) -> None:
-    done = status(await limited.call_tool("research_network", NAMED))
-    again = await get_job(limited, done.job_id)
-
-    refused = await limited.call_tool("get_job", {"job_id": done.job_id}, raise_on_error=False)
-
-    assert again.restarted is True
-    assert "started 2 researches in the last hour" in error_text(refused)
-    assert len(space.bodies("/space/chat")) == 2
 
 
 async def test_follows_a_running_research_to_its_end_however_often_it_is_polled(
@@ -74,26 +47,41 @@ async def test_follows_a_running_research_to_its_end_however_often_it_is_polled(
     assert done.status == "done"
 
 
-async def test_refuses_a_research_while_the_most_it_runs_are_running(
+async def test_refuses_a_research_while_every_pool_user_runs_its_most(
     limited: McpClient, space: FakeSpace
 ) -> None:
     space.hold = True
-    _ = await limited.call_tool("research_network", NAMED)
+    for _ in range(3):
+        _ = await limited.call_tool("research_network", NAMED)
 
     refused = await limited.call_tool("research_network", NAMED, raise_on_error=False)
 
-    assert error_text(refused) == (
-        "This server already runs as many researches as it may at once (1). Try again once one "
-        "of them has finished."
+    assert error_text(refused).startswith(
+        "This server already runs, across the organisations it serves, as many researches as "
+        "it may at once (3). A research takes 30 minutes to 2 hours, and the oldest of these "
+        "started at "
     )
-    assert len(space.bodies("/space/chat")) == 1
+    assert len(space.bodies("/space/chat")) == 3
+
+
+async def test_starts_as_many_researches_again_as_have_ended(
+    limited: McpClient, space: FakeSpace
+) -> None:
+    for _ in range(5):
+        assert status(await limited.call_tool("research_network", NAMED)).status == "done"
+
+    assert len(space.bodies("/space/chat")) == 5
 
 
 async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusing_one(
-    limited: McpClient,
+    limited: McpClient, space: FakeSpace
 ) -> None:
-    for _ in range(2):
-        _ = await limited.call_tool("research_network", NAMED)
+    _ = await limited.call_tool("research_network", NAMED)
+    space.hold = True
+    for _ in range(3):
+        _ = await limited.call_tool(
+            "research_network", {"person": {"type": "id", "client_id": "cw-ab12cd"}}
+        )
     _ = await limited.call_tool("research_network", NAMED, raise_on_error=False)
 
     shown = await limited.call_tool(
@@ -101,3 +89,18 @@ async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusin
     )
 
     assert ProgressView.model_validate(shown.structured_content).stage == "done"
+
+
+def test_runs_as_many_tasks_at_once_as_the_pool_runs_jobs(
+    upstream_settings: UpstreamSettings, space: FakeSpace
+) -> None:
+    server: FastMCP = build_server(upstream_settings, space.transport())
+
+    (tasks,) = [
+        extension
+        for extension in server._extensions.values()
+        if isinstance(extension, TasksExtension)
+    ]
+
+    # Three pool users, two jobs each.
+    assert tasks.docket_settings.concurrency == 6

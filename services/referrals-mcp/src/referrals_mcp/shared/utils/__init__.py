@@ -5,4 +5,6 @@
 See `shared/__init__.py`.
 """
 
-__all__: list[str] = []
+from referrals_mcp.shared.utils.collections import has_duplicates
+
+__all__ = ["has_duplicates"]

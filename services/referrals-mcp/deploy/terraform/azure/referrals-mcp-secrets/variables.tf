@@ -1,5 +1,5 @@
 variable "key_vault_id" {
-  description = "The ID of the key vault. The client secret placeholder always goes here; the token signing key too when key_vault_sensitive_id is null."
+  description = "The ID of the key vault. The client secret placeholders always go here; the token signing key too when key_vault_sensitive_id is null."
   type        = string
 }
 
@@ -8,10 +8,14 @@ variable "key_vault_sensitive_id" {
   type        = string
 }
 
-variable "create_client_secret" {
-  description = "Create the placeholder for the OAuth client secret (MCP_AUTH_CLIENT_SECRET), whose value is set by hand. Turn it off when the deployment provides it another way."
-  type        = bool
-  default     = true
+variable "clients" {
+  description = "The aliases of the OAuth clients, such as client-01, never a company's name. Each gets a placeholder manual-referrals-mcp-client-<alias> for its secret (MCP_AUTH_CLIENT_SECRET__<ALIAS>), whose value is set by hand."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for alias in var.clients : can(regex("^[a-z0-9-]+$", alias))]) && length(distinct(var.clients)) == length(var.clients)
+    error_message = "Client aliases have lowercase letters, digits and - only, each once."
+  }
 }
 
 variable "create_token_signing_key" {
@@ -20,25 +24,19 @@ variable "create_token_signing_key" {
   default     = true
 }
 
-variable "client_secret_name" {
-  description = "Key Vault secret name of the OAuth client secret the caller registers (MCP_AUTH_CLIENT_SECRET)."
-  type        = string
-  default     = "manual-referrals-mcp-client-secret"
-}
-
 variable "token_signing_key_name" {
   description = "Key Vault secret name of the key that signs the server's tokens (MCP_AUTH_TOKEN_SIGNING_KEY)."
   type        = string
   default     = "referrals-mcp-token-signing-key"
   validation {
     # Key Vault secret names are case-insensitive.
-    condition     = lower(var.token_signing_key_name) != lower(var.client_secret_name)
-    error_message = "token_signing_key_name and client_secret_name must name different Key Vault secrets."
+    condition     = !startswith(lower(var.token_signing_key_name), "manual-referrals-mcp-client-")
+    error_message = "token_signing_key_name must not name a client secret's placeholder."
   }
 }
 
 variable "rotation" {
-  description = "Raise it to issue a new token signing key, which ends every token. It does not touch the client secret, which is set by hand."
+  description = "Raise it to issue a new token signing key, which ends every token. It does not touch the client secrets, which are set by hand."
   type        = number
   default     = 0
   validation {

@@ -13,19 +13,24 @@ from pydantic import AnyUrl
 from pydantic import Secret
 from pydantic import SecretStr
 from pydantic import TypeAdapter
+from pydantic import ValidationError
 import pytest
 from starlette.testclient import TestClient
 
 from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import http_app
+from referrals_mcp.mcp import RegisteredClient
 from referrals_mcp.mcp import StaticClientAuthProvider
 from referrals_mcp.upstream import UpstreamSettings
+from tests.offline_server import BASE_URL
 from tests.offline_server import build_server
 from tests.offline_server import FakeSpace
+from tests.offline_server import without_env_file
 
-BASE_URL = "http://127.0.0.1:8000"
 CLIENT_ID = "bank-client"
 CLIENT_SECRET = "s" * 40
+OTHER_ID = "other-client"
+OTHER_SECRET = "o" * 40
 CALLBACK = "https://hub.example/oauth/callback"
 VERIFIER = secrets.token_urlsafe(48)
 CHALLENGE = (
@@ -41,10 +46,15 @@ def auth_settings() -> ClientAuthSettings:
     return client_auth_settings()
 
 
-def client_auth_settings() -> ClientAuthSettings:
-    return ClientAuthSettings(
-        client_id=CLIENT_ID,
-        client_secret=Secret(CLIENT_SECRET),
+def client_auth_settings(secret: str = CLIENT_SECRET) -> ClientAuthSettings:
+    """Two clients, as two companies have: the tests sign in as the first unless they say."""
+    return without_env_file(
+        ClientAuthSettings,
+        clients=[
+            RegisteredClient(id=CLIENT_ID, alias="client-01"),
+            RegisteredClient(id=OTHER_ID, alias="client-02", max_running_jobs=3),
+        ],
+        client_secret={"client_01": Secret(secret), "client_02": Secret(OTHER_SECRET)},
         redirect_uris=[AnyUrl(CALLBACK)],
         token_signing_key=SecretStr("k" * 40),
         access_token_minutes=60,
@@ -53,18 +63,16 @@ def client_auth_settings() -> ClientAuthSettings:
 
 
 @pytest.fixture
-def provider(auth_settings: ClientAuthSettings) -> StaticClientAuthProvider:
-    return StaticClientAuthProvider(base_url=BASE_URL, settings=auth_settings)
+def server(
+    upstream_settings: UpstreamSettings, *, space: FakeSpace, auth_settings: ClientAuthSettings
+) -> FastMCP:
+    return build_server(upstream_settings, space.transport(), auth=auth_settings)
 
 
 @pytest.fixture
-def server(
-    upstream_settings: UpstreamSettings,
-    *,
-    space: FakeSpace,
-    provider: StaticClientAuthProvider,
-) -> FastMCP:
-    return build_server(upstream_settings, space.transport(), auth=provider)
+def provider(server: FastMCP) -> StaticClientAuthProvider:
+    assert isinstance(server.auth, StaticClientAuthProvider)
+    return server.auth
 
 
 @pytest.fixture
@@ -121,6 +129,16 @@ def code_grant(http: TestClient) -> dict[str, str]:
 
 def sign_in(http: TestClient) -> dict[str, object]:
     return token(http, code_grant(http))
+
+
+def other_code_grant(http: TestClient) -> dict[str, str]:
+    """A fresh code for the second client."""
+    return {**code_grant(http), "code": code_from(authorize(http, client_id=OTHER_ID))}
+
+
+def sign_in_other(http: TestClient) -> dict[str, object]:
+    """Signs in as the second client, as another company's MCP client does."""
+    return token(http, other_code_grant(http), client_id=OTHER_ID, secret=OTHER_SECRET)
 
 
 def ping(http: TestClient, access_token: str | None) -> int:
@@ -200,7 +218,7 @@ def test_exchanges_a_code_the_server_gave_before_a_restart(
     restarted = build_server(
         upstream_settings,
         space.transport(),
-        auth=StaticClientAuthProvider(base_url=BASE_URL, settings=auth_settings),
+        auth=auth_settings,
     )
 
     with TestClient(http_app(restarted, server_settings), base_url=BASE_URL) as other:
@@ -303,6 +321,86 @@ def test_refuses_a_wrong_client_secret(http: TestClient) -> None:
 
     assert tokens["status"] == 401
     assert tokens["error"] == "invalid_client"
+
+
+def test_signs_each_client_in_with_its_own_secret(http: TestClient) -> None:
+    own, other = sign_in(http), sign_in_other(http)
+
+    assert ping(http, str(own["access_token"])) == 200
+    assert ping(http, str(other["access_token"])) == 200
+
+
+def test_refuses_one_client_s_secret_for_the_other(http: TestClient) -> None:
+    tokens = token(http, other_code_grant(http), client_id=OTHER_ID, secret=CLIENT_SECRET)
+
+    assert tokens["status"] == 401
+    assert tokens["error"] == "invalid_client"
+
+
+def test_refuses_one_client_s_code_to_the_other(http: TestClient) -> None:
+    tokens = token(http, code_grant(http), client_id=OTHER_ID, secret=OTHER_SECRET)
+
+    assert tokens["status"] == 401
+    assert tokens["error"] == "invalid_grant"
+
+
+def test_refuses_one_client_s_refresh_token_to_the_other(http: TestClient) -> None:
+    tokens = sign_in(http)
+
+    refreshed = token(
+        http,
+        {"grant_type": "refresh_token", "refresh_token": str(tokens["refresh_token"])},
+        client_id=OTHER_ID,
+        secret=OTHER_SECRET,
+    )
+
+    assert refreshed["status"] == 401
+    assert refreshed["error"] == "invalid_grant"
+
+
+def test_reads_each_client_s_secret_from_the_variable_named_for_its_alias(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("MCP_AUTH_CLIENT_SECRET__CLIENT_01", CLIENT_SECRET)
+    monkeypatch.setenv(
+        "MCP_AUTH_CLIENTS", '[{"id": "bank-client", "alias": "client-01", "max_running_jobs": 4}]'
+    )
+    monkeypatch.setenv("MCP_AUTH_REDIRECT_URIS", f'["{CALLBACK}"]')
+    monkeypatch.setenv("MCP_AUTH_TOKEN_SIGNING_KEY", "k" * 40)
+
+    settings = without_env_file(ClientAuthSettings)
+
+    (client,) = settings.clients
+    assert settings.secret(client) == CLIENT_SECRET
+    assert settings.max_running_jobs() == {CLIENT_ID: 4}
+
+
+@pytest.mark.parametrize(
+    ("clients", "secret", "problem"),
+    [
+        ('[{"id": "a", "alias": "client-01"}]', None, "CLIENT_SECRET__CLIENT_01 is not set"),
+        ('[{"id": "a", "alias": "client-01"}]', "short", "at least 32"),
+        (
+            '[{"id": "a", "alias": "client-01"}, {"id": "a", "alias": "client-02"}]',
+            CLIENT_SECRET,
+            "client id more than once",
+        ),
+    ],
+)
+def test_refuses_a_client_list_it_cannot_sign_in_with(
+    monkeypatch: pytest.MonkeyPatch, *, clients: str, secret: str | None, problem: str
+) -> None:
+    for alias in ("CLIENT_01", "CLIENT_02"):
+        if secret is None:
+            monkeypatch.delenv(f"MCP_AUTH_CLIENT_SECRET__{alias}", raising=False)
+        else:
+            monkeypatch.setenv(f"MCP_AUTH_CLIENT_SECRET__{alias}", secret)
+    monkeypatch.setenv("MCP_AUTH_CLIENTS", clients)
+    monkeypatch.setenv("MCP_AUTH_REDIRECT_URIS", f'["{CALLBACK}"]')
+    monkeypatch.setenv("MCP_AUTH_TOKEN_SIGNING_KEY", "k" * 40)
+
+    with pytest.raises(ValidationError, match=problem):
+        _ = without_env_file(ClientAuthSettings)
 
 
 def test_refuses_a_wrong_pkce_verifier(http: TestClient) -> None:
@@ -532,18 +630,12 @@ def test_takes_a_form_content_type_in_any_case(http: TestClient) -> None:
 def test_takes_percent_encoded_basic_credentials(
     server_settings: ServerSettings,
     *,
-    auth_settings: ClientAuthSettings,
     upstream_settings: UpstreamSettings,
     space: FakeSpace,
 ) -> None:
     """A form encoder such as the browser's turns `~` into `%7E`."""
     secret = "s~" * 20
-    settings = auth_settings.model_copy(update={"client_secret": Secret(secret)})
-    server = build_server(
-        upstream_settings,
-        space.transport(),
-        auth=StaticClientAuthProvider(base_url=BASE_URL, settings=settings),
-    )
+    server = build_server(upstream_settings, space.transport(), auth=client_auth_settings(secret))
 
     with TestClient(
         http_app(server, server_settings), base_url=BASE_URL, follow_redirects=False
@@ -569,7 +661,7 @@ def test_tokens_survive_a_restart(
     restarted = build_server(
         upstream_settings,
         space.transport(),
-        auth=StaticClientAuthProvider(base_url=BASE_URL, settings=auth_settings),
+        auth=auth_settings,
     )
 
     with TestClient(http_app(restarted, server_settings), base_url=BASE_URL) as other:

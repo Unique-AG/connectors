@@ -4,12 +4,26 @@ mcpConfig:
   server:
     baseUrl: https://referrals-mcp.example.com
   auth:
-    client:
-      clientId: 00000000-0000-4000-8000-000000000000
-      redirectUris:
-        - https://hub.example.com/oauth/callback
+    clients:
+      - id: 00000000-0000-4000-8000-000000000000
+        alias: client-01
+      - id: 00000000-0000-4000-8000-000000000001
+        alias: client-02
+        maxRunningJobs: 5
+    redirectUris:
+      - https://hub.example.com/oauth/callback
   unique:
     companyId: company-ci
-    userId: user-ci
+    userIds:
+      - user-ci-1
+      - user-ci-2
   network:
     spaceId: network-space-ci
+# A placeholder for the connection the overlay supplies, so `helm template` clears the base
+# chart's schema.
+postgresql:
+  connection:
+    url:
+      fromSecret:
+        name: referrals-mcp-ci-dummy
+        key: database-url

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.network import LeadId
 from referrals_mcp.mcp.inputs.network import NetworkId
@@ -41,6 +42,7 @@ async def show_network(
         Field(description="A lead to open the map on, as after research_lead. Optional."),
     ] = None,
     jobs: contexts.Jobs = Depends(get_jobs),
+    client: contexts.ClientScope = Depends(get_client),
     ctx: Context = CurrentContext(),
 ) -> ToolResult:
     """Show the user a researched network as a map: the client in the centre, the leads on
@@ -54,7 +56,7 @@ async def show_network(
     map is for the user; do not list the leads again because of this call.
     """
     try:
-        _ = jobs.network(network_id)
+        _ = jobs.network(network_id, client=client)
     except contexts.UnknownJobError as error:
         raise ToolError(str(error)) from None
     shown = ShownNetwork(network_id=network_id, lead_id=lead_id)

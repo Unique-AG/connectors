@@ -90,7 +90,11 @@ class ProgressView(BaseModel):
 
 
 def request_of(
-    tool: ResearchTool, arguments: dict[str, JsonValue], jobs: contexts.Jobs
+    tool: ResearchTool,
+    arguments: dict[str, JsonValue],
+    jobs: contexts.Jobs,
+    *,
+    client: contexts.ClientScope,
 ) -> contexts.JobRequest | None:
     """The request a call of `tool` with `arguments` makes, read as that tool reads them; None
     for arguments the tool would refuse.
@@ -100,7 +104,7 @@ def request_of(
             lead = _LeadArguments.model_validate(arguments)
             # A lead's research may outlive its network's day, and reading progress reads no
             # network, so its id is taken at any age.
-            network = jobs.network(lead.network_id, any_age=True)
+            network = jobs.network(lead.network_id, client=client, any_age=True)
             return contexts.ResearchLead(network=network, lead=lead.lead)
         person = _NetworkArguments.model_validate(arguments).person
         return contexts.ResearchNetwork(client=client_of(person))

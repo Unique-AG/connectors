@@ -1,5 +1,6 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
+from functools import partial
 import logging
 
 from cryptography.fernet import Fernet
@@ -20,6 +21,8 @@ from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import create_server
 from referrals_mcp.mcp import run_server
 from referrals_mcp.mcp import StaticClientAuthProvider
+from referrals_mcp.persistence import open_persistence
+from referrals_mcp.persistence import PersistenceSettings
 from referrals_mcp.upstream import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
@@ -31,6 +34,7 @@ def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
     jobs = from_environment(JobSettings)
     _check_keep_chats(server_settings, jobs)
     upstream = from_environment(UpstreamSettings)
+    persistence = PersistenceSettings()
     # Read only in client mode, so a server on loopback starts without its variables.
     client = (
         from_environment(ClientAuthSettings) if AuthSettings().mode is AuthMode.CLIENT else None
@@ -40,7 +44,7 @@ def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
         service_name="referrals-mcp",
         own_loggers=("referrals_mcp",),
         logging=LoggingSettings(),
-        redaction=SecretRedaction(secrets=_secrets(client, upstream)),
+        redaction=SecretRedaction(secrets=_secrets(client, upstream, persistence)),
     )
     if jobs.keep_chats:
         _LOGGER.warning("JOBS_KEEP_CHATS is on: every space chat stays in Unique")
@@ -51,6 +55,7 @@ def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
     )
     server = create_server(
         upstream,
+        open_persistence=partial(open_persistence, persistence),
         jobs=jobs,
         network=from_environment(NetworkSettings),
         auth=auth,
@@ -58,6 +63,7 @@ def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
         handle_key=Fernet.generate_key()
         if client is None
         else handle_key(client.token_signing_key.get_secret_value()),
+        client_caps={} if client is None else client.max_running_jobs(),
         transport=transport,
     )
     run_server(server, server_settings)
@@ -74,14 +80,17 @@ def _check_keep_chats(server: ServerSettings, jobs: JobSettings) -> None:
         )
 
 
-def _secrets(client: ClientAuthSettings | None, upstream: UpstreamSettings) -> tuple[str, ...]:
+def _secrets(
+    client: ClientAuthSettings | None,
+    upstream: UpstreamSettings,
+    persistence: PersistenceSettings,
+) -> tuple[str, ...]:
     """Every secret the deployment configures. Add each new one here."""
     secrets = [] if upstream.api_key is None else [upstream.api_key.get_secret_value()]
+    secrets += persistence.passwords()
     if client is not None:
-        secrets += [
-            client.client_secret.get_secret_value(),
-            client.token_signing_key.get_secret_value(),
-        ]
+        secrets += [client.secret(registered) for registered in client.clients]
+        secrets.append(client.token_signing_key.get_secret_value())
     return tuple(secrets)
 
 

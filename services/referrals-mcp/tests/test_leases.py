@@ -1,0 +1,475 @@
+"""How jobs lease the pool users: spread over them, held to the client's cap and the server's,
+freed when a job ends, and swept once a run is past its time.
+"""
+
+import asyncio
+from collections.abc import AsyncIterator
+from datetime import datetime
+from datetime import UTC
+
+import httpx2
+import pytest
+
+from referrals_mcp.contexts import ClientScope
+from referrals_mcp.contexts import JobFailedError
+from referrals_mcp.contexts import JobProgress
+from referrals_mcp.contexts import Jobs
+from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.contexts import UnknownJobError
+from referrals_mcp.contexts.jobs.jobs import TooManyJobsError
+from referrals_mcp.contexts.networks import ask_network
+from referrals_mcp.contexts.space_chat import create_chat
+from referrals_mcp.persistence import Lease
+from referrals_mcp.upstream import open_upstream
+from referrals_mcp.upstream import UpstreamSettings
+from tests.network_data import answer
+from tests.network_data import DONE_BLOCK
+from tests.offline_server import fake_job_settings
+from tests.offline_server import fake_network_settings
+from tests.offline_server import fake_persistence
+from tests.offline_server import FakeSpace
+from tests.test_jobs import ADA
+from tests.test_jobs import CLIENT
+from tests.test_jobs import Clock
+from tests.test_jobs import new_jobs
+from tests.test_jobs import Pool
+
+OTHER = ClientScope(key="client-key-b", max_running_jobs=None)
+
+
+@pytest.fixture
+def clock() -> Clock:
+    return Clock()
+
+
+@pytest.fixture
+async def pool(upstream_settings: UpstreamSettings, space: FakeSpace) -> AsyncIterator[Pool]:
+    async with open_upstream(upstream_settings, space.transport()) as opened:
+        yield Pool(upstreams=opened, leases=fake_persistence().leases)
+
+
+@pytest.fixture
+def network_settings() -> NetworkSettings:
+    return fake_network_settings()
+
+
+@pytest.fixture
+def jobs(pool: Pool, clock: Clock) -> Jobs:
+    """Jobs whose three pool users run one job each."""
+    return single_jobs(pool, clock)
+
+
+def single_jobs(pool: Pool, clock: Clock) -> Jobs:
+    return new_jobs(
+        pool, clock, settings=fake_job_settings().model_copy(update={"max_jobs_per_user": 1})
+    )
+
+
+def opened_as(space: FakeSpace) -> list[str]:
+    """The pool user each chat was opened as, in order."""
+    return [
+        request.headers["x-user-id"]
+        for request in space.requests
+        if request.method == "POST" and request.url.path == "/space/chat"
+    ]
+
+
+def at(seconds: float) -> str:
+    return datetime.fromtimestamp(seconds, UTC).strftime("%Y-%m-%d %H:%M UTC")
+
+
+async def test_spreads_jobs_so_every_user_runs_one_before_any_runs_two(
+    pool: Pool, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = new_jobs(pool, clock)
+    space.hold = True
+
+    for _ in range(5):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert opened_as(space) == [
+        "user_fake",
+        "user_fake_2",
+        "user_fake_3",
+        "user_fake",
+        "user_fake_2",
+    ]
+
+
+async def test_makes_every_call_of_a_job_as_the_user_it_leased(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+
+    done = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert done.status == "done"
+    assert {
+        request.headers["x-user-id"]
+        for request in space.requests
+        if "chat_2" in request.url.path or b"chat_2" in request.content
+    } == {"user_fake_2"}
+
+
+async def test_refuses_a_job_once_every_user_runs_its_most_saying_when_the_oldest_started(
+    jobs: Jobs, clock: Clock, space: FakeSpace
+) -> None:
+    space.hold = True
+    first = clock.now
+    for client in (OTHER, CLIENT, CLIENT):
+        _ = await jobs.start(ADA, to_end=False, client=client)
+        clock.now += 600
+
+    with pytest.raises(TooManyJobsError) as refused:
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert str(refused.value) == (
+        "This server already runs, across the organisations it serves, as many researches as "
+        f"it may at once (3). A research takes 30 minutes to 2 hours, and the oldest of these "
+        f"started at {at(first)}. Nothing is queued: try again once one of them has finished."
+    )
+    assert len(space.bodies("/space/chat")) == 3
+
+
+async def test_refuses_a_client_past_its_own_cap_while_another_client_still_starts(
+    jobs: Jobs, clock: Clock, space: FakeSpace
+) -> None:
+    capped = ClientScope(key="client-key-capped", max_running_jobs=1)
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, client=OTHER)
+    clock.now += 600
+    own = clock.now
+    _ = await jobs.start(ADA, to_end=False, client=capped)
+
+    with pytest.raises(TooManyJobsError) as refused:
+        await jobs.start(ADA, to_end=False, client=capped)
+    other = await jobs.start(ADA, to_end=False, client=OTHER)
+
+    assert str(refused.value) == (
+        "Your organisation already runs as many researches as it may at once (1). A research "
+        f"takes 30 minutes to 2 hours, and the oldest of these started at {at(own)}. Nothing "
+        "is queued: try again once one of them has finished."
+    )
+    assert other.status == "running"
+
+
+async def test_frees_a_job_s_lease_once_it_ends(jobs: Jobs, space: FakeSpace) -> None:
+    space.hold = True
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    for _ in range(2):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+    done = await jobs.get(running.job_id, client=CLIENT)
+
+    after = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert done.status == "done"
+    assert after.status == "done"
+    assert opened_as(space)[-1] == "user_fake"
+
+
+async def test_keeps_the_leases_through_a_restart(
+    pool: Pool, clock: Clock, space: FakeSpace
+) -> None:
+    space.hold = True
+    for _ in range(3):
+        _ = await single_jobs(pool, clock).start(ADA, to_end=False, client=CLIENT)
+
+    with pytest.raises(TooManyJobsError):
+        await single_jobs(pool, clock).start(ADA, to_end=False, client=CLIENT)
+
+
+async def test_reports_no_failure_for_a_restart_the_caps_refused(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = True
+    running = [await jobs.start(ADA, to_end=False, client=CLIENT) for _ in range(3)]
+    reported: list[JobProgress] = []
+
+    async def record(progress: JobProgress) -> None:
+        reported.append(progress)
+
+    with pytest.raises(TooManyJobsError):
+        await jobs.get(finished.job_id, client=CLIENT, on_progress=record)
+    space.hold = False
+    _ = await jobs.get(running[0].job_id, client=CLIENT)
+    again = await jobs.get(finished.job_id, client=CLIENT)
+
+    assert reported == []
+    assert again.restarted is True
+
+
+async def test_frees_the_place_of_a_run_the_sweep_sees_ended_and_keeps_its_result(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.hold = True
+    first = await jobs.start(ADA, to_end=False, client=CLIENT)
+    for _ in range(2):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+
+    await jobs.sweep()
+    fourth = await jobs.start(ADA, to_end=False, client=CLIENT)
+    collected = await jobs.get(first.job_id, client=CLIENT)
+
+    assert fourth.status == "done"
+    assert collected.status == "done"
+    assert space.deleted == ["chat_4", "chat_1"]
+
+
+async def test_keeps_the_place_of_a_run_whose_answer_its_job_still_has_to_finish(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.answers = [{"text": "No block yet.", "completedAt": "2026-12-15T10:00:00Z"}]
+    space.hold = True
+    for _ in range(3):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+
+    await jobs.sweep()
+    space.hold = True
+    for _ in range(2):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+
+
+async def test_fails_no_finished_job_as_out_of_time_once_its_run_time_has_passed(
+    jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    space.hold = True
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+    await jobs.sweep()
+    clock.now += network_settings.max_run_seconds + 1
+    await jobs.sweep()
+
+    again = await jobs.get(finished.job_id, client=CLIENT)
+
+    assert space.deleted[0] == "chat_1"
+    assert again.restarted
+
+
+async def test_frees_the_lease_of_a_chat_the_sweep_finds_gone(jobs: Jobs, space: FakeSpace) -> None:
+    space.hold = True
+    for _ in range(3):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_2")
+
+    await jobs.sweep()
+
+    assert (await jobs.start(ADA, to_end=False, client=CLIENT)).status == "running"
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+
+
+async def test_keeps_the_lease_of_a_job_whose_chat_could_not_be_deleted_for_the_sweep(
+    jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    space.message_errors = [422]
+    space.delete_errors = [500, 500]
+    with pytest.raises(JobFailedError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = True
+    for _ in range(2):
+        clock.now += 1
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    clock.now += network_settings.max_run_seconds + 1
+    await jobs.sweep()
+
+    assert space.deleted == ["chat_1", "chat_2", "chat_3"]
+    assert (await jobs.start(ADA, to_end=False, client=CLIENT)).status == "running"
+
+
+async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
+    jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    space.hold = True
+    overdue = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += 2
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += network_settings.max_run_seconds - 1
+    await jobs.sweep()
+    assert space.deleted == ["chat_1"]
+
+    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+        await jobs.get(overdue.job_id, client=CLIENT)
+    clock.now += 2
+    await jobs.sweep()
+
+    deletes = [request for request in space.requests if request.method == "DELETE"]
+    assert [request.headers["x-user-id"] for request in deletes] == ["user_fake", "user_fake_2"]
+    assert len(space.bodies("/space/chat")) == 2
+
+
+async def test_sweeps_the_chat_of_a_user_taken_out_of_the_pool_as_that_user(
+    pool: Pool,
+    *,
+    clock: Clock,
+    space: FakeSpace,
+    upstream_settings: UpstreamSettings,
+    network_settings: NetworkSettings,
+) -> None:
+    space.hold = True
+    _ = await single_jobs(pool, clock).start(ADA, to_end=False, client=CLIENT)
+    smaller = upstream_settings.model_copy(update={"user_ids": ["user_fake_2"]})
+    clock.now += network_settings.max_run_seconds + 1
+
+    async with open_upstream(smaller, space.transport()) as upstreams:
+        await single_jobs(Pool(upstreams=upstreams, leases=pool.leases), clock).sweep()
+
+    deletes = [request for request in space.requests if request.method == "DELETE"]
+    assert [request.headers["x-user-id"] for request in deletes] == ["user_fake"]
+    assert space.deleted == ["chat_1"]
+
+
+async def test_records_a_job_s_chat_on_its_lease_before_it_asks_the_question(
+    upstream_settings: UpstreamSettings, *, clock: Clock, space: FakeSpace
+) -> None:
+    """So a server that stops in between leaves the chat on a lease, for the sweep to delete."""
+    leases = fake_persistence().leases
+    leased_chats: list[list[str | None]] = []
+
+    async def handle(request: httpx2.Request) -> httpx2.Response:
+        if request.method == "POST" and request.url.path == "/space/message":
+            leased = await leases.started_before(clock.now + 1)
+            leased_chats.append([lease.chat_id for lease in leased])
+        return space._handle(request)
+
+    space.hold = True
+    async with open_upstream(upstream_settings, httpx2.MockTransport(handle)) as upstreams:
+        jobs = single_jobs(Pool(upstreams=upstreams, leases=leases), clock)
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert leased_chats == [["chat_1"]]
+
+
+async def test_frees_the_place_of_a_chat_left_without_a_question_once_quiet_for_five_minutes(
+    pool: Pool, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    """As a server leaves the chat it opened when it stops before it asks the question, here
+    one that took 200 s to open it: the 5 minutes count from when the chat was recorded.
+    """
+    jobs = new_jobs(
+        pool, clock, network=network_settings.model_copy(update={"max_run_seconds": 3600})
+    )
+    lease = await pool.leases.take(
+        users=pool.upstreams.pool,
+        per_user=1,
+        client_key=CLIENT.key,
+        client_cap=None,
+        now=clock.now,
+    )
+    assert isinstance(lease, Lease)
+    chat_id = await create_chat(
+        pool.upstreams.of(lease.user_id), ask_network(network_settings, ADA), visible=False
+    )
+    clock.now += 200
+    await pool.leases.attach(lease.id, chat_id, at=clock.now)
+
+    clock.now += 299
+    await jobs.sweep()
+    assert space.deleted == []
+    clock.now += 2
+    await jobs.sweep()
+
+    assert space.deleted == [chat_id]
+    assert await pool.leases.started_before(clock.now + 1) == []
+
+
+async def test_sweeps_a_lease_whose_chat_failed_to_delete_again_next_time(
+    jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+) -> None:
+    space.hold = True
+    for _ in range(3):
+        clock.now += 1
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += network_settings.max_run_seconds + 1
+    space.delete_errors = [500, 500]
+
+    await jobs.sweep()
+    assert space.deleted == ["chat_2", "chat_3"]
+    for _ in range(2):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+    await jobs.sweep()
+    later = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert space.deleted == ["chat_2", "chat_3", "chat_1"]
+    assert later.status == "running"
+
+
+async def test_keeps_the_lease_of_a_cancelled_run_whose_chat_could_not_be_deleted(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.hold = True
+    for _ in range(2):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.delete_errors = [500, 500]
+    task = asyncio.create_task(jobs.start(ADA, to_end=True, client=CLIENT))
+    while len(space.bodies("/space/message")) < 3:
+        await asyncio.sleep(0.001)
+    _ = task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+
+    with pytest.raises(TooManyJobsError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert space.deleted == []
+
+
+async def test_frees_the_lease_of_a_job_that_ended_without_a_result(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.answer = {"text": "No block here.", "completedAt": "2026-12-15T10:00:00Z"}
+    for _ in range(3):
+        with pytest.raises(JobFailedError, match="in the shape the request asks for"):
+            await jobs.start(ADA, to_end=True, client=CLIENT)
+    space.answer = answer(DONE_BLOCK)
+
+    later = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert later.status == "done"
+
+
+async def test_gives_another_client_nothing_of_a_job_or_its_network(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    done = await jobs.start(ADA, to_end=False, client=CLIENT)
+    assert done.network is not None
+    network_id = done.network.network_id
+    assert network_id is not None
+
+    with pytest.raises(UnknownJobError) as job:
+        await jobs.get(done.job_id, client=OTHER)
+    with pytest.raises(UnknownJobError) as network:
+        await jobs.network_people(network_id, client=OTHER, offset=0, limit=10)
+
+    assert str(job.value).startswith("This is not a job id this server gave")
+    assert str(network.value).startswith("This is not a network_id this server gave")
+    assert len(space.bodies("/space/chat")) == 1
+
+
+async def test_reads_a_network_s_result_file_as_the_user_that_found_it(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+    done = await jobs.start(ADA, to_end=False, client=CLIENT)
+    assert done.network is not None
+    assert done.network.network_id is not None
+
+    _ = await jobs.network_people(done.network.network_id, client=CLIENT, offset=0, limit=10)
+
+    reads = [request for request in space.requests if request.url.path.endswith("/file")]
+    assert [request.headers["x-user-id"] for request in reads] == ["user_fake_2"]

@@ -47,7 +47,8 @@ _MAX_TOKEN_BODY_BYTES = 16 * 1024
 
 
 class StaticClientAuthProvider(OAuthProvider):
-    """An OAuth server for one hand-registered client with no user sign-in (see the README).
+    """An OAuth server for hand-registered clients, one per company, with no user sign-in (see
+    the README). A token names the client it was issued to, and opens nothing for another.
     `authorize` approves at once; the code is useless without the client secret and PKCE.
 
     A code is the grant itself, sealed, so `/authorize`, which needs no secret, stores nothing.
@@ -61,15 +62,18 @@ class StaticClientAuthProvider(OAuthProvider):
             client_registration_options=ClientRegistrationOptions(enabled=False),
         )
         self._settings: ClientAuthSettings = settings
-        self._client: OAuthClientInformationFull = OAuthClientInformationFull(
-            client_id=settings.client_id,
-            client_secret=settings.client_secret.get_secret_value(),
-            redirect_uris=settings.redirect_uris,
-            grant_types=["authorization_code", "refresh_token"],
-            response_types=["code"],
-            # `/token` takes Basic auth too, which `_BasicAuthInForm` turns into this.
-            token_endpoint_auth_method="client_secret_post",
-        )
+        self._clients: dict[str, OAuthClientInformationFull] = {
+            client.id: OAuthClientInformationFull(
+                client_id=client.id,
+                client_secret=settings.secret(client),
+                redirect_uris=settings.redirect_uris,
+                grant_types=["authorization_code", "refresh_token"],
+                response_types=["code"],
+                # `/token` takes Basic auth too, which `_BasicAuthInForm` turns into this.
+                token_endpoint_auth_method="client_secret_post",
+            )
+            for client in settings.clients
+        }
         self._signing_key: bytes = derive_jwt_key(
             high_entropy_material=settings.token_signing_key.get_secret_value(),
             salt=_SIGNING_SALT,
@@ -110,22 +114,25 @@ class StaticClientAuthProvider(OAuthProvider):
 
     @override
     async def get_client(self, client_id: str) -> OAuthClientInformationFull | None:
-        if hmac.compare_digest(client_id.encode(), self._settings.client_id.encode()):
-            return self._client
-        return None
+        # Every id is compared, so the time taken does not tell which one is closest.
+        found = None
+        for known, client in self._clients.items():
+            if hmac.compare_digest(client_id.encode(), known.encode()):
+                found = client
+        return found
 
     @override
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
         raise RegistrationError(
             error="invalid_client_metadata",
-            error_description="This server has one client, registered by hand.",
+            error_description="This server's clients are registered by hand.",
         )
 
     @override
     async def authorize(
         self, client: OAuthClientInformationFull, params: AuthorizationParams
     ) -> str:
-        assert client.client_id is not None, "the one client has an id"
+        assert client.client_id is not None, "every registered client has an id"
         grant = AuthorizationCode(
             # Filled in from the sealed text when the code comes back.
             code="",
@@ -252,15 +259,15 @@ class StaticClientAuthProvider(OAuthProvider):
         )
 
     def _verify(self, token: str, *, token_use: str) -> _Claims | None:
-        """The token's claims, or None for a token this server did not sign for its client, or
-        one that expired or is of the other use.
+        """The token's claims, or None for a token this server did not sign for one of its
+        clients, or one that expired or is of the other use.
         """
         try:
             payload = self._require_issuer().verify_token(token, expected_token_use=token_use)
             claims = _Claims.model_validate(payload)
         except JoseError, ValueError:
             return None
-        if claims.client_id != self._settings.client_id:
+        if claims.client_id not in self._clients:
             return None
         return claims
 

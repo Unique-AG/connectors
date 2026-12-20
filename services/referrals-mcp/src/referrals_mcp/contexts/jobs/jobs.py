@@ -1,13 +1,16 @@
 import asyncio
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from datetime import datetime
+from datetime import UTC
 from http import HTTPStatus
 import logging
 import time
-from typing import Final, Literal, NoReturn
+from typing import ClassVar, Final, Literal, NoReturn
 import weakref
 
 from opentelemetry import trace
 from pydantic import BaseModel
+from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import ValidationError
 
@@ -29,14 +32,17 @@ from referrals_mcp.contexts.networks import read_people
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.space_chat import ChatGoneError
+from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.contexts.space_chat import delete_chat
-from referrals_mcp.contexts.space_chat import open_chat
 from referrals_mcp.contexts.space_chat import Question
 from referrals_mcp.contexts.space_chat import read_chat
 from referrals_mcp.contexts.space_chat import send
 from referrals_mcp.contexts.space_chat import SpaceAnswerError
-from referrals_mcp.upstream import Upstream
+from referrals_mcp.persistence import Lease
+from referrals_mcp.persistence import LeaseRefusal
+from referrals_mcp.persistence import LeaseStore
 from referrals_mcp.upstream import UpstreamError
+from referrals_mcp.upstream import Upstreams
 
 _LOGGER = logging.getLogger(__name__)
 # The request and up to two follow-ups, for an answer that lacks the JSON block it asks for.
@@ -50,6 +56,9 @@ _PASSING_STATUSES = frozenset(
     }
 )
 _UNIQUE_FAILED = "Unique could not run the request. Try again later."
+# How long a chat recorded on its lease may stay without a question before the sweep takes it
+# for abandoned, or longer when asking may take longer with the upstream's retries.
+_EMPTY_CHAT_SECONDS = 300
 
 type JobKind = Literal["research_network", "research_lead"]
 type OnProgress = Callable[[JobProgress], Awaitable[None]]
@@ -67,73 +76,83 @@ _UNKNOWN_NETWORK = (
 
 class Jobs:
     """Runs requests in the network space and reports where they stand. A job's state is its id;
-    in memory are only the limits' counts, the runs under way and each caller's starts.
+    the leases of the pool users are in Postgres, and in memory only the runs under way.
 
     A request takes minutes or hours, longer than a client waits for one tool call. Starting
-    one opens a chat in its space and returns a job id, the job's sealed state (`Handles`).
-    Asking after it reads that chat: the space keeps the run, so a restart of this server loses
-    nothing. The chat is deleted once the job has its result or fails, unless `keep_chats` keeps
-    it for local debugging. A job id whose chat is gone, because the job already ended or the
-    chat was cleared, makes the request again.
+    one leases a pool user, opens a chat in its space as that user and returns a job id, the
+    job's sealed state (`Handles`). Asking after it reads that chat: the space keeps the run,
+    so a restart of this server loses nothing. The chat is deleted once the job has its result
+    or fails, unless `keep_chats` keeps it for local debugging, and the lease goes with it. A job
+    id whose chat is gone, because the job already ended or the chat was cleared, makes the
+    request again.
     """
 
     def __init__(
         self,
         *,
-        upstream: Upstream,
+        upstreams: Upstreams,
+        client_caps: Mapping[str, int],
+        leases: LeaseStore,
         settings: JobSettings,
         handles: Handles,
         network: NetworkSettings,
         clock: Callable[[], float] = time.time,
     ) -> None:
-        self._upstream: Upstream = upstream
+        self._upstreams: Upstreams = upstreams
+        self._client_caps: Mapping[str, int] = client_caps
+        self._leases: LeaseStore = leases
         self._settings: JobSettings = settings
         self._handles: Handles = handles
         self._network: NetworkSettings = network
         self._clock: Callable[[], float] = clock
         # The chats calls of this process are waiting on, each kept while a call waits on it.
         self._chats: weakref.WeakValueDictionary[str, _Chat] = weakref.WeakValueDictionary()
-        # The chats whose run may still go on, with when it must have ended, and the chats being
-        # opened: what `max_running` counts.
-        self._running: dict[str, float] = {}
-        self._opening: int = 0
-        # When each caller opened its chats in the last hour: what `starts_per_hour` counts.
-        self._starts: dict[str, list[float]] = {}
-        # The chats stopped at admission while their run went on past its time, with when: a poll
+        # The chats the sweep stopped while their run went on past its time, with when: a poll
         # of one fails its job as out of time rather than making the request again.
         self._overrun: dict[str, float] = {}
+
+    def client(self, client_id: str | None) -> ClientScope:
+        """The OAuth client `client_id` as the jobs know it: by an opaque key, with its cap. None
+        is the one caller of a server without sign-in, held to the server's cap alone.
+        """
+        if client_id is None:
+            return ClientScope(key=self._handles.client_key(""), max_running_jobs=None)
+        return ClientScope(
+            key=self._handles.client_key(client_id),
+            max_running_jobs=self._client_caps[client_id],
+        )
 
     async def start(
         self,
         request: JobRequest,
         *,
-        caller: str,
+        client: ClientScope,
         to_end: bool,
         on_progress: OnProgress | None = None,
         on_admitted: Callable[[], None] | None = None,
     ) -> JobStatus:
         """Starts a job for `request` and waits for it a while, or with `to_end` until it ends,
-        passing `on_progress` where it stands after each poll that leaves it running. `caller`
-        names the sign-in whose hourly starts it counts against; `on_admitted` runs once the
-        limits let the job start, before its chat opens.
+        passing `on_progress` where it stands after each poll that leaves it running. `client`
+        is the OAuth client the job runs for and counts against; `on_admitted` runs once the
+        caps let the job start, before its chat opens.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
         can cancel: cancelling it deletes the job's chat, which stops the space's run. A chat
         `keep_chats` keeps is not deleted, so its run goes on.
         """
-        wait = self._new_wait(caller=caller, to_end=to_end, on_progress=on_progress)
+        wait = self._new_wait(client=client, to_end=to_end, on_progress=on_progress)
         state = await self._open(
-            request, caller=caller, restarted=False, issued_at=None, on_admitted=on_admitted
+            request, client=client, restarted=False, issued_at=None, on_admitted=on_admitted
         )
         return await self._follow(state, opened=True, wait=wait)
 
     async def get(
-        self, job_id: str, *, caller: str, on_progress: OnProgress | None = None
+        self, job_id: str, *, client: ClientScope, on_progress: OnProgress | None = None
     ) -> JobStatus:
         """Waits a while for the job and returns where it stands; a job whose chat is gone is made
-        again, against `caller`'s hourly starts.
+        again, against `client`'s caps. A job of another client is as unknown as a forged id.
         """
-        state = self._handles.open(job_id)
+        state = self._handles.open(job_id, client_key=client.key)
         if state is None:
             raise UnknownJobError(
                 "This is not a job id this server gave, or it is more than a day old. Make the "
@@ -142,30 +161,38 @@ class Jobs:
         return await self._follow(
             state,
             opened=False,
-            wait=self._new_wait(caller=caller, to_end=False, on_progress=on_progress),
+            wait=self._new_wait(client=client, to_end=False, on_progress=on_progress),
         )
 
-    def network(self, network_id: str, *, any_age: bool = False) -> NetworkSource:
-        """The network a finished job's `network_id` points to, with `any_age` past its day too."""
-        source = self._handles.open_network(network_id, any_age=any_age)
+    def network(
+        self, network_id: str, *, client: ClientScope, any_age: bool = False
+    ) -> NetworkSource:
+        """The network a finished job of `client` points to with `network_id`, with `any_age`
+        past its day too.
+        """
+        source = self._handles.open_network(network_id, client_key=client.key, any_age=any_age)
         if source is None:
             raise UnknownJobError(_UNKNOWN_NETWORK)
         return source
 
-    async def network_people(self, network_id: str, *, offset: int, limit: int) -> NetworkPeople:
+    async def network_people(
+        self, network_id: str, *, client: ClientScope, offset: int, limit: int
+    ) -> NetworkPeople:
         """`limit` people from `offset` on of the network `network_id` points to, read from its
-        result file.
+        result file as the pool user the network was found as.
         """
+        source = self.network(network_id, client=client)
         people = await read_people(
-            self._upstream, self.network(network_id), offset=offset, limit=limit
+            self._upstreams.of(source.user_id), source, offset=offset, limit=limit
         )
         if people is None:
             raise JobFailedError("The network could not be read. Try again later.")
         return people
 
-    async def lead_details(self, network_id: str, lead_id: str) -> Lead:
+    async def lead_details(self, network_id: str, lead_id: str, *, client: ClientScope) -> Lead:
         """The lead `lead_id` of the network `network_id` points to, with their sources."""
-        lead = await read_lead(self._upstream, self.network(network_id), lead_id)
+        source = self.network(network_id, client=client)
+        lead = await read_lead(self._upstreams.of(source.user_id), source, lead_id)
         if lead is None:
             raise JobFailedError(
                 "The lead could not be read: the network has no lead with this id, or it could "
@@ -173,10 +200,95 @@ class Jobs:
             )
         return lead
 
-    def _new_wait(self, *, caller: str, to_end: bool, on_progress: OnProgress | None) -> _Wait:
+    async def sweep(self) -> None:
+        """Deletes, as its pool user, the chat of every lease that started longer ago than a
+        run may take, and drops the lease. A lease whose chat could not be deleted stays for the
+        next sweep. Never every chat of a user at once: that would stop the jobs still running.
+
+        Then reads the chat of every other running lease, and ends the lease of a run that is
+        over, so it frees its place while its chat keeps the result for the job's next call.
+        """
+        now = self._clock()
+        cutoff = now - self._network.max_run_seconds
+        self._overrun = {
+            chat: at for chat, at in self._overrun.items() if now < self._handles.expires_at(at)
+        }
+        for lease in await self._leases.started_before(cutoff):
+            if lease.chat_id is None:
+                # Its job stopped before it opened a chat, as when the server did.
+                await self._leases.release(lease.id)
+                continue
+            if not lease.ended:
+                # An ended run's result goes with its chat; its next call makes the request again.
+                _LOGGER.info("Stopping a job past its run time", extra={"chat_id": lease.chat_id})
+                self._overrun[lease.chat_id] = now
+            if await self._stop(lease.user_id, lease.chat_id, retry_after_seconds=0):
+                await self._leases.release(lease.id)
+        for lease in await self._leases.running_since(cutoff):
+            await self._end_if_ended(lease, now=now)
+
+    async def sweep_periodically(self) -> None:
+        """Sweeps now and once per `sweep_interval_seconds` after, until cancelled. A failed sweep
+        is logged, and the next one tries again.
+        """
+        while True:
+            try:
+                await self.sweep()
+            except Exception:
+                _LOGGER.warning("Could not sweep the expired leases", exc_info=True)
+            await asyncio.sleep(self._settings.sweep_interval_seconds)
+
+    async def _end_if_ended(self, lease: Lease, *, now: float) -> None:
+        """Ends the lease once its chat's run is over: its answer is final, or the space stopped.
+        An answer the job's next call would ask the space to finish keeps the lease, so a place is
+        never handed out twice. Drops the lease of a chat that is gone.
+        """
+        assert lease.chat_id is not None, "a running lease has a chat"
+        try:
+            read = await read_chat(self._upstreams.of(lease.user_id), lease.chat_id)
+        except ChatGoneError:
+            await self._leases.release(lease.id)
+            return
+        except SpaceAnswerError:
+            # The space stopped its turn; its job fails on its next call.
+            pass
+        except UpstreamError:
+            # Its message names Unique's URL and quotes the error body.
+            _LOGGER.warning(
+                "Could not read a leased chat", extra={"chat_id": lease.chat_id}, exc_info=True
+            )
+            return
+        else:
+            if read.questions == 0:
+                await self._drop_if_abandoned(lease, now=now)
+                return
+            if read.answer is None or (
+                follow_up(read.answer.text) is not None and read.questions < _MAX_QUESTIONS
+            ):
+                return
+        await self._leases.mark_ended(lease.id, at=now)
+        _LOGGER.info("Freed the place of an ended run", extra={"chat_id": lease.chat_id})
+
+    async def _drop_if_abandoned(self, lease: Lease, *, now: float) -> None:
+        """Deletes a chat that was never asked anything, and drops its lease, once it has been
+        quiet since it was recorded longer than asking takes: its server stopped between
+        recording it and asking.
+        """
+        assert lease.chat_id is not None, "a running lease has a chat"
+        assert lease.chat_at is not None, "a lease's chat is recorded with when"
+        quiet = max(_EMPTY_CHAT_SECONDS, self._upstreams.longest_call_seconds)
+        if now - lease.chat_at <= quiet:
+            return
+        if await self._stop(lease.user_id, lease.chat_id, retry_after_seconds=0):
+            await self._leases.release(lease.id)
+            _LOGGER.info("Dropped a chat never asked anything", extra={"chat_id": lease.chat_id})
+
+    def _new_wait(
+        self, *, client: ClientScope, to_end: bool, on_progress: OnProgress | None
+    ) -> _Wait:
         now = asyncio.get_running_loop().time()
         return _Wait(
-            caller=caller,
+            client=client,
             to_end=to_end,
             started=now,
             deadline=now + self._settings.wait_seconds,
@@ -187,128 +299,81 @@ class Jobs:
         self,
         request: JobRequest,
         *,
-        caller: str,
+        client: ClientScope,
         restarted: bool,
         issued_at: float | None,
         on_admitted: Callable[[], None] | None = None,
     ) -> JobState:
-        """Opens the job's chat for `caller`; `issued_at` is when its request was first made."""
-        await self._admit(caller)
+        """Opens the job's chat for `client` as the pool user it leases; `issued_at` is when its
+        request was first made.
+        """
+        lease = await self._lease(client)
         if on_admitted is not None:
-            on_admitted()
-        started = self._clock()
-        self._starts.setdefault(caller, []).append(started)
-        self._opening += 1
-        left_behind = False
-
-        def keep_counted(chat_id: str) -> None:
-            nonlocal left_behind
-            left_behind = True
-            _LOGGER.warning("Kept a job that failed to start counted", extra={"chat_id": chat_id})
-            self._running[chat_id] = self._clock() + self._network.max_run_seconds
-
+            try:
+                on_admitted()
+            except BaseException:
+                await self._unwind_start(lease.id, left_chat=None)
+                raise
+        upstream = self._upstreams.of(lease.user_id)
+        question = self._question(request)
         try:
-            chat_id = await open_chat(
-                self._upstream,
-                self._question(request),
-                visible=self._settings.keep_chats,
-                on_left=keep_counted,
-            )
+            chat_id = await create_chat(upstream, question, visible=self._settings.keep_chats)
         except BaseException as error:
-            # No chat left, as when it failed or the call was cancelled: nothing to count.
-            if not left_behind and started in (counted := self._starts.get(caller, [])):
-                counted.remove(started)
+            await self._unwind_start(lease.id, left_chat=None)
             if isinstance(error, UpstreamError):
-                # Its message names Unique's URL and quotes the error body, which may echo the
-                # request.
-                _LOGGER.warning("Could not start a job", exc_info=True)
-                raise JobFailedError(_UNIQUE_FAILED) from None
+                raise _start_failed() from None
             raise
-        finally:
-            self._opening -= 1
-        now = self._clock()
-        self._running[chat_id] = now + self._network.max_run_seconds
+        try:
+            # On the lease before the question starts a run: a server that stops in between
+            # leaves an empty chat the sweep deletes.
+            await self._leases.attach(lease.id, chat_id, at=self._clock())
+            await send(upstream, space_id=question.space_id, chat_id=chat_id, text=question.text)
+        except BaseException as error:
+            # Cancelled or failed before the job has an id to follow it by: stop its run.
+            stopped = await self._stop(lease.user_id, chat_id, retry_after_seconds=0)
+            if not stopped:
+                _LOGGER.warning(
+                    "Kept a job that failed to start leased", extra={"chat_id": chat_id}
+                )
+            await self._unwind_start(lease.id, left_chat=None if stopped else chat_id)
+            if isinstance(error, UpstreamError):
+                raise _start_failed() from None
+            raise
         span = trace.get_current_span()
         span.set_attribute("job.kind", request.kind)
         span.set_attribute("job.chat_id", chat_id)
         _LOGGER.info("Job started", extra={"chat_id": chat_id, "job_kind": request.kind})
+        now = self._clock()
         return JobState(
             request=request,
             chat_id=chat_id,
+            user_id=lease.user_id,
+            client_key=client.key,
             started_at=now,
             issued_at=now if issued_at is None else issued_at,
             restarted=restarted,
         )
 
-    async def _admit(self, caller: str) -> None:
-        """Refuses a job that `max_running` or `caller`'s hourly starts leave no room for."""
-        await self._stop_overdue()
-        self._claim_place()
-        self._check_starts(caller)
-
-    async def _stop_overdue(self) -> None:
-        """Frees the places of overdue runs: one that ended keeps its chat for a poll, one still
-        going is deleted; one not deleted keeps its place for one more run time.
+    async def _lease(self, client: ClientScope) -> Lease:
+        """Leases the pool user with the fewest jobs, or refuses a job that the client's cap or
+        the server's leaves no room for.
         """
-        now = self._clock()
-        self._overrun = {
-            chat: at for chat, at in self._overrun.items() if now < self._handles.expires_at(at)
-        }
-        for chat_id, until in list(self._running.items()):
-            if until > now:
-                continue
-            if until + self._network.max_run_seconds <= now:
-                _LOGGER.warning("Gave up stopping a job", extra={"chat_id": chat_id})
-                _ = self._running.pop(chat_id, None)
-                continue
-            await self._stop_overdue_run(chat_id)
-
-    async def _stop_overdue_run(self, chat_id: str) -> None:
-        try:
-            answer = (await read_chat(self._upstream, chat_id)).answer
-            ended = answer is not None and follow_up(answer.text) is None
-        except ChatGoneError, SpaceAnswerError:
-            ended = True
-        except Exception:
-            # It may hold a finished answer, so it stays counted until it can be read.
-            _LOGGER.warning(
-                "Could not read an overdue job", extra={"chat_id": chat_id}, exc_info=True
-            )
-            return
-        if ended:
-            _ = self._running.pop(chat_id, None)
-            return
-        _LOGGER.info("Stopping a job nobody polled", extra={"chat_id": chat_id})
-        self._overrun[chat_id] = self._clock()
-        await self._delete_chat(chat_id, retry_after_seconds=0)
-
-    def _claim_place(self) -> None:
-        """Refuses a new run while `max_running` are under way."""
-        if len(self._running) + self._opening >= self._settings.max_running:
-            _LOGGER.warning(
-                "Refused a job: too many running", extra={"running": len(self._running)}
-            )
-            raise TooManyJobsError(
-                "This server already runs as many researches as it may at once "
-                f"({self._settings.max_running}). Try again once one of them has finished."
-            )
-
-    def _check_starts(self, caller: str) -> None:
-        """Refuses `caller` a start once it has `starts_per_hour` counted in the last hour."""
-        now = self._clock()
-        self._starts = {
-            who: kept
-            for who, at in self._starts.items()
-            if (kept := [when for when in at if when > now - 3600])
-        }
-        starts = self._starts.setdefault(caller, [])
-        if len(starts) >= self._settings.starts_per_hour:
-            _LOGGER.warning("Refused a job: too many started in the last hour")
-            raise TooManyJobsError(
-                f"This sign-in has started {len(starts)} researches in the last hour, as many "
-                "as it may. Try again later. Polling a job with get_job and show_progress is "
-                "not limited, so the researches already running can still be followed."
-            )
+        taken = await self._leases.take(
+            users=self._upstreams.pool,
+            per_user=self._settings.max_jobs_per_user,
+            client_key=client.key,
+            client_cap=client.max_running_jobs,
+            now=self._clock(),
+        )
+        if isinstance(taken, Lease):
+            return taken
+        _LOGGER.warning("Refused a job: too many running", extra={"cap": taken.cap})
+        limit = (
+            client.max_running_jobs
+            if taken.cap == "client" and client.max_running_jobs is not None
+            else self._settings.max_running_jobs(len(self._upstreams.pool))
+        )
+        raise TooManyJobsError(_refusal(taken, limit=limit))
 
     async def _follow(self, state: JobState, *, opened: bool, wait: _Wait) -> JobStatus:
         """Waits for the job, following it to a new chat once when its chat is gone.
@@ -338,14 +403,14 @@ class Jobs:
         except asyncio.CancelledError:
             if wait.to_end or opened:
                 _LOGGER.warning("A job was cancelled", extra={"chat_id": state.chat_id})
-                await self._delete_chat(state.chat_id, retry_after_seconds=0)
+                await self._delete_chat(state, retry_after_seconds=0)
             raise
 
     async def _wait(
         self, state: JobState, chat: _Chat, *, moved: bool, wait: _Wait
     ) -> JobStatus | _Moved:
         while True:
-            step = await self._step(state, chat, moved=moved, caller=wait.caller)
+            step = await self._step(state, chat, moved=moved, client=wait.client)
             if isinstance(step, _Moved):
                 return step
             if step is not None:
@@ -369,7 +434,7 @@ class Jobs:
             await asyncio.sleep(self._settings.poll_interval_seconds)
 
     async def _step(
-        self, state: JobState, chat: _Chat, *, moved: bool, caller: str
+        self, state: JobState, chat: _Chat, *, moved: bool, client: ClientScope
     ) -> _Result | _Moved | None:
         """Moves the job on once, or takes what another call made of it."""
         async with chat.lock:
@@ -379,14 +444,10 @@ class Jobs:
                 raise JobFailedError(chat.failure)
             if chat.moved_to is not None:
                 return _Moved(state=chat.moved_to, opened=False)
-            # A job this process did not open, as after a restart, holds its place too.
-            _ = self._running.setdefault(
-                state.chat_id, state.started_at + self._network.max_run_seconds
-            )
             try:
                 return await self._advance(state, chat)
             except ChatGoneError:
-                _ = self._running.pop(state.chat_id, None)
+                await self._release_chat_lease(state.chat_id)
                 if moved:
                     chat.failure = "The job's chat was deleted while it ran."
                     raise JobFailedError(chat.failure) from None
@@ -404,7 +465,7 @@ class Jobs:
                 try:
                     chat.moved_to = await self._open(
                         _again(state.request),
-                        caller=caller,
+                        client=client,
                         restarted=True,
                         issued_at=state.issued_at,
                     )
@@ -420,7 +481,7 @@ class Jobs:
             except SpaceAnswerError as error:
                 # Its message may quote the space's answer, so it is not logged.
                 _LOGGER.warning("The space gave no usable answer", extra={"chat_id": state.chat_id})
-                await self._fail(state, chat, str(error), ended=True)
+                await self._fail(state, chat, str(error))
             except UpstreamError as error:
                 # Its message names Unique's URL and quotes the error body.
                 _LOGGER.warning(
@@ -438,31 +499,31 @@ class Jobs:
         """Reads the chat once and moves the job on: the result once the answer is in the shape
         asked for, else a follow-up asking for that shape.
         """
-        read = await read_chat(self._upstream, state.chat_id)
+        upstream = self._upstreams.of(state.user_id)
+        read = await read_chat(upstream, state.chat_id)
         chat.questions, chat.steps = read.questions, read.steps
         next_question = None if read.answer is None else follow_up(read.answer.text)
         if read.answer is not None and next_question is None:
             network, source = read_network(
-                state.request, read.answer.text, issued_at=state.issued_at
+                state.request,
+                read.answer.text,
+                issued_at=state.issued_at,
+                user_id=state.user_id,
+                client_key=state.client_key,
             )
             chat.result = _Result(network=network, source=source)
-            await self._delete_chat(
-                state.chat_id, retry_after_seconds=self._settings.poll_interval_seconds, ended=True
-            )
+            await self._delete_chat(state, retry_after_seconds=self._settings.poll_interval_seconds)
             return chat.result
         await self._check_run_time(state, chat)
         if next_question is None:
             return None
         if read.questions >= _MAX_QUESTIONS:
             await self._fail(
-                state,
-                chat,
-                "The space did not answer in the shape the request asks for.",
-                ended=True,
+                state, chat, "The space did not answer in the shape the request asks for."
             )
         try:
             await send(
-                self._upstream,
+                upstream,
                 space_id=self._network.space_id,
                 chat_id=state.chat_id,
                 text=next_question,
@@ -470,7 +531,7 @@ class Jobs:
         except UpstreamError as error:
             if error.status_code == HTTPStatus.NOT_FOUND:
                 # Raises ChatGoneError when the chat was deleted meanwhile.
-                _ = await read_chat(self._upstream, state.chat_id)
+                _ = await read_chat(upstream, state.chat_id)
             raise
         _LOGGER.info("Asked the space to finish its answer", extra={"chat_id": state.chat_id})
         return None
@@ -480,29 +541,52 @@ class Jobs:
         if self._clock() - state.started_at > self._network.max_run_seconds:
             await self._fail(state, chat, "The space did not finish in time.")
 
-    async def _fail(
-        self, state: JobState, chat: _Chat, reason: str, *, ended: bool = False
-    ) -> NoReturn:
+    async def _fail(self, state: JobState, chat: _Chat, reason: str) -> NoReturn:
         chat.failure = reason
-        await self._delete_chat(
-            state.chat_id, retry_after_seconds=self._settings.poll_interval_seconds, ended=ended
-        )
+        await self._delete_chat(state, retry_after_seconds=self._settings.poll_interval_seconds)
         raise JobFailedError(reason)
 
-    async def _delete_chat(
-        self, chat_id: str, *, retry_after_seconds: float, ended: bool = False
-    ) -> None:
-        """Deletes the chat to stop its run, which keeps its place until `ended` or deleted."""
+    async def _delete_chat(self, state: JobState, *, retry_after_seconds: float) -> None:
+        """Deletes the chat to stop its run, and frees its lease once it is gone. A chat not
+        deleted keeps its lease, so the sweep deletes it later.
+        """
+        if await self._stop(state.user_id, state.chat_id, retry_after_seconds=retry_after_seconds):
+            await self._release_chat_lease(state.chat_id)
+
+    async def _stop(self, user_id: str, chat_id: str, *, retry_after_seconds: float) -> bool:
+        """Deletes the chat as `user_id` to stop its run, unless `keep_chats` keeps it. Whether
+        it is gone or kept, so its lease may be freed.
+        """
         if self._settings.keep_chats:
-            _ = self._running.pop(chat_id, None)
             _LOGGER.info("Kept a space chat", extra={"chat_id": chat_id})
-            return
-        if ended:
-            _ = self._running.pop(chat_id, None)
-        if await delete_chat(
-            self._upstream, chat_id=chat_id, retry_after_seconds=retry_after_seconds
-        ):
-            _ = self._running.pop(chat_id, None)
+            return True
+        return await delete_chat(
+            self._upstreams.of(user_id), chat_id=chat_id, retry_after_seconds=retry_after_seconds
+        )
+
+    async def _unwind_start(self, lease_id: str, *, left_chat: str | None) -> None:
+        """Frees the lease of a job that failed to start, or keeps it on `left_chat`, the chat it
+        could not delete, so the sweep deletes that chat. Best effort, so the start's own error
+        is the one raised.
+        """
+        try:
+            if left_chat is None:
+                await self._leases.release(lease_id)
+            else:
+                await self._leases.attach(lease_id, left_chat, at=self._clock())
+        except Exception:
+            _LOGGER.warning("Could not free the lease of a job that failed to start", exc_info=True)
+
+    async def _release_chat_lease(self, chat_id: str) -> None:
+        """Frees the lease of a chat that is gone. A lease not freed is the sweep's to free, so
+        a failure does not fail the job.
+        """
+        try:
+            await self._leases.release_by_chat(chat_id)
+        except Exception:
+            _LOGGER.warning(
+                "Could not free a job's lease", extra={"chat_id": chat_id}, exc_info=True
+            )
 
     def _question(self, request: JobRequest) -> Question:
         return ask_network(self._network, request)
@@ -524,7 +608,10 @@ class Jobs:
         network = None
         if result is not None:
             network_id = None if result.source is None else self._handles.seal(result.source)
-            if network_id is not None and self._handles.open_network(network_id) is None:
+            if (
+                network_id is not None
+                and self._handles.open_network(network_id, client_key=state.client_key) is None
+            ):
                 # A lead's research may end after its network's day, when its id opens nothing.
                 network_id = None
             network = result.network.model_copy(update={"network_id": network_id})
@@ -548,6 +635,31 @@ class Jobs:
             network=network,
             next_step=_next_step(kind, network),
         )
+
+
+def _refusal(refusal: LeaseRefusal, *, limit: int) -> str:
+    """Why a job was refused by the cap of `limit` jobs, with what the caller needs to choose
+    when to try again, and nothing that names the client or the pool user.
+    """
+    whose = (
+        "Your organisation already runs"
+        if refusal.cap == "client"
+        else "This server already runs, across the organisations it serves,"
+    )
+    oldest = datetime.fromtimestamp(refusal.oldest_started_at, UTC).strftime("%Y-%m-%d %H:%M UTC")
+    return (
+        f"{whose} as many researches as it may at once ({limit}). A research takes 30 "
+        f"minutes to 2 hours, and the oldest of these started at {oldest}. Nothing is queued: "
+        "try again once one of them has finished."
+    )
+
+
+def _start_failed() -> JobFailedError:
+    """Logs the UpstreamError being handled, whose message names Unique's URL and quotes the
+    error body, which may echo the request, and returns the error the caller gets instead.
+    """
+    _LOGGER.warning("Could not start a job", exc_info=True)
+    return JobFailedError(_UNIQUE_FAILED)
 
 
 def _took(seconds: float) -> str:
@@ -620,8 +732,8 @@ class _Chat:
 class _Wait(BaseModel):
     """How long a call waits for its job, and what it tells while it waits."""
 
-    # The sign-in a chat this call opens counts against.
-    caller: str
+    # The client a chat this call opens counts against.
+    client: ClientScope
     to_end: bool
     # The event loop's time when the call began, and when it stops waiting unless `to_end`.
     started: float
@@ -700,6 +812,17 @@ def _next_step(kind: JobKind, network: NetworkResult | None) -> str:
     )
 
 
+class ClientScope(BaseModel):
+    """The OAuth client a call comes from, by an opaque key, and how many jobs it may run at
+    once; None leaves it to the server's cap alone, as on a server without sign-in.
+    """
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    key: str
+    max_running_jobs: int | None
+
+
 class JobStatus(BaseModel):
     """Where a job stands. While it is running, call get_job with its job_id."""
 
@@ -747,7 +870,7 @@ class JobFailedError(Exception):
 
 
 class TooManyJobsError(JobFailedError):
-    """`max_running` jobs are under way, or the caller started `starts_per_hour` this hour."""
+    """The client's cap or the server's is reached."""
 
 
 class UnknownJobError(Exception):
