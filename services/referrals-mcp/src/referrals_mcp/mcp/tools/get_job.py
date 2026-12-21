@@ -38,6 +38,6 @@ async def get_job(
     Each call waits up to about 20 seconds. While status is `running`, call it again straight
     away, and keep calling until status is `done`; then follow the result's next_step. Never
     stop early and never ask the user whether to keep going. Do not call it again once status is
-    `done`: the job has ended, and its job_id would make the request again.
+    `done`: the job has ended, and its result is already in this answer.
     """
     return await job_calls.get_job(jobs, job_id, ctx)

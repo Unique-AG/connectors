@@ -238,3 +238,26 @@ async def test_ends_a_lease_only_once(persistence: Persistence) -> None:
     assert (first, again) == (True, False)
     assert [record.lease_ended for record in await store.leases_started_before(now)] == [True]
     assert await store.chats_due(now) == []
+
+
+async def test_times_out_a_lease_only_while_it_is_held_and_has_its_chat_deleted(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    now = time.time()
+    for chat_id in ("chat_held", "chat_ended"):
+        job = await store.reserve_lease(
+            users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+        )
+        assert isinstance(job, JobRecord)
+        await store.record_chat(job.id, chat_id, at=now - 60, delete_after=now + 3600)
+    await store.end_lease("chat_ended", at=now - 30)
+
+    timed_out = [await store.time_out(chat_id, at=now) for chat_id in ("chat_held", "chat_ended")]
+
+    assert timed_out == [True, False]
+    assert [job.chat_id for job in await store.chats_due(now)] == ["chat_held"]
+    assert (
+        await store.chat_due("chat_held", now=now),
+        await store.chat_due("chat_ended", now=now),
+    ) == (True, False)

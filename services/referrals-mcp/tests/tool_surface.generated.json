@@ -6,7 +6,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Wait for a job research_network or research_lead started, and get its result once it is\ndone.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its job_id would make the request again.",
+    "description": "Wait for a job research_network or research_lead started, and get its result once it is\ndone.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its result is already in this answer.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

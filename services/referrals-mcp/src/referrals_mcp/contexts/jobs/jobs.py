@@ -57,6 +57,7 @@ _PASSING_STATUSES = frozenset(
 )
 _UNIQUE_FAILED = "Unique could not run the request. Try again later."
 _START_TOO_SLOW = "Starting the request took too long, so it was stopped. Try again."
+_TIMED_OUT = "The space did not finish in time."
 _QUIET_START_SECONDS = 300
 
 type JobKind = Literal["research_network", "research_lead"]
@@ -211,10 +212,11 @@ class Jobs:
         Forgets the jobs that reserved a lease and never recorded a chat, once quiet longer than
         opening one takes. Then reads the chat of every job holding its lease, and ends the lease
         of a run that is over, while the chat keeps the answer. A run still going after the
-        longest a run may take is stopped: its chat is deleted and the job forgotten. No lease
-        outlives that time: when the chat cannot be deleted, the lease ends and the chat stays on
-        record for the sweep to delete, and when it cannot be read, the chat stays until its
-        results expire, since its run may have ended with an answer.
+        longest a run may take is timed out: its lease ends and its chat is due for deletion in
+        one step, so a call that reads its answer later fails it, and the chat is deleted and the
+        job forgotten. A chat that cannot be deleted stays due for the next sweep. A chat that
+        cannot be read only has its lease ended, and stays until its results expire, since its
+        run may have ended with an answer.
         """
         now = self._clock()
         cutoff = now - self._network.max_run_seconds
@@ -233,27 +235,27 @@ class Jobs:
             if job.lease_ended:
                 continue
             check = await self._end_if_ended(job, now=now)
-            # No lease outlives the longest a run may take. One a call ended meanwhile, having
-            # read the run's answer, keeps its chat for that answer.
-            if check in {"ended", "forgotten"} or not await self._store.end_lease(
-                job.chat_id, at=now
-            ):
+            if check in {"ended", "forgotten"}:
                 continue
+            # No lease outlives the sweep after the longest a run may take.
             if check == "unread":
                 # The run may have ended with an answer, so its chat stays until results expire.
-                _LOGGER.warning(
-                    "Ended the lease of a job past its run time whose chat could not be read",
-                    extra={"chat_id": job.chat_id},
-                )
+                if await self._store.end_lease(job.chat_id, at=now):
+                    _LOGGER.warning(
+                        "Ended the lease of a job past its run time whose chat could not be read",
+                        extra={"chat_id": job.chat_id},
+                    )
+                continue
+            # A call that read the run's answer meanwhile ended the lease, and keeps the chat.
+            if not await self._store.time_out(job.chat_id, at=now):
                 continue
             _LOGGER.info("Stopping a job past its run time", extra={"chat_id": job.chat_id})
             self._overrun[job.chat_id] = now
             if await self._stop(job.user_id, job.chat_id, retry_after_seconds=0):
                 await self._store.forget(job.id)
                 continue
-            await self._store.delete_chat_soon(job.chat_id, at=now)
             _LOGGER.warning(
-                "Ended the lease of a job past its run time; its chat is left for the sweep",
+                "Timed out a job past its run time; its chat is left for the sweep",
                 extra={"chat_id": job.chat_id},
             )
         for job in await self._store.leases_running_since(cutoff):
@@ -511,7 +513,7 @@ class Jobs:
                     chat.failure = "The job's chat was deleted while it ran."
                     raise JobFailedError(chat.failure) from None
                 if state.chat_id in self._overrun:
-                    chat.failure = "The space did not finish in time."
+                    chat.failure = _TIMED_OUT
                     raise JobFailedError(chat.failure) from None
                 left = self._handles.expires_at(state.issued_at) - self._clock()
                 if left < self._network.max_run_seconds:
@@ -570,6 +572,8 @@ class Jobs:
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
+            if await self._timed_out(state.chat_id):
+                await self._fail(state, chat, _TIMED_OUT)
             finished = read.answer.completed_at
             chat.result = _Result(
                 network=network,
@@ -577,10 +581,6 @@ class Jobs:
                 took_seconds=int(
                     max(0, (self._clock() if finished is None else finished) - state.started_at)
                 ),
-            )
-            # The chat keeps the answer for the job's later calls until the sweep deletes it.
-            await self._update_job(
-                state.chat_id, self._store.end_lease(state.chat_id, at=self._clock())
             )
             return chat.result
         await self._check_run_time(state, chat)
@@ -608,7 +608,7 @@ class Jobs:
     async def _check_run_time(self, state: JobState, chat: _Chat) -> None:
         """Fails the job once it has run longer than its space may take."""
         if self._clock() - state.started_at > self._network.max_run_seconds:
-            await self._fail(state, chat, "The space did not finish in time.")
+            await self._fail(state, chat, _TIMED_OUT)
 
     async def _fail(self, state: JobState, chat: _Chat, reason: str) -> NoReturn:
         chat.failure = reason
@@ -651,7 +651,24 @@ class Jobs:
         except Exception:
             _LOGGER.warning("Could not forget a job that failed to start", exc_info=True)
 
-    async def _update_job(self, chat_id: str, change: Awaitable[object]) -> None:
+    async def _timed_out(self, chat_id: str) -> bool:
+        """Ends the lease of the run whose answer a call read, so the chat keeps the answer for
+        the job's later calls until the sweep deletes it, and returns whether the sweep timed the
+        run out first: its chat is then to be deleted and gives no answer. A record that cannot
+        be read or changed gives the answer.
+        """
+        now = self._clock()
+        try:
+            if await self._store.end_lease(chat_id, at=now):
+                return False
+            return await self._store.chat_due(chat_id, now=now)
+        except Exception:
+            _LOGGER.warning(
+                "Could not update a job's record", extra={"chat_id": chat_id}, exc_info=True
+            )
+            return False
+
+    async def _update_job(self, chat_id: str, change: Awaitable[None]) -> None:
         """Makes `change` to the job of `chat_id`. A job not changed is the sweep's to deal
         with, so a failure does not fail the job.
         """

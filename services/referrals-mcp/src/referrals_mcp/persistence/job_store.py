@@ -138,6 +138,34 @@ class JobStore:
             )
             return ended.scalar_one_or_none() is not None
 
+    async def time_out(self, chat_id: str, *, at: float) -> bool:
+        """Ends, at `at`, the lease of the job whose run in `chat_id` is past its time and has
+        the sweep delete that chat from then on, in one step, so a call that reads the run's
+        answer later finds it timed out. Returns whether it did: not when the lease had ended.
+        """
+        async with self._database.begin() as session:
+            timed_out = await session.execute(
+                update(JobRow)
+                .where(JobRow.chat_id == chat_id, _LEASED)
+                .values(
+                    ended_at=datetime.fromtimestamp(at, UTC),
+                    delete_after=datetime.fromtimestamp(at, UTC),
+                )
+                .returning(JobRow.id)
+            )
+            return timed_out.scalar_one_or_none() is not None
+
+    async def chat_due(self, chat_id: str, *, now: float) -> bool:
+        """Whether `chat_id` is on record to be deleted by `now`."""
+        async with self._database() as session:
+            due = await session.execute(
+                select(JobRow.id).where(
+                    JobRow.chat_id == chat_id,
+                    JobRow.delete_after <= datetime.fromtimestamp(now, UTC),
+                )
+            )
+            return due.scalar_one_or_none() is not None
+
     async def delete_chat_soon(self, chat_id: str, *, at: float) -> None:
         """Has the sweep delete `chat_id` from `at` on."""
         async with self._database.begin() as session:

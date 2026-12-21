@@ -578,7 +578,7 @@ async def test_ends_the_lease_of_a_run_past_its_time_whose_chat_could_not_be_del
     assert [
         record.__dict__.get("chat_id")
         for record in caplog.records
-        if record.getMessage().startswith("Ended the lease of a job past its run time")
+        if record.getMessage().startswith("Timed out a job past its run time")
     ] == ["chat_1"]
 
 
@@ -603,6 +603,31 @@ async def test_ends_the_lease_of_a_run_past_its_time_while_unique_cannot_be_reac
 
     assert [job.status for job in later] == ["running"] * 3
     assert space.deleted[:3] == ["chat_1", "chat_2", "chat_3"]
+
+
+async def test_fails_a_job_the_sweep_timed_out_even_once_its_answer_arrives(
+    jobs: Jobs,
+    *,
+    pool: Pool,
+    clock: Clock,
+    space: FakeSpace,
+    network_settings: NetworkSettings,
+) -> None:
+    """The sweep's timeout is the one decision, in another process too: the chat it is to
+    delete gives no answer.
+    """
+    space.hold = True
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += network_settings.max_run_seconds + 1
+    space.delete_errors = [500, 500]
+    await jobs.sweep()
+    space.hold = False
+
+    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+        await single_jobs(pool, clock).get(running.job_id, client=CLIENT)
+    await jobs.sweep()
+
+    assert space.deleted == ["chat_1"]
 
 
 async def test_keeps_the_answer_a_call_reads_while_the_sweep_stops_a_run_past_its_time(

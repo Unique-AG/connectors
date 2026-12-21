@@ -192,7 +192,7 @@ made and whether it was restarted. A `network_id` carries the pool user and the 
 The client key is an HMAC of the client id, so neither the id nor the key names the client, and
 neither is logged. An id sealed for another client gets the same "not found" as an unknown one.
 Postgres holds the leases and chat records below; the pod holds in memory only the progress
-board. A caller can neither read the person's name in the id nor make one up for another chat.
+board, the MCP tasks and the runs its calls are waiting on. A caller can neither read the person's name in the id nor make one up for another chat.
 Each `get_job` opens the id and reads the chat as its pool user, so the same pod after a restart
 carries on with the job.
 
@@ -206,8 +206,11 @@ carries on with the job.
   MCP does not know the caller's time zone, so the default keeps an answer 48 hours or more, which
   covers the caller's next business day wherever it is: a research started on a Friday can still
   be read on Monday.
-  A change to either setting applies to requests made after it: an older id that a longer setting
-  keeps open past its chat's deletion makes its request again. A job is not made again once its
+  Each id's expiry is worked out from when its request was made with the settings of the pod
+  that opens it, so a change to either setting applies to ids already given too. A shorter
+  setting refuses an older id earlier, while its chat is deleted on the day set when it was
+  opened. A longer one keeps an older id open past its chat's deletion, and the id then makes its
+  request again. A job is not made again once its
   new id would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
 - Unique runs each user's chats in one sandbox pod, so the MCP spreads its jobs over a pool of
   users, `UPSTREAM_USER_IDS`. A job leases the user with the fewest running jobs, so every user
@@ -234,16 +237,20 @@ carries on with the job.
 - The same sweep reads, as its user, the chat of every job that holds its lease. Once the space
   has settled a final answer or stopped its turn, the lease ends. An answer the job still has to
   ask the space to finish keeps its lease. A job whose chat is gone is forgotten. A run still going
-  after `NETWORK_MAX_RUN_SECONDS` is stopped: its chat is deleted, and its job fails as out of time
-  when it is next polled by the same process. A run that ended after the last sweep keeps its
-  answer.
-- No lease outlives `NETWORK_MAX_RUN_SECONDS`, so a pool user may run more than its share while a
-  run past that time is not yet stopped. When the sweep cannot delete the chat of such a run, the
-  lease ends anyway and the chat stays on record for a later sweep to delete. When one read of
-  the chat fails, as while Unique is down, the run may have ended with an answer, so the lease
-  ends and the chat stays until the job id expires: the run is not stopped, and goes on until it
-  ends or the chat is deleted then. A call that reads the run's answer before the sweep ends its
-  lease keeps that answer. The sweep logs a warning with the chat's id.
+  after `NETWORK_MAX_RUN_SECONDS` is timed out: its lease ends and its chat is due for deletion
+  in one step, and the sweep deletes the chat. A poll that reads the run's answer after that fails
+  the job as out of time, from any process, while the chat is not yet deleted. Once it is, the
+  job fails as out of time when next polled by the same process, and another process makes its
+  request again. A run that ended after the last sweep keeps its answer.
+- A lease ends at the first sweep after `NETWORK_MAX_RUN_SECONDS`, at most
+  `JOBS_SWEEP_INTERVAL_SECONDS` later, so a pool user may run more than its share while a run
+  past that time is not yet stopped. When the sweep cannot delete the chat of such a run, the
+  lease ends anyway and the chat stays due, for each later sweep to try again, even after a
+  restart. When one read of the chat fails, as while Unique is down, the run may have ended with
+  an answer, so the lease ends and the chat stays until the job id expires: the run is not
+  stopped, and goes on until it ends or the chat is deleted then. A call that reads the run's
+  answer before the sweep times it out keeps that answer. The sweep logs a warning with the
+  chat's id.
 - A job reserves its lease, then opens and records its chat before it asks the question, so a
   server that stops in between leaves a lease with no chat, or an empty chat on record. The sweep
   forgets a lease with no chat 5 minutes after it was reserved, and deletes a chat that still
