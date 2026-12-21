@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import datetime
+from datetime import UTC
 import io
 from typing import ClassVar
 from zoneinfo import ZoneInfo
@@ -30,6 +31,7 @@ from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import Upstreams
 from referrals_mcp.upstream import UpstreamSettings
 from tests.network_data import answer
+from tests.network_data import DONE_BLOCK
 from tests.network_data import fake_handles
 from tests.network_data import LEAD_BLOCK
 from tests.offline_server import fake_job_settings
@@ -183,6 +185,30 @@ async def test_gives_up_after_the_maximum_run_time(
     assert space.deleted == ["chat_1"]
 
 
+async def test_reports_how_long_a_finished_job_took_however_late_it_is_read(
+    jobs: Jobs, space: FakeSpace, clock: Clock
+) -> None:
+    finished = datetime.fromtimestamp(clock.now + 65, UTC).isoformat()
+    space.answer = answer(DONE_BLOCK) | {"completedAt": finished}
+    done = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += DAY
+
+    again = await jobs.get(done.job_id, client=CLIENT)
+
+    assert (done.running_seconds, again.running_seconds) == (65, 65)
+
+
+async def test_finishes_a_job_whose_answer_has_a_completion_time_it_cannot_read(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    space.answer = answer(DONE_BLOCK) | {"completedAt": "yesterday"}
+
+    done = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    assert (done.status, done.running_seconds) == ("done", 0)
+    assert space.deleted == []
+
+
 async def test_reports_the_running_time(jobs: Jobs, space: FakeSpace, clock: Clock) -> None:
     space.hold = True
     started = await jobs.start(ADA, to_end=False, client=CLIENT)
@@ -237,6 +263,8 @@ async def test_gives_no_progress_once_the_job_is_done(jobs: Jobs) -> None:
 async def test_passes_the_progress_on_after_each_poll_while_it_runs(
     long_jobs: Jobs, space: FakeSpace, clock: Clock
 ) -> None:
+    finished = datetime.fromtimestamp(clock.now + 60, UTC).isoformat()
+    space.answer = answer(DONE_BLOCK) | {"completedAt": finished}
     space.hold = True
     passed: list[JobProgress] = []
 

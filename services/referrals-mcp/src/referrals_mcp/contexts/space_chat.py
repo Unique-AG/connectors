@@ -69,6 +69,7 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
         if answer is None
         else SpaceAnswer(
             text=answer.text or "",
+            completed_at=_seconds(answer.completed_at),
             sources=[
                 Source(number=int(ref.sequence_number), title=ref.name, url=ref.url)
                 for ref in sorted(answer.references or [], key=lambda ref: ref.sequence_number)
@@ -231,11 +232,23 @@ class Source(BaseModel):
     url: str = Field(description="Where the source can be opened.")
 
 
+def _seconds(stamp: str | None) -> float | None:
+    """`stamp` in seconds since the epoch, read as UTC without an offset; None for a stamp that
+    is not one, which only shows how long a run took and must not fail its job.
+    """
+    try:
+        at = None if stamp is None else datetime.fromisoformat(stamp)
+    except ValueError:
+        return None
+    return None if at is None else (at if at.tzinfo else at.replace(tzinfo=UTC)).timestamp()
+
+
 class SpaceAnswer(BaseModel):
-    """What the space answered."""
+    """What the space answered, and when it completed the answer in seconds since the epoch."""
 
     text: str
     sources: list[Source]
+    completed_at: float | None = None
 
 
 class ChatState(BaseModel):

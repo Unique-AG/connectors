@@ -237,9 +237,13 @@ carries on with the job.
   after `NETWORK_MAX_RUN_SECONDS` is stopped: its chat is deleted, and its job fails as out of time
   when it is next polled by the same process. A run that ended after the last sweep keeps its
   answer.
-- No lease outlives `NETWORK_MAX_RUN_SECONDS`. When the sweep can neither read nor delete the chat
-  of a job past that time, as while Unique is down, the lease ends anyway and the chat stays on
-  record, for a later sweep to delete. The sweep logs a warning with the chat's id.
+- No lease outlives `NETWORK_MAX_RUN_SECONDS`, so a pool user may run more than its share while a
+  run past that time is not yet stopped. When the sweep cannot delete the chat of such a run, the
+  lease ends anyway and the chat stays on record for a later sweep to delete. When one read of
+  the chat fails, as while Unique is down, the run may have ended with an answer, so the lease
+  ends and the chat stays until the job id expires: the run is not stopped, and goes on until it
+  ends or the chat is deleted then. A call that reads the run's answer before the sweep ends its
+  lease keeps that answer. The sweep logs a warning with the chat's id.
 - A job reserves its lease, then opens and records its chat before it asks the question, so a
   server that stops in between leaves a lease with no chat, or an empty chat on record. The sweep
   forgets a lease with no chat 5 minutes after it was reserved, and deletes a chat that still

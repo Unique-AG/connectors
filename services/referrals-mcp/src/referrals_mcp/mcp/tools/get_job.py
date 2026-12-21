@@ -14,7 +14,7 @@ from referrals_mcp.mcp.dependencies import get_jobs
 
 @tool(
     title="Get a Job's Result",
-    # A job id whose run already ended makes the request again.
+    # A job id whose chat is gone makes the request again.
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),

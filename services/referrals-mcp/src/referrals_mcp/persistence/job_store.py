@@ -125,30 +125,18 @@ class JobStore:
             )
             return recorded.scalar_one_or_none() is not None
 
-    async def end_lease(self, chat_id: str, *, at: float) -> None:
-        """Ends, at `at`, the lease of the job whose run is in `chat_id`, unless it has ended
-        already. Its chat record stays.
+    async def end_lease(self, chat_id: str, *, at: float) -> bool:
+        """Ends, at `at`, the lease of the job whose run is in `chat_id`, and returns whether it
+        did: not when the lease had ended already. Its chat record stays.
         """
         async with self._database.begin() as session:
-            _ = await session.execute(
+            ended = await session.execute(
                 update(JobRow)
                 .where(JobRow.chat_id == chat_id, _LEASED)
                 .values(ended_at=datetime.fromtimestamp(at, UTC))
+                .returning(JobRow.id)
             )
-
-    async def end_lease_and_delete_chat_soon(self, chat_id: str, *, at: float) -> None:
-        """Ends the lease of the job whose chat is `chat_id`, at `at`, and has the sweep delete
-        that chat from then on, in one step so the chat record is never left without its turn.
-        """
-        async with self._database.begin() as session:
-            _ = await session.execute(
-                update(JobRow)
-                .where(JobRow.chat_id == chat_id)
-                .values(
-                    ended_at=func.coalesce(JobRow.ended_at, datetime.fromtimestamp(at, UTC)),
-                    delete_after=datetime.fromtimestamp(at, UTC),
-                )
-            )
+            return ended.scalar_one_or_none() is not None
 
     async def delete_chat_soon(self, chat_id: str, *, at: float) -> None:
         """Has the sweep delete `chat_id` from `at` on."""

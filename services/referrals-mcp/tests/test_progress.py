@@ -208,13 +208,13 @@ def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
     )
 
 
-def test_forgets_a_job_after_the_longest_a_job_id_lives() -> None:
+def test_forgets_a_job_after_the_longest_a_job_id_lives_with_a_night_the_clocks_go_back() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
     request_ = contexts.ResearchNetwork(client=ADA)
     board.record(CALLER, request_, RUNNING)
 
-    now[0] += 8 * 86_400
+    now[0] += 9 * 86_400
     kept = progress_of(board.read(CALLER, request_))
     now[0] += 1
 

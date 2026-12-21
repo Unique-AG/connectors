@@ -223,24 +223,18 @@ async def test_gives_the_jobs_whose_chat_is_due_for_deletion(persistence: Persis
     assert [job.chat_id for job in await store.chats_due(now)] == ["chat_due"]
 
 
-async def test_ends_a_lease_and_has_its_chat_deleted_in_one_step(persistence: Persistence) -> None:
+async def test_ends_a_lease_only_once(persistence: Persistence) -> None:
     store = persistence.job_store
     now = time.time()
-    held = await store.reserve_lease(
+    job = await store.reserve_lease(
         users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
     )
-    ended = await store.reserve_lease(
-        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
-    )
-    assert isinstance(held, JobRecord)
-    assert isinstance(ended, JobRecord)
-    await store.record_chat(held.id, "chat_held", at=now - 60, delete_after=now + 3600)
-    await store.record_chat(ended.id, "chat_ended", at=now - 60, delete_after=now + 3600)
-    await store.end_lease("chat_ended", at=now - 30)
+    assert isinstance(job, JobRecord)
+    await store.record_chat(job.id, "chat_1", at=now - 60, delete_after=now + 3600)
 
-    for chat_id in ("chat_held", "chat_ended"):
-        await store.end_lease_and_delete_chat_soon(chat_id, at=now)
+    first = await store.end_lease("chat_1", at=now - 30)
+    again = await store.end_lease("chat_1", at=now)
 
-    assert [job.chat_id for job in await store.chats_due(now)] == ["chat_held", "chat_ended"]
-    assert await store.leases_running_since(now - 3600) == []
-    assert [job.lease_ended for job in await store.leases_started_before(now)] == [True, True]
+    assert (first, again) == (True, False)
+    assert [record.lease_ended for record in await store.leases_started_before(now)] == [True]
+    assert await store.chats_due(now) == []

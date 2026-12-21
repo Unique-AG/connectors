@@ -283,6 +283,25 @@ async def test_deletes_a_finished_job_s_chat_once_its_job_id_expires(
         await jobs.get(finished.job_id, client=CLIENT)
 
 
+async def test_frees_the_place_of_a_run_that_ended_on_a_block_the_models_cannot_read(
+    jobs: Jobs, space: FakeSpace
+) -> None:
+    """And sweeps the other jobs: its job fails on its next call."""
+    space.hold = True
+    for _ in range(3):
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.answer = {
+        "text": '```json\n{"unexpected": true}\n```',
+        "completedAt": "2026-12-15T10:00:00Z",
+    }
+    space.hold = False
+
+    await jobs.sweep()
+    space.hold = True
+
+    assert (await jobs.start(ADA, to_end=False, client=CLIENT)).status == "running"
+
+
 async def test_keeps_the_place_of_a_run_whose_answer_its_job_still_has_to_finish(
     jobs: Jobs, space: FakeSpace
 ) -> None:
@@ -566,21 +585,48 @@ async def test_ends_the_lease_of_a_run_past_its_time_whose_chat_could_not_be_del
 async def test_ends_the_lease_of_a_run_past_its_time_while_unique_cannot_be_reached(
     jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
 ) -> None:
+    """Its chat stays until its results expire, since the run may have ended with an answer."""
+    started = clock.now
     space.hold = True
     for _ in range(3):
         _ = await jobs.start(ADA, to_end=False, client=CLIENT)
     clock.now += network_settings.max_run_seconds + 1
     space.poll_errors = [500] * 10
-    space.delete_errors = [500] * 10
 
     await jobs.sweep()
-    space.poll_errors, space.delete_errors = [], []
+    space.poll_errors = []
     later = [await jobs.start(ADA, to_end=False, client=CLIENT) for _ in range(3)]
+    await jobs.sweep()
     assert space.deleted == []
+    clock.now = jobs._handles.expires_at(started) + 1
     await jobs.sweep()
 
     assert [job.status for job in later] == ["running"] * 3
-    assert space.deleted == ["chat_1", "chat_2", "chat_3"]
+    assert space.deleted[:3] == ["chat_1", "chat_2", "chat_3"]
+
+
+async def test_keeps_the_answer_a_call_reads_while_the_sweep_stops_a_run_past_its_time(
+    upstream_settings: UpstreamSettings, *, clock: Clock, space: FakeSpace
+) -> None:
+    store = fake_persistence().job_store
+    sweeping = False
+
+    async def handle(request: httpx2.Request) -> httpx2.Response:
+        response = space._handle(request)
+        if sweeping and request.method == "GET":
+            # As a call that reads the run's final answer between the sweep's read and its stop.
+            _ = await store.end_lease("chat_1", at=clock.now)
+        return response
+
+    space.hold = True
+    async with open_upstream(upstream_settings, httpx2.MockTransport(handle)) as upstreams:
+        jobs = single_jobs(Pool(upstreams=upstreams, store=store), clock)
+        _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+        clock.now += jobs._network.max_run_seconds + 1
+        sweeping = True
+        await jobs.sweep()
+
+    assert space.deleted == []
 
 
 async def test_keeps_the_lease_of_a_cancelled_run_whose_chat_could_not_be_deleted(

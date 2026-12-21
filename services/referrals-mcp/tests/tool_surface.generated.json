@@ -27,7 +27,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
         },
         "kind": {
@@ -1264,7 +1264,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
         },
         "kind": {
@@ -2241,7 +2241,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
         },
         "kind": {

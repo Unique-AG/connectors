@@ -213,7 +213,8 @@ class Jobs:
         of a run that is over, while the chat keeps the answer. A run still going after the
         longest a run may take is stopped: its chat is deleted and the job forgotten. No lease
         outlives that time: when the chat cannot be deleted, the lease ends and the chat stays on
-        record for the sweep to delete.
+        record for the sweep to delete, and when it cannot be read, the chat stays until its
+        results expire, since its run may have ended with an answer.
         """
         now = self._clock()
         cutoff = now - self._network.max_run_seconds
@@ -229,15 +230,28 @@ class Jobs:
         for job in await self._store.leases_started_before(cutoff):
             if job.chat_id is None:
                 continue
-            if job.lease_ended or await self._end_if_ended(job, now=now) in {"ended", "forgotten"}:
+            if job.lease_ended:
+                continue
+            check = await self._end_if_ended(job, now=now)
+            # No lease outlives the longest a run may take. One a call ended meanwhile, having
+            # read the run's answer, keeps its chat for that answer.
+            if check in {"ended", "forgotten"} or not await self._store.end_lease(
+                job.chat_id, at=now
+            ):
+                continue
+            if check == "unread":
+                # The run may have ended with an answer, so its chat stays until results expire.
+                _LOGGER.warning(
+                    "Ended the lease of a job past its run time whose chat could not be read",
+                    extra={"chat_id": job.chat_id},
+                )
                 continue
             _LOGGER.info("Stopping a job past its run time", extra={"chat_id": job.chat_id})
             self._overrun[job.chat_id] = now
             if await self._stop(job.user_id, job.chat_id, retry_after_seconds=0):
                 await self._store.forget(job.id)
                 continue
-            # No lease outlives the longest a run may take; its chat record stays for the sweep.
-            await self._store.end_lease_and_delete_chat_soon(job.chat_id, at=now)
+            await self._store.delete_chat_soon(job.chat_id, at=now)
             _LOGGER.warning(
                 "Ended the lease of a job past its run time; its chat is left for the sweep",
                 extra={"chat_id": job.chat_id},
@@ -282,7 +296,7 @@ class Jobs:
             if read.questions == 0:
                 return "forgotten" if await self._forget_if_abandoned(job, now=now) else "running"
             if read.answer is None or (
-                follow_up(read.answer.text) is not None and read.questions < _MAX_QUESTIONS
+                _asks_more(read.answer.text) and read.questions < _MAX_QUESTIONS
             ):
                 return "running"
         await self._store.end_lease(job.chat_id, at=now)
@@ -463,7 +477,7 @@ class Jobs:
                 await _report(
                     wait,
                     state,
-                    f"Done in {_took(self._clock() - state.started_at)}.",
+                    f"Done in {_took(step.took_seconds)}.",
                     stage="done",
                     steps=chat.steps,
                     # Only a network to show: not a choice of people, nor nobody found.
@@ -556,7 +570,14 @@ class Jobs:
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
-            chat.result = _Result(network=network, source=source)
+            finished = read.answer.completed_at
+            chat.result = _Result(
+                network=network,
+                source=source,
+                took_seconds=int(
+                    max(0, (self._clock() if finished is None else finished) - state.started_at)
+                ),
+            )
             # The chat keeps the answer for the job's later calls until the sweep deletes it.
             await self._update_job(
                 state.chat_id, self._store.end_lease(state.chat_id, at=self._clock())
@@ -630,7 +651,7 @@ class Jobs:
         except Exception:
             _LOGGER.warning("Could not forget a job that failed to start", exc_info=True)
 
-    async def _update_job(self, chat_id: str, change: Awaitable[None]) -> None:
+    async def _update_job(self, chat_id: str, change: Awaitable[object]) -> None:
         """Makes `change` to the job of `chat_id`. A job not changed is the sweep's to deal
         with, so a failure does not fail the job.
         """
@@ -683,7 +704,9 @@ class Jobs:
             job_id=self._handles.seal(state),
             kind=kind,
             restarted=state.restarted,
-            running_seconds=int(self._clock() - state.started_at),
+            running_seconds=int(self._clock() - state.started_at)
+            if result is None
+            else result.took_seconds,
             progress=progress,
             network=network,
             next_step=_next_step(kind, network),
@@ -705,6 +728,16 @@ def _refusal(refusal: LeaseRefusal, *, limit: int) -> str:
         f"minutes to 2 hours, and the oldest of these started at {oldest}. Nothing is queued: "
         "try again once one of them has finished."
     )
+
+
+def _asks_more(answer: str) -> bool:
+    """Whether the job's next call asks the space to finish `answer`. An answer whose block the
+    models cannot read asks nothing more: its job fails on its next call.
+    """
+    try:
+        return follow_up(answer) is not None
+    except SpaceAnswerError:
+        return False
 
 
 def _start_failed() -> JobFailedError:
@@ -802,10 +835,13 @@ class _Moved(BaseModel):
 
 
 class _Result(BaseModel):
-    """A finished job's answer, and the result file of the network it is about, if any."""
+    """A finished job's answer, the result file of the network it is about, if any, and how
+    long its run took, which later reads of the answer, however late, report.
+    """
 
     network: NetworkResult
     source: NetworkSource | None
+    took_seconds: int
 
 
 def _next_step(kind: JobKind, network: NetworkResult | None) -> str:
@@ -883,8 +919,9 @@ class JobStatus(BaseModel):
         description="`running`: call get_job with job_id. `done`: see network."
     )
     job_id: str = Field(
-        description="Pass it to get_job while the job is running. Once it is done, passing it "
-        "makes the request again."
+        description="Pass it to get_job while the job is running. Once it is done, get_job gives "
+        "its answer again until the id expires, and makes the request again only if its chat is "
+        "gone."
     )
     kind: JobKind = Field(description="The research the job runs.")
     restarted: bool = Field(
