@@ -88,7 +88,9 @@ class OperationClient:
             for route in parse_openapi_to_http_routes(spec)
             if route.operation_id
         }
-        self._director: RequestDirector = RequestDirector(SchemaPath.from_dict(spec))
+        self._director: RequestDirector = RequestDirector(
+            SchemaPath.from_dict(spec), allow_path_slashes=True
+        )
 
     @property
     def operation_ids(self) -> set[str]:
