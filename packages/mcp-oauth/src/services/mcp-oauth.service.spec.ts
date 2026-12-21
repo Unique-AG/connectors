@@ -393,9 +393,32 @@ describe('McpOAuthService', () => {
       expect(result.active).toBe(false);
     });
 
+    it('falls back to the refresh token when an access token lookup misses', async () => {
+      clientService.validateClientCredentials.mockResolvedValue(true);
+      tokenService.validateAccessToken.mockResolvedValue(null);
+      tokenService.validateRefreshToken.mockResolvedValue({
+        userId: 'user-123',
+        clientId: 'client-123',
+        scope: 'read write',
+        resource: 'http://api.example.com',
+        userProfileId: 'profile-123',
+        familyId: 'family-123',
+        generation: 1,
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+
+      const result = await service.introspectToken({
+        ...introspectDto,
+        token_type_hint: undefined,
+      });
+
+      expect(result).toMatchObject({ active: true, token_type: 'refresh_token' });
+    });
+
     it('marks expired tokens as inactive', async () => {
       clientService.validateClientCredentials.mockResolvedValue(true);
       tokenService.validateAccessToken.mockResolvedValue(null);
+      tokenService.validateRefreshToken.mockResolvedValue(null);
 
       const result = await service.introspectToken(introspectDto);
 
@@ -446,6 +469,60 @@ describe('McpOAuthService', () => {
       await service.revokeToken(refreshRevokeDto);
 
       expect(store.revokeTokenFamily).toHaveBeenCalledWith('family-123');
+    });
+
+    it('falls back to the refresh token family when an access token lookup misses', async () => {
+      clientService.validateClientCredentials.mockResolvedValue(true);
+      tokenService.validateAccessToken.mockResolvedValue(null);
+      tokenService.findRefreshTokenForRevocation.mockResolvedValue({
+        userId: 'user-123',
+        clientId: 'client-123',
+        scope: 'read write',
+        resource: 'http://api.example.com',
+        userProfileId: 'profile-123',
+        familyId: 'family-123',
+        generation: 1,
+        expiresAt: new Date(Date.now() + 86400000),
+      });
+
+      await service.revokeToken({ ...revokeDto, token_type_hint: undefined });
+
+      expect(store.revokeTokenFamily).toHaveBeenCalledWith('family-123');
+      expect(store.removeAccessToken).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the access token when a refresh token lookup misses', async () => {
+      clientService.validateClientCredentials.mockResolvedValue(true);
+      tokenService.findRefreshTokenForRevocation.mockResolvedValue(null);
+      tokenService.validateAccessToken.mockResolvedValue({
+        userId: 'user-123',
+        clientId: 'client-123',
+        scope: 'read write',
+        resource: 'http://api.example.com',
+        userProfileId: 'profile-123',
+      });
+
+      await service.revokeToken({ ...revokeDto, token_type_hint: 'refresh_token' });
+
+      expect(store.removeAccessToken).toHaveBeenCalledWith('test-token');
+      expect(store.revokeTokenFamily).not.toHaveBeenCalled();
+    });
+
+    it('leaves a token of another client untouched and stops looking', async () => {
+      clientService.validateClientCredentials.mockResolvedValue(true);
+      tokenService.validateAccessToken.mockResolvedValue({
+        userId: 'user-123',
+        clientId: 'other-client',
+        scope: 'read write',
+        resource: 'http://api.example.com',
+        userProfileId: 'profile-123',
+      });
+
+      await service.revokeToken(revokeDto);
+
+      expect(store.removeAccessToken).not.toHaveBeenCalled();
+      expect(tokenService.findRefreshTokenForRevocation).not.toHaveBeenCalled();
+      expect(store.revokeTokenFamily).not.toHaveBeenCalled();
     });
 
     it('handles revocation attempts gracefully per RFC 7009', async () => {
