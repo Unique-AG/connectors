@@ -123,6 +123,29 @@ run "refuses_an_alias_with_other_characters" {
   expect_failures = [var.clients]
 }
 
+run "refuses_an_alias_too_long_for_a_key_vault_secret_name" {
+  command = plan
+
+  variables {
+    clients = [join("", [for _ in range(100) : "a"])]
+  }
+
+  expect_failures = [var.clients]
+}
+
+run "takes_the_longest_alias_a_key_vault_secret_name_holds" {
+  command = plan
+
+  variables {
+    clients = [join("", [for _ in range(99) : "a"])]
+  }
+
+  assert {
+    condition     = length(azurerm_key_vault_secret.client_secrets[join("", [for _ in range(99) : "a"])].name) == 127
+    error_message = "A 99-character alias makes a 127-character secret name."
+  }
+}
+
 run "refuses_an_alias_twice" {
   command = plan
 
@@ -141,4 +164,14 @@ run "refuses_a_signing_key_name_key_vault_treats_as_a_client_placeholder" {
   }
 
   expect_failures = [var.token_signing_key_name]
+}
+
+run "refuses_the_alias_of_the_secret_earlier_versions_left_in_key_vault" {
+  command = plan
+
+  variables {
+    clients = ["secret"]
+  }
+
+  expect_failures = [var.clients]
 }

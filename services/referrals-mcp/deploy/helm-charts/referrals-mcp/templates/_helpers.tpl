@@ -49,6 +49,8 @@ other value when not null, so 0 and false still render.
   (list $jobs.pollIntervalSeconds "JOBS_POLL_INTERVAL_SECONDS")
   (list $jobs.maxJobsPerUser "JOBS_MAX_JOBS_PER_USER")
   (list $jobs.sweepIntervalSeconds "JOBS_SWEEP_INTERVAL_SECONDS")
+  (list $jobs.keepResultsBusinessDays "JOBS_KEEP_RESULTS_BUSINESS_DAYS")
+  (list $jobs.resultsTimezone "JOBS_RESULTS_TIMEZONE")
 }}
 {{- range $pair := $values }}
 {{- if not (kindIs "invalid" (first $pair)) }}

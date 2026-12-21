@@ -23,8 +23,8 @@ from tests.offline_server import McpClient
 
 VIEW_URI = "ui://referrals/research.html"
 UNKNOWN = (
-    "This is not a network_id this server gave, or it is more than a day old. Run "
-    "research_network for the person again to get a new one."
+    "This is not a network_id this server gave, or it has expired. Run research_network for "
+    "the person again to get a new one."
 )
 UNREADABLE = "The network could not be read. Try again later."
 

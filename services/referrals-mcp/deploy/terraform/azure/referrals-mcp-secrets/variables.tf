@@ -13,8 +13,11 @@ variable "clients" {
   type        = list(string)
   default     = []
   validation {
-    condition     = alltrue([for alias in var.clients : can(regex("^[a-z0-9-]+$", alias))]) && length(distinct(var.clients)) == length(var.clients)
-    error_message = "Client aliases have lowercase letters, digits and - only, each once."
+    # A Key Vault secret name has at most 127 characters, 28 of them the placeholder's prefix.
+    # manual-referrals-mcp-client-secret is the single client secret of earlier versions, kept in
+    # Key Vault.
+    condition     = alltrue([for alias in var.clients : can(regex("^[a-z0-9-]{1,99}$", alias)) && alias != "secret"]) && length(distinct(var.clients)) == length(var.clients)
+    error_message = "Client aliases have 1 to 99 lowercase letters, digits and -, each once, and none is secret."
   }
 }
 

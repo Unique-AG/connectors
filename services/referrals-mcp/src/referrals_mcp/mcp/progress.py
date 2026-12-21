@@ -16,8 +16,9 @@ from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.inputs.person import Person
 
 type ResearchTool = Literal["research_network", "research_lead"]
-# A day, the longest a job id lives, and room for far more jobs than run in one.
-_KEEP_SECONDS = 86_400
+# The longest a job id lives: from a Friday to the end of JOBS_KEEP_RESULTS_BUSINESS_DAYS at its
+# most, 5, business days after it. And room for far more jobs than run in that time.
+_KEEP_SECONDS = 8 * 86_400
 _MAX_ENTRIES = 1000
 STOPPED = "The research stopped."
 STARTING = "Starting the research."

@@ -145,7 +145,6 @@ async def test_sends_the_request_as_json_to_the_network_space(
         '"location": "Exampleville", "coverage": ["Examplestan", "Sampleland"], "leads": 10, '
         '"minutes": 60}'
     )
-    assert space.deleted == ["chat_1"]
 
 
 @pytest.mark.parametrize(
@@ -363,10 +362,11 @@ async def test_polls_a_long_network_run_with_get_job(client: McpClient, space: F
     assert network(done).leads[0].name == "Bea Sample"
 
 
-async def test_reads_a_finished_network_again_by_its_client_id_for_its_job_id(
+async def test_reads_a_finished_network_again_by_its_client_id_once_its_chat_is_gone(
     client: McpClient, space: FakeSpace
 ) -> None:
     first = status(await client.call_tool("research_network", NAMED))
+    space.deleted.append("chat_1")
 
     again = await get_job(client, first.job_id)
 
@@ -375,7 +375,7 @@ async def test_reads_a_finished_network_again_by_its_client_id_for_its_job_id(
     assert network(again).leads[0].id == "cn-0123456789ab"
     _, second = space.bodies("/space/message")
     assert str(second["text"]).endswith('{"request": "get_network", "client": "cw-ab12cd"}')
-    assert space.deleted == ["chat_1", "chat_2"]
+    assert space.deleted == ["chat_1"]
 
 
 async def test_fails_a_restarted_network_the_space_now_resolves_to_another_client(
@@ -498,6 +498,7 @@ async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
 ) -> None:
     space.answer = answer({**LEAD_BLOCK, "research": []})
     first = status(await client.call_tool("research_lead", lead_arguments(lead="Bea Sample")))
+    space.deleted.append("chat_1")
 
     again = await get_job(client, first.job_id)
 

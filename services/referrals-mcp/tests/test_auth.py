@@ -375,6 +375,21 @@ def test_reads_each_client_s_secret_from_the_variable_named_for_its_alias(
     assert settings.max_running_jobs() == {CLIENT_ID: 4}
 
 
+def test_reads_the_secret_of_an_alias_with_two_dashes_in_a_row(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Its variable holds `__`, the delimiter the secrets are read by, past the first one."""
+    monkeypatch.setenv("MCP_AUTH_CLIENT_SECRET__CLIENT__01", CLIENT_SECRET)
+    monkeypatch.setenv("MCP_AUTH_CLIENTS", '[{"id": "bank-client", "alias": "client--01"}]')
+    monkeypatch.setenv("MCP_AUTH_REDIRECT_URIS", f'["{CALLBACK}"]')
+    monkeypatch.setenv("MCP_AUTH_TOKEN_SIGNING_KEY", "k" * 40)
+
+    settings = without_env_file(ClientAuthSettings)
+
+    (client,) = settings.clients
+    assert settings.secret(client) == CLIENT_SECRET
+
+
 @pytest.mark.parametrize(
     ("clients", "secret", "problem"),
     [

@@ -51,8 +51,9 @@ font domain, which its CSP lets in) and draws no border of its own. It shows a t
 every 2 seconds calls `show_progress` with the tool and arguments to ask where the job stands, since
 a task's result only comes at its end. The server keeps each job's latest progress on a board in
 memory (`mcp/progress.py`), under a hash of the caller's grant and what the job is about (the kind
-of request and the person, or the client and lead), so it holds no names, for a day, with how long
-the job has run. A lead's progress is found by its network id even after that id's day. A tool marks
+of request and the person, or the client and lead), so it holds no names, for as long as a job id
+can live, with how long the job has run. A lead's progress is found by its network id even after
+that id has expired. A tool marks
 its job as starting before the job opens its chat, and the view ignores a finished entry until it
 has seen the job running or has its own result, so it never shows the end of an earlier job for the
 same person. A view opened by `show_progress` never gets the research's result, so it also takes the
@@ -79,8 +80,10 @@ tool calls on leaves the card's timer running, with a note that its steps cannot
 Each job runs in a new chat of its space, hidden from the run user's chat list (`visible: false`;
 unique-api still reads a hidden chat by its id), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
-deleted when the job ends, when it fails, and when its task is cancelled; a failed delete is
-tried once more. The answer is in once the space has written a complete answer: an answer split into
+deleted when the job fails and when its task is cancelled; a failed delete is tried once more,
+then left to the sweep. A finished job's chat keeps its answer until the job id expires (see
+[Job ids](#job-ids)), so the chat, with the person's name in its question, stays in Unique until
+then. The answer is in once the space has written a complete answer: an answer split into
 segments is done when its last answer segment is complete and no segment after it is still open,
 so an interim answer between searches is never returned. A turn that pauses at an approval or a
 search step with no answer segment keeps the job running until an answer arrives or its space's
@@ -172,13 +175,14 @@ asks the host for full screen (`ui/request-display-mode`), where the map and the
 side. In a narrow chat the network names leave the graph and the filters wrap. A source shows
 its title as a link, then its type, how the research used it and its date, eight at first, under a
 line that the sources are public and to verify them before contacting anyone. A map or sources
-that fail to load offer "Try again", and a `network_id` past its day says to run the research
+that fail to load offer "Try again", and an expired `network_id` says to run the research
 again.
 
-A `network_id` is sealed as a job id is, under the same key, and lasts a day from when its research
-was first asked for, so a caller cannot point the tools at any other file. A lead's research
-returns the network's `network_id` as it was, so it cannot renew one, while the lead's own job id
-lasts a day from when the lead was asked for. A job id is not a network id, nor the other way round.
+A `network_id` is sealed as a job id is, under the same key, and expires as its job id does,
+counted from when its research was first asked for, so a caller cannot point the tools at any other
+file. A lead's research returns the network's `network_id` as it was, so it cannot renew one, while
+the lead's own job id counts from when the lead was asked for. A job id is not a network id, nor
+the other way round.
 
 ### Job ids
 
@@ -194,9 +198,16 @@ id and reads the chat as its pool user, so the same pod after a restart carries 
 - The key is derived from `MCP_AUTH_TOKEN_SIGNING_KEY` under a label of its own, so no new secret
   is needed. A new signing key ends every job id, as it ends every token: the client makes the
   request again. With `MCP_AUTH_MODE=none` each process draws a key of its own.
-- An id is refused a day after its request was first made, however often it was returned since and
-  through any restart, as is one this server did not seal. A job is not made again once its new id
-  would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
+- An id is refused once `JOBS_KEEP_RESULTS_BUSINESS_DAYS` (2 by default) business days after the
+  day its request was first made have ended, however often it was returned since and through any
+  restart, as is one this server did not seal. Business days run Monday to Friday in
+  `JOBS_RESULTS_TIMEZONE` (`Europe/Zurich` by default), and holidays count as business days. The
+  MCP does not know the caller's time zone, so the default keeps an answer 48 hours or more, which
+  covers the caller's next business day wherever it is: a research started on a Friday can still
+  be read on Monday.
+  A change to either setting applies to requests made after it: an older id that a longer setting
+  keeps open past its chat's deletion makes its request again. A job is not made again once its
+  new id would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
 - Unique runs each user's chats in one sandbox pod, so the MCP spreads its jobs over a pool of
   users, `UPSTREAM_USER_IDS`. A job leases the user with the fewest running jobs, so every user
   runs one before any runs two, and every Unique call of the job goes as that user. A user runs
@@ -209,26 +220,31 @@ id and reads the chat as its pool user, so the same pod after a restart carries 
   server's, without naming the client or a pool user; the agent decides when to try again. A
   refused restart is not reported as a failure, and a later `get_job` tries again. Polling a
   running job with `get_job`, `show_progress` and the network tools is never refused.
-- A lease is freed once its job's chat is deleted: when the job ends, fails or is cancelled. A
-  chat that could not be deleted keeps its lease. At startup and every `JOBS_SWEEP_INTERVAL_SECONDS`
-  (300 by default), the MCP deletes, as its user, the chat of every lease older than
-  `NETWORK_MAX_RUN_SECONDS` and drops the lease; a lease whose chat is not deleted stays for the
-  next sweep. A job whose run the sweep stopped fails as out of time when it is next polled by
-  the same process. The sweep deletes chats one by one, never a user's every chat at once, which
-  would stop the jobs still running.
-- The same sweep reads, as its user, the chat of every younger lease. Once the space has settled
-  a final answer or stopped its turn, the lease ends: it counts toward no cap, so the place is
-  free for the next research, while the chat keeps the result until the job's next call collects
-  it or the run time passes. An answer the job still has to ask the space to finish keeps its
-  lease. A lease whose chat is gone is dropped. A finished job whose chat the run time cleared
-  makes its request again on its next call, rather than failing as out of time.
+- A lease holds a place while its run goes on. Once the job reads the answer, or the sweep sees
+  the run over, the lease ends: it counts toward no cap, so the place is free for the next
+  research, while it keeps the chat on record until the job id expires. A job that fails or is
+  cancelled has its chat deleted at once and its lease dropped; a chat that could not be deleted is
+  left to the sweep. At startup and every `JOBS_SWEEP_INTERVAL_SECONDS` (300 by default), the MCP
+  deletes, as its user, every chat whose time has come and drops its lease; a lease whose chat is
+  not deleted stays for the next sweep. The sweep deletes chats one by one, never a user's every
+  chat at once, which would stop the jobs still running.
+- The same sweep reads, as its user, the chat of every running lease. Once the space has settled
+  a final answer or stopped its turn, the lease ends. An answer the job still has to ask the space
+  to finish keeps its lease. A lease whose chat is gone is dropped. A run still going after
+  `NETWORK_MAX_RUN_SECONDS` is stopped: its chat is deleted, its lease dropped, and its job fails
+  as out of time when it is next polled by the same process. A run that ended after the last sweep
+  keeps its answer.
 - A job records its chat on its lease before it asks the question, so a server that stops in
   between leaves an empty chat on a lease. The sweep deletes a chat that still holds no question
   5 minutes after it was recorded, and drops the lease. It waits longer when one call to
   unique-api may take longer with its retries (`UPSTREAM_TIMEOUT_SECONDS`, `UPSTREAM_RETRY_*`),
   so a question still being sent is never taken for abandoned.
-- The chat is deleted once the job has its result or fails. `get_job` with the id of a job whose
-  chat is gone, because the job already ended or the chat was cleared, makes the request again
+- The sweep drops a lease that is older than `NETWORK_MAX_RUN_SECONDS` and has no chat yet only
+  while it still has none. A job whose lease was dropped while it opened its chat deletes that chat
+  and fails without asking the question.
+- `get_job` with the id of a finished job gives its answer again, as often as it is called and
+  from any process, until the id expires. `get_job` with the id of a job whose chat is gone,
+  because the chat was cleared, makes the request again
   and says so with `restarted: true` from then on. A network request is read back from
   the file on record rather than researched again. A finished network's job id asks for the `cw-…`
   id the space resolved rather than the name, so a restart cannot land on another person of
@@ -247,8 +263,9 @@ id and reads the chat as its pool user, so the same pod after a restart carries 
 
 The chart still runs one replica, since MCP tasks live in the pod: its schema caps
 `replicaCount` at 1, `autoscaling` and `keda` must stay off, and `strategy` is `Recreate`. The
-tasks run as many at once as the pool runs jobs, its users times `JOBS_MAX_JOBS_PER_USER`, so no
-task waits behind the leases.
+tasks run as many at once as the pool runs jobs, its users times `JOBS_MAX_JOBS_PER_USER`, and 4
+more, so a research task over the cap starts and is refused at once instead of waiting unseen in
+the queue.
 
 Each call that starts a job marks its span with `job.kind` and `job.chat_id`, and the job's log
 lines carry `chat_id`.
@@ -344,6 +361,23 @@ the caller before it can connect again. A secret the module does not generate is
 comes from. The client id stays the same. The server reads both when it starts, so a rotation only
 takes effect once the pod restarts with both new values; until then the old secret and tokens still
 work. Restart it after the new values are synced, and check that an old token gets a 401.
+
+Earlier versions of the module created one client secret, `manual-referrals-mcp-client-secret`,
+which this version no longer manages. A deployment that bumps the module from such a version adds
+a `removed` block beside its module block, so the apply drops that secret from the state but leaves
+it in Key Vault, where a rolled-back server still finds it:
+
+```hcl
+removed {
+  from = module.referrals_mcp.azurerm_key_vault_secret.client_secret
+  lifecycle {
+    destroy = false
+  }
+}
+```
+
+Delete the secret by hand once every client signs in with its
+`manual-referrals-mcp-client-<alias>` secret. No client may take the alias `secret`, which names it.
 
 `/authorize` shows no sign-in page: it sends a code straight to the registered callback. The code is
 worth nothing without the client secret and the PKCE verifier at `/token`. The code is the sign-in's

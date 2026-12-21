@@ -1,8 +1,9 @@
 import asyncio
 from collections.abc import AsyncIterator
+from datetime import datetime
 import io
-import time
 from typing import ClassVar
+from zoneinfo import ZoneInfo
 
 from cryptography.fernet import Fernet
 from pydantic import BaseModel
@@ -29,6 +30,7 @@ from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import Upstreams
 from referrals_mcp.upstream import UpstreamSettings
 from tests.network_data import answer
+from tests.network_data import fake_handles
 from tests.network_data import LEAD_BLOCK
 from tests.offline_server import fake_job_settings
 from tests.offline_server import fake_network_settings
@@ -42,11 +44,18 @@ ADA = ResearchNetwork(
 )
 
 
+ZURICH = ZoneInfo("Europe/Zurich")
+# A Tuesday morning, so a job started now is kept until Thursday ends.
+TUESDAY_MORNING = datetime(2026, 12, 15, 10, tzinfo=ZURICH).timestamp()
+HOUR = 3600
+DAY = 24 * HOUR
+
+
 class Clock:
-    """Seconds that only move when a test moves them."""
+    """Seconds that only move when a test moves them, from `TUESDAY_MORNING`."""
 
     def __init__(self) -> None:
-        self.now: float = time.time()
+        self.now: float = TUESDAY_MORNING
 
     def __call__(self) -> float:
         return self.now
@@ -85,7 +94,7 @@ def new_jobs(
         client_caps={},
         leases=pool.leases,
         settings=settings or fake_job_settings(),
-        handles=Handles(HANDLE_KEY, clock=clock),
+        handles=fake_handles(HANDLE_KEY, clock),
         network=network or fake_network_settings(),
         clock=clock,
     )
@@ -142,25 +151,6 @@ async def test_keeps_the_person_out_of_the_job_id(jobs: Jobs, space: FakeSpace) 
 async def test_refuses_a_job_id_it_did_not_seal(jobs: Jobs, space: FakeSpace, job_id: str) -> None:
     with pytest.raises(UnknownJobError):
         await jobs.get(job_id, client=CLIENT)
-
-    assert space.requests == []
-
-
-async def test_refuses_a_job_id_more_than_a_day_old(jobs: Jobs, space: FakeSpace) -> None:
-    state = JobState(
-        request=ADA,
-        chat_id="chat_1",
-        user_id="user_fake",
-        client_key=CLIENT.key,
-        started_at=time.time() - 90_000,
-        issued_at=time.time(),
-    )
-    sealed = Fernet(HANDLE_KEY).encrypt_at_time(
-        state.model_dump_json().encode(), int(time.time()) - 90_000
-    )
-
-    with pytest.raises(UnknownJobError):
-        await jobs.get(sealed.decode(), client=CLIENT)
 
     assert space.requests == []
 
@@ -317,7 +307,6 @@ async def test_finishes_the_job_when_its_progress_cannot_be_passed_on(
     done = await jobs.start(ADA, to_end=True, on_progress=on_progress, client=CLIENT)
 
     assert done.status == "done"
-    assert space.deleted == ["chat_1"]
     assert "Could not report a job's progress" in server_log.getvalue()
 
 
@@ -392,7 +381,7 @@ async def test_takes_an_answer_that_came_in_after_the_maximum_run_time(
     assert done.restarted is False
 
 
-async def test_makes_the_request_again_for_a_finished_job_after_the_maximum_run_time(
+async def test_gives_a_finished_job_s_answer_again_after_the_maximum_run_time(
     jobs: Jobs, space: FakeSpace, *, clock: Clock, network_settings: NetworkSettings
 ) -> None:
     finished = await jobs.start(ADA, to_end=False, client=CLIENT)
@@ -401,12 +390,29 @@ async def test_makes_the_request_again_for_a_finished_job_after_the_maximum_run_
     again = await jobs.get(finished.job_id, client=CLIENT)
 
     assert again.status == "done"
-    assert again.restarted is True
-    assert len(space.bodies("/space/chat")) == 2
+    assert again.restarted is False
+    assert same_network(again, finished)
+    assert len(space.bodies("/space/chat")) == 1
+
+
+async def test_keeps_a_finished_job_s_chat_for_every_later_call_of_any_process(
+    jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
+) -> None:
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+
+    first = await new_jobs(pool, clock).get(finished.job_id, client=CLIENT)
+    second = await new_jobs(pool, clock).get(finished.job_id, client=CLIENT)
+
+    assert [first.restarted, second.restarted] == [False, False]
+    assert same_network(first, finished)
+    assert same_network(second, finished)
+    assert len(space.bodies("/space/chat")) == 1
+    assert space.deleted == []
 
 
 async def test_keeps_saying_a_job_was_restarted_until_it_ends(jobs: Jobs, space: FakeSpace) -> None:
     finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
     space.hold = True
     restarted = await jobs.get(finished.job_id, client=CLIENT)
     space.hold = False
@@ -423,6 +429,7 @@ async def test_makes_the_request_again_for_a_restarted_job_once_its_chat_is_gone
     jobs: Jobs, space: FakeSpace
 ) -> None:
     finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
     space.hold = True
     restarted = await jobs.get(finished.job_id, client=CLIENT)
     space.deleted.append("chat_2")
@@ -437,7 +444,7 @@ async def test_fails_when_the_new_chat_is_gone_within_the_same_call(
     jobs: Jobs, space: FakeSpace
 ) -> None:
     finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_2")
+    space.deleted.extend(["chat_1", "chat_2"])
 
     with pytest.raises(JobFailedError, match="^The job's chat was deleted while it ran.$"):
         await jobs.get(finished.job_id, client=CLIENT)
@@ -466,6 +473,7 @@ async def test_a_second_poll_follows_the_chat_a_first_poll_restarted_the_job_in(
     jobs: Jobs, space: FakeSpace
 ) -> None:
     finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
     space.hold = True
     first = asyncio.create_task(jobs.get(finished.job_id, client=CLIENT))
     while len(space.bodies("/space/message")) < 2:
@@ -484,6 +492,7 @@ async def test_cancelling_a_poll_deletes_the_chat_it_restarted_the_job_in(
     jobs: Jobs, space: FakeSpace
 ) -> None:
     finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
     space.hold = True
     task = asyncio.create_task(jobs.get(finished.job_id, client=CLIENT))
     while len(space.bodies("/space/message")) < 2:
@@ -544,6 +553,18 @@ def keeping_jobs(pool: Pool, clock: Clock) -> Jobs:
     return new_jobs(
         pool, clock, settings=fake_job_settings().model_copy(update={"keep_chats": True})
     )
+
+
+async def test_drops_the_lease_but_keeps_the_chat_of_an_expired_job_with_keep_chats(
+    keeping_jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
+) -> None:
+    _ = await keeping_jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now = fake_handles(HANDLE_KEY).expires_at(clock.now) + 1
+
+    await keeping_jobs.sweep()
+
+    assert await pool.leases.started_before(clock.now) == []
+    assert [r for r in space.requests if r.method == "DELETE"] == []
 
 
 async def test_keeps_the_chat_of_a_finished_job_with_keep_chats(
@@ -615,8 +636,59 @@ async def test_lists_a_kept_chat_in_the_run_user_s_chats(
     assert chat["visible"] is True
 
 
-async def test_refuses_a_job_id_whose_request_was_made_more_than_a_day_ago(
-    jobs: Jobs, space: FakeSpace
+@pytest.mark.parametrize(
+    ("issued", "expires"),
+    [
+        pytest.param(
+            datetime(2026, 12, 15, 10, tzinfo=ZURICH),
+            datetime(2026, 12, 17, tzinfo=ZURICH),
+            id="tuesday to wednesday's end",
+        ),
+        pytest.param(
+            datetime(2026, 12, 18, 23, 59, tzinfo=ZURICH),
+            datetime(2026, 12, 22, tzinfo=ZURICH),
+            id="friday to monday's end",
+        ),
+        pytest.param(
+            datetime(2026, 12, 19, 10, tzinfo=ZURICH),
+            datetime(2026, 12, 22, tzinfo=ZURICH),
+            id="saturday to monday's end",
+        ),
+        pytest.param(
+            datetime(2027, 3, 26, 10, tzinfo=ZURICH),
+            datetime(2027, 3, 30, tzinfo=ZURICH),
+            id="over the switch to summer time",
+        ),
+    ],
+)
+def test_keeps_a_job_until_the_end_of_the_next_business_day(
+    issued: datetime, expires: datetime
+) -> None:
+    handles = Handles(HANDLE_KEY, business_days=1, timezone=ZURICH)
+
+    assert handles.expires_at(issued.timestamp()) == expires.timestamp()
+
+
+def test_keeps_a_job_for_as_many_business_days_as_set() -> None:
+    friday = datetime(2026, 12, 18, 10, tzinfo=ZURICH).timestamp()
+
+    expires = Handles(HANDLE_KEY, business_days=3, timezone=ZURICH).expires_at(friday)
+
+    assert expires == datetime(2026, 12, 24, tzinfo=ZURICH).timestamp()
+
+
+def test_counts_the_business_days_in_the_time_zone_set() -> None:
+    # Tuesday 23:30 in Zurich is already Wednesday in Tokyo.
+    tuesday_night = datetime(2026, 12, 15, 23, 30, tzinfo=ZURICH).timestamp()
+    tokyo = ZoneInfo("Asia/Tokyo")
+
+    expires = Handles(HANDLE_KEY, business_days=1, timezone=tokyo).expires_at(tuesday_night)
+
+    assert expires == datetime(2026, 12, 18, tzinfo=tokyo).timestamp()
+
+
+async def test_refuses_a_job_id_past_the_end_of_the_business_day_after_its_request(
+    jobs: Jobs, *, clock: Clock, space: FakeSpace
 ) -> None:
     """However often it was sealed again since, as every get_job does."""
     state = JobState(
@@ -624,12 +696,13 @@ async def test_refuses_a_job_id_whose_request_was_made_more_than_a_day_ago(
         chat_id="chat_1",
         user_id="user_fake",
         client_key=CLIENT.key,
-        started_at=time.time(),
-        issued_at=time.time() - 90_000,
+        started_at=clock.now,
+        # Thursday: kept until Monday's end.
+        issued_at=clock.now - 5 * DAY,
     )
 
     with pytest.raises(UnknownJobError):
-        await jobs.get(Handles(HANDLE_KEY).seal(state), client=CLIENT)
+        await jobs.get(fake_handles(HANDLE_KEY).seal(state), client=CLIENT)
 
     assert space.requests == []
 
@@ -642,8 +715,9 @@ async def test_gives_no_network_id_once_a_lead_s_network_has_expired(
         client_id="cw-ab12cd",
         user_id="user_fake",
         client_key=CLIENT.key,
-        issued_at=clock.now - 86_398,
+        issued_at=clock.now - DAY,
     )
+    clock.now = fake_handles(HANDLE_KEY).expires_at(network.issued_at) - 2
     space.answer = answer(LEAD_BLOCK)
     space.hold = True
     running = await jobs.start(
@@ -659,11 +733,12 @@ async def test_gives_no_network_id_once_a_lead_s_network_has_expired(
     assert "no map to show" in done.next_step
 
 
-async def test_ends_a_job_id_and_its_network_a_day_after_the_first_request_despite_a_restart(
-    jobs: Jobs, clock: Clock
+async def test_ends_a_job_id_and_its_network_after_the_first_request_s_time_despite_a_restart(
+    jobs: Jobs, *, clock: Clock, space: FakeSpace
 ) -> None:
     done = await jobs.start(ADA, to_end=False, client=CLIENT)
-    clock.now += 86_000
+    space.deleted.append("chat_1")
+    clock.now = fake_handles(HANDLE_KEY).expires_at(clock.now) - 400
     again = await jobs.get(done.job_id, client=CLIENT)
     assert again.network is not None
     assert again.network.network_id is not None
@@ -674,9 +749,11 @@ async def test_ends_a_job_id_and_its_network_a_day_after_the_first_request_despi
     with pytest.raises(UnknownJobError):
         _ = jobs.network(again.network.network_id, client=CLIENT)
     assert again.restarted is True
+    await jobs.sweep()
+    assert space.deleted == ["chat_1", "chat_2"]
 
 
-async def test_follows_a_lead_s_research_past_the_day_of_its_network(
+async def test_follows_a_lead_s_research_past_the_expiry_of_its_network(
     jobs: Jobs, *, clock: Clock, space: FakeSpace
 ) -> None:
     network = NetworkSource(
@@ -684,8 +761,9 @@ async def test_follows_a_lead_s_research_past_the_day_of_its_network(
         client_id="cw-ab12cd",
         user_id="user_fake",
         client_key=CLIENT.key,
-        issued_at=clock.now - 86_398,
+        issued_at=clock.now - DAY,
     )
+    clock.now = fake_handles(HANDLE_KEY).expires_at(network.issued_at) - 2
     space.hold = True
     running = await jobs.start(
         ResearchLead(network=network, lead="cn-0123456789ab"), to_end=False, client=CLIENT

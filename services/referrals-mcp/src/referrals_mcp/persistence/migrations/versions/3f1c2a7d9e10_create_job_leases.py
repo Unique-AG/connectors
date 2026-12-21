@@ -26,10 +26,14 @@ def upgrade() -> None:
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("chat_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("ended_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("delete_after", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("chat_id"),
     )
     op.create_index(op.f("ix_job_leases_client_key"), "job_leases", ["client_key"], unique=False)
+    op.create_index(
+        op.f("ix_job_leases_delete_after"), "job_leases", ["delete_after"], unique=False
+    )
     op.create_index(op.f("ix_job_leases_started_at"), "job_leases", ["started_at"], unique=False)
     op.create_index(op.f("ix_job_leases_user_id"), "job_leases", ["user_id"], unique=False)
 
@@ -38,4 +42,5 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_job_leases_user_id"), table_name="job_leases")
     op.drop_index(op.f("ix_job_leases_started_at"), table_name="job_leases")
     op.drop_index(op.f("ix_job_leases_client_key"), table_name="job_leases")
+    op.drop_index(op.f("ix_job_leases_delete_after"), table_name="job_leases")
     op.drop_table("job_leases")

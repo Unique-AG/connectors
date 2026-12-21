@@ -183,8 +183,19 @@
             },
             "sweepIntervalSeconds": {
               "type": ["number", "null"],
-              "description": "JOBS_SWEEP_INTERVAL_SECONDS. How often the chats of leases older than NETWORK_MAX_RUN_SECONDS are deleted and their places freed. App default: 300.",
+              "description": "JOBS_SWEEP_INTERVAL_SECONDS. How often the sweep deletes the chats whose time has come, frees the places of ended runs and stops runs past NETWORK_MAX_RUN_SECONDS. App default: 300.",
               "exclusiveMinimum": 0
+            },
+            "keepResultsBusinessDays": {
+              "type": ["integer", "null"],
+              "description": "JOBS_KEEP_RESULTS_BUSINESS_DAYS. A finished job's answer, job id and network id last until the end of this many business days after the request's day. The caller's time zone is unknown, so 2 covers its next business day wherever it is. App default: 2.",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "resultsTimezone": {
+              "type": ["string", "null"],
+              "description": "JOBS_RESULTS_TIMEZONE. The IANA time zone those business days end in. App default: Europe/Zurich.",
+              "minLength": 1
             }
           },
           "additionalProperties": false

@@ -165,8 +165,8 @@ async def test_counts_no_ended_lease_toward_a_cap(
         users=["user-a"], per_user=1, client_key="client-a", client_cap=None, now=now - 60
     )
     assert isinstance(taken, Lease)
-    await leases.attach(taken.id, "chat_1", at=now - 60)
-    await leases.mark_ended(taken.id, at=now)
+    await leases.attach(taken.id, "chat_1", at=now - 60, delete_after=now + 60)
+    await leases.mark_ended("chat_1", at=now)
 
     running = await leases.running_since(now - 3600)
     again = await leases.take(
@@ -192,7 +192,7 @@ async def test_sweeps_only_the_leases_started_before_the_cutoff_and_frees_them(
     )
     assert isinstance(old, Lease)
     assert isinstance(new, Lease)
-    await leases.attach(old.id, "chat_old", at=now - 20_000)
+    await leases.attach(old.id, "chat_old", at=now - 20_000, delete_after=now + 60)
 
     expired = await leases.started_before(now - 14_400)
     await leases.release_by_chat("chat_old")
@@ -202,3 +202,22 @@ async def test_sweeps_only_the_leases_started_before_the_cutoff_and_frees_them(
     remaining = await leases.started_before(now + 1)
     assert [lease.id for lease in remaining] == [new.id]
     assert remaining[0].started_at == pytest.approx(new.started_at)
+
+
+async def test_gives_the_leases_whose_chat_is_due_for_deletion(persistence: Persistence) -> None:
+    leases = persistence.leases
+    now = time.time()
+    due = await leases.take(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+    )
+    kept = await leases.take(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+    )
+    assert isinstance(due, Lease)
+    assert isinstance(kept, Lease)
+    await leases.attach(due.id, "chat_due", at=now - 60, delete_after=now + 3600)
+    await leases.attach(kept.id, "chat_kept", at=now - 60, delete_after=now + 3600)
+
+    await leases.delete_soon("chat_due", at=now)
+
+    assert [lease.chat_id for lease in await leases.due(now)] == ["chat_due"]

@@ -56,6 +56,7 @@ _PASSING_STATUSES = frozenset(
     }
 )
 _UNIQUE_FAILED = "Unique could not run the request. Try again later."
+_START_TOO_SLOW = "Starting the request took too long, so it was stopped. Try again."
 # How long a chat recorded on its lease may stay without a question before the sweep takes it
 # for abandoned, or longer when asking may take longer with the upstream's retries.
 _EMPTY_CHAT_SECONDS = 300
@@ -63,14 +64,17 @@ _EMPTY_CHAT_SECONDS = 300
 type JobKind = Literal["research_network", "research_lead"]
 type OnProgress = Callable[[JobProgress], Awaitable[None]]
 type JobStage = Literal["running", "done", "failed"]
+# What the sweep found a running lease's chat to be: still running, not read this time, its run
+# over so the lease ended, or gone or abandoned so the lease was dropped.
+type _LeaseCheck = Literal["running", "unread", "ended", "dropped"]
 _DOING: Final[dict[str, str]] = {
     "research_network": "Researching the network",
     "get_network": "Reading the network",
     "research_lead": "Researching the lead",
 }
 _UNKNOWN_NETWORK = (
-    "This is not a network_id this server gave, or it is more than a day old. Run "
-    "research_network for the person again to get a new one."
+    "This is not a network_id this server gave, or it has expired. Run research_network for "
+    "the person again to get a new one."
 )
 
 
@@ -81,10 +85,12 @@ class Jobs:
     A request takes minutes or hours, longer than a client waits for one tool call. Starting
     one leases a pool user, opens a chat in its space as that user and returns a job id, the
     job's sealed state (`Handles`). Asking after it reads that chat: the space keeps the run,
-    so a restart of this server loses nothing. The chat is deleted once the job has its result
-    or fails, unless `keep_chats` keeps it for local debugging, and the lease goes with it. A job
-    id whose chat is gone, because the job already ended or the chat was cleared, makes the
-    request again.
+    so a restart of this server loses nothing. Once the run has its answer the lease frees its
+    place, while the chat keeps the answer for every later call until the job id expires, at the
+    end of the business days results are kept for, when the sweep deletes it. A job that fails
+    or is cancelled has its chat deleted at once. `keep_chats` keeps every chat for local
+    debugging. A job id whose chat is gone, because the chat was cleared, makes the request
+    again.
     """
 
     def __init__(
@@ -155,8 +161,7 @@ class Jobs:
         state = self._handles.open(job_id, client_key=client.key)
         if state is None:
             raise UnknownJobError(
-                "This is not a job id this server gave, or it is more than a day old. Make the "
-                "request again."
+                "This is not a job id this server gave, or it has expired. Make the request again."
             )
         return await self._follow(
             state,
@@ -168,7 +173,7 @@ class Jobs:
         self, network_id: str, *, client: ClientScope, any_age: bool = False
     ) -> NetworkSource:
         """The network a finished job of `client` points to with `network_id`, with `any_age`
-        past its day too.
+        past its expiry too.
         """
         source = self._handles.open_network(network_id, client_key=client.key, any_age=any_age)
         if source is None:
@@ -201,31 +206,36 @@ class Jobs:
         return lead
 
     async def sweep(self) -> None:
-        """Deletes, as its pool user, the chat of every lease that started longer ago than a
-        run may take, and drops the lease. A lease whose chat could not be deleted stays for the
-        next sweep. Never every chat of a user at once: that would stop the jobs still running.
+        """Deletes, as its pool user, the chat of every lease whose time to delete it has come,
+        and drops the lease. A lease whose chat could not be deleted stays for the next sweep.
+        Never every chat of a user at once: that would stop the jobs still running.
 
-        Then reads the chat of every other running lease, and ends the lease of a run that is
-        over, so it frees its place while its chat keeps the result for the job's next call.
+        Then reads the chat of every running lease, and ends the lease of a run that is over, so
+        it frees its place while its chat keeps the answer. A run still going after the longest a
+        run may take is stopped: its chat is deleted and its lease dropped.
         """
         now = self._clock()
         cutoff = now - self._network.max_run_seconds
         self._overrun = {
             chat: at for chat, at in self._overrun.items() if now < self._handles.expires_at(at)
         }
+        for lease in await self._leases.due(now):
+            assert lease.chat_id is not None, "a due lease has a chat"
+            if await self._stop(lease.user_id, lease.chat_id, retry_after_seconds=0):
+                await self._leases.release(lease.id)
         for lease in await self._leases.started_before(cutoff):
             if lease.chat_id is None:
                 # Its job stopped before it opened a chat, as when the server did.
-                await self._leases.release(lease.id)
+                await self._leases.release_chatless(lease.id)
                 continue
-            if not lease.ended:
-                # An ended run's result goes with its chat; its next call makes the request again.
-                _LOGGER.info("Stopping a job past its run time", extra={"chat_id": lease.chat_id})
-                self._overrun[lease.chat_id] = now
+            if lease.ended or await self._end_if_ended(lease, now=now) in {"ended", "dropped"}:
+                continue
+            _LOGGER.info("Stopping a job past its run time", extra={"chat_id": lease.chat_id})
+            self._overrun[lease.chat_id] = now
             if await self._stop(lease.user_id, lease.chat_id, retry_after_seconds=0):
                 await self._leases.release(lease.id)
         for lease in await self._leases.running_since(cutoff):
-            await self._end_if_ended(lease, now=now)
+            _ = await self._end_if_ended(lease, now=now)
 
     async def sweep_periodically(self) -> None:
         """Sweeps now and once per `sweep_interval_seconds` after, until cancelled. A failed sweep
@@ -238,7 +248,7 @@ class Jobs:
                 _LOGGER.warning("Could not sweep the expired leases", exc_info=True)
             await asyncio.sleep(self._settings.sweep_interval_seconds)
 
-    async def _end_if_ended(self, lease: Lease, *, now: float) -> None:
+    async def _end_if_ended(self, lease: Lease, *, now: float) -> _LeaseCheck:
         """Ends the lease once its chat's run is over: its answer is final, or the space stopped.
         An answer the job's next call would ask the space to finish keeps the lease, so a place is
         never handed out twice. Drops the lease of a chat that is gone.
@@ -248,7 +258,7 @@ class Jobs:
             read = await read_chat(self._upstreams.of(lease.user_id), lease.chat_id)
         except ChatGoneError:
             await self._leases.release(lease.id)
-            return
+            return "dropped"
         except SpaceAnswerError:
             # The space stopped its turn; its job fails on its next call.
             pass
@@ -257,31 +267,33 @@ class Jobs:
             _LOGGER.warning(
                 "Could not read a leased chat", extra={"chat_id": lease.chat_id}, exc_info=True
             )
-            return
+            return "unread"
         else:
             if read.questions == 0:
-                await self._drop_if_abandoned(lease, now=now)
-                return
+                return "dropped" if await self._drop_if_abandoned(lease, now=now) else "running"
             if read.answer is None or (
                 follow_up(read.answer.text) is not None and read.questions < _MAX_QUESTIONS
             ):
-                return
-        await self._leases.mark_ended(lease.id, at=now)
+                return "running"
+        await self._leases.mark_ended(lease.chat_id, at=now)
         _LOGGER.info("Freed the place of an ended run", extra={"chat_id": lease.chat_id})
+        return "ended"
 
-    async def _drop_if_abandoned(self, lease: Lease, *, now: float) -> None:
+    async def _drop_if_abandoned(self, lease: Lease, *, now: float) -> bool:
         """Deletes a chat that was never asked anything, and drops its lease, once it has been
         quiet since it was recorded longer than asking takes: its server stopped between
-        recording it and asking.
+        recording it and asking. Returns whether it did.
         """
         assert lease.chat_id is not None, "a running lease has a chat"
         assert lease.chat_at is not None, "a lease's chat is recorded with when"
         quiet = max(_EMPTY_CHAT_SECONDS, self._upstreams.longest_call_seconds)
         if now - lease.chat_at <= quiet:
-            return
-        if await self._stop(lease.user_id, lease.chat_id, retry_after_seconds=0):
-            await self._leases.release(lease.id)
-            _LOGGER.info("Dropped a chat never asked anything", extra={"chat_id": lease.chat_id})
+            return False
+        if not await self._stop(lease.user_id, lease.chat_id, retry_after_seconds=0):
+            return False
+        await self._leases.release(lease.id)
+        _LOGGER.info("Dropped a chat never asked anything", extra={"chat_id": lease.chat_id})
+        return True
 
     def _new_wait(
         self, *, client: ClientScope, to_end: bool, on_progress: OnProgress | None
@@ -326,8 +338,17 @@ class Jobs:
         try:
             # On the lease before the question starts a run: a server that stops in between
             # leaves an empty chat the sweep deletes.
-            await self._leases.attach(lease.id, chat_id, at=self._clock())
-            await send(upstream, space_id=question.space_id, chat_id=chat_id, text=question.text)
+            now = self._clock()
+            # One reading for the chat's deletion and the job id's expiry, so midnight cannot
+            # fall between them.
+            issued = now if issued_at is None else issued_at
+            attached = await self._leases.attach(
+                lease.id, chat_id, at=now, delete_after=self._handles.expires_at(issued)
+            )
+            if attached:
+                await send(
+                    upstream, space_id=question.space_id, chat_id=chat_id, text=question.text
+                )
         except BaseException as error:
             # Cancelled or failed before the job has an id to follow it by: stop its run.
             stopped = await self._stop(lease.user_id, chat_id, retry_after_seconds=0)
@@ -339,18 +360,25 @@ class Jobs:
             if isinstance(error, UpstreamError):
                 raise _start_failed() from None
             raise
+        if not attached:
+            # The sweep took the lease for abandoned, so the job has no place to run in.
+            if not await self._stop(lease.user_id, chat_id, retry_after_seconds=0):
+                _LOGGER.warning(
+                    "Could not delete the chat of a job whose lease was dropped",
+                    extra={"chat_id": chat_id},
+                )
+            raise JobFailedError(_START_TOO_SLOW)
         span = trace.get_current_span()
         span.set_attribute("job.kind", request.kind)
         span.set_attribute("job.chat_id", chat_id)
         _LOGGER.info("Job started", extra={"chat_id": chat_id, "job_kind": request.kind})
-        now = self._clock()
         return JobState(
             request=request,
             chat_id=chat_id,
             user_id=lease.user_id,
             client_key=client.key,
-            started_at=now,
-            issued_at=now if issued_at is None else issued_at,
+            started_at=self._clock(),
+            issued_at=issued,
             restarted=restarted,
         )
 
@@ -447,7 +475,7 @@ class Jobs:
             try:
                 return await self._advance(state, chat)
             except ChatGoneError:
-                await self._release_chat_lease(state.chat_id)
+                await self._update_lease(state.chat_id, self._leases.release_by_chat(state.chat_id))
                 if moved:
                     chat.failure = "The job's chat was deleted while it ran."
                     raise JobFailedError(chat.failure) from None
@@ -512,7 +540,10 @@ class Jobs:
                 client_key=state.client_key,
             )
             chat.result = _Result(network=network, source=source)
-            await self._delete_chat(state, retry_after_seconds=self._settings.poll_interval_seconds)
+            # The chat keeps the answer for the job's later calls until the sweep deletes it.
+            await self._update_lease(
+                state.chat_id, self._leases.mark_ended(state.chat_id, at=self._clock())
+            )
             return chat.result
         await self._check_run_time(state, chat)
         if next_question is None:
@@ -548,10 +579,14 @@ class Jobs:
 
     async def _delete_chat(self, state: JobState, *, retry_after_seconds: float) -> None:
         """Deletes the chat to stop its run, and frees its lease once it is gone. A chat not
-        deleted keeps its lease, so the sweep deletes it later.
+        deleted keeps its lease, and the sweep deletes it from now on.
         """
         if await self._stop(state.user_id, state.chat_id, retry_after_seconds=retry_after_seconds):
-            await self._release_chat_lease(state.chat_id)
+            await self._update_lease(state.chat_id, self._leases.release_by_chat(state.chat_id))
+        else:
+            await self._update_lease(
+                state.chat_id, self._leases.delete_soon(state.chat_id, at=self._clock())
+            )
 
     async def _stop(self, user_id: str, chat_id: str, *, retry_after_seconds: float) -> bool:
         """Deletes the chat as `user_id` to stop its run, unless `keep_chats` keeps it. Whether
@@ -573,19 +608,20 @@ class Jobs:
             if left_chat is None:
                 await self._leases.release(lease_id)
             else:
-                await self._leases.attach(lease_id, left_chat, at=self._clock())
+                now = self._clock()
+                _ = await self._leases.attach(lease_id, left_chat, at=now, delete_after=now)
         except Exception:
             _LOGGER.warning("Could not free the lease of a job that failed to start", exc_info=True)
 
-    async def _release_chat_lease(self, chat_id: str) -> None:
-        """Frees the lease of a chat that is gone. A lease not freed is the sweep's to free, so
-        a failure does not fail the job.
+    async def _update_lease(self, chat_id: str, change: Awaitable[None]) -> None:
+        """Makes `change` to the lease of `chat_id`. A lease not changed is the sweep's to deal
+        with, so a failure does not fail the job.
         """
         try:
-            await self._leases.release_by_chat(chat_id)
+            await change
         except Exception:
             _LOGGER.warning(
-                "Could not free a job's lease", extra={"chat_id": chat_id}, exc_info=True
+                "Could not update a job's lease", extra={"chat_id": chat_id}, exc_info=True
             )
 
     def _question(self, request: JobRequest) -> Question:
@@ -612,7 +648,7 @@ class Jobs:
                 network_id is not None
                 and self._handles.open_network(network_id, client_key=state.client_key) is None
             ):
-                # A lead's research may end after its network's day, when its id opens nothing.
+                # A lead's research may end after its network's id expired, when it opens nothing.
                 network_id = None
             network = result.network.model_copy(update={"network_id": network_id})
         if (

@@ -13,8 +13,9 @@ class Base(DeclarativeBase):
 
 class LeaseRow(Base):
     """A job's hold on a pool user: the user its Unique calls go as, the opaque key of the OAuth
-    client that started it, its chat once opened and when, when it started, and when its run was
-    seen to end. An ended lease counts toward no cap, and only remembers the chat still to delete.
+    client that started it, its chat once opened and when, when it started, when its run was seen
+    to end, and when its chat is deleted. An ended lease counts toward no cap, and only remembers
+    the chat that keeps the job's answer until then.
     """
 
     __tablename__: str = "job_leases"
@@ -26,3 +27,4 @@ class LeaseRow(Base):
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     chat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delete_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)

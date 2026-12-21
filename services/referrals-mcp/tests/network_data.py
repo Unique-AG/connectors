@@ -2,8 +2,10 @@
 names, which holds everyone with their sources.
 """
 
+from collections.abc import Callable
 import json
 import time
+from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue
 
@@ -113,6 +115,11 @@ LEAD_BLOCK: dict[str, object] = {
 }
 
 
+def fake_handles(handle_key: bytes, clock: Callable[[], float] = time.time) -> Handles:
+    """The handles of a server that keeps results for two business days in Zurich."""
+    return Handles(handle_key, clock, business_days=2, timezone=ZoneInfo("Europe/Zurich"))
+
+
 def answer(block: dict[str, object], text: str | None = None) -> dict[str, object]:
     """A space message with the skill's JSON, which the skill's schema accepts: alone, as the
     skill sends it, or after `text` in a ```json block.
@@ -134,7 +141,7 @@ def network_id(
     local caller of a server without sign-in unless named, for a request made at `issued_at`, or
     now.
     """
-    handles = Handles(handle_key)
+    handles = fake_handles(handle_key)
     return handles.seal(
         NetworkSource(
             content_id=content_id,
@@ -148,6 +155,6 @@ def network_id(
 
 def sealed_file(handle_key: bytes, network_id: str) -> tuple[str, str] | None:
     """The result file and client a network id seals for the local caller."""
-    handles = Handles(handle_key)
+    handles = fake_handles(handle_key)
     source = handles.open_network(network_id, client_key=handles.client_key(""))
     return None if source is None else (source.content_id, source.client_id)

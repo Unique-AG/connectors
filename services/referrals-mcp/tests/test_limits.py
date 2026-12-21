@@ -91,7 +91,7 @@ async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusin
     assert ProgressView.model_validate(shown.structured_content).stage == "done"
 
 
-def test_runs_as_many_tasks_at_once_as_the_pool_runs_jobs(
+def test_runs_more_tasks_at_once_than_the_pool_runs_jobs_so_a_task_over_the_cap_is_refused(
     upstream_settings: UpstreamSettings, space: FakeSpace
 ) -> None:
     server: FastMCP = build_server(upstream_settings, space.transport())
@@ -102,5 +102,5 @@ def test_runs_as_many_tasks_at_once_as_the_pool_runs_jobs(
         if isinstance(extension, TasksExtension)
     ]
 
-    # Three pool users, two jobs each.
-    assert tasks.docket_settings.concurrency == 6
+    # Three pool users, two jobs each, and the spare slots a refused task ends in.
+    assert tasks.docket_settings.concurrency == 6 + 4

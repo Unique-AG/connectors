@@ -1,6 +1,6 @@
 """The leases of the pool users: which user each job's Unique calls go as, for which OAuth
 client, and in which chat. The leases whose run has not ended are the running-job caps, and
-every lease is the record of a chat the MCP has to delete, so they outlive a restart.
+every lease is the record of a chat the MCP has to delete, and when, so they outlive a restart.
 """
 
 import asyncio
@@ -79,21 +79,20 @@ class LeaseStore:
                 ).one()
                 if count >= client_cap:
                     return LeaseRefusal(cap="client", oldest_started_at=_seconds(oldest))
-            rows = await session.execute(
-                select(LeaseRow.user_id, func.count())
-                .where(LeaseRow.user_id.in_(users), _RUNNING)
-                .group_by(LeaseRow.user_id)
-            )
-            running: dict[str, int] = {user: count for user, count in rows.all()}
+            # Each user's running jobs and when the oldest started, in one statement, so both
+            # come from the same snapshot even while other leases end.
+            per_user_rows = (
+                await session.execute(
+                    select(LeaseRow.user_id, func.count(), func.min(LeaseRow.started_at))
+                    .where(LeaseRow.user_id.in_(users), _RUNNING)
+                    .group_by(LeaseRow.user_id)
+                )
+            ).all()
+            running = {user: count for user, count, _ in per_user_rows}
             user = min(users, key=lambda user: running.get(user, 0))
             if running.get(user, 0) >= per_user:
-                oldest = (
-                    await session.execute(
-                        select(func.min(LeaseRow.started_at)).where(
-                            LeaseRow.user_id.in_(users), _RUNNING
-                        )
-                    )
-                ).scalar_one()
+                # Every user is full, so each has a row, and the oldest job is in one of them.
+                oldest = min(started for _, _, started in per_user_rows)
                 return LeaseRefusal(cap="server", oldest_started_at=_seconds(oldest))
             lease = Lease(id=uuid.uuid4().hex, user_id=user, chat_id=None, started_at=now)
             session.add(
@@ -107,27 +106,53 @@ class LeaseStore:
             )
             return lease
 
-    async def attach(self, lease_id: str, chat_id: str, *, at: float) -> None:
-        """Records the chat the lease's job opened, at `at`."""
+    async def attach(self, lease_id: str, chat_id: str, *, at: float, delete_after: float) -> bool:
+        """Records the chat the lease's job opened, at `at`, to be deleted after `delete_after`,
+        and returns whether the lease was still there to record it on.
+        """
+        async with self._database.begin() as session:
+            attached = await session.execute(
+                update(LeaseRow)
+                .where(LeaseRow.id == lease_id)
+                .values(
+                    chat_id=chat_id,
+                    chat_at=datetime.fromtimestamp(at, UTC),
+                    delete_after=datetime.fromtimestamp(delete_after, UTC),
+                )
+                .returning(LeaseRow.id)
+            )
+            return attached.scalar_one_or_none() is not None
+
+    async def mark_ended(self, chat_id: str, *, at: float) -> None:
+        """Records that the run in `chat_id` ended at `at`, unless it was seen to end before, so
+        its lease counts toward no cap.
+        """
         async with self._database.begin() as session:
             _ = await session.execute(
                 update(LeaseRow)
-                .where(LeaseRow.id == lease_id)
-                .values(chat_id=chat_id, chat_at=datetime.fromtimestamp(at, UTC))
+                .where(LeaseRow.chat_id == chat_id, _RUNNING)
+                .values(ended_at=datetime.fromtimestamp(at, UTC))
             )
 
-    async def mark_ended(self, lease_id: str, *, at: float) -> None:
-        """Records that the lease's run ended at `at`, so it counts toward no cap."""
+    async def delete_soon(self, chat_id: str, *, at: float) -> None:
+        """Has the sweep delete `chat_id` from `at` on."""
         async with self._database.begin() as session:
             _ = await session.execute(
                 update(LeaseRow)
-                .where(LeaseRow.id == lease_id)
-                .values(ended_at=datetime.fromtimestamp(at, UTC))
+                .where(LeaseRow.chat_id == chat_id)
+                .values(delete_after=datetime.fromtimestamp(at, UTC))
             )
 
     async def release(self, lease_id: str) -> None:
         async with self._database.begin() as session:
             _ = await session.execute(delete(LeaseRow).where(LeaseRow.id == lease_id))
+
+    async def release_chatless(self, lease_id: str) -> None:
+        """Releases the lease unless its job has recorded a chat on it meanwhile."""
+        async with self._database.begin() as session:
+            _ = await session.execute(
+                delete(LeaseRow).where(LeaseRow.id == lease_id, LeaseRow.chat_id.is_(None))
+            )
 
     async def release_by_chat(self, chat_id: str) -> None:
         """Releases the lease of the job running in `chat_id`, if any."""
@@ -143,6 +168,13 @@ class LeaseStore:
             LeaseRow.started_at >= datetime.fromtimestamp(cutoff, UTC),
             LeaseRow.chat_id.is_not(None),
             _RUNNING,
+        )
+
+    async def due(self, now: float) -> list[Lease]:
+        """The leases whose chat is to be deleted by `now`."""
+        return await self._leases(
+            LeaseRow.chat_id.is_not(None),
+            LeaseRow.delete_after <= datetime.fromtimestamp(now, UTC),
         )
 
     async def _leases(self, *where: ColumnElement[bool]) -> list[Lease]:

@@ -18,6 +18,7 @@ from referrals_mcp.upstream import UpstreamSettings
 from tests.calls import network
 from tests.calls import status
 from tests.network_data import answer
+from tests.network_data import fake_handles
 from tests.network_data import LEAD_BLOCK
 from tests.network_data import NAMED
 from tests.network_data import network_id
@@ -35,7 +36,7 @@ RUNNING = ProgressView(
 # The grant of the sign-in the board's tests call as.
 CALLER = "g-caller"
 ADA = contexts.Subject(first_name="Ada", last_name="Example", location="Exampleville")
-LOCAL = contexts.Handles(HANDLE_KEY).client_key("")
+LOCAL = fake_handles(HANDLE_KEY).client_key("")
 NETWORK = contexts.NetworkSource(
     content_id="cont_1",
     client_id="cw-ab12cd",
@@ -57,7 +58,7 @@ async def jobs(
             client_caps={},
             leases=fake_persistence().leases,
             settings=fake_job_settings(),
-            handles=contexts.Handles(HANDLE_KEY),
+            handles=fake_handles(HANDLE_KEY),
             network=fake_network_settings(),
         )
 
@@ -207,13 +208,13 @@ def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
     )
 
 
-def test_forgets_a_job_after_a_day() -> None:
+def test_forgets_a_job_after_the_longest_a_job_id_lives() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
     request_ = contexts.ResearchNetwork(client=ADA)
     board.record(CALLER, request_, RUNNING)
 
-    now[0] += 86_400
+    now[0] += 8 * 86_400
     kept = progress_of(board.read(CALLER, request_))
     now[0] += 1
 

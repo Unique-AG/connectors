@@ -82,7 +82,11 @@ def create_server(
                 client_caps=client_caps,
                 leases=persistence.leases,
                 settings=jobs,
-                handles=Handles(handle_key),
+                handles=Handles(
+                    handle_key,
+                    business_days=jobs.keep_results_business_days,
+                    timezone=jobs.results_timezone,
+                ),
                 network=network,
             )
             sweep = asyncio.create_task(running.sweep_periodically())
@@ -109,13 +113,17 @@ def create_server(
     mcp.add_provider(tools)
     # In memory: a restart loses the tasks, while a job id outlives it. A task's result is kept for
     # `execution_ttl` after it ends, and the 15-minute default is shorter than a run, so it is
-    # kept for the longest run and an hour more. As many tasks run at once as the leases allow;
-    # the default of 10 would queue some below them.
+    # kept for the longest run and an hour more.
+    # A research task holds its worker slot for its whole run, so the slots the leases allow fill
+    # up when the server's cap does. With 4 pool users at 2 jobs each, the cap is 8: while 8
+    # researches run, a 9th task with only 8 slots would wait in the queue, unseen, for up to a
+    # run's length, then start, while a direct call is refused at once. 4 spare slots let that 9th
+    # task start, find no lease and end straight away with the same refusal and retry time.
     mcp.add_extension(
         TasksExtension(
             url="memory://",
             execution_ttl=timedelta(seconds=network.max_run_seconds + 3600),
-            concurrency=jobs.max_running_jobs(len(upstream.user_ids)),
+            concurrency=jobs.max_running_jobs(len(upstream.user_ids)) + 4,
         )
     )
     mount_ops_routes(mcp)

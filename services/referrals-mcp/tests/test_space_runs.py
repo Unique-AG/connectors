@@ -82,31 +82,34 @@ async def test_sends_the_configured_identity_and_no_service_id(
         assert "authorization" not in request.headers
 
 
-async def test_deletes_the_chat_once_the_answer_is_in(client: McpClient, space: FakeSpace) -> None:
-    await client.call_tool(TOOL, NAMED)
+async def test_keeps_the_chat_once_the_answer_is_in(client: McpClient, space: FakeSpace) -> None:
+    result = status(await client.call_tool(TOOL, NAMED))
 
-    assert space.deleted == ["chat_1"]
+    assert result.status == "done"
+    assert [r.method for r in space.requests if r.method == "DELETE"] == []
 
 
-async def test_deletes_the_chat_on_a_second_try_when_the_first_fails(
+async def test_deletes_a_failed_job_s_chat_on_a_second_try_when_the_first_fails(
     client: McpClient, space: FakeSpace
 ) -> None:
+    space.poll_errors = [422]
     space.delete_errors = [422]
 
-    result = status(await client.call_tool(TOOL, NAMED))
+    result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert result.status == "done"
+    assert error_text(result) == "Unique could not run the request. Try again later."
     assert space.deleted == ["chat_1"]
 
 
-async def test_returns_the_answer_when_the_chat_cannot_be_deleted(
+async def test_fails_the_job_when_its_chat_cannot_be_deleted(
     client: McpClient, space: FakeSpace
 ) -> None:
+    space.poll_errors = [422]
     space.delete_errors = [422, 422]
 
-    result = status(await client.call_tool(TOOL, NAMED))
+    result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert result.status == "done"
+    assert error_text(result) == "Unique could not run the request. Try again later."
     assert space.deleted == []
     assert [r.method for r in space.requests if r.method == "DELETE"] == ["DELETE", "DELETE"]
 
@@ -155,8 +158,7 @@ async def test_refuses_a_job_id_sealed_with_another_key(
     result = await client.call_tool("get_job", {"job_id": forged}, raise_on_error=False)
 
     assert error_text(result) == (
-        "This is not a job id this server gave, or it is more than a day old. Make the "
-        "request again."
+        "This is not a job id this server gave, or it has expired. Make the request again."
     )
     assert space.requests == []
 
@@ -325,7 +327,7 @@ async def test_leaves_the_run_alone_while_unique_fails_to_answer(
 
     assert running.status == "running"
     assert done.status == "done"
-    assert space.deleted == ["chat_1"]
+    assert space.deleted == []
 
 
 async def test_reports_a_chat_unique_would_not_open_without_its_address(

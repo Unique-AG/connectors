@@ -66,7 +66,9 @@ class ClientAuthSettings(BaseSettings):
 
     model_config: ClassVar[SettingsConfigDict] = {
         **shared_config("MCP_AUTH_"),
+        # MCP_AUTH_CLIENT_SECRET__<ALIAS> is split once, so an alias's own `__` stays in its key.
         "env_nested_delimiter": "__",
+        "env_nested_max_split": 1,
     }
 
     clients: list[RegisteredClient] = Field(min_length=1)

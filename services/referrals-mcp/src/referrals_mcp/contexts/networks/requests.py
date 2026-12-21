@@ -80,7 +80,7 @@ class NetworkSource(_Request):
     # The pool user the file is read as, and the opaque key of the OAuth client it is for.
     user_id: str = Field(min_length=1)
     client_key: str = Field(min_length=1)
-    # When the request that found the network was first made: its id expires a day after.
+    # When the request that found the network was first made, which its id expires after.
     issued_at: float
 
 
