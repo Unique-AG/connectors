@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.1.0...referrals-mcp@0.2.0) (2026-12-21)
+
+
+### ⚠ BREAKING CHANGES
+
+* **referrals-mcp:** serve several OAuth clients and spread research over a pool of Unique users ([#2414](https://github.com/Unique-AG/connectors/issues/2414))
+
+### Features
+
+* **referrals-mcp:** serve several OAuth clients and spread research over a pool of Unique users ([#2414](https://github.com/Unique-AG/connectors/issues/2414)) ([ea4e051](https://github.com/Unique-AG/connectors/commit/ea4e05199f4285ecf040d5d12786a7cb6e623bc4))
+
+
+### Dependencies
+
+* **deps:** bump python-multipart from 0.0.34 to 0.0.36 ([#2440](https://github.com/Unique-AG/connectors/issues/2440)) ([3146a5e](https://github.com/Unique-AG/connectors/commit/3146a5e62e2e8758f19a7249e01537c8b7804e77))
+* **deps:** bump ruff from 0.17.7 to 0.17.8 ([#2433](https://github.com/Unique-AG/connectors/issues/2433)) ([4a569f2](https://github.com/Unique-AG/connectors/commit/4a569f2581ae6d64073452bf9510e8baaa7656b1))
+
 ## [0.1.0](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.0.1...referrals-mcp@0.1.0) (2026-12-18)
 
 
