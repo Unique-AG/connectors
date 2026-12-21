@@ -654,19 +654,17 @@ class Jobs:
     async def _timed_out(self, chat_id: str) -> bool:
         """Ends the lease of the run whose answer a call read, so the chat keeps the answer for
         the job's later calls until the sweep deletes it, and returns whether the sweep timed the
-        run out first: its chat is then to be deleted and gives no answer. A record that cannot
-        be read or changed gives the answer.
+        run out first or forgot the job, which then gives no answer. A record that cannot be read or
+        changed gives the answer.
         """
-        now = self._clock()
         try:
-            if await self._store.end_lease(chat_id, at=now):
-                return False
-            return await self._store.chat_due(chat_id, now=now)
+            ended = await self._store.end_lease_with_answer(chat_id, at=self._clock())
         except Exception:
             _LOGGER.warning(
                 "Could not update a job's record", extra={"chat_id": chat_id}, exc_info=True
             )
             return False
+        return ended in {"timed out", "gone"}
 
     async def _update_job(self, chat_id: str, change: Awaitable[None]) -> None:
         """Makes `change` to the job of `chat_id`. A job not changed is the sweep's to deal

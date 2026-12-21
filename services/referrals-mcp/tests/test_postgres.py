@@ -257,7 +257,31 @@ async def test_times_out_a_lease_only_while_it_is_held_and_has_its_chat_deleted(
 
     assert timed_out == [True, False]
     assert [job.chat_id for job in await store.chats_due(now)] == ["chat_held"]
-    assert (
-        await store.chat_due("chat_held", now=now),
-        await store.chat_due("chat_ended", now=now),
-    ) == (True, False)
+
+
+async def test_tells_a_call_ending_a_lease_whether_the_sweep_timed_it_out_first(
+    persistence: Persistence,
+) -> None:
+    """Whatever the call's own clock says, once a call failing the job has asked for its chat to
+    be deleted later than the sweep did, and once the sweep has forgotten the job too.
+    """
+    store = persistence.job_store
+    now = time.time()
+    for chat_id in ("chat_running", "chat_answered", "chat_timed_out", "chat_forgotten"):
+        job = await store.reserve_lease(
+            users=USERS, per_user=4, client_key="client-a", client_cap=None, now=now - 60
+        )
+        assert isinstance(job, JobRecord)
+        await store.record_chat(job.id, chat_id, at=now - 60, delete_after=now + 3600)
+    await store.end_lease("chat_answered", at=now - 30)
+    for chat_id in ("chat_timed_out", "chat_forgotten"):
+        assert await store.time_out(chat_id, at=now + 10)
+    await store.delete_chat_soon("chat_timed_out", at=now + 20)
+    await store.forget_by_chat("chat_forgotten")
+
+    outcomes = [
+        await store.end_lease_with_answer(chat_id, at=now)
+        for chat_id in ("chat_running", "chat_answered", "chat_timed_out", "chat_forgotten")
+    ]
+
+    assert outcomes == ["ended", "ended before", "timed out", "gone"]

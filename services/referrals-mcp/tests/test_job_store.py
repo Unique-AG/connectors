@@ -630,6 +630,27 @@ async def test_fails_a_job_the_sweep_timed_out_even_once_its_answer_arrives(
     assert space.deleted == ["chat_1"]
 
 
+async def test_fails_a_job_the_sweep_timed_out_in_a_process_whose_clock_runs_behind(
+    jobs: Jobs,
+    *,
+    pool: Pool,
+    clock: Clock,
+    space: FakeSpace,
+    network_settings: NetworkSettings,
+) -> None:
+    space.hold = True
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += network_settings.max_run_seconds + 1
+    space.delete_errors = [500, 500]
+    await jobs.sweep()
+    space.hold = False
+    behind = Clock()
+    behind.now = clock.now - 1
+
+    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+        await single_jobs(pool, behind).get(running.job_id, client=CLIENT)
+
+
 async def test_keeps_the_answer_a_call_reads_while_the_sweep_stops_a_run_past_its_time(
     upstream_settings: UpstreamSettings, *, clock: Clock, space: FakeSpace
 ) -> None:

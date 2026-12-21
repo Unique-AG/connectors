@@ -155,24 +155,42 @@ class JobStore:
             )
             return timed_out.scalar_one_or_none() is not None
 
-    async def chat_due(self, chat_id: str, *, now: float) -> bool:
-        """Whether `chat_id` is on record to be deleted by `now`."""
-        async with self._database() as session:
-            due = await session.execute(
-                select(JobRow.id).where(
-                    JobRow.chat_id == chat_id,
-                    JobRow.delete_after <= datetime.fromtimestamp(now, UTC),
-                )
+    async def end_lease_with_answer(
+        self, chat_id: str, *, at: float
+    ) -> Literal["ended", "ended before", "timed out", "gone"]:
+        """Ends, at `at`, the lease of the job whose run in `chat_id` a call read the answer of,
+        and says how the job stands, in one transaction: `ended` by this call, `ended before`
+        with its chat kept for the answer, `timed out` by the sweep, whose lease end and deletion
+        time are one moment, or `gone`, forgotten, so its chat gives no more answers.
+        """
+        async with self._database.begin() as session:
+            ended = await session.execute(
+                update(JobRow)
+                .where(JobRow.chat_id == chat_id, _LEASED)
+                .values(ended_at=datetime.fromtimestamp(at, UTC))
+                .returning(JobRow.id)
             )
-            return due.scalar_one_or_none() is not None
+            if ended.scalar_one_or_none() is not None:
+                return "ended"
+            timed_out = (
+                await session.execute(
+                    select(JobRow.delete_after <= JobRow.ended_at).where(JobRow.chat_id == chat_id)
+                )
+            ).one_or_none()
+            if timed_out is None:
+                return "gone"
+            return "timed out" if timed_out[0] else "ended before"
 
     async def delete_chat_soon(self, chat_id: str, *, at: float) -> None:
-        """Has the sweep delete `chat_id` from `at` on."""
+        """Has the sweep delete `chat_id` from `at` on, unless it is due sooner: a timeout's
+        moment stays, so the timeout stays one decision.
+        """
+        at_time = datetime.fromtimestamp(at, UTC)
         async with self._database.begin() as session:
             _ = await session.execute(
                 update(JobRow)
-                .where(JobRow.chat_id == chat_id)
-                .values(delete_after=datetime.fromtimestamp(at, UTC))
+                .where(JobRow.chat_id == chat_id, JobRow.delete_after > at_time)
+                .values(delete_after=at_time)
             )
 
     async def forget(self, job_id: str) -> None:
