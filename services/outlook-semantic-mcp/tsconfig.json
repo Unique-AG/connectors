@@ -3,12 +3,13 @@
   "compilerOptions": {
     "outDir": "./dist",
     "rootDir": "./src",
+    "declaration": false,
+    "declarationMap": false,
     "removeComments": true,
     "incremental": true,
-    "baseUrl": "./",
     "paths": {
       "@generated/*": ["./@generated/*"],
-      "~/*": ["src/*"]
+      "~/*": ["./src/*"]
     }
   },
   "include": ["src/**/*"],

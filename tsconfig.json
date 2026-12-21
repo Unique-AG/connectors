@@ -6,7 +6,7 @@
     "noUncheckedIndexedAccess": true,
     /* Modules */
     "module": "commonjs",
-    "moduleResolution": "node",
+    "moduleResolution": "bundler",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
     "isolatedModules": true,
@@ -14,14 +14,14 @@
     "experimentalDecorators": true,
     /* Emit */
     "target": "ES2023",
-    "baseUrl": ".",
     "declaration": true,
     "declarationMap": true,
     "sourceMap": true,
     "emitDecoratorMetadata": true,
     /* Completeness */
     "skipLibCheck": true,
-    "resolveJsonModule": true
+    "resolveJsonModule": true,
+    "types": ["*"]
   },
   "exclude": ["node_modules"]
 }

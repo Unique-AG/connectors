@@ -63,7 +63,7 @@ function explodingPattern(message: string, times = Number.POSITIVE_INFINITY): Re
       super('unused', 'dg');
     }
 
-    public override [Symbol.matchAll](text: string): RegExpStringIterator<RegExpMatchArray> {
+    public override [Symbol.matchAll](text: string): RegExpStringIterator<RegExpExecArray> {
       if (left > 0) {
         left -= 1;
         throw new Error(message);
