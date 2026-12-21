@@ -4,6 +4,7 @@
 does `uv run poe architecture`, which lists its tools.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from contextlib import nullcontext
@@ -26,6 +27,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from referrals_mcp.contexts import handle_key
+from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.mcp import ClientAuthSettings
@@ -118,6 +120,13 @@ def fake_persistence() -> Persistence:
 
 def fake_network_settings() -> NetworkSettings:
     return without_env_file(NetworkSettings, space_id=NETWORK_SPACE_ID, max_run_seconds=5)
+
+
+async def no_sweep(_jobs: Jobs) -> None:
+    """Never sweeps: a sweep running beside a test's tool call would send requests of its own
+    to the space at times the test does not choose. The tests of the sweep call it themselves.
+    """
+    _ = await asyncio.Event().wait()
 
 
 def fake_job_settings() -> JobSettings:
@@ -267,6 +276,7 @@ def build_server(
         handle_key=HANDLE_KEY,
         client_caps={} if auth is None else auth.max_running_jobs(),
         transport=upstream_transport,
+        sweep=no_sweep,
     )
 
 
