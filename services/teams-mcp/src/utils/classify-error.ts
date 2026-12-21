@@ -33,11 +33,7 @@ const UPSTREAM_NETWORK_CODES = new Set([
  * - `unknown`             — anything else; left to existing handling.
  */
 export type ErrorFault =
-  | 'upstream_microsoft'
-  | 'upstream_network'
-  | 'client_request'
-  | 'auth'
-  | 'unknown';
+  'upstream_microsoft' | 'upstream_network' | 'client_request' | 'auth' | 'unknown';
 
 export interface ClassifiedError {
   fault: ErrorFault;

@@ -17,8 +17,7 @@ export interface AttachmentFailure {
 }
 
 export type AttachmentUploadResult =
-  | { status: 'failed'; failedInfo: AttachmentFailure }
-  | { status: 'success' };
+  { status: 'failed'; failedInfo: AttachmentFailure } | { status: 'success' };
 
 export function draftAttachmentsRequest({
   client,

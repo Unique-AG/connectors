@@ -10,9 +10,7 @@ import { z } from 'zod';
 export type Literal = boolean | null | number | string | undefined;
 
 export type SerializableValue =
-  | Literal
-  | SerializableValue[]
-  | { [key: string]: SerializableValue };
+  Literal | SerializableValue[] | { [key: string]: SerializableValue };
 
 export type McpRequest = CallToolRequest | ReadResourceRequest | GetPromptRequest;
 

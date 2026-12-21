@@ -15,8 +15,7 @@
 //
 // Use `unique://` for Unique knowledge-base files or `data:` for inline content instead.
 export type ParsedUri =
-  | { type: 'unique'; contentId: string }
-  | { type: 'data'; mimeType: string; data: Buffer };
+  { type: 'unique'; contentId: string } | { type: 'data'; mimeType: string; data: Buffer };
 
 const UNIQUE_URI_PATTERN = /^unique:\/\/content\/([^/]+)$/;
 const DATA_URI_PATTERN = /^data:([^;,]*)(;base64)?,(.*)$/s;
