@@ -23,6 +23,9 @@ space. The [README](README.md) says how it works and why. A change keeps these r
   `uv run poe codegen`, never from a hand edit. Never call node-chat's old public API.
 - Never log the people the tools name, the prompt, the network answer or an `UpstreamError`'s
   message.
-- What one sign-in learns stays under its grant (`get_caller()`): the progress board's keys and
-  the research rate limit start with it. Never key per-caller state by what a job is about alone.
+- What one sign-in learns stays under its grant (`get_caller()`): the progress board's keys start
+  with it. Never key per-caller state by what a job is about alone.
+- Job and network ids carry the OAuth client's key (`get_client()`), and one opened under another
+  client's key is unknown. Never log or return a client id, and never name a client or a pool
+  user in a refusal.
 - A tool never returns the space's own failure text, which may name people.

@@ -51,8 +51,9 @@ font domain, which its CSP lets in) and draws no border of its own. It shows a t
 every 2 seconds calls `show_progress` with the tool and arguments to ask where the job stands, since
 a task's result only comes at its end. The server keeps each job's latest progress on a board in
 memory (`mcp/progress.py`), under a hash of the caller's grant and what the job is about (the kind
-of request and the person, or the client and lead), so it holds no names, for a day, with how long
-the job has run. A lead's progress is found by its network id even after that id's day. A tool marks
+of request and the person, or the client and lead), so it holds no names, for as long as a job id
+can live, with how long the job has run. A lead's progress is found by its network id even after
+that id has expired. A tool marks
 its job as starting before the job opens its chat, and the view ignores a finished entry until it
 has seen the job running or has its own result, so it never shows the end of an earlier job for the
 same person. A view opened by `show_progress` never gets the research's result, so it also takes the
@@ -79,14 +80,18 @@ tool calls on leaves the card's timer running, with a note that its steps cannot
 Each job runs in a new chat of its space, hidden from the run user's chat list (`visible: false`;
 unique-api still reads a hidden chat by its id), titled without the
 person's name, and without the run user's memory, which it neither reads nor updates. The chat is
-deleted when the job ends, when it fails, and when its task is cancelled; a failed delete is
-tried once more. The answer is in once the space has written a complete answer: an answer split into
+deleted when the job fails and when its task is cancelled; a failed delete is tried once more,
+then left to the sweep. A finished job's chat keeps its answer until the job id expires (see
+[Job ids](#job-ids)), so the chat, with the person's name in its question, stays in Unique until
+then. The answer is in once the space has written a complete answer: an answer split into
 segments is done when its last answer segment is complete and no segment after it is still open,
 so an interim answer between searches is never returned. A turn that pauses at an approval or a
 search step with no answer segment keeps the job running until an answer arrives or its space's
 `NETWORK_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
-deleted. They are removed for good by the company's data-retention job, so set its retention to
-match what you promise about keeping data.
+deleted. The company's data-retention job redacts them later, and only when
+`DATA_RETENTION_IN_DAYS` is set, so set it to match what you promise about keeping data. Unique
+lists no user's hidden chats and deletes none on its own, so the MCP keeps a chat record of every
+chat it opens until the chat is deleted.
 
 ### The network answer
 
@@ -170,41 +175,92 @@ asks the host for full screen (`ui/request-display-mode`), where the map and the
 side. In a narrow chat the network names leave the graph and the filters wrap. A source shows
 its title as a link, then its type, how the research used it and its date, eight at first, under a
 line that the sources are public and to verify them before contacting anyone. A map or sources
-that fail to load offer "Try again", and a `network_id` past its day says to run the research
+that fail to load offer "Try again", and an expired `network_id` says to run the research
 again.
 
-A `network_id` is sealed as a job id is, under the same key, and lasts a day from when its research
-was first asked for, so a caller cannot point the tools at any other file. A lead's research
-returns the network's `network_id` as it was, so it cannot renew one, while the lead's own job id
-lasts a day from when the lead was asked for. A job id is not a network id, nor the other way round.
+A `network_id` is sealed as a job id is, under the same key, and expires as its job id does,
+counted from when its research was first asked for, so a caller cannot point the tools at any other
+file. A lead's research returns the network's `network_id` as it was, so it cannot renew one, while
+the lead's own job id counts from when the lead was asked for. A job id is not a network id, nor
+the other way round.
 
 ### Job ids
 
-A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, when it
-started, when its request was first made and whether it was restarted. The server keeps no job's
-state; the pod holds in memory only the limits' counts below and the progress board. A caller can
-neither read the person's name in the id nor make one up for another chat. Each `get_job` opens the
-id and reads the chat, so any pod, or the same pod after a restart, carries on with the job.
+A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, the pool user
+it runs as, the key of the OAuth client it runs for, when it started, when its request was first
+made and whether it was restarted. A `network_id` carries the pool user and the client key too.
+The client key is an HMAC of the client id, so neither the id nor the key names the client, and
+neither is logged. An id sealed for another client gets the same "not found" as an unknown one.
+Postgres holds the leases and chat records below; the pod holds in memory only the progress
+board, the MCP tasks and the runs its calls are waiting on. A caller can neither read the person's name in the id nor make one up for another chat.
+Each `get_job` opens the id and reads the chat as its pool user, so the same pod after a restart
+carries on with the job.
 
 - The key is derived from `MCP_AUTH_TOKEN_SIGNING_KEY` under a label of its own, so no new secret
   is needed. A new signing key ends every job id, as it ends every token: the client makes the
   request again. With `MCP_AUTH_MODE=none` each process draws a key of its own.
-- An id is refused a day after its request was first made, however often it was returned since and
-  through any restart, as is one this server did not seal. A job is not made again once its new id
-  would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
-- At most `JOBS_MAX_RUNNING` jobs (20 by default) run at once: another research is refused until
-  a call sees one end, or one has run `NETWORK_MAX_RUN_SECONDS`. Then the next start reads the chat
-  of a job nobody polled: a run that has ended frees its place and keeps its chat for a later poll,
-  and one still going is stopped by deleting its chat. A run whose chat could not be deleted keeps
-  its place, tried again at each start, for one more `NETWORK_MAX_RUN_SECONDS`. A refused restart
-  is not reported as a failure, and a later `get_job` tries again. A job another pod or an earlier
-  process started counts once it is polled. Each sign-in opens at most `JOBS_STARTS_PER_HOUR`
-  chats (30 by default) in an hour: a research, and a job `get_job` makes again. A start refused
-  for either limit, or whose chat could not be opened, is not counted. Polling a running job with
-  `get_job`, `show_progress` and the network tools are not counted, so a two-hour run is polled to
-  its end. A new sign-in gets a new hourly count. Both live in the pod's memory, as MCP tasks do.
-- The chat is deleted once the job has its result or fails. `get_job` with the id of a job whose
-  chat is gone, because the job already ended or the chat was cleared, makes the request again
+- An id is refused once `JOBS_KEEP_RESULTS_BUSINESS_DAYS` (2 by default) business days after the
+  day its request was first made have ended, however often it was returned since and through any
+  restart, as is one this server did not seal. Business days run Monday to Friday in
+  `JOBS_RESULTS_TIMEZONE` (`Europe/Zurich` by default), and holidays count as business days. The
+  MCP does not know the caller's time zone, so the default keeps an answer 48 hours or more, which
+  covers the caller's next business day wherever it is: a research started on a Friday can still
+  be read on Monday.
+  Each id's expiry is worked out from when its request was made with the settings of the pod
+  that opens it, so a change to either setting applies to ids already given too. A shorter
+  setting refuses an older id earlier, while its chat is deleted on the day set when it was
+  opened. A longer one keeps an older id open past its chat's deletion, and the id then makes its
+  request again. A job is not made again once its
+  new id would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
+- Unique runs each user's chats in one sandbox pod, so the MCP spreads its jobs over a pool of
+  users, `UPSTREAM_USER_IDS`. A job leases the user with the fewest running jobs, so every user
+  runs one before any runs two, and every Unique call of the job goes as that user. A user runs
+  at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so the server runs at most that many
+  times the pool's users. Each OAuth client also runs at most its own `max_running_jobs` (10 by
+  default). A lease is reserved in one transaction, under a lock, and lives in Postgres, so it
+  outlives a restart. Only leases count toward the caps: deleting a chat, reading a chat or a
+  network's file takes none.
+- A research past either cap is refused, not queued. The error says that a research takes 30
+  minutes to 2 hours and when the oldest job counted by the full cap started, the client's or the
+  server's, without naming the client or a pool user; the agent decides when to try again. A
+  refused restart is not reported as a failure, and a later `get_job` tries again. Polling a
+  running job with `get_job`, `show_progress` and the network tools is never refused.
+- A lease holds a place while its run goes on, and a chat record keeps the chat the job opened
+  until the MCP deletes it. Once the job reads the answer, or the sweep sees the run over, the
+  lease ends, so the place is free for the next research, while the chat record keeps the chat
+  and its answer until the job id expires. A job that fails or is cancelled has its chat deleted
+  at once and is forgotten. While its chat could not be deleted, the job keeps its lease, since
+  its run may still go on, and the chat is left to the sweep. At startup and every `JOBS_SWEEP_INTERVAL_SECONDS` (300
+  by default), the MCP deletes, as its user, every recorded chat whose time has come; a chat not
+  deleted stays on record for the next sweep. The sweep deletes chats one by one, never a user's
+  every chat at once, which would stop the jobs still running.
+- The same sweep reads, as its user, the chat of every job that holds its lease. Once the space
+  has settled a final answer or stopped its turn, the lease ends. An answer the job still has to
+  ask the space to finish keeps its lease. A job whose chat is gone is forgotten. A run still going
+  after `NETWORK_MAX_RUN_SECONDS` is timed out: its lease ends and its chat is due for deletion
+  in one step, and the sweep deletes the chat. A poll that reads the run's answer after that fails
+  the job as out of time, from any process, while the chat is not yet deleted. Once it is, the
+  job fails as out of time when next polled by the same process, and another process makes its
+  request again. A run that ended after the last sweep keeps its answer.
+- A lease ends at the first sweep after `NETWORK_MAX_RUN_SECONDS`, at most
+  `JOBS_SWEEP_INTERVAL_SECONDS` later, so a pool user may run more than its share while a run
+  past that time is not yet stopped. When the sweep cannot delete the chat of such a run, the
+  lease ends anyway and the chat stays due, for each later sweep to try again, even after a
+  restart. When one read of the chat fails, as while Unique is down, the run may have ended with
+  an answer, so the lease ends and the chat stays until the job id expires: the run is not
+  stopped, and goes on until it ends or the chat is deleted then. A call that reads the run's
+  answer before the sweep times it out keeps that answer. The sweep logs a warning with the
+  chat's id.
+- A job reserves its lease, then opens and records its chat before it asks the question, so a
+  server that stops in between leaves a lease with no chat, or an empty chat on record. The sweep
+  forgets a lease with no chat 5 minutes after it was reserved, and deletes a chat that still
+  holds no question 5 minutes after it was recorded. It waits longer when one call to unique-api
+  may take longer with its retries (`UPSTREAM_TIMEOUT_SECONDS`, `UPSTREAM_RETRY_*`), so a chat
+  still being opened or a question still being sent is never taken for abandoned. A job the sweep
+  forgot while it opened its chat deletes that chat and fails without asking the question.
+- `get_job` with the id of a finished job gives its answer again, as often as it is called and
+  from any process, until the id expires. `get_job` with the id of a job whose chat is gone,
+  because the chat was cleared, makes the request again
   and says so with `restarted: true` from then on. A network request is read back from
   the file on record rather than researched again. A finished network's job id asks for the `cw-…`
   id the space resolved rather than the name, so a restart cannot land on another person of
@@ -218,11 +274,14 @@ id and reads the chat, so any pod, or the same pod after a restart, carries on w
   timeout, 429 or 5xx) or the connection fails leaves the run alone; the job is read again
   next time.
 - A call cancelled while it waits deletes the chat it opened, whose id nobody has yet. A client
-  that stops polling leaves its chat behind until the company's data-retention job removes it.
+  that stops polling leaves its chat behind until the sweep deletes it.
 - Locally, `JOBS_KEEP_CHATS` keeps every chat instead; see [Run it locally](#run-it-locally).
 
 The chart still runs one replica, since MCP tasks live in the pod: its schema caps
-`replicaCount` at 1, `autoscaling` and `keda` must stay off, and `strategy` is `Recreate`.
+`replicaCount` at 1, `autoscaling` and `keda` must stay off, and `strategy` is `Recreate`. The
+tasks run as many at once as the pool runs jobs, its users times `JOBS_MAX_JOBS_PER_USER`, and 4
+more, so a research task over the cap starts and is refused at once instead of waiting unseen in
+the queue.
 
 Each call that starts a job marks its span with `job.kind` and `job.chat_id`, and the job's log
 lines carry `chat_id`.
@@ -234,23 +293,24 @@ failed space answer's message, which may quote the space.
 
 ## How the MCP calls Unique
 
-It calls unique-api at `UPSTREAM_API_URL` as the user `UPSTREAM_USER_ID` of the company
-`UPSTREAM_COMPANY_ID`, in one of two ways:
+It calls unique-api at `UPSTREAM_API_URL` as the pool users `UPSTREAM_USER_IDS` of the company
+`UPSTREAM_COMPANY_ID`, each job as the user it leased, in one of two ways:
 
 - **Inside the cluster** (the chart's default): unique-api trusts these two headers, so no key is
   sent.
 - **Through Unique's API gateway**, for an MCP outside the cluster: set `UPSTREAM_API_URL` to
   `https://<api host>/public/chat`, and `UPSTREAM_APP_ID` and `UPSTREAM_API_KEY` to an app key
   of the company. The gateway checks the key and the company before it passes the call on, so a
-  key scoped to a user must belong to `UPSTREAM_USER_ID`. The key is only sent over https and is
+  key scoped to a user must belong to the pool's users. The key is only sent over https and is
   redacted from logs. It is created in Unique, not by Terraform, so it goes into Key Vault by
   hand. The gateway's route only takes the API version the spec names (`x-api-version`), so a
   spec refreshed to a new version needs the route to take it first.
 
-The API refuses `x-service-id` on its space routes, so it is never sent. The user needs USE
+The API refuses `x-service-id` on its space routes, so it is never sent. Each pool user needs USE
 access to the space `NETWORK_SPACE_ID`, read access to the files the
-network space writes, and the `chat.chat.basic` role. Give it access to nothing
-else: whoever has a token for this MCP acts as that user.
+network space writes, and the `chat.chat.basic` role; a group that holds them is easiest. Give
+the users access to nothing else: whoever has a token for this MCP acts as them. The users are
+created by hand. Clients that share a pool user share its sandbox pod and home folder.
 
 It needs unique-api 2026.44.0 or later: earlier releases refuse the chat's `visible` field and the poll's
 `excludeGptRequest`, so every job fails.
@@ -281,17 +341,20 @@ unique-api's own network policy has to let this MCP in as well. Through the gate
 
 ## Sign-in
 
-The caller is a company, not a person: every user of its MCP client shares one login. The MCP is
-the OAuth server for one client only, which is registered by hand on both sides, as an MCP client
-without dynamic client registration does it:
+A caller is a company, not a person: every user of its MCP client shares one login. One
+deployment serves several companies, each through an OAuth client of its own, which is
+registered by hand on both sides, as an MCP client without dynamic client registration does it:
 
-- `MCP_AUTH_CLIENT_ID` and `MCP_AUTH_CLIENT_SECRET`: the client the caller registers in its MCP
-  client, together with this MCP's URL. Both may only use letters, digits and `.`, `_`, `~`, `-`,
-  which Basic auth sends unchanged. The id is not a secret: it travels in the sign-in URL and
-  names the caller in logs and traces. It is chart config, chosen once per deployment, such as a
-  UUID.
-- `MCP_AUTH_REDIRECT_URIS`: the caller's OAuth callback URLs. A code is only ever sent to one of
-  them.
+- `MCP_AUTH_CLIENTS`: a JSON list of the clients, `[{"id", "alias", "max_running_jobs"}]`, with
+  no secret in it. `id` is what the caller enters in its MCP client, together with this MCP's URL
+  and its secret. `alias` is a neutral name such as `client-01`, never a company's. The secret is
+  `MCP_AUTH_CLIENT_SECRET__<ALIAS>`, the alias upper-cased with `-` as `_`, such as
+  `MCP_AUTH_CLIENT_SECRET__CLIENT_01`, at least 32 characters. Ids and secrets may only
+  use letters, digits and `.`, `_`, `~`, `-`, which Basic auth sends unchanged. The id is not a
+  secret: it travels in the sign-in URL. `max_running_jobs` caps the client's running researches
+  (10 by default). A token, a refresh token or a code of one client opens nothing for another.
+- `MCP_AUTH_REDIRECT_URIS`: the callers' OAuth callback URLs, shared by every client. A code is
+  only ever sent to one of them.
 - `/token` takes the id and secret either way OAuth allows: by Basic auth, as the Unique MCP Hub
   sends them, with or without the id in the form, or in the form, as other clients do (RFC 6749,
   section 2.3.1). The MCP SDK reads the secret from the form, so a Basic request is rewritten into
@@ -302,32 +365,50 @@ without dynamic client registration does it:
   id, so it stays the same between rotations.
 
 The Terraform module `deploy/terraform/azure/referrals-mcp-secrets` creates the signing key in Key
-Vault and a placeholder, `manual-referrals-mcp-client-secret`, for the client secret. A person sets
-the client secret once, with the same value the caller enters in its MCP client; Terraform never
-touches it afterwards. Turn either off with `create_client_secret` or `create_token_signing_key`
-when the deployment provides it another way, such as the signing key from an External Secrets
-generator. Raising the module's `rotation` renews the signing key, which ends every token. A new
-client secret is set by hand in Key Vault and entered by the caller before it can connect again.
-A secret the module does not generate is rotated wherever it comes from. The client id stays the
-same. The server reads both when it starts, so a rotation only takes effect once the pod restarts
-with both new values; until then the old secret and tokens still work. Restart it after the new
-values are synced, and check that an old token gets a 401.
+Vault and, for each alias in its `clients` list, a placeholder for that client's secret,
+`manual-referrals-mcp-client-<alias>`, which the ExternalSecret maps to
+`MCP_AUTH_CLIENT_SECRET__<ALIAS>`. A person sets each client secret once, with the same value the
+caller enters in its MCP client; Terraform never touches it afterwards. Set it before the overlay
+names the client, or the pod reads the placeholder and that client's sign-in breaks. Leave `clients`
+empty or turn off `create_token_signing_key` when the deployment provides a secret another way, such
+as the signing key from an External Secrets generator. Raising the module's `rotation` renews the
+signing key, which ends every token. A new client secret is set by hand in Key Vault and entered by
+the caller before it can connect again. A secret the module does not generate is rotated wherever it
+comes from. The client id stays the same. The server reads both when it starts, so a rotation only
+takes effect once the pod restarts with both new values; until then the old secret and tokens still
+work. Restart it after the new values are synced, and check that an old token gets a 401.
 
-`/authorize` shows no sign-in page: it sends a code straight to the registered callback. The code
-is worth nothing without the client secret and the PKCE verifier at `/token`. The code is the
-sign-in's details (client, callback, PKCE challenge, scopes) sealed with Fernet under a key derived
-from `MCP_AUTH_TOKEN_SIGNING_KEY`, so the server stores nothing until it is exchanged, and a flood of
+Earlier versions of the module created one client secret, `manual-referrals-mcp-client-secret`,
+which this version no longer manages. A deployment that bumps the module from such a version adds
+a `removed` block beside its module block, so the apply drops that secret from the state but leaves
+it in Key Vault, where a rolled-back server still finds it:
+
+```hcl
+removed {
+  from = module.referrals_mcp.azurerm_key_vault_secret.client_secret
+  lifecycle {
+    destroy = false
+  }
+}
+```
+
+Delete the secret by hand once every client signs in with its
+`manual-referrals-mcp-client-<alias>` secret. No client may take the alias `secret`, which names it.
+
+`/authorize` shows no sign-in page: it sends a code straight to the registered callback. The code is
+worth nothing without the client secret and the PKCE verifier at `/token`. The code is the sign-in's
+details (client, callback, PKCE challenge, scopes) sealed with Fernet under a key derived from
+`MCP_AUTH_TOKEN_SIGNING_KEY`, so the server stores nothing until it is exchanged, and a flood of
 `/authorize` requests fills no store. A code lasts 60 seconds and is exchanged once: the server
-keeps the grants of the codes it exchanged until the codes would have expired, in memory, so a
-code exchanged just before a restart can be exchanged again by its client within those seconds. `/token` refuses a body over 16 KiB
-with 413. Each sign-in draws a grant id, `g-…`, which is the subject of its access tokens and
-carried in its refresh tokens, so a renewed token keeps it. The progress board and the hourly
-limit are kept per grant. A token issued before sign-ins had grants is refused, so such a caller
-signs in again. Access tokens
-(`MCP_AUTH_ACCESS_TOKEN_MINUTES`) and refresh tokens (`MCP_AUTH_REFRESH_TOKEN_DAYS`) are signed
-JWTs, so they survive a restart. They cannot be revoked one by
-one: raise the module's `rotation` to cut the caller off. Client registration
-(`/register`) and revocation (`/revoke`) are not offered.
+keeps the grants of the codes it exchanged until the codes would have expired, in memory, so a code
+exchanged just before a restart can be exchanged again by its client within those seconds. `/token`
+refuses a body over 16 KiB with 413. Each sign-in draws a grant id, `g-…`, which is the subject of
+its access tokens and carried in its refresh tokens, so a renewed token keeps it. The progress board
+is kept per grant, the running-job cap per client. A token issued before sign-ins had grants is
+refused, so such a caller signs in again. Access tokens (`MCP_AUTH_ACCESS_TOKEN_MINUTES`) and
+refresh tokens (`MCP_AUTH_REFRESH_TOKEN_DAYS`) are signed JWTs, so they survive a restart. They
+cannot be revoked one by one: raise the module's `rotation` to cut the caller off. Client
+registration (`/register`) and revocation (`/revoke`) are not offered.
 
 ## Configuration
 
@@ -337,12 +418,15 @@ not a secret from `mcpConfig` in its `values.yaml`, and its schema refuses to re
 deployment sets:
 
 - `mcpConfig.server.baseUrl`, the public https origin;
-- `mcpConfig.unique.companyId`, `mcpConfig.unique.userId` and `mcpConfig.network.spaceId`;
-- `mcpConfig.auth.client.clientId` and `mcpConfig.auth.client.redirectUris`, the id the caller
-  enters and its OAuth callback URLs.
+- `mcpConfig.unique.companyId`, `mcpConfig.unique.userIds` and `mcpConfig.network.spaceId`;
+- `mcpConfig.auth.clients`, each `{id, alias, maxRunningJobs}`, and `mcpConfig.auth.redirectUris`,
+  the callers' OAuth callback URLs;
+- the Postgres connection under `postgresql.connection`, which the base chart injects as
+  `DATABASE_URL`. The migration hook runs `alembic upgrade head` before each rollout.
 
-The secrets `MCP_AUTH_CLIENT_SECRET`, `MCP_AUTH_TOKEN_SIGNING_KEY` and, through the gateway,
-`UPSTREAM_API_KEY` come through `extraEnvSecrets` or `envVars` with `secretKeyRef`. Set
+The secrets `MCP_AUTH_CLIENT_SECRET__<ALIAS>` for each client, `MCP_AUTH_TOKEN_SIGNING_KEY` and,
+through the gateway, `UPSTREAM_API_KEY` come through `extraEnvSecrets` or `envVars` with
+`secretKeyRef`. Set
 `internalServices.dependencies.uniqueApi.namespace` when unique-api runs in another namespace and the cluster has no internal-services registry, and
 turn on `internalServices.dependencies.otelTraces` to
 send traces to the cluster's collector.
@@ -360,13 +444,16 @@ the code.
 ## Run it locally
 
 ```bash
-cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_ID and NETWORK_SPACE_ID
+cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_IDS and NETWORK_SPACE_ID
 uv sync
+uv run alembic upgrade head   # makes the jobs table in DATABASE_URL
 uv run referrals-mcp
 ```
 
 With `MCP_AUTH_MODE=none` it serves `http://127.0.0.1:8000/mcp` without sign-in, and only on
-loopback. `UPSTREAM_API_URL` points at unique-api of a local Unique stack.
+loopback, as one caller held to the server's cap alone. `UPSTREAM_API_URL` points at unique-api of
+a local Unique stack, and `DATABASE_URL` at a Postgres database of its own, such as one in the
+stack's `local-postgres-1`.
 
 `JOBS_KEEP_CHATS=true` leaves every space chat in Unique instead of deleting it, and opens it
 visible, so you can find it in the run user's chats and read what the space did. A kept chat names the person researched, so the

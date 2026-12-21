@@ -1,0 +1,287 @@
+"""The migrations and the job store against a real Postgres, which the other tests replace with
+SQLite.
+"""
+
+import asyncio
+from collections.abc import AsyncGenerator, Generator
+from contextlib import contextmanager
+import os
+from pathlib import Path
+import time
+import uuid
+
+from alembic import command
+from alembic.config import Config
+import httpx2
+from mcp_configs import PostgresSettings
+from pydantic import SecretStr
+import pytest
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.ext.asyncio import create_async_engine
+from testcontainers.community.postgres import PostgresContainer
+
+from referrals_mcp.persistence import JobRecord
+from referrals_mcp.persistence import JobStore
+from referrals_mcp.persistence import LeaseRefusal
+from referrals_mcp.persistence import open_persistence
+from referrals_mcp.persistence import Persistence
+from referrals_mcp.persistence import PersistenceSettings
+from tests.offline_server import without_env_file
+
+_SERVICE_ROOT = Path(__file__).parent.parent
+USERS = ("user_1", "user_2", "user_3")
+
+
+@contextmanager
+def _alembic(url: str) -> Generator[Config]:
+    """The configuration the chart's hook runs `alembic` with, against `url`."""
+    environment_before = os.environ.copy()
+    os.environ["DB_URL"] = url
+    try:
+        yield Config(str(_SERVICE_ROOT / "alembic.ini"))
+    finally:
+        os.environ.clear()
+        os.environ.update(environment_before)
+
+
+@pytest.fixture(scope="session")
+def server_url() -> Generator[str]:
+    """The Postgres server the tests make their own databases on. `TEST_DB_URL` names one that
+    is already running, for a machine without Docker: the tests only touch the databases they
+    create and drop beside it, which needs `CREATEDB`. Otherwise a container is started.
+    """
+    provided = os.environ.get("TEST_DB_URL")
+    if provided:
+        yield provided
+        return
+    with PostgresContainer("postgres:17-alpine", driver=None) as postgres:
+        yield postgres.get_connection_url()
+
+
+def _engine(url: str) -> AsyncEngine:
+    settings = without_env_file(PostgresSettings, url=SecretStr(url))
+    return create_async_engine(settings.connection_url)
+
+
+async def _run_outside_a_transaction(server_url: str, statement: str) -> None:
+    engine = _engine(server_url).execution_options(isolation_level="AUTOCOMMIT")
+    try:
+        async with engine.connect() as connection:
+            _ = await connection.exec_driver_sql(statement)
+    finally:
+        await engine.dispose()
+
+
+@contextmanager
+def _new_database(server_url: str) -> Generator[str]:
+    """An empty database of the test run's own, dropped on exit."""
+    name = f"referrals_mcp_test_{uuid.uuid4().hex[:12]}"
+    asyncio.run(
+        _run_outside_a_transaction(server_url, f'CREATE DATABASE "{name}" TEMPLATE template0')
+    )
+    try:
+        yield str(httpx2.URL(server_url).copy_with(path=f"/{name}"))
+    finally:
+        asyncio.run(_run_outside_a_transaction(server_url, f'DROP DATABASE "{name}" WITH (FORCE)'))
+
+
+@pytest.fixture(scope="session")
+def database_url(server_url: str) -> Generator[str]:
+    """The migrated database the tests share."""
+    with _new_database(server_url) as url, _alembic(url) as config:
+        command.upgrade(config, "head")
+        yield url
+
+
+@pytest.fixture
+async def persistence(database_url: str) -> AsyncGenerator[Persistence]:
+    settings = PersistenceSettings(
+        database=without_env_file(PostgresSettings, url=SecretStr(database_url))
+    )
+    async with open_persistence(settings) as opened:
+        async with opened.database.begin() as session:
+            _ = await session.execute(text("TRUNCATE jobs"))
+        yield opened
+
+
+def test_migrations_match_the_models_and_undo_cleanly(server_url: str) -> None:
+    with _new_database(server_url) as url, _alembic(url) as config:
+        command.upgrade(config, "head")
+        command.check(config)
+        command.downgrade(config, "base")
+        command.upgrade(config, "head")
+
+
+async def test_never_leases_past_the_caps_however_many_servers_ask_at_once(
+    persistence: Persistence,
+) -> None:
+    """Two stores stand for two servers, which only the database lock keeps in step."""
+    stores = [persistence.job_store, JobStore(persistence.database)]
+
+    taken = await asyncio.gather(
+        *(
+            stores[number % 2].reserve_lease(
+                users=USERS,
+                per_user=2,
+                client_key=f"client-{number % 3}",
+                client_cap=None,
+                now=time.time(),
+            )
+            for number in range(20)
+        )
+    )
+
+    leases = [job for job in taken if isinstance(job, JobRecord)]
+    assert len(leases) == 6
+    assert sorted(job.user_id for job in leases) == sorted(USERS * 2)
+
+
+async def test_refuses_a_client_past_its_cap_giving_its_oldest_start(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    first = time.time() - 600
+    for offset in (0, 300):
+        _ = await store.reserve_lease(
+            users=USERS, per_user=2, client_key="client-a", client_cap=2, now=first + offset
+        )
+
+    refused = await store.reserve_lease(
+        users=USERS, per_user=2, client_key="client-a", client_cap=2, now=time.time()
+    )
+
+    assert isinstance(refused, LeaseRefusal)
+    assert refused.cap == "client"
+    assert refused.oldest_started_at == pytest.approx(first)
+
+
+async def test_counts_no_ended_lease_toward_a_cap(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    now = time.time()
+    taken = await store.reserve_lease(
+        users=["user-a"], per_user=1, client_key="client-a", client_cap=None, now=now - 60
+    )
+    assert isinstance(taken, JobRecord)
+    await store.record_chat(taken.id, "chat_1", at=now - 60, delete_after=now + 60)
+    await store.end_lease("chat_1", at=now)
+
+    running = await store.leases_running_since(now - 3600)
+    again = await store.reserve_lease(
+        users=["user-a"], per_user=1, client_key="client-a", client_cap=1, now=now
+    )
+    ended = await store.leases_started_before(now)
+
+    assert running == []
+    assert isinstance(again, JobRecord)
+    assert [job.lease_ended for job in ended] == [True]
+
+
+async def test_gives_only_the_jobs_reserved_before_the_cutoff_and_forgets_them(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    now = time.time()
+    old = await store.reserve_lease(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 20_000
+    )
+    new = await store.reserve_lease(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now
+    )
+    assert isinstance(old, JobRecord)
+    assert isinstance(new, JobRecord)
+    await store.record_chat(old.id, "chat_old", at=now - 20_000, delete_after=now + 60)
+
+    expired = await store.leases_started_before(now - 14_400)
+    await store.forget_by_chat("chat_old")
+
+    assert [(job.id, job.chat_id) for job in expired] == [(old.id, "chat_old")]
+    assert expired[0].started_at == pytest.approx(now - 20_000)
+    remaining = await store.leases_started_before(now + 1)
+    assert [job.id for job in remaining] == [new.id]
+    assert remaining[0].started_at == pytest.approx(new.started_at)
+
+
+async def test_gives_the_jobs_whose_chat_is_due_for_deletion(persistence: Persistence) -> None:
+    store = persistence.job_store
+    now = time.time()
+    due = await store.reserve_lease(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+    )
+    kept = await store.reserve_lease(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+    )
+    assert isinstance(due, JobRecord)
+    assert isinstance(kept, JobRecord)
+    await store.record_chat(due.id, "chat_due", at=now - 60, delete_after=now + 3600)
+    await store.record_chat(kept.id, "chat_kept", at=now - 60, delete_after=now + 3600)
+
+    await store.delete_chat_soon("chat_due", at=now)
+
+    assert [job.chat_id for job in await store.chats_due(now)] == ["chat_due"]
+
+
+async def test_ends_a_lease_only_once(persistence: Persistence) -> None:
+    store = persistence.job_store
+    now = time.time()
+    job = await store.reserve_lease(
+        users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+    )
+    assert isinstance(job, JobRecord)
+    await store.record_chat(job.id, "chat_1", at=now - 60, delete_after=now + 3600)
+
+    first = await store.end_lease("chat_1", at=now - 30)
+    again = await store.end_lease("chat_1", at=now)
+
+    assert (first, again) == (True, False)
+    assert [record.lease_ended for record in await store.leases_started_before(now)] == [True]
+    assert await store.chats_due(now) == []
+
+
+async def test_times_out_a_lease_only_while_it_is_held_and_has_its_chat_deleted(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    now = time.time()
+    for chat_id in ("chat_held", "chat_ended"):
+        job = await store.reserve_lease(
+            users=USERS, per_user=2, client_key="client-a", client_cap=None, now=now - 60
+        )
+        assert isinstance(job, JobRecord)
+        await store.record_chat(job.id, chat_id, at=now - 60, delete_after=now + 3600)
+    await store.end_lease("chat_ended", at=now - 30)
+
+    timed_out = [await store.time_out(chat_id, at=now) for chat_id in ("chat_held", "chat_ended")]
+
+    assert timed_out == [True, False]
+    assert [job.chat_id for job in await store.chats_due(now)] == ["chat_held"]
+
+
+async def test_tells_a_call_ending_a_lease_whether_the_sweep_timed_it_out_first(
+    persistence: Persistence,
+) -> None:
+    """Whatever the call's own clock says, once a call failing the job has asked for its chat to
+    be deleted later than the sweep did, and once the sweep has forgotten the job too.
+    """
+    store = persistence.job_store
+    now = time.time()
+    for chat_id in ("chat_running", "chat_answered", "chat_timed_out", "chat_forgotten"):
+        job = await store.reserve_lease(
+            users=USERS, per_user=4, client_key="client-a", client_cap=None, now=now - 60
+        )
+        assert isinstance(job, JobRecord)
+        await store.record_chat(job.id, chat_id, at=now - 60, delete_after=now + 3600)
+    await store.end_lease("chat_answered", at=now - 30)
+    for chat_id in ("chat_timed_out", "chat_forgotten"):
+        assert await store.time_out(chat_id, at=now + 10)
+    await store.delete_chat_soon("chat_timed_out", at=now + 20)
+    await store.forget_by_chat("chat_forgotten")
+
+    outcomes = [
+        await store.end_lease_with_answer(chat_id, at=now)
+        for chat_id in ("chat_running", "chat_answered", "chat_timed_out", "chat_forgotten")
+    ]
+
+    assert outcomes == ["ended", "ended before", "timed out", "gone"]

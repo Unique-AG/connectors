@@ -14,6 +14,7 @@ from referrals_mcp.contexts import JobSettings
 from referrals_mcp.main import _check_keep_chats
 from referrals_mcp.mcp import http_app
 from referrals_mcp.mcp import run_server
+from tests.offline_server import without_env_file
 
 MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
 PING = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
@@ -130,20 +131,20 @@ def test_uvicorn_logs_through_the_pino_handler(
 
 
 def test_refuses_to_keep_chats_beyond_loopback() -> None:
-    keeping = JobSettings(keep_chats=True, _env_file=None)  # pyright: ignore[reportCallIssue]
+    keeping = without_env_file(JobSettings, keep_chats=True)
 
     with pytest.raises(RuntimeError, match=r"^JOBS_KEEP_CHATS keeps every space chat in Unique"):
         _check_keep_chats(DEPLOYED, keeping)
 
 
 def test_keeps_chats_on_loopback(server_settings: ServerSettings) -> None:
-    keeping = JobSettings(keep_chats=True, _env_file=None)  # pyright: ignore[reportCallIssue]
+    keeping = without_env_file(JobSettings, keep_chats=True)
 
     _check_keep_chats(server_settings, keeping)
 
 
 def test_keeps_chats_on_loopback_behind_a_tunnel(server_settings: ServerSettings) -> None:
-    keeping = JobSettings(keep_chats=True, _env_file=None)  # pyright: ignore[reportCallIssue]
+    keeping = without_env_file(JobSettings, keep_chats=True)
     tunnelled = server_settings.model_copy(
         update={"mcp_base_url": AnyHttpUrl("https://tunnel.example.com")}
     )
@@ -152,7 +153,7 @@ def test_keeps_chats_on_loopback_behind_a_tunnel(server_settings: ServerSettings
 
 
 def test_deletes_chats_beyond_loopback_by_default() -> None:
-    jobs = JobSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    jobs = without_env_file(JobSettings)
 
     _check_keep_chats(DEPLOYED, jobs)
 

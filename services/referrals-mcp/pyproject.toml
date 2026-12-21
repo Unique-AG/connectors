@@ -6,6 +6,8 @@ description = "Researches the referral network around a person in public sources
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
+    "alembic==1.20.1",
+    "asyncpg==0.32.0",
     "cryptography==50.0.2",
     "fastmcp==4.2.8",
     "httpx2==2.18.0",
@@ -18,6 +20,7 @@ dependencies = [
     "opentelemetry-api==1.46.1",
     "pydantic-settings==2.16.4",
     "pydantic==2.14.4",
+    "sqlalchemy[asyncio]==2.1.10",
     "starlette==1.10.0",
     "tenacity==9.2.1",
     "uvicorn[standard]==0.55.0",
@@ -33,6 +36,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "aiosqlite==0.22.1",
     "basedpyright==1.40.2",
     "datamodel-code-generator==0.86.0",
     "jsonschema==4.26.0",
@@ -43,6 +47,7 @@ dev = [
     "pytest-asyncio==1.5.0",
     "pytest==9.2.0",
     "ruff==0.17.8",
+    "testcontainers[postgres]==4.15.0",
 ]
 
 [tool.pytest.ini_options]

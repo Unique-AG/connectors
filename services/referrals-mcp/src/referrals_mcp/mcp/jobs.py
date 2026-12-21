@@ -6,6 +6,7 @@ from fastmcp.server.context import Context
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_board
 from referrals_mcp.mcp.dependencies import get_caller
+from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.progress import ProgressView
 from referrals_mcp.mcp.progress import STOPPED
 
@@ -30,7 +31,7 @@ async def start_job(
     try:
         return await jobs.start(
             request,
-            caller=caller or "",
+            client=get_client(ctx),
             to_end=ctx.is_background_task,
             on_progress=_reporter(ctx),
             on_admitted=mark_started,
@@ -49,7 +50,7 @@ async def start_job(
 
 async def get_job(jobs: contexts.Jobs, job_id: str, ctx: Context) -> contexts.JobStatus:
     try:
-        return await jobs.get(job_id, caller=get_caller(ctx) or "", on_progress=_reporter(ctx))
+        return await jobs.get(job_id, client=get_client(ctx), on_progress=_reporter(ctx))
     except (contexts.JobFailedError, contexts.UnknownJobError) as error:
         raise ToolError(str(error)) from None
 

@@ -16,8 +16,10 @@ from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.inputs.person import Person
 
 type ResearchTool = Literal["research_network", "research_lead"]
-# A day, the longest a job id lives, and room for far more jobs than run in one.
-_KEEP_SECONDS = 86_400
+# The longest a job id lives: from a Friday to the end of JOBS_KEEP_RESULTS_BUSINESS_DAYS at its
+# most, 5, business days after it, 8 days, and a day more for a night the clocks go back. And room
+# for far more jobs than run in that time.
+_KEEP_SECONDS = 9 * 86_400
 _MAX_ENTRIES = 1000
 STOPPED = "The research stopped."
 STARTING = "Starting the research."
@@ -90,7 +92,11 @@ class ProgressView(BaseModel):
 
 
 def request_of(
-    tool: ResearchTool, arguments: dict[str, JsonValue], jobs: contexts.Jobs
+    tool: ResearchTool,
+    arguments: dict[str, JsonValue],
+    jobs: contexts.Jobs,
+    *,
+    client: contexts.ClientScope,
 ) -> contexts.JobRequest | None:
     """The request a call of `tool` with `arguments` makes, read as that tool reads them; None
     for arguments the tool would refuse.
@@ -100,7 +106,7 @@ def request_of(
             lead = _LeadArguments.model_validate(arguments)
             # A lead's research may outlive its network's day, and reading progress reads no
             # network, so its id is taken at any age.
-            network = jobs.network(lead.network_id, any_age=True)
+            network = jobs.network(lead.network_id, client=client, any_age=True)
             return contexts.ResearchLead(network=network, lead=lead.lead)
         person = _NetworkArguments.model_validate(arguments).person
         return contexts.ResearchNetwork(client=client_of(person))

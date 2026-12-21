@@ -5,6 +5,7 @@ from fastmcp.tools import ToolResult
 from mcp_types import ToolAnnotations
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.network import NetworkId
 from referrals_mcp.mcp.inputs.network import PeopleLimit
@@ -26,6 +27,7 @@ async def get_network_people(
     offset: PeopleOffset = 0,
     limit: PeopleLimit = 40,
     jobs: contexts.Jobs = Depends(get_jobs),
+    client: contexts.ClientScope = Depends(get_client),
 ) -> ToolResult:
     """Get the people in a researched network, best first: the ranked leads by rank, then the
     people with no rank, family and the disqualified, each with their scores, checks and tie to
@@ -42,7 +44,7 @@ async def get_network_people(
     follow.
     """
     try:
-        people = await jobs.network_people(network_id, offset=offset, limit=limit)
+        people = await jobs.network_people(network_id, client=client, offset=offset, limit=limit)
     except (contexts.JobFailedError, contexts.UnknownJobError) as error:
         raise ToolError(str(error)) from None
     return ToolResult(content=people.model_dump_json(exclude_none=True))

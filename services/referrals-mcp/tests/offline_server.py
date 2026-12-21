@@ -6,28 +6,43 @@ does `uv run poe architecture`, which lists its tools.
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from contextlib import nullcontext
+from functools import partial
 import json
+from pathlib import Path
 import re
+import tempfile
 
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.client.transports import FastMCPTransport
-from fastmcp.server.auth import AuthProvider
 import httpx2
 from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import TypeAdapter
+from pydantic_settings import BaseSettings
+from sqlalchemy import create_engine
+from sqlalchemy.ext.asyncio import async_sessionmaker
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import create_server
+from referrals_mcp.mcp import StaticClientAuthProvider
+from referrals_mcp.persistence import Base
+from referrals_mcp.persistence import JobStore
+from referrals_mcp.persistence import Persistence
 from referrals_mcp.upstream import UpstreamSettings
 from tests.network_data import answer
 from tests.network_data import DONE_BLOCK
 from tests.network_data import RESULT_FILE
 
 NETWORK_SPACE_ID = "assistant_fake_network_space"
+# The pool's users: a job takes the first with the fewest jobs.
+POOL = ("user_fake", "user_fake_2", "user_fake_3")
+BASE_URL = "http://127.0.0.1:8000"
 # Fixed, so a test can seal a job id of its own.
 HANDLE_KEY = handle_key("a-fake-signing-key-of-32-characters")
 
@@ -65,37 +80,49 @@ def _message(**fields: object) -> dict[str, object]:
     return {**_UNSET_MESSAGE, **fields}
 
 
+def without_env_file[S: BaseSettings](settings: type[S], **values: object) -> S:
+    """`settings` from `values` and the process environment, never a developer's `.env`."""
+    # The settings check `values` themselves; `_env_file` is an init option of pydantic-settings.
+    return settings(_env_file=None, **values)  # pyright: ignore[reportArgumentType]
+
+
 def fake_upstream_settings() -> UpstreamSettings:
     """Every field given and no `.env` read, so a developer's own (an API key, say) never
     reaches the tests. Retries never wait.
     """
-    return UpstreamSettings(
+    return without_env_file(
+        UpstreamSettings,
         api_url=AnyHttpUrl("http://unique-api.test"),
         company_id="company_fake",
-        user_id="user_fake",
+        user_ids=list(POOL),
         app_id=None,
         api_key=None,
         timeout_seconds=30,
         retry=RetrySettings(max_attempts=3, max_wait_seconds=0, statuses=frozenset({429, 503})),
-        _env_file=None,  # pyright: ignore[reportCallIssue]
     )
+
+
+def fake_persistence() -> Persistence:
+    """The jobs in an SQLite file of their own in place of Postgres, which only
+    `test_postgres.py` runs, its table made as the migration makes it there.
+    """
+    path = Path(tempfile.mkdtemp(prefix="referrals-mcp-")) / "jobs.db"
+    tables = create_engine(f"sqlite:///{path}")
+    Base.metadata.create_all(tables)
+    tables.dispose()
+    database = async_sessionmaker(
+        create_async_engine(f"sqlite+aiosqlite:///{path}"), expire_on_commit=False
+    )
+    return Persistence(database=database, job_store=JobStore(database))
 
 
 def fake_network_settings() -> NetworkSettings:
-    return NetworkSettings(
-        space_id=NETWORK_SPACE_ID,
-        max_run_seconds=5,
-        _env_file=None,  # pyright: ignore[reportCallIssue]
-    )
+    return without_env_file(NetworkSettings, space_id=NETWORK_SPACE_ID, max_run_seconds=5)
 
 
 def fake_job_settings() -> JobSettings:
     """Polls without waiting, and gives up waiting on a tool call quickly."""
-    return JobSettings(
-        wait_seconds=0.2,
-        poll_interval_seconds=0.001,
-        _env_file=None,  # pyright: ignore[reportCallIssue]
-    )
+    return without_env_file(JobSettings, wait_seconds=0.2, poll_interval_seconds=0.001)
 
 
 class FakeSpace:
@@ -227,15 +254,18 @@ def build_server(
     upstream_settings: UpstreamSettings,
     upstream_transport: httpx2.MockTransport,
     *,
-    auth: AuthProvider | None = None,
+    auth: ClientAuthSettings | None = None,
     jobs: JobSettings | None = None,
+    persistence: Persistence | None = None,
 ) -> FastMCP:
     return create_server(
         upstream_settings,
+        open_persistence=partial(nullcontext, persistence or fake_persistence()),
         jobs=jobs or fake_job_settings(),
         network=fake_network_settings(),
-        auth=auth,
+        auth=None if auth is None else StaticClientAuthProvider(base_url=BASE_URL, settings=auth),
         handle_key=HANDLE_KEY,
+        client_caps={} if auth is None else auth.max_running_jobs(),
         transport=upstream_transport,
     )
 

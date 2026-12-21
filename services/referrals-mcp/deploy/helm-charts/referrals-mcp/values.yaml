@@ -19,25 +19,28 @@ mcpConfig:
     # MCP_BASE_URL, the public https origin, matching routes.hostname. Required.
     baseUrl: ""
   auth:
-    # MCP_AUTH_MODE. client lets the one OAuth client below connect; none serves without sign-in,
+    # MCP_AUTH_MODE. client lets the OAuth clients below connect; none serves without sign-in,
     # which the app allows on loopback only, so a deployment keeps client.
     mode: client
-    # Read when mode is client. MCP_AUTH_CLIENT_SECRET and MCP_AUTH_TOKEN_SIGNING_KEY stay in
-    # envVars.
-    client:
-      # MCP_AUTH_CLIENT_ID. The id the caller enters in its MCP client, with the secret. Not a
-      # secret: it travels in the sign-in URL. Choose one per deployment, e.g. a UUID, from
-      # letters, digits and . _ ~ -. Changing it makes the caller enter the new one. Required
-      # when mode is client.
-      clientId: ""
-      # MCP_AUTH_REDIRECT_URIS, rendered as JSON. The caller's OAuth callback URLs; a code is only
-      # sent to one of these. Required when mode is client.
-      redirectUris: []
-      # MCP_AUTH_ACCESS_TOKEN_MINUTES. App default: 60.
-      accessTokenMinutes: null
-      # MCP_AUTH_REFRESH_TOKEN_DAYS. How long the caller stays connected without using it. App
-      # default: 30.
-      refreshTokenDays: null
+    # MCP_AUTH_CLIENTS, rendered as JSON, one OAuth client per company. Read when mode is client.
+    # Each is {id, alias, maxRunningJobs}:
+    # - id: what the caller enters in its MCP client, with the secret. Not a secret: it travels
+    #   in the sign-in URL. Letters, digits and . _ ~ - only. Changing it makes the caller enter
+    #   the new one.
+    # - alias: neutral, such as client-01, never a company's name. The client's secret comes from
+    #   Key Vault manual-referrals-mcp-client-<alias> into MCP_AUTH_CLIENT_SECRET__<ALIAS>, with
+    #   - as _, which stays in envVars or extraEnvSecrets.
+    # - maxRunningJobs: how many researches the client may run at once. App default: 10.
+    # Required when mode is client.
+    clients: []
+    # MCP_AUTH_REDIRECT_URIS, rendered as JSON. The callers' OAuth callback URLs, shared by every
+    # client; a code is only sent to one of these. Required when mode is client.
+    redirectUris: []
+    # MCP_AUTH_ACCESS_TOKEN_MINUTES. App default: 60.
+    accessTokenMinutes: null
+    # MCP_AUTH_REFRESH_TOKEN_DAYS. How long a caller stays connected without using it. App
+    # default: 30.
+    refreshTokenDays: null
   unique:
     # UPSTREAM_API_URL. Chart default: unique-api inside the cluster. Through the API gateway:
     # https://<api host>/public/chat, with appId and the secret UPSTREAM_API_KEY.
@@ -46,10 +49,11 @@ mcpConfig:
     appId: ""
     # UPSTREAM_COMPANY_ID, the company the space belongs to. Required.
     companyId: ""
-    # UPSTREAM_USER_ID, the user the space runs as. It needs USE access to the space and the
-    # chat.chat.basic role, and nothing else: whoever holds a token for this MCP acts as it.
-    # Required.
-    userId: ""
+    # UPSTREAM_USER_IDS, rendered as JSON. The pool of users the jobs run as, created by hand.
+    # Each needs USE access to the space, read access to the result files and the
+    # chat.chat.basic role, and nothing else: whoever holds a token for this MCP acts as them.
+    # Unique runs each user's chats in one sandbox pod, so more users spread the load. Required.
+    userIds: []
     # UPSTREAM_TIMEOUT_SECONDS, per request. App default: 30.
     timeoutSeconds: null
     retry:
@@ -75,12 +79,18 @@ mcpConfig:
     # JOBS_POLL_INTERVAL_SECONDS. How often a call asks unique-api whether the space has
     # answered. App default: 2.
     pollIntervalSeconds: null
-    # JOBS_MAX_RUNNING. How many researches may run at once. A job holds its place until a call
-    # sees it end, or NETWORK_MAX_RUN_SECONDS has passed if nobody polls it. App default: 20.
-    maxRunning: null
-    # JOBS_STARTS_PER_HOUR. How many researches one sign-in may start per hour, counting a job
-    # get_job makes again. Polling a running job is not counted. App default: 30.
-    startsPerHour: null
+    # JOBS_MAX_JOBS_PER_USER. How many researches one pool user runs at once; the server runs at
+    # most this many times the users. App default: 2.
+    maxJobsPerUser: null
+    # JOBS_SWEEP_INTERVAL_SECONDS. How often the sweep deletes the chats whose time has come,
+    # frees the places of ended runs and stops runs past NETWORK_MAX_RUN_SECONDS. App default: 300.
+    sweepIntervalSeconds: null
+    # JOBS_KEEP_RESULTS_BUSINESS_DAYS. A finished job's answer, job id and network id last until
+    # the end of this many business days after the request's day. The caller's time zone is
+    # unknown, so 2 covers its next business day wherever it is. App default: 2.
+    keepResultsBusinessDays: null
+    # JOBS_RESULTS_TIMEZONE. The time zone those business days end in. App default: Europe/Zurich.
+    resultsTimezone: null
   logging:
     # LOG_LEVEL, the level of referrals-mcp's own loggers.
     level: info
@@ -107,9 +117,11 @@ env:
     value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   # unique-api inside the cluster, which trusts x-company-id and x-user-id.
   UPSTREAM_API_URL: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.uniqueApi) }}'
+  # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
+  DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
 
-# MCP_AUTH_CLIENT_SECRET, MCP_AUTH_TOKEN_SIGNING_KEY and, through the API gateway,
-# UPSTREAM_API_KEY: in extraEnvSecrets or as secretKeyRef entries here. See the README.
+# MCP_AUTH_CLIENT_SECRET__<ALIAS> for each client, MCP_AUTH_TOKEN_SIGNING_KEY and, through the API
+# gateway, UPSTREAM_API_KEY: in extraEnvSecrets or as secretKeyRef entries here. See the README.
 envVars: []
 
 # MCP tasks live in this pod's memory: one replica, and a rollout never runs two pods at once.
@@ -165,13 +177,29 @@ volumes:
   - name: tmp
     emptyDir:
       sizeLimit: 64Mi
+  # Optional for a managed Postgres. An overlay that sets volumes repeats it.
+  - name: pg-cluster-ca
+    secret:
+      secretName: referrals-mcp-pg-cluster-ca
+      optional: true
+      items:
+        - key: ca.crt
+          path: ca.crt
 
 volumeMounts:
   - name: tmp
     mountPath: /tmp
+  - name: pg-cluster-ca
+    mountPath: /etc/postgresql-ca
+    readOnly: true
 
+# The leases of the pool users, one per running job.
 postgresql:
-  enabled: false
+  enabled: true
+  connection:
+    sslMode: verify
+    # The overlay supplies the host or URL. The base chart injects DATABASE_URL and
+    # PG_DATABASE_SSL_MODE, which mcp_configs.PostgresSettings reads.
 
 rabbitmq:
   enabled: false
@@ -215,7 +243,9 @@ routes:
 
 hooks:
   migration:
-    enabled: false
+    enabled: true
+    command: |
+      alembic upgrade head
 
 # NetworkPolicy stub (off). Unique QA overlay sets enabled: true.
 # Kong ingress allow is generated from internalServices.dependents.ingressGateway.

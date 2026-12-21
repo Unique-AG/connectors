@@ -1,7 +1,10 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
-from collections.abc import AsyncGenerator
+import asyncio
+from collections.abc import AsyncGenerator, Callable, Mapping
+from contextlib import AbstractAsyncContextManager
 from contextlib import asynccontextmanager
+from contextlib import suppress
 from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
@@ -20,6 +23,7 @@ from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.mcp.progress import ProgressBoard
+from referrals_mcp.persistence import Persistence
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 
@@ -55,24 +59,43 @@ INSTRUCTIONS = (
 def create_server(
     upstream: UpstreamSettings,
     *,
+    open_persistence: Callable[[], AbstractAsyncContextManager[Persistence]],
     jobs: JobSettings,
     network: NetworkSettings,
     auth: AuthProvider | None,
     handle_key: bytes,
+    client_caps: Mapping[str, int],
     transport: httpx2.AsyncBaseTransport | None = None,
 ) -> FastMCP:
+    """`open_persistence` opens every store, so the tests can open their own. `client_caps` holds
+    each OAuth client's cap on running researches, by client id.
+    """
+
     @asynccontextmanager
-    async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
-        async with open_upstream(upstream, transport) as upstream_resource:
-            yield {
-                "jobs": Jobs(
-                    upstream=upstream_resource,
-                    settings=jobs,
-                    handles=Handles(handle_key),
-                    network=network,
+    async def lifespan(_server: FastMCP) -> AsyncGenerator[dict[str, object]]:
+        async with (
+            open_persistence() as persistence,
+            open_upstream(upstream, transport) as upstreams,
+        ):
+            running = Jobs(
+                upstreams=upstreams,
+                client_caps=client_caps,
+                store=persistence.job_store,
+                settings=jobs,
+                handles=Handles(
+                    handle_key,
+                    business_days=jobs.keep_results_business_days,
+                    timezone=jobs.results_timezone,
                 ),
-                "progress": ProgressBoard(),
-            }
+                network=network,
+            )
+            sweep = asyncio.create_task(running.sweep_periodically())
+            try:
+                yield {"jobs": running, "progress": ProgressBoard()}
+            finally:
+                _ = sweep.cancel()
+                with suppress(asyncio.CancelledError):
+                    await sweep
 
     mcp = FastMCP(
         name="Referrals MCP",
@@ -91,9 +114,16 @@ def create_server(
     # In memory: a restart loses the tasks, while a job id outlives it. A task's result is kept for
     # `execution_ttl` after it ends, and the 15-minute default is shorter than a run, so it is
     # kept for the longest run and an hour more.
+    # A research task holds its worker slot for its whole run, so the slots the leases allow fill
+    # up when the server's cap does. With 4 pool users at 2 jobs each, the cap is 8: while 8
+    # researches run, a 9th task with only 8 slots would wait in the queue, unseen, for up to a
+    # run's length, then start, while a direct call is refused at once. 4 spare slots let that 9th
+    # task start, find no lease and end straight away with the same refusal and retry time.
     mcp.add_extension(
         TasksExtension(
-            url="memory://", execution_ttl=timedelta(seconds=network.max_run_seconds + 3600)
+            url="memory://",
+            execution_ttl=timedelta(seconds=network.max_run_seconds + 3600),
+            concurrency=jobs.max_running_jobs(len(upstream.user_ids)) + 4,
         )
     )
     mount_ops_routes(mcp)

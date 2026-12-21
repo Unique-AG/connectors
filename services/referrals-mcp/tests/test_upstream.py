@@ -1,6 +1,7 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
 import httpx2
+from mcp_configs import PostgresSettings
 from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import SecretStr
@@ -8,12 +9,14 @@ from pydantic import ValidationError
 import pytest
 
 from referrals_mcp.main import _secrets
+from referrals_mcp.persistence import PersistenceSettings
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import SPACE_CONTROLLER_DELETE_CHAT
 from referrals_mcp.upstream import SpaceControllerDeleteChatPath
 from referrals_mcp.upstream import SpaceControllerDeleteChatRequest
 from referrals_mcp.upstream import UpstreamError
 from referrals_mcp.upstream import UpstreamSettings
+from tests.offline_server import without_env_file
 
 DELETE = SpaceControllerDeleteChatRequest(path=SpaceControllerDeleteChatPath(chat_id="chat_1"))
 
@@ -30,9 +33,9 @@ class Answers:
         return httpx2.Response(self.statuses.pop(0), json={"id": "chat_1", "object": "chat"})
 
 
-async def delete_chat(settings: UpstreamSettings, answers: Answers) -> str:
-    async with open_upstream(settings, httpx2.MockTransport(answers)) as upstream:
-        return (await upstream.call(SPACE_CONTROLLER_DELETE_CHAT, DELETE)).id
+async def delete_chat(settings: UpstreamSettings, answers: Answers, user: str = "user_fake") -> str:
+    async with open_upstream(settings, httpx2.MockTransport(answers)) as upstreams:
+        return (await upstreams.of(user).call(SPACE_CONTROLLER_DELETE_CHAT, DELETE)).id
 
 
 @pytest.fixture
@@ -63,6 +66,20 @@ async def test_sends_the_trusted_identity_at_the_spec_version_and_no_service_id(
     assert headers["x-api-version"] == "2026-03-01"
     assert "x-service-id" not in headers
     assert "authorization" not in headers
+
+
+async def test_calls_as_each_pool_user_through_that_user_s_client(
+    settings: UpstreamSettings,
+) -> None:
+    answers = Answers(200, 200)
+
+    _ = await delete_chat(settings, answers, "user_fake_3")
+    _ = await delete_chat(settings, answers, "user_fake")
+
+    assert [request.headers["x-user-id"] for request in answers.requests] == [
+        "user_fake_3",
+        "user_fake",
+    ]
 
 
 async def test_retries_as_the_settings_say(settings: UpstreamSettings) -> None:
@@ -109,12 +126,21 @@ def test_refuses_half_a_gateway_key_or_one_sent_without_tls(
 ) -> None:
     monkeypatch.setenv("UPSTREAM_API_URL", "http://unique-api.test")
     monkeypatch.setenv("UPSTREAM_COMPANY_ID", "company_fake")
-    monkeypatch.setenv("UPSTREAM_USER_ID", "user_fake")
+    monkeypatch.setenv("UPSTREAM_USER_IDS", '["user_fake"]')
     for name, value in fields.items():
         monkeypatch.setenv(name, value)
 
     with pytest.raises(ValidationError, match=problem):
-        _ = UpstreamSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+        _ = without_env_file(UpstreamSettings)
+
+
+def test_refuses_a_pool_that_names_a_user_twice(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("UPSTREAM_API_URL", "http://unique-api.test")
+    monkeypatch.setenv("UPSTREAM_COMPANY_ID", "company_fake")
+    monkeypatch.setenv("UPSTREAM_USER_IDS", '["user_fake", "user_fake"]')
+
+    with pytest.raises(ValidationError, match="more than once"):
+        _ = without_env_file(UpstreamSettings)
 
 
 def test_redacts_the_gateway_key_from_every_log_line(settings: UpstreamSettings) -> None:
@@ -126,5 +152,11 @@ def test_redacts_the_gateway_key_from_every_log_line(settings: UpstreamSettings)
         }
     )
 
-    assert _secrets(None, gateway) == ("ukey_fake",)
-    assert _secrets(None, settings) == ()
+    database = PersistenceSettings(
+        database=without_env_file(
+            PostgresSettings, url=SecretStr("postgresql://app:db-password@db.test/app")
+        )
+    )
+
+    assert _secrets(None, gateway, database) == ("ukey_fake", "db-password")
+    assert _secrets(None, settings, database) == ("db-password",)

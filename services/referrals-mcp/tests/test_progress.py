@@ -18,12 +18,14 @@ from referrals_mcp.upstream import UpstreamSettings
 from tests.calls import network
 from tests.calls import status
 from tests.network_data import answer
+from tests.network_data import fake_handles
 from tests.network_data import LEAD_BLOCK
 from tests.network_data import NAMED
 from tests.network_data import network_id
 from tests.network_data import sealed_file
 from tests.offline_server import fake_job_settings
 from tests.offline_server import fake_network_settings
+from tests.offline_server import fake_persistence
 from tests.offline_server import FakeSpace
 from tests.offline_server import HANDLE_KEY
 from tests.offline_server import McpClient
@@ -34,7 +36,16 @@ RUNNING = ProgressView(
 # The grant of the sign-in the board's tests call as.
 CALLER = "g-caller"
 ADA = contexts.Subject(first_name="Ada", last_name="Example", location="Exampleville")
-NETWORK = contexts.NetworkSource(content_id="cont_1", client_id="cw-ab12cd", issued_at=time.time())
+LOCAL = fake_handles(HANDLE_KEY).client_key("")
+NETWORK = contexts.NetworkSource(
+    content_id="cont_1",
+    client_id="cw-ab12cd",
+    user_id="user_fake",
+    client_key=LOCAL,
+    issued_at=time.time(),
+)
+# The one local caller of a server without sign-in.
+CLIENT = contexts.ClientScope(key=LOCAL, max_running_jobs=None)
 
 
 @pytest.fixture
@@ -43,9 +54,11 @@ async def jobs(
 ) -> AsyncIterator[contexts.Jobs]:
     async with open_upstream(upstream_settings, space.transport()) as upstream:
         yield contexts.Jobs(
-            upstream=upstream,
+            upstreams=upstream,
+            client_caps={},
+            store=fake_persistence().job_store,
             settings=fake_job_settings(),
-            handles=contexts.Handles(HANDLE_KEY),
+            handles=fake_handles(HANDLE_KEY),
             network=fake_network_settings(),
         )
 
@@ -81,7 +94,9 @@ def test_finds_a_job_by_the_arguments_of_the_call_that_started_it(
     board = ProgressBoard()
     board.record(CALLER, request_, RUNNING)
 
-    assert progress_of(board.read(CALLER, request_of(tool, arguments, jobs))) == RUNNING
+    assert (
+        progress_of(board.read(CALLER, request_of(tool, arguments, jobs, client=CLIENT))) == RUNNING
+    )
 
 
 def test_finds_a_job_whatever_the_case_and_spacing_of_its_names(jobs: contexts.Jobs) -> None:
@@ -95,7 +110,7 @@ def test_finds_a_job_whatever_the_case_and_spacing_of_its_names(jobs: contexts.J
     }
 
     found = progress_of(
-        board.read(CALLER, request_of("research_network", {"person": person}, jobs))
+        board.read(CALLER, request_of("research_network", {"person": person}, jobs, client=CLIENT))
     )
 
     assert found == RUNNING
@@ -107,7 +122,10 @@ def test_finds_a_lead_s_job_by_any_network_id_of_its_network(jobs: contexts.Jobs
     # Fernet seals the same network into a new id each time.
     arguments: dict[str, JsonValue] = {"network_id": network_id(HANDLE_KEY), "lead": "Ben Example"}
 
-    assert progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs))) == RUNNING
+    assert (
+        progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs, client=CLIENT)))
+        == RUNNING
+    )
 
 
 def test_finds_a_lead_s_job_once_its_network_id_is_more_than_a_day_old(
@@ -118,7 +136,10 @@ def test_finds_a_lead_s_job_once_its_network_id_is_more_than_a_day_old(
     expired = network_id(HANDLE_KEY, issued_at=time.time() - 86_401)
     arguments: dict[str, JsonValue] = {"network_id": expired, "lead": "Ben Example"}
 
-    assert progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs))) == RUNNING
+    assert (
+        progress_of(board.read(CALLER, request_of("research_lead", arguments, jobs, client=CLIENT)))
+        == RUNNING
+    )
 
 
 @pytest.mark.parametrize(
@@ -165,9 +186,9 @@ def test_knows_no_job_for_other_arguments(
     board.record(CALLER, contexts.ResearchNetwork(client=ADA), RUNNING)
     board.record(CALLER, contexts.ResearchLead(network=NETWORK, lead="Ben Example"), RUNNING)
 
-    assert progress_of(board.read(CALLER, request_of(tool, arguments, jobs))) == ProgressView(
-        stage="unknown", message=""
-    )
+    assert progress_of(
+        board.read(CALLER, request_of(tool, arguments, jobs, client=CLIENT))
+    ) == ProgressView(stage="unknown", message="")
 
 
 def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
@@ -187,13 +208,13 @@ def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
     )
 
 
-def test_forgets_a_job_after_a_day() -> None:
+def test_forgets_a_job_after_the_longest_a_job_id_lives_with_a_night_the_clocks_go_back() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
     request_ = contexts.ResearchNetwork(client=ADA)
     board.record(CALLER, request_, RUNNING)
 
-    now[0] += 86_400
+    now[0] += 9 * 86_400
     kept = progress_of(board.read(CALLER, request_))
     now[0] += 1
 

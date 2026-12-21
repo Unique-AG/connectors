@@ -1,11 +1,12 @@
-# The placeholder for the caller's client secret and the generated key that signs its tokens, each
+# One placeholder per OAuth client for its secret, and the generated key that signs the tokens,
 # optional. The service README explains rotation.
 
-# The OAuth client secret of the one caller allowed in is set by hand once, because the caller
-# enters the same value in its MCP client. The placeholder keeps Terraform off the value.
-resource "azurerm_key_vault_secret" "client_secret" {
-  count           = var.create_client_secret ? 1 : 0
-  name            = var.client_secret_name
+# A client's secret is set by hand once, because the client enters the same value in its MCP
+# client. The placeholder keeps Terraform off the value. The pod reads it as
+# MCP_AUTH_CLIENT_SECRET__<ALIAS>, the alias upper-cased with - as _.
+resource "azurerm_key_vault_secret" "client_secrets" {
+  for_each        = toset(var.clients)
+  name            = "manual-referrals-mcp-client-${each.key}"
   value           = "<TO BE SET MANUALLY>"
   content_type    = "text/plain"
   key_vault_id    = var.key_vault_id
