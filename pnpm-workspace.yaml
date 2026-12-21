@@ -10,6 +10,7 @@ packages:
   - "!services/kyckr-mcp"
   - "!services/edgar-mcp"
   - "!services/swiss-registry-mcp"
+  - "!services/referrals-mcp"
   - packages/*
 
 # Versions shared by two or more workspace units live here, and the manifests reference them
@@ -42,7 +43,6 @@ catalog:
   "@types/amqplib": 0.10.8
   "@types/express": 5.0.6
   "@types/node": 26.6.11
-  "@types/passport-microsoft": 2.1.1
   "@types/pg": 8.23.1
   "@types/supertest": 7.2.1
   "@vitest/coverage-istanbul": 5.1.2
@@ -57,13 +57,11 @@ catalog:
   graphql-request: 7.4.0
   istanbul-badges-readme: 1.9.0
   js-yaml: 5.5.0
-  keyv: 6.1.0
-  nestjs-otel: 8.1.1
+  keyv: 6.2.0
+  nestjs-otel: 8.1.2
   nestjs-pino: 5.3.2
   nestjs-zod: 5.6.0
   p-limit: 7.3.3
-  passport: 0.7.0
-  passport-microsoft: 2.1.0
   pg: 8.23.1
   pino: 10.4.0
   pino-http: 11.0.0
@@ -77,7 +75,7 @@ catalog:
   typescript: 5.9.3
   undici: 8.14.1
   unplugin-swc: 2.0.0
-  vite: 8.4.1
+  vite: 8.4.2
   vitest: 5.1.2
   zod: 4.6.7
 

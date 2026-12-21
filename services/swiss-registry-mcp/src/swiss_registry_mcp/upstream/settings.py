@@ -40,6 +40,10 @@ class ShabSettings(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = shared_config("SHAB_")
 
     api_url: AnyHttpUrl = AnyHttpUrl("https://amtsblattportal.ch/api/v1")
+    archive_api_url: AnyHttpUrl = Field(
+        default=AnyHttpUrl("https://www.shab.ch/api/v1"),
+        description="The archive of the notices from 2002 to August 2018, as PDFs.",
+    )
     timeout_seconds: float = Field(default=30, gt=0, le=120)
     total_timeout_seconds: float = Field(
         default=45, gt=0, le=600, description="The most one request may take, retries included."

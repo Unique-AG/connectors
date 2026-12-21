@@ -191,6 +191,9 @@ Each piece below is exported too, for an MCP that needs them in another order.
   per-call line these metrics log uses the same name. For a tool, `ToolCallObservabilityMiddleware`
   drops that line, and its own lines name the tool as the client sent it, cut to 64 characters,
   so a call to a tool the server does not have can still be found by the name the client used.
+- `RateLimitMiddleware` raises `RateLimitExceeded` for a call over the limit. The log line has it in
+  `error_type`, and `mcp_calls_total` has it in `status` when the limiter is listed after the call
+  metrics.
 - `DURATION_BUCKETS`: `prometheus_client`'s default buckets, which end at 10 s, then 30 s, 60 s,
   120 s and 5 min. The HTTP and call duration histograms use them; use them for a duration of the
   MCP's own too, so a dashboard can set it beside them.

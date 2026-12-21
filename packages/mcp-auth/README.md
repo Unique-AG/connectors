@@ -16,6 +16,9 @@ unauthenticated dynamic client registrations cannot exhaust a 256 Mi pod. Regist
 expire after `client_registration_ttl_seconds` (`DEFAULT_CLIENT_REGISTRATION_TTL_SECONDS`, 7 days
 by default) unless renewed by a token exchange or refresh.
 
+The proxy does not accept a URL as a client id (CIMD). FastMCP fetches such a URL before the user
+signs in, so the caller chooses where the pod sends a request. Clients register with `/register`.
+
 ## Install
 
 ```toml

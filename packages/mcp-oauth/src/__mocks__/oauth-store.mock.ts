@@ -6,7 +6,7 @@ import type {
 } from '../interfaces/io-auth-store.interface';
 import type { AuthorizationCode, OAuthClient } from '../interfaces/oauth-client.interface';
 import type { OAuthSession, OAuthUserProfile } from '../interfaces/oauth-provider.interface';
-import type { PassportUser } from '../services/oauth-strategy.service';
+import type { UpstreamUser } from '../services/upstream-oauth.service';
 
 export class MockOAuthStore implements IOAuthStore {
   private clients = new Map<string, OAuthClient>();
@@ -137,7 +137,7 @@ export class MockOAuthStore implements IOAuthStore {
     return { tokenCount, clientIds: [...clientIds] };
   }
 
-  public async upsertUserProfile(user: PassportUser): Promise<string> {
+  public async upsertUserProfile(user: UpstreamUser): Promise<string> {
     const profileId = `profile-${user.profile.id}-${user.provider}`;
 
     const profile = {

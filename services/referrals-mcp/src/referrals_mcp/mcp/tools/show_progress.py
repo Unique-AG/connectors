@@ -1,0 +1,83 @@
+from pathlib import Path
+from typing import Annotated
+
+from fastmcp.dependencies import CurrentContext
+from fastmcp.dependencies import Depends
+from fastmcp.exceptions import ToolError
+from fastmcp.resources import resource
+from fastmcp.server.context import Context
+from fastmcp.tools import tool
+from fastmcp.tools import ToolResult
+from mcp_types import ToolAnnotations
+from pydantic import Field
+from pydantic import JsonValue
+
+from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import get_board
+from referrals_mcp.mcp.dependencies import get_caller
+from referrals_mcp.mcp.dependencies import get_client
+from referrals_mcp.mcp.dependencies import get_jobs
+from referrals_mcp.mcp.progress import ProgressBoard
+from referrals_mcp.mcp.progress import ProgressView
+from referrals_mcp.mcp.progress import request_of
+from referrals_mcp.mcp.progress import ResearchTool
+from referrals_mcp.mcp.views import RESEARCH_VIEW_URI
+from referrals_mcp.mcp.views import tool_view_meta
+from referrals_mcp.mcp.views import view_resource_meta
+
+_APP_PATH = Path(__file__).parents[1] / "apps" / "research.html"
+
+
+@tool(
+    title="Show a Research's Progress",
+    annotations=ToolAnnotations(
+        read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False
+    ),
+    output_schema=ProgressView.model_json_schema(),
+    # The model calls it once to open the view; the view then calls it to follow the job.
+    meta=tool_view_meta(),
+)
+async def show_progress(
+    *,
+    tool: Annotated[
+        ResearchTool,
+        Field(description="The research tool you called, e.g. `research_network`."),
+    ],
+    arguments: Annotated[
+        dict[str, JsonValue],
+        Field(description="The arguments you called it with, exactly as you passed them."),
+    ],
+    jobs: contexts.Jobs = Depends(get_jobs),
+    board: ProgressBoard = Depends(get_board),
+    ctx: Context = CurrentContext(),
+) -> ToolResult:
+    """Show the user the progress of a research: a card with its steps and the time it has run,
+    which updates by itself until the research ends.
+
+    Call it once, as soon as research_network or research_lead comes back, as a background task
+    or with a job_id, with that tool's name and the same arguments. Never call it after the
+    research's result.
+    """
+    request = request_of(tool, arguments, jobs, client=get_client(ctx))
+    if request is None:
+        raise ToolError(
+            f"These are not arguments {tool} takes. Call show_progress with the arguments you "
+            f"called {tool} with, exactly as you passed them."
+        )
+    view = board.read(get_caller(ctx), request)
+    return ToolResult(
+        content="The progress is shown to the user and updates by itself. Do not call this "
+        "again. With a background task, end your turn: the research's result comes when its "
+        "task ends. With a job_id, keep calling get_job until its status is `done`.",
+        structured_content=view.model_dump(mode="json"),
+    )
+
+
+@resource(
+    RESEARCH_VIEW_URI,
+    name="Research view",
+    mime_type="text/html;profile=mcp-app",
+    meta=view_resource_meta(),
+)
+def research_view() -> str:
+    return _APP_PATH.read_text()

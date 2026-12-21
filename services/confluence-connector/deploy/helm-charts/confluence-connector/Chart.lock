@@ -1,6 +1,6 @@
 dependencies:
 - name: base
   repository: oci://ghcr.io/unique-ag/helm
-  version: 0.1.0-3aa55e
-digest: sha256:ef77d2cad654a83696e68bf3bfce82fc3e6e72b1055687feb6ab11a7c61cc52c
-generated: "2026-10-30T12:33:32.11524+01:00"
+  version: 0.1.0-ae375d
+digest: sha256:17a950913c59e52b7d6174237d6fc6f80a20ed8129a29859173c68a3b515e2d5
+generated: "2026-12-18T04:52:12.39294+01:00"

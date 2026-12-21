@@ -27,11 +27,14 @@ env:
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
   ZEFIX_API_URL: https://www.zefix.ch/ZefixREST/api/v1
   SHAB_API_URL: https://amtsblattportal.ch/api/v1
+  SHAB_ARCHIVE_API_URL: https://www.shab.ch/api/v1
   # An agent waits on each call, so a failing upstream is reported soon rather than waited out.
   ZEFIX_RETRY_MAX_ATTEMPTS: "3"
   ZEFIX_RETRY_MAX_WAIT_SECONDS: "10"
   SHAB_RETRY_MAX_ATTEMPTS: "3"
   SHAB_RETRY_MAX_WAIT_SECONDS: "10"
+  # How far back the person tools show a person.
+  PERSON_LOOKBACK_YEARS: "10"
 
 # Non-secret settings, mapped to environment variables. The overlay must set publicBaseUrl and
 # zitadel.baseUrl: Helm fails without them. The database comes from postgresql.connection below.
@@ -173,6 +176,7 @@ networkPolicy:
         toFQDNs:
           - matchName: www.zefix.ch
           - matchName: amtsblattportal.ch
+          - matchName: www.shab.ch
         toPorts:
           - ports:
               - port: "443"

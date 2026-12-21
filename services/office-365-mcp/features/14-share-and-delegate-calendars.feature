@@ -55,7 +55,7 @@ Feature: Sharing and delegating calendars
       Examples:
         | problem                                                                               | told                                                                   |
         | Mia's sign-in to Microsoft has expired                                                | to sign in again                                                       |
-        | Microsoft refuses because Mia has no access                                           | to ask an administrator to grant the access                            |
+        | Microsoft refuses because Mia has no access                                           | that Microsoft refused, most likely because Mia has no access          |
         | Microsoft stays busy at every try and asks the assistant to wait 30 seconds each time | to ask again after 30 seconds, and not sooner                          |
         | Microsoft rejects the question and gives a reason                                     | the reason that Microsoft gave, and that the same question fails again |
 
@@ -98,7 +98,7 @@ Feature: Sharing and delegating calendars
       Examples:
         | problem                                                     | told                                                                  |
         | Mia's sign-in to Microsoft has expired                      | to sign in again                                                      |
-        | Microsoft refuses because Mia has no access                 | to ask an administrator to grant the access                           |
+        | Microsoft refuses because Mia has no access                 | that Microsoft refused, most likely because Mia has no access         |
         | Microsoft knows no calendar of Lena any more                | that Lena's calendar is no longer Mia's to write to                   |
         | Microsoft is busy and asks the assistant to wait 30 seconds | to ask again after 30 seconds, and not sooner                         |
         | Microsoft rejects the booking and gives a reason            | the reason that Microsoft gave, and that the same booking fails again |

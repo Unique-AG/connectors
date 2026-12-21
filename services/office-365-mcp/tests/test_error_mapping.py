@@ -21,11 +21,13 @@ from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools.base import ToolResult
 from mcp.types import CallToolRequestParams, ElicitRequestFormParams
 from mcp_configs import RateLimitSettings
+from mcp_observability import REGISTRY
 from starlette.applications import Starlette
 
 from office_365_mcp.app import create_app
 from office_365_mcp.config import AppConfig, DatabaseConfig, EntraConfig, SurfaceConfig, ToolsPreset
 from office_365_mcp.graph_client import GraphFailure, GraphForbidden
+from office_365_mcp.graph_operations import TOOL_OUTCOMES_TOTAL
 from office_365_mcp.shared.handles import message_handle, onenote_page_handle
 from office_365_mcp.shared.seam import (
     Advised,
@@ -163,9 +165,9 @@ _CHAIN = (
     "GraphAdviceMiddleware",
     "SpendAnsweredState",
     "TraceContextRestoreMiddleware",
+    "McpCallMetricsMiddleware",
     "RateLimitMiddleware",
     "GraphOperationMiddleware",
-    "McpCallMetricsMiddleware",
     "DereferenceRefsMiddleware",
 )
 
@@ -430,6 +432,58 @@ class TestEveryToolTranslatesItsOwnRefusal:
         }
 
 
+class TestACallWithWrongArguments:
+    async def _refusal(self, tool: str, arguments: dict[str, object]) -> str:
+        app = _composed(SurfaceConfig.model_validate({"tools_preset": ToolsPreset.OUTLOOK_WRITE}))
+        server = cast("FastMCP[None]", app.state.fastmcp_server)
+        async with Client(FastMCPTransport(server)) as client:
+            with pytest.raises(ToolError) as raised:
+                _ = await client.call_tool(tool, arguments)
+        return str(raised.value)
+
+    async def test_it_says_what_a_missing_argument_takes(self) -> None:
+        message = await self._refusal(
+            "outlook_draft_reply", {"message_ref": "x", "mode": "reply", "body": "Dear Bob"}
+        )
+
+        assert "`body_html` is required and is missing. An HTML fragment" in message
+        assert "`body` is not an argument of this tool." in message
+        assert "`importance`" in message, "the arguments the tool does take"
+        assert "tell the user that it is out of date" in message
+
+    async def test_it_does_not_repeat_the_callers_input_or_link_to_pydantic(self) -> None:
+        message = await self._refusal(
+            "outlook_draft_reply", {"message_ref": "x", "mode": "reply", "body": "Dear Bob"}
+        )
+
+        assert "Dear Bob" not in message
+        assert "pydantic" not in message
+
+    async def test_a_bad_value_keeps_the_reason_and_lists_no_arguments(self) -> None:
+        message = await self._refusal("outlook_search_mail", {"query": "x", "limit": 0})
+
+        assert "`limit`: Input should be greater than or equal to 1" in message
+        assert "This tool takes" not in message
+        assert "out of date" not in message
+
+    async def test_the_log_line_still_names_the_wrong_arguments(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with caplog.at_level(logging.WARNING, logger="mcp_observability.tool_calls"):
+            _ = await self._refusal("outlook_draft_mail", {})
+
+        logged = [one for one in caplog.records if one.name == "mcp_observability.tool_calls"]
+        assert logged[-1].levelno == logging.WARNING
+        assert logged[-1].exc_info is not None
+        error = logged[-1].exc_info[1]
+        assert error is not None
+        assert type(error).__name__ == "ValidationError"
+        rejected = _chain(error)[-1]
+        assert type(rejected).__module__ == "pydantic_core._pydantic_core", (
+            "`failed_fields` in the log line is read from pydantic's own error"
+        )
+
+
 class TestACalendarThatIsNotShared:
     @pytest.mark.usefixtures("obo", "graph")
     @pytest.mark.parametrize("tool", ["outlook_list_events", "outlook_read_event"])
@@ -475,6 +529,34 @@ class TestWhereTheMappingSits:
         recording = [chain.index(name) for name in _RECORDS_THE_OUTCOME]
 
         assert chain.index("GraphAdviceMiddleware") < min(recording), chain
+
+    @pytest.mark.usefixtures("obo", "graph")
+    async def test_a_rate_limited_call_is_counted_as_one_and_not_as_a_tool_outcome(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """`Office365McpToolErrors` divides by every tool outcome, so a client that loops over the
+        limit would hide real errors."""
+        caller = AccessToken(
+            token=_CLIENT_TOKEN, client_id=_CLIENT_ID, scopes=["access_as_user"], subject="ada"
+        )
+        monkeypatch.setattr("mcp_observability.rate_limit.get_access_token", lambda: caller)
+        app = _composed(
+            SurfaceConfig.model_validate({"tools_preset": ToolsPreset.TEAMS}),
+            rate_limit=RateLimitSettings(tool_calls_per_window=1, window_seconds=60),
+        )
+        server = cast("FastMCP[None]", app.state.fastmcp_server)
+        refused = {"operation": "get_me", "outcome": "refused"}
+        limited = {"kind": "tool", "name": "get_me", "status": "RateLimitExceeded"}
+        refused_before = REGISTRY.get_sample_value(TOOL_OUTCOMES_TOTAL, refused) or 0.0
+        limited_before = REGISTRY.get_sample_value("mcp_calls_total", limited) or 0.0
+
+        async with Client(FastMCPTransport(server)) as client:
+            _ = await client.call_tool("get_me", {}, raise_on_error=False)
+            answered = await client.call_tool("get_me", {}, raise_on_error=False)
+
+        assert answered.is_error
+        assert REGISTRY.get_sample_value(TOOL_OUTCOMES_TOTAL, refused) == refused_before
+        assert REGISTRY.get_sample_value("mcp_calls_total", limited) == limited_before + 1
 
     def test_the_names_that_ordering_is_asserted_over_are_in_the_chain(
         self, app_as_main_composes_it: Starlette

@@ -1,0 +1,30 @@
+from datetime import datetime
+
+from sqlalchemy import DateTime
+from sqlalchemy import Text
+from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import Mapped
+from sqlalchemy.orm import mapped_column
+
+
+class Base(DeclarativeBase):
+    """Every table's model subclasses it, so `alembic revision --autogenerate` sees it."""
+
+
+class JobRow(Base):
+    """The server's record of a job: its lease, the pool user its Unique calls go as, reserved
+    at `started_at` for the opaque key of the OAuth client that started it and ended at
+    `ended_at`, and its chat record, the chat it opened and when, and when that chat is deleted.
+    A job whose lease has ended counts toward no cap.
+    """
+
+    __tablename__: str = "jobs"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+    client_key: Mapped[str] = mapped_column(Text, index=True)
+    chat_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    chat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delete_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)

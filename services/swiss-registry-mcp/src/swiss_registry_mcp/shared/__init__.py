@@ -2,4 +2,7 @@
 
 """What more than one layer uses. `packages/mcp-architecture/guides/shared.md` has the rules."""
 
-__all__: list[str] = []
+from swiss_registry_mcp.shared.utils import may_retry
+from swiss_registry_mcp.shared.utils import RETRY_GATE
+
+__all__ = ["RETRY_GATE", "may_retry"]
