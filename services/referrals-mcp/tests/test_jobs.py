@@ -453,6 +453,29 @@ async def test_keeps_saying_a_job_was_restarted_until_it_ends(jobs: Jobs, space:
     assert done.restarted is True
 
 
+async def test_keeps_a_job_s_run_id_through_a_restart(jobs: Jobs, space: FakeSpace) -> None:
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
+    space.hold = True
+
+    restarted = await jobs.get(finished.job_id, client=CLIENT)
+
+    assert restarted.restarted is True
+    assert jobs.run_of(restarted.job_id, client=CLIENT) == jobs.run_of(
+        finished.job_id, client=CLIENT
+    )
+    assert jobs.run_of(finished.job_id, client=CLIENT) is not None
+
+
+async def test_gives_no_run_id_for_a_job_id_sealed_before_jobs_had_one(jobs: Jobs) -> None:
+    started = await jobs.start(ADA, to_end=False, client=CLIENT)
+    state = jobs._handles.open(started.job_id, client_key=CLIENT.key)
+    assert state is not None
+    sealed_before = jobs._handles.seal(state.model_copy(update={"run_id": None}))
+
+    assert jobs.run_of(sealed_before, client=CLIENT) is None
+
+
 async def test_makes_the_request_again_for_a_restarted_job_once_its_chat_is_gone_too(
     jobs: Jobs, space: FakeSpace
 ) -> None:

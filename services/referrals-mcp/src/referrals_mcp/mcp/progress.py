@@ -1,5 +1,5 @@
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 import hashlib
 import time
 from typing import Literal
@@ -18,16 +18,18 @@ from referrals_mcp.mcp.inputs.person import Person
 type ResearchTool = Literal["research_network", "research_lead"]
 # The longest a job id lives: from a Friday to the end of JOBS_KEEP_RESULTS_BUSINESS_DAYS at its
 # most, 5, business days after it, 8 days, and a day more for a night the clocks go back. And room
-# for far more jobs than run in that time.
+# for far more jobs than run in that time, each under up to three keys.
 _KEEP_SECONDS = 9 * 86_400
-_MAX_ENTRIES = 1000
+_MAX_ENTRIES = 3000
 STOPPED = "The research stopped."
 STARTING = "Starting the research."
 
 
 class ProgressBoard:
-    """The latest progress of each job, keyed by a hash of the caller's grant and what the job
-    is about, so a sign-in never reads another's job and the board holds no names. In memory.
+    """The latest progress of each job, in memory, keyed by a hash of the caller's grant with each
+    id the job goes by, its run id and its task id, so two jobs of one sign-in for one person
+    never share an entry. It also keeps the latest under what the job is about, for a view that
+    names no job. A sign-in never reads another's job, and the board holds no names.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -35,26 +37,33 @@ class ProgressBoard:
         # Each job's last update, when it started, and where it stands.
         self._entries: OrderedDict[str, tuple[float, float, ProgressView]] = OrderedDict()
 
-    def start(self, caller: str | None, request: contexts.JobRequest) -> None:
-        """Marks a job as starting, before it opens its chat: a view then never takes the end of
-        an earlier job for the same request as this one's.
+    def start(
+        self, caller: str | None, request: contexts.JobRequest, *, jobs: Sequence[str]
+    ) -> None:
+        """Marks a job going by the ids `jobs` as starting, before it opens its chat: a view then
+        never takes the end of an earlier job for the same request as this one's.
         """
-        self._put(
-            _request_key(caller, request),
-            self._clock(),
-            ProgressView(stage="running", message=STARTING),
-        )
+        started_at = self._clock()
+        for key in _keys(caller, request, jobs):
+            self._put(key, started_at, ProgressView(stage="running", message=STARTING))
 
-    def record(self, caller: str | None, request: contexts.JobRequest, view: ProgressView) -> None:
+    def record(
+        self,
+        caller: str | None,
+        request: contexts.JobRequest,
+        view: ProgressView,
+        *,
+        jobs: Sequence[str],
+    ) -> None:
         """Keeps `view` as the job's latest. A failure is kept as `STOPPED`: its reason may quote
         the space, which may name a person. The model gets the reason from the research's own
         result and tells the user.
         """
         if view.stage == "failed":
             view = ProgressView(stage="failed", message=STOPPED, steps=view.steps)
-        key = _request_key(caller, request)
-        entry = self._entries.get(key)
-        self._put(key, self._clock() if entry is None else entry[1], view)
+        for key in _keys(caller, request, jobs):
+            entry = self._entries.get(key)
+            self._put(key, self._clock() if entry is None else entry[1], view)
 
     def _put(self, key: str, started_at: float, view: ProgressView) -> None:
         self._entries[key] = (self._clock(), started_at, view)
@@ -62,9 +71,16 @@ class ProgressBoard:
         while len(self._entries) > _MAX_ENTRIES:
             _ = self._entries.popitem(last=False)
 
-    def read(self, caller: str | None, request: contexts.JobRequest | None) -> ProgressView:
-        """The latest progress of the caller's job for `request`."""
-        entry = None if request is None else self._entries.get(_request_key(caller, request))
+    def read(
+        self, caller: str | None, request: contexts.JobRequest | None, *, job: str | None
+    ) -> ProgressView:
+        """The latest progress of the caller's job `job`, or without one, of its latest job for
+        `request`.
+        """
+        if job is not None:
+            entry = self._entries.get(_job_key(caller, job))
+        else:
+            entry = None if request is None else self._entries.get(_request_key(caller, request))
         if entry is None or self._clock() - entry[0] > _KEEP_SECONDS:
             return ProgressView(stage="unknown", message="")
         return entry[2].model_copy(update={"running_seconds": self._clock() - entry[1]})
@@ -121,6 +137,16 @@ class _LeadArguments(BaseModel):
 
 class _NetworkArguments(BaseModel):
     person: Person
+
+
+def _keys(caller: str | None, request: contexts.JobRequest, jobs: Sequence[str]) -> list[str]:
+    return [_request_key(caller, request), *(_job_key(caller, job) for job in jobs)]
+
+
+def _job_key(caller: str | None, job: str) -> str:
+    # An id is kept as it is: it is not a name a person typed.
+    text = "\x1f".join([caller or "", "job", job])
+    return hashlib.sha256(text.encode()).hexdigest()
 
 
 def _request_key(caller: str | None, request: contexts.JobRequest) -> str:

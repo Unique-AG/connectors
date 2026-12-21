@@ -47,6 +47,14 @@ async def show_progress(
         dict[str, JsonValue],
         Field(description="The arguments you called it with, exactly as you passed them."),
     ],
+    job_id: Annotated[
+        str | None,
+        Field(description="The job_id the research came back with, when it gave one."),
+    ] = None,
+    task_id: Annotated[
+        str | None,
+        Field(description="The id of the background task the research runs as, when it does."),
+    ] = None,
     jobs: contexts.Jobs = Depends(get_jobs),
     board: ProgressBoard = Depends(get_board),
     ctx: Context = CurrentContext(),
@@ -55,16 +63,23 @@ async def show_progress(
     which updates by itself until the research ends.
 
     Call it once, as soon as research_network or research_lead comes back, as a background task
-    or with a job_id, with that tool's name and the same arguments. Never call it after the
-    research's result.
+    or with a job_id, with that tool's name, the same arguments, and the task's id or the
+    job_id. Never call it after the research's result.
     """
-    request = request_of(tool, arguments, jobs, client=get_client(ctx))
+    client = get_client(ctx)
+    request = request_of(tool, arguments, jobs, client=client)
     if request is None:
         raise ToolError(
             f"These are not arguments {tool} takes. Call show_progress with the arguments you "
             f"called {tool} with, exactly as you passed them."
         )
-    view = board.read(get_caller(ctx), request)
+    job = task_id
+    if job_id is not None:
+        try:
+            job = jobs.run_of(job_id, client=client)
+        except contexts.UnknownJobError as error:
+            raise ToolError(str(error)) from None
+    view = board.read(get_caller(ctx), request, job=job)
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "
         "again. With a background task, end your turn: the research's result comes when its "

@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
 import httpx2
 from mcp_configs import ServerSettings
 import pytest
@@ -89,9 +90,9 @@ async def calling_as(
         yield client
 
 
-async def progress(client: Client[StreamableHttpTransport]) -> ProgressView:
+async def progress(client: Client[StreamableHttpTransport], **ids: str) -> ProgressView:
     result = await client.call_tool(
-        "show_progress", {"tool": "research_network", "arguments": GUESSED}
+        "show_progress", {"tool": "research_network", "arguments": GUESSED, **ids}
     )
     return ProgressView.model_validate(result.structured_content)
 
@@ -110,6 +111,37 @@ async def test_another_sign_in_learns_nothing_of_a_research_by_naming_its_person
     assert done.status == "done"
     assert own.stage == "done"
     assert own.network_id is not None
+    assert guessed == ProgressView(stage="unknown", message="")
+
+
+async def test_another_sign_in_learns_nothing_of_a_research_by_its_task_id(
+    served: TestClient,
+) -> None:
+    first, other = sign_in(served), sign_in(served)
+    async with calling_as(served, str(first["access_token"])) as client:
+        task = await call_tool_task(client, "research_network", NAMED)
+        _ = await task.result()
+        own = await progress(client, task_id=task.task_id)
+
+    async with calling_as(served, str(other["access_token"])) as guesser:
+        guessed = await progress(guesser, task_id=task.task_id)
+
+    assert own.stage == "done"
+    assert guessed == ProgressView(stage="unknown", message="")
+
+
+async def test_another_sign_in_of_the_client_learns_nothing_of_a_research_by_its_job_id(
+    served: TestClient,
+) -> None:
+    first, other = sign_in(served), sign_in(served)
+    async with calling_as(served, str(first["access_token"]), polling=True) as client:
+        done = status(await client.call_tool("research_network", NAMED))
+        own = await progress(client, job_id=done.job_id)
+
+    async with calling_as(served, str(other["access_token"]), polling=True) as guesser:
+        guessed = await progress(guesser, job_id=done.job_id)
+
+    assert own.stage == "done"
     assert guessed == ProgressView(stage="unknown", message="")
 
 

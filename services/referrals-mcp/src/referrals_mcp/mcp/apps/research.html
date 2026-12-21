@@ -1377,7 +1377,7 @@
   // How much earlier than the view a job may have started and still be the view's: the model
   // calls show_progress just after its research started.
   const START_SLACK_MS = 120000;
-  const progress = { tool: null, args: null, startedAt: 0, openedAt: 0, ended: false, seenRunning: false, answered: false, unknownSince: 0, lastEnd: null, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
+  const progress = { tool: null, args: null, ids: {}, startedAt: 0, openedAt: 0, ended: false, seenRunning: false, answered: false, unknownSince: 0, lastEnd: null, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
 
   const whoOf = (tool, input) => {
     const person = input?.person;
@@ -1494,7 +1494,7 @@
   async function poll() {
     if (progress.ended) { return; }
     try {
-      const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args } });
+      const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args, ...progress.ids } });
       // A tool error says nothing about the job: it counts as a failed poll.
       if (result?.isError) { throw new Error("progress refused"); }
       progress.failures = 0;
@@ -1514,10 +1514,13 @@
     progress.pollTimer = setTimeout(poll, slow ? SLOW_POLL_MS : POLL_MS);
   }
 
-  function followProgress(tool, args) {
+  // The job's id or its task's, which an older model may leave out: the card then follows the
+  // latest job for its arguments.
+  function followProgress(tool, args, ids) {
     if (progress.args !== null) { return; }
     progress.tool = tool;
     progress.args = args;
+    progress.ids = ids;
     progress.startedAt = progress.openedAt = Date.now();
     $("progress").hidden = false;
     renderProgressHead("running", 0);
@@ -1540,7 +1543,8 @@
 
   function onInput(input) {
     if (RESEARCH_TOOLS.includes(input?.tool) && input.arguments && typeof input.arguments === "object") {
-      followProgress(input.tool, input.arguments);
+      const ids = Object.fromEntries(["job_id", "task_id"].filter((key) => typeof input[key] === "string").map((key) => [key, input[key]]));
+      followProgress(input.tool, input.arguments, ids);
     } else if (typeof input?.network_id === "string" && NETWORK_ID.test(input.network_id)) {
       void showMap(input.network_id, typeof input.lead_id === "string" ? input.lead_id : null);
     }
