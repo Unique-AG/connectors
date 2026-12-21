@@ -7,7 +7,7 @@ classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
     "asyncpg==0.32.0",
-    "fastmcp==4.2.8",
+    "fastmcp==4.2.10",
     "httpx2==2.18.1",
     "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",
