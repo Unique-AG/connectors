@@ -1,3 +1,4 @@
+from datetime import datetime
 import logging
 
 from pydantic import BaseModel
@@ -22,7 +23,7 @@ async def read_people(
 ) -> NetworkPeople | None:
     """`limit` people of the network's result file from `offset` on, in its order, without
     their sources, or None when the file cannot be read or is not about the client `source`
-    names.
+    names. Raises NetworkReplacedError once a later research drew the file again.
     """
     file = await _read(upstream, source, _PEOPLE)
     if file is None:
@@ -38,9 +39,18 @@ async def read_people(
     )
 
 
+def _timestamp(text: str) -> float | None:
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return None if moment.tzinfo is None else moment.timestamp()
+
+
 async def read_lead(upstream: Upstream, source: NetworkSource, lead_id: str) -> Lead | None:
     """The lead `lead_id` in the network's result file, with their sources, or None when the
-    file cannot be read, is not about the client `source` names, or has no such lead.
+    file cannot be read, is not about the client `source` names, or has no such lead. Raises
+    NetworkReplacedError once a later research drew the file again.
     """
     file = await _read(upstream, source, _LEADS)
     if file is None:
@@ -65,7 +75,17 @@ async def _read[T: _File](
             extra={"content_id": source.content_id},
         )
         return None
+    if source.generated_at is not None and file.generated_at != source.generated_at:
+        raise NetworkReplacedError
+    if source.drawn_by is not None:
+        drawn = _timestamp(file.generated_at)
+        if drawn is None or drawn > source.drawn_by:
+            raise NetworkReplacedError
     return file
+
+
+class NetworkReplacedError(Exception):
+    """A later research drew the network's result file again, so it holds another network."""
 
 
 class _File(BaseModel):

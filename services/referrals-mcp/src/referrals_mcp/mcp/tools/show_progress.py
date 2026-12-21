@@ -19,8 +19,8 @@ from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.mcp.progress import ProgressView
-from referrals_mcp.mcp.progress import request_of
 from referrals_mcp.mcp.progress import ResearchTool
+from referrals_mcp.mcp.progress import takes_arguments
 from referrals_mcp.mcp.views import RESEARCH_VIEW_URI
 from referrals_mcp.mcp.views import tool_view_meta
 from referrals_mcp.mcp.views import view_resource_meta
@@ -49,11 +49,17 @@ async def show_progress(
     ],
     job_id: Annotated[
         str | None,
-        Field(description="The job_id the research came back with, when it gave one."),
+        Field(
+            description="The job_id the research came back with, when it gave one. Pass this or "
+            "task_id."
+        ),
     ] = None,
     task_id: Annotated[
         str | None,
-        Field(description="The id of the background task the research runs as, when it does."),
+        Field(
+            description="The id of the background task the research runs as, when it runs as "
+            "one. Pass this or job_id."
+        ),
     ] = None,
     jobs: contexts.Jobs = Depends(get_jobs),
     board: ProgressBoard = Depends(get_board),
@@ -67,19 +73,23 @@ async def show_progress(
     job_id. Never call it after the research's result.
     """
     client = get_client(ctx)
-    request = request_of(tool, arguments, jobs, client=client)
-    if request is None:
+    if not takes_arguments(tool, arguments, jobs, client=client):
         raise ToolError(
             f"These are not arguments {tool} takes. Call show_progress with the arguments you "
             f"called {tool} with, exactly as you passed them."
         )
+    if job_id is None and task_id is None:
+        raise ToolError(
+            f"Say which research to show: pass the job_id {tool} came back with, or the id of "
+            "the background task it runs as."
+        )
     job = task_id
     if job_id is not None:
         try:
-            job = jobs.run_of(job_id, client=client)
+            job = jobs.progress_id_of(job_id, client=client) or task_id
         except contexts.UnknownJobError as error:
             raise ToolError(str(error)) from None
-    view = board.read(get_caller(ctx), request, job=job)
+    view = board.read(get_caller(ctx), job)
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "
         "again. With a background task, end your turn: the research's result comes when its "

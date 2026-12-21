@@ -82,6 +82,12 @@ class NetworkSource(_Request):
     client_key: str = Field(min_length=1)
     # When the request that found the network was first made, which its id expires after.
     issued_at: float
+    # When the space drew the file, so a file a later research drew again under the same id is
+    # told apart. None when the answer did not say, or in an id sealed before it was kept.
+    generated_at: str | None = None
+    # For a lead's research, whose answer names no file: the latest the file may have been drawn,
+    # in seconds since the epoch, so a file drawn after the lead's is told apart.
+    drawn_by: float | None = None
 
 
 class ResearchLead(_Request):

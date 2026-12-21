@@ -3185,7 +3185,7 @@
             }
           ],
           "default": null,
-          "description": "The job_id the research came back with, when it gave one."
+          "description": "The job_id the research came back with, when it gave one. Pass this or task_id."
         },
         "task_id": {
           "anyOf": [
@@ -3197,7 +3197,7 @@
             }
           ],
           "default": null,
-          "description": "The id of the background task the research runs as, when it does."
+          "description": "The id of the background task the research runs as, when it runs as one. Pass this or job_id."
         },
         "tool": {
           "description": "The research tool you called, e.g. `research_network`.",
@@ -3246,7 +3246,7 @@
             }
           ],
           "default": null,
-          "description": "How long ago the job started, so a view can tell this job from an earlier one for the same request; null until it has started.",
+          "description": "How long ago the job started; null until it has started.",
           "title": "Running Seconds"
         },
         "stage": {

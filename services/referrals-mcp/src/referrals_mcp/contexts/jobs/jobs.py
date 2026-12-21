@@ -24,6 +24,7 @@ from referrals_mcp.contexts.networks import follow_up
 from referrals_mcp.contexts.networks import GetNetwork
 from referrals_mcp.contexts.networks import Lead
 from referrals_mcp.contexts.networks import NetworkPeople
+from referrals_mcp.contexts.networks import NetworkReplacedError
 from referrals_mcp.contexts.networks import NetworkResult
 from referrals_mcp.contexts.networks import NetworkSettings
 from referrals_mcp.contexts.networks import NetworkSource
@@ -73,6 +74,10 @@ _DOING: Final[dict[str, str]] = {
     "research_lead": "Researching the lead",
 }
 _UNKNOWN_JOB = "This is not a job id this server gave, or it has expired. Make the request again."
+_REPLACED_NETWORK = (
+    "A later research of this person drew this network again, so this network_id no longer "
+    "opens it. Use the network_id of the latest research."
+)
 _UNKNOWN_NETWORK = (
     "This is not a network_id this server gave, or it has expired. Run research_network for "
     "the person again to get a new one."
@@ -141,7 +146,7 @@ class Jobs:
         """Starts a job for `request` and waits for it a while, or with `to_end` until it ends,
         passing `on_progress` where it stands after each poll that leaves it running. `client`
         is the OAuth client the job runs for and counts against; `on_admitted` runs once the
-        caps let the job start, before its chat opens, with the run id its progress goes by.
+        caps let the job start, before its chat opens, with the id its progress goes by.
 
         `to_end` is for a caller that is itself a background task, which the client tracks and
         can cancel: cancelling it deletes the job's chat, which stops the space's run. A chat
@@ -153,7 +158,7 @@ class Jobs:
             client=client,
             restarted=False,
             issued_at=None,
-            run_id=uuid.uuid4().hex,
+            progress_id=uuid.uuid4().hex,
             on_admitted=on_admitted,
         )
         return await self._follow(state, opened=True, wait=wait)
@@ -184,14 +189,14 @@ class Jobs:
             raise UnknownJobError(_UNKNOWN_NETWORK)
         return source
 
-    def run_of(self, job_id: str, *, client: ClientScope) -> str | None:
-        """The run id of `client`'s job `job_id`, which every id the job is given shares; None
-        for an id sealed before jobs had one.
+    def progress_id_of(self, job_id: str, *, client: ClientScope) -> str | None:
+        """The progress id of `client`'s job `job_id`, which every id the job is given shares;
+        None for an id sealed before jobs had one.
         """
         state = self._handles.open(job_id, client_key=client.key)
         if state is None:
             raise UnknownJobError(_UNKNOWN_JOB)
-        return state.run_id
+        return state.progress_id
 
     async def network_people(
         self, network_id: str, *, client: ClientScope, offset: int, limit: int
@@ -200,9 +205,12 @@ class Jobs:
         result file as the pool user the network was found as.
         """
         source = self.network(network_id, client=client)
-        people = await read_people(
-            self._upstreams.of(source.user_id), source, offset=offset, limit=limit
-        )
+        try:
+            people = await read_people(
+                self._upstreams.of(source.user_id), source, offset=offset, limit=limit
+            )
+        except NetworkReplacedError:
+            raise JobFailedError(_REPLACED_NETWORK) from None
         if people is None:
             raise JobFailedError("The network could not be read. Try again later.")
         return people
@@ -210,7 +218,10 @@ class Jobs:
     async def lead_details(self, network_id: str, lead_id: str, *, client: ClientScope) -> Lead:
         """The lead `lead_id` of the network `network_id` points to, with their sources."""
         source = self.network(network_id, client=client)
-        lead = await read_lead(self._upstreams.of(source.user_id), source, lead_id)
+        try:
+            lead = await read_lead(self._upstreams.of(source.user_id), source, lead_id)
+        except NetworkReplacedError:
+            raise JobFailedError(_REPLACED_NETWORK) from None
         if lead is None:
             raise JobFailedError(
                 "The lead could not be read: the network has no lead with this id, or it could "
@@ -361,7 +372,7 @@ class Jobs:
         client: ClientScope,
         restarted: bool,
         issued_at: float | None,
-        run_id: str,
+        progress_id: str,
         on_admitted: Callable[[str], None] | None = None,
     ) -> JobState:
         """Opens the job's chat for `client` as the pool user it leases; `issued_at` is when its
@@ -370,7 +381,7 @@ class Jobs:
         job = await self._reserve_lease(client)
         if on_admitted is not None:
             try:
-                on_admitted(run_id)
+                on_admitted(progress_id)
             except BaseException:
                 await self._unwind_start(job.id, left_chat=None)
                 raise
@@ -428,7 +439,7 @@ class Jobs:
             started_at=self._clock(),
             issued_at=issued,
             restarted=restarted,
-            run_id=run_id,
+            progress_id=progress_id,
         )
 
     async def _reserve_lease(self, client: ClientScope) -> JobRecord:
@@ -545,7 +556,7 @@ class Jobs:
                         client=client,
                         restarted=True,
                         issued_at=state.issued_at,
-                        run_id=state.run_id or uuid.uuid4().hex,
+                        progress_id=state.progress_id or uuid.uuid4().hex,
                     )
                 except TooManyJobsError:
                     # Refused before it ran: a later call may restart it.
@@ -582,16 +593,20 @@ class Jobs:
         chat.questions, chat.steps = read.questions, read.steps
         next_question = None if read.answer is None else follow_up(read.answer.text)
         if read.answer is not None and next_question is None:
+            finished = read.answer.completed_at
             network, source = read_network(
                 state.request,
                 read.answer.text,
                 issued_at=state.issued_at,
+                # Without its time, the latest the answer can come, the same each time it is read.
+                answered_at=state.started_at + self._network.max_run_seconds
+                if finished is None
+                else finished,
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
             if await self._timed_out(state.chat_id):
                 await self._fail(state, chat, _TIMED_OUT)
-            finished = read.answer.completed_at
             chat.result = _Result(
                 network=network,
                 source=source,
@@ -798,8 +813,7 @@ async def _report(
         return
     waited = asyncio.get_running_loop().time() - wait.started
     progress = JobProgress(
-        request=state.request,
-        run_id=state.run_id,
+        progress_id=state.progress_id,
         stage=stage,
         waited_seconds=waited,
         message=message,
@@ -975,8 +989,9 @@ class JobProgress(BaseModel):
     that leaves it running, and once when it is done or has failed.
     """
 
-    request: JobRequest
-    run_id: str | None = Field(description="The job's run id; None for a job id sealed before it.")
+    progress_id: str | None = Field(
+        description="The id the job's progress goes by; None for a job id sealed before it."
+    )
     stage: JobStage
     waited_seconds: float = Field(
         description="Seconds the call has waited, which only grows, unlike the job's running "

@@ -21,12 +21,12 @@ async def start_job(
     """
     board, caller = get_board(ctx), get_caller(ctx)
     # The ids the job goes by on the board, set once the limits admit it, when it always has a
-    # run id: a refused call leaves the board as it was.
+    # progress id: a refused call leaves the board as it was.
     ids: list[str] = []
 
-    def mark_started(run_id: str) -> None:
-        ids.extend(_ids(run_id, ctx))
-        board.start(caller, request, jobs=ids)
+    def mark_started(progress_id: str) -> None:
+        ids.extend(_ids(progress_id, ctx))
+        board.start(caller, ids)
 
     try:
         return await jobs.start(
@@ -39,12 +39,12 @@ async def start_job(
     except contexts.JobFailedError as error:
         if ids:
             # Also when the job failed before it had a chat to report from.
-            board.record(caller, request, ProgressView(stage="failed", message=STOPPED), jobs=ids)
+            board.record(caller, ids, ProgressView(stage="failed", message=STOPPED))
         # `from None`: the space caused it, and the job has logged a failure.
         raise ToolError(str(error)) from None
     except asyncio.CancelledError:
         if ids:
-            board.record(caller, request, ProgressView(stage="failed", message=STOPPED), jobs=ids)
+            board.record(caller, ids, ProgressView(stage="failed", message=STOPPED))
         raise
 
 
@@ -65,14 +65,15 @@ def _reporter(ctx: Context) -> contexts.OnProgress:
             steps=progress.steps,
             network_id=progress.network_id,
         )
-        board.record(caller, progress.request, view, jobs=_ids(progress.run_id, ctx))
+        board.record(caller, _ids(progress.progress_id, ctx), view)
         await ctx.report_progress(progress.waited_seconds, message=progress.message)
 
     return report
 
 
-def _ids(run_id: str | None, ctx: Context) -> tuple[str, ...]:
-    """The ids a job goes by for show_progress: its run id, which its job_id opens to, and the
-    id of the task it runs as, if it runs as one.
+def _ids(progress_id: str | None, ctx: Context) -> tuple[str, ...]:
+    """The ids a job goes by for show_progress: its progress id, which its job_id opens to, and
+    the id of the task it runs as, if it runs as one. None for a job id sealed before jobs had a
+    progress id.
     """
-    return tuple(job for job in (run_id, ctx.task_id) if job is not None)
+    return tuple(job for job in (progress_id, ctx.task_id) if job is not None)

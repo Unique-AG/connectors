@@ -38,7 +38,8 @@ async def test_follows_a_running_research_to_its_end_however_often_it_is_polled(
     for _ in range(20):
         assert (await get_job(limited, running.job_id)).status == "running"
         _ = await limited.call_tool(
-            "show_progress", {"tool": "research_network", "arguments": NAMED}
+            "show_progress",
+            {"tool": "research_network", "arguments": NAMED, "job_id": running.job_id},
         )
     space.hold = False
 
@@ -76,7 +77,7 @@ async def test_starts_as_many_researches_again_as_have_ended(
 async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusing_one(
     limited: McpClient, space: FakeSpace
 ) -> None:
-    _ = await limited.call_tool("research_network", NAMED)
+    earlier = status(await limited.call_tool("research_network", NAMED))
     space.hold = True
     for _ in range(3):
         _ = await limited.call_tool(
@@ -85,7 +86,8 @@ async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusin
     _ = await limited.call_tool("research_network", NAMED, raise_on_error=False)
 
     shown = await limited.call_tool(
-        "show_progress", {"tool": "research_network", "arguments": NAMED}
+        "show_progress",
+        {"tool": "research_network", "arguments": NAMED, "job_id": earlier.job_id},
     )
 
     assert ProgressView.model_validate(shown.structured_content).stage == "done"
