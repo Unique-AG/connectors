@@ -5,6 +5,7 @@ from typing import override
 
 from fastmcp.server.auth import AccessToken
 from fastmcp.server.auth import TokenVerifier
+from fastmcp.server.auth.oauth_proxy.upstream import OAuthError
 from fastmcp.server.auth.oidc_proxy import DEFAULT_OIDC_DISCOVERY_TIMEOUT_SECONDS
 from fastmcp.server.auth.oidc_proxy import OIDCConfiguration
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
@@ -12,6 +13,10 @@ from fastmcp.server.auth.providers.jwt import JWTVerifier
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp.server.auth.provider import RefreshToken
+from mcp.server.auth.provider import TokenError
+from mcp.shared.auth import OAuthClientInformationFull
+from mcp.shared.auth import OAuthToken
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
 
@@ -71,6 +76,22 @@ class IdTokenVerifier(TokenVerifier):
         return verified
 
 
+class ZitadelOIDCProxy(OIDCProxy):
+    @override
+    async def exchange_refresh_token(
+        self,
+        client: OAuthClientInformationFull,
+        refresh_token: RefreshToken,
+        scopes: list[str],
+    ) -> OAuthToken:
+        try:
+            return await super().exchange_refresh_token(client, refresh_token, scopes)
+        except OAuthError as error:
+            raise TokenError(
+                "invalid_grant", f"Upstream refused the refresh: {error.error}"
+            ) from error
+
+
 def create_zitadel_oidc_proxy(
     *,
     zitadel: ZitadelSettings,
@@ -103,7 +124,7 @@ def create_zitadel_oidc_proxy(
         )
     registrable = _registrable_scopes(_DEFAULT_SCOPES if scopes is None else scopes, extra_scopes)
     org_scope = [f"{_ORG_SCOPE_PREFIX}{zitadel.org_id}"] if zitadel.org_id else []
-    return OIDCProxy(
+    return ZitadelOIDCProxy(
         config_url=zitadel.config_url,
         client_id=zitadel.client_id,
         client_secret=secret,
