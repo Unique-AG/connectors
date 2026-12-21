@@ -11,14 +11,14 @@ class Base(DeclarativeBase):
     """Every table's model subclasses it, so `alembic revision --autogenerate` sees it."""
 
 
-class LeaseRow(Base):
-    """A job's hold on a pool user: the user its Unique calls go as, the opaque key of the OAuth
-    client that started it, its chat once opened and when, when it started, when its run was seen
-    to end, and when its chat is deleted. An ended lease counts toward no cap, and only remembers
-    the chat that keeps the job's answer until then.
+class JobRow(Base):
+    """The server's record of a job: its lease, the pool user its Unique calls go as, reserved
+    at `started_at` for the opaque key of the OAuth client that started it and ended at
+    `ended_at`, and its chat record, the chat it opened and when, and when that chat is deleted.
+    A job whose lease has ended counts toward no cap.
     """
 
-    __tablename__: str = "job_leases"
+    __tablename__: str = "jobs"
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)

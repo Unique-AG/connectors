@@ -25,7 +25,7 @@ from referrals_mcp.contexts import Subject
 from referrals_mcp.contexts import UnknownJobError
 from referrals_mcp.contexts.jobs.handles import JobState
 from referrals_mcp.contexts.space_chat import delete_chat
-from referrals_mcp.persistence import LeaseStore
+from referrals_mcp.persistence import JobStore
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import Upstreams
 from referrals_mcp.upstream import UpstreamSettings
@@ -67,18 +67,18 @@ def clock() -> Clock:
 
 
 class Pool(BaseModel):
-    """The pool users' clients and their leases, which every process of a server shares."""
+    """The pool users' clients and the jobs' records, which every process of a server shares."""
 
     model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True)
 
     upstreams: Upstreams
-    leases: LeaseStore
+    store: JobStore
 
 
 @pytest.fixture
 async def pool(upstream_settings: UpstreamSettings, space: FakeSpace) -> AsyncIterator[Pool]:
     async with open_upstream(upstream_settings, space.transport()) as opened:
-        yield Pool(upstreams=opened, leases=fake_persistence().leases)
+        yield Pool(upstreams=opened, store=fake_persistence().job_store)
 
 
 def new_jobs(
@@ -92,7 +92,7 @@ def new_jobs(
     return Jobs(
         upstreams=pool.upstreams,
         client_caps={},
-        leases=pool.leases,
+        store=pool.store,
         settings=settings or fake_job_settings(),
         handles=fake_handles(HANDLE_KEY, clock),
         network=network or fake_network_settings(),
@@ -555,7 +555,7 @@ def keeping_jobs(pool: Pool, clock: Clock) -> Jobs:
     )
 
 
-async def test_drops_the_lease_but_keeps_the_chat_of_an_expired_job_with_keep_chats(
+async def test_forgets_an_expired_job_but_keeps_its_chat_with_keep_chats(
     keeping_jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
 ) -> None:
     _ = await keeping_jobs.start(ADA, to_end=False, client=CLIENT)
@@ -563,7 +563,7 @@ async def test_drops_the_lease_but_keeps_the_chat_of_an_expired_job_with_keep_ch
 
     await keeping_jobs.sweep()
 
-    assert await pool.leases.started_before(clock.now) == []
+    assert await pool.store.leases_started_before(clock.now) == []
     assert [r for r in space.requests if r.method == "DELETE"] == []
 
 

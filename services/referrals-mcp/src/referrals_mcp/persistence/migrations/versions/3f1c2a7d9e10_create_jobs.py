@@ -1,4 +1,4 @@
-"""Create job_leases.
+"""Create jobs.
 
 Revision ID: 3f1c2a7d9e10
 Revises: none, the first revision
@@ -18,7 +18,7 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     op.create_table(
-        "job_leases",
+        "jobs",
         sa.Column("id", sa.Text(), nullable=False),
         sa.Column("user_id", sa.Text(), nullable=False),
         sa.Column("client_key", sa.Text(), nullable=False),
@@ -30,17 +30,15 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("chat_id"),
     )
-    op.create_index(op.f("ix_job_leases_client_key"), "job_leases", ["client_key"], unique=False)
-    op.create_index(
-        op.f("ix_job_leases_delete_after"), "job_leases", ["delete_after"], unique=False
-    )
-    op.create_index(op.f("ix_job_leases_started_at"), "job_leases", ["started_at"], unique=False)
-    op.create_index(op.f("ix_job_leases_user_id"), "job_leases", ["user_id"], unique=False)
+    op.create_index(op.f("ix_jobs_client_key"), "jobs", ["client_key"], unique=False)
+    op.create_index(op.f("ix_jobs_delete_after"), "jobs", ["delete_after"], unique=False)
+    op.create_index(op.f("ix_jobs_started_at"), "jobs", ["started_at"], unique=False)
+    op.create_index(op.f("ix_jobs_user_id"), "jobs", ["user_id"], unique=False)
 
 
 def downgrade() -> None:
-    op.drop_index(op.f("ix_job_leases_user_id"), table_name="job_leases")
-    op.drop_index(op.f("ix_job_leases_started_at"), table_name="job_leases")
-    op.drop_index(op.f("ix_job_leases_client_key"), table_name="job_leases")
-    op.drop_index(op.f("ix_job_leases_delete_after"), table_name="job_leases")
-    op.drop_table("job_leases")
+    op.drop_index(op.f("ix_jobs_user_id"), table_name="jobs")
+    op.drop_index(op.f("ix_jobs_started_at"), table_name="jobs")
+    op.drop_index(op.f("ix_jobs_client_key"), table_name="jobs")
+    op.drop_index(op.f("ix_jobs_delete_after"), table_name="jobs")
+    op.drop_table("jobs")

@@ -90,8 +90,8 @@ search step with no answer segment keeps the job running until an answer arrives
 `NETWORK_MAX_RUN_SECONDS` runs out. Unique's API only marks a deleted chat and its messages as
 deleted. The company's data-retention job redacts them later, and only when
 `DATA_RETENTION_IN_DAYS` is set, so set it to match what you promise about keeping data. Unique
-lists no user's hidden chats and deletes none on its own, so the MCP keeps the id of every chat
-it opens in its leases until the chat is deleted.
+lists no user's hidden chats and deletes none on its own, so the MCP keeps a chat record of every
+chat it opens until the chat is deleted.
 
 ### The network answer
 
@@ -191,9 +191,10 @@ it runs as, the key of the OAuth client it runs for, when it started, when its r
 made and whether it was restarted. A `network_id` carries the pool user and the client key too.
 The client key is an HMAC of the client id, so neither the id nor the key names the client, and
 neither is logged. An id sealed for another client gets the same "not found" as an unknown one.
-Postgres holds the leases below; the pod holds in memory only the progress board. A caller can
-neither read the person's name in the id nor make one up for another chat. Each `get_job` opens the
-id and reads the chat as its pool user, so the same pod after a restart carries on with the job.
+Postgres holds the leases and chat records below; the pod holds in memory only the progress
+board. A caller can neither read the person's name in the id nor make one up for another chat.
+Each `get_job` opens the id and reads the chat as its pool user, so the same pod after a restart
+carries on with the job.
 
 - The key is derived from `MCP_AUTH_TOKEN_SIGNING_KEY` under a label of its own, so no new secret
   is needed. A new signing key ends every job id, as it ends every token: the client makes the
@@ -213,35 +214,39 @@ id and reads the chat as its pool user, so the same pod after a restart carries 
   runs one before any runs two, and every Unique call of the job goes as that user. A user runs
   at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so the server runs at most that many
   times the pool's users. Each OAuth client also runs at most its own `max_running_jobs` (10 by
-  default). A lease is taken in one transaction, under a lock, and lives in Postgres, so it
-  outlives a restart.
+  default). A lease is reserved in one transaction, under a lock, and lives in Postgres, so it
+  outlives a restart. Only leases count toward the caps: deleting a chat, reading a chat or a
+  network's file takes none.
 - A research past either cap is refused, not queued. The error says that a research takes 30
   minutes to 2 hours and when the oldest job counted by the full cap started, the client's or the
   server's, without naming the client or a pool user; the agent decides when to try again. A
   refused restart is not reported as a failure, and a later `get_job` tries again. Polling a
   running job with `get_job`, `show_progress` and the network tools is never refused.
-- A lease holds a place while its run goes on. Once the job reads the answer, or the sweep sees
-  the run over, the lease ends: it counts toward no cap, so the place is free for the next
-  research, while it keeps the chat on record until the job id expires. A job that fails or is
-  cancelled has its chat deleted at once and its lease dropped; a chat that could not be deleted is
-  left to the sweep. At startup and every `JOBS_SWEEP_INTERVAL_SECONDS` (300 by default), the MCP
-  deletes, as its user, every chat whose time has come and drops its lease; a lease whose chat is
-  not deleted stays for the next sweep. The sweep deletes chats one by one, never a user's every
-  chat at once, which would stop the jobs still running.
-- The same sweep reads, as its user, the chat of every running lease. Once the space has settled
-  a final answer or stopped its turn, the lease ends. An answer the job still has to ask the space
-  to finish keeps its lease. A lease whose chat is gone is dropped. A run still going after
-  `NETWORK_MAX_RUN_SECONDS` is stopped: its chat is deleted, its lease dropped, and its job fails
-  as out of time when it is next polled by the same process. A run that ended after the last sweep
-  keeps its answer.
-- A job records its chat on its lease before it asks the question, so a server that stops in
-  between leaves an empty chat on a lease. The sweep deletes a chat that still holds no question
-  5 minutes after it was recorded, and drops the lease. It waits longer when one call to
-  unique-api may take longer with its retries (`UPSTREAM_TIMEOUT_SECONDS`, `UPSTREAM_RETRY_*`),
-  so a question still being sent is never taken for abandoned.
-- The sweep drops a lease that is older than `NETWORK_MAX_RUN_SECONDS` and has no chat yet only
-  while it still has none. A job whose lease was dropped while it opened its chat deletes that chat
-  and fails without asking the question.
+- A lease holds a place while its run goes on, and a chat record keeps the chat the job opened
+  until the MCP deletes it. Once the job reads the answer, or the sweep sees the run over, the
+  lease ends, so the place is free for the next research, while the chat record keeps the chat
+  and its answer until the job id expires. A job that fails or is cancelled has its chat deleted
+  at once and is forgotten. While its chat could not be deleted, the job keeps its lease, since
+  its run may still go on, and the chat is left to the sweep. At startup and every `JOBS_SWEEP_INTERVAL_SECONDS` (300
+  by default), the MCP deletes, as its user, every recorded chat whose time has come; a chat not
+  deleted stays on record for the next sweep. The sweep deletes chats one by one, never a user's
+  every chat at once, which would stop the jobs still running.
+- The same sweep reads, as its user, the chat of every job that holds its lease. Once the space
+  has settled a final answer or stopped its turn, the lease ends. An answer the job still has to
+  ask the space to finish keeps its lease. A job whose chat is gone is forgotten. A run still going
+  after `NETWORK_MAX_RUN_SECONDS` is stopped: its chat is deleted, and its job fails as out of time
+  when it is next polled by the same process. A run that ended after the last sweep keeps its
+  answer.
+- No lease outlives `NETWORK_MAX_RUN_SECONDS`. When the sweep can neither read nor delete the chat
+  of a job past that time, as while Unique is down, the lease ends anyway and the chat stays on
+  record, for a later sweep to delete. The sweep logs a warning with the chat's id.
+- A job reserves its lease, then opens and records its chat before it asks the question, so a
+  server that stops in between leaves a lease with no chat, or an empty chat on record. The sweep
+  forgets a lease with no chat 5 minutes after it was reserved, and deletes a chat that still
+  holds no question 5 minutes after it was recorded. It waits longer when one call to unique-api
+  may take longer with its retries (`UPSTREAM_TIMEOUT_SECONDS`, `UPSTREAM_RETRY_*`), so a chat
+  still being opened or a question still being sent is never taken for abandoned. A job the sweep
+  forgot while it opened its chat deletes that chat and fails without asking the question.
 - `get_job` with the id of a finished job gives its answer again, as often as it is called and
   from any process, until the id expires. `get_job` with the id of a job whose chat is gone,
   because the chat was cleared, makes the request again
@@ -430,7 +435,7 @@ the code.
 ```bash
 cp .env.example .env   # then set UPSTREAM_COMPANY_ID, UPSTREAM_USER_IDS and NETWORK_SPACE_ID
 uv sync
-uv run alembic upgrade head   # makes the leases table in DATABASE_URL
+uv run alembic upgrade head   # makes the jobs table in DATABASE_URL
 uv run referrals-mcp
 ```
 

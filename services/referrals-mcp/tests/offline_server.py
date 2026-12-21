@@ -32,7 +32,7 @@ from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import create_server
 from referrals_mcp.mcp import StaticClientAuthProvider
 from referrals_mcp.persistence import Base
-from referrals_mcp.persistence import LeaseStore
+from referrals_mcp.persistence import JobStore
 from referrals_mcp.persistence import Persistence
 from referrals_mcp.upstream import UpstreamSettings
 from tests.network_data import answer
@@ -103,17 +103,17 @@ def fake_upstream_settings() -> UpstreamSettings:
 
 
 def fake_persistence() -> Persistence:
-    """The leases in an SQLite file of their own in place of Postgres, which only
+    """The jobs in an SQLite file of their own in place of Postgres, which only
     `test_postgres.py` runs, its table made as the migration makes it there.
     """
-    path = Path(tempfile.mkdtemp(prefix="referrals-mcp-")) / "leases.db"
+    path = Path(tempfile.mkdtemp(prefix="referrals-mcp-")) / "jobs.db"
     tables = create_engine(f"sqlite:///{path}")
     Base.metadata.create_all(tables)
     tables.dispose()
     database = async_sessionmaker(
         create_async_engine(f"sqlite+aiosqlite:///{path}"), expire_on_commit=False
     )
-    return Persistence(database=database, leases=LeaseStore(database))
+    return Persistence(database=database, job_store=JobStore(database))
 
 
 def fake_network_settings() -> NetworkSettings:

@@ -11,7 +11,7 @@ from sqlalchemy import make_url
 from referrals_mcp.persistence.database import Database
 from referrals_mcp.persistence.database import DatabaseSettings
 from referrals_mcp.persistence.database import open_database
-from referrals_mcp.persistence.leases import LeaseStore
+from referrals_mcp.persistence.job_store import JobStore
 
 
 class PersistenceSettings(BaseModel):
@@ -31,10 +31,10 @@ class Persistence(BaseModel):
     model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True, frozen=True)
 
     database: Database
-    leases: LeaseStore
+    job_store: JobStore
 
 
 @asynccontextmanager
 async def open_persistence(settings: PersistenceSettings) -> AsyncGenerator[Persistence]:
     async with open_database(settings.database) as database:
-        yield Persistence(database=database, leases=LeaseStore(database))
+        yield Persistence(database=database, job_store=JobStore(database))

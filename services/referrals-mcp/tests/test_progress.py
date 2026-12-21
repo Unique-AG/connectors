@@ -56,7 +56,7 @@ async def jobs(
         yield contexts.Jobs(
             upstreams=upstream,
             client_caps={},
-            leases=fake_persistence().leases,
+            store=fake_persistence().job_store,
             settings=fake_job_settings(),
             handles=fake_handles(HANDLE_KEY),
             network=fake_network_settings(),

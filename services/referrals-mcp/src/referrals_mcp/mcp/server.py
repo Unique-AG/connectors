@@ -80,7 +80,7 @@ def create_server(
             running = Jobs(
                 upstreams=upstreams,
                 client_caps=client_caps,
-                leases=persistence.leases,
+                store=persistence.job_store,
                 settings=jobs,
                 handles=Handles(
                     handle_key,

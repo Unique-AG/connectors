@@ -62,7 +62,7 @@ class Handles:
         self._timezone: ZoneInfo = timezone
 
     def client_key(self, client_id: str) -> str:
-        """The opaque key of an OAuth client, which the leases and the ids store in its place."""
+        """The opaque key of an OAuth client, which job records and ids store in its place."""
         return hmac.digest(self._key, _CLIENT_LABEL + client_id.encode(), hashlib.sha256).hex()
 
     def seal(self, sealed: JobState | NetworkSource) -> str:
