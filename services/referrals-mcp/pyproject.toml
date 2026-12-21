@@ -10,7 +10,7 @@ dependencies = [
     "asyncpg==0.32.0",
     "cryptography==50.0.2",
     "fastmcp==4.2.10",
-    "httpx2==2.18.0",
+    "httpx2==2.18.1",
     "joserfc==1.8.0",
     "mcp==2.3.0",
     "mcp-configs==0.1.0",
