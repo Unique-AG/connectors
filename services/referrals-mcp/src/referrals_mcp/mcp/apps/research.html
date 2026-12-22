@@ -196,23 +196,22 @@
   .p-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .p-icon { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; background: color-mix(in srgb, var(--primary-variant) 14%, transparent); color: var(--primary-variant); }
   .p-icon .spin { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--primary-variant); animation: spin 1s linear infinite; }
-  .done .p-icon .spin, .failed .p-icon .spin, .ended .p-icon .spin { display: none; }
+  .done .p-icon .spin, .failed .p-icon .spin, .ended .p-icon .spin, .stale .p-icon .spin { display: none; }
   .failed .p-icon { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
   .p-text { min-width: 0; flex: 1; }
   .p-text h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .p-text p { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .clock { font-variant-numeric: tabular-nums; color: var(--muted-foreground); font-size: 12px; flex-shrink: 0; }
-  .p-bar { position: relative; height: 3px; border-radius: 999px; overflow: hidden; background: var(--muted); }
-  .p-bar span { position: absolute; inset: 0 auto 0 0; width: 30%; border-radius: 999px; background: var(--primary-variant); animation: slide 1.6s ease-in-out infinite; }
-  .done .p-bar, .failed .p-bar, .ended .p-bar { display: none; }
+  .p-state { flex-shrink: 0; padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 600; background: color-mix(in srgb, var(--primary-variant) 14%, transparent); color: var(--primary-variant); }
+  .p-state[data-state="failed"] { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
+  .p-state[data-state="ended"], .p-state[data-state="unclaimed"], .p-state[data-state="stale"] { background: var(--muted); color: var(--muted-foreground); }
   .p-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 28px; }
   .p-fallback { font-size: 12px; color: var(--muted-foreground); }
   .p-fallback .link-button { font-size: inherit; }
   .p-foot p { margin: 0; font-size: 12px; color: var(--muted-foreground); }
   .failed .p-foot p { color: var(--destructive); }
   @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes slide { from { left: -30%; } to { left: 100%; } }
-  @media (prefers-reduced-motion: reduce) { .p-icon .spin, .p-bar span { animation: none; } .p-bar span { width: 100%; opacity: 0.5; } }
+  @media (prefers-reduced-motion: reduce) { .p-icon .spin { animation: none; } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* biome-ignore lint/complexity/noImportantStyles: hidden must beat the display rules above */
   [hidden] { display: none !important; }
@@ -224,9 +223,9 @@
   <div class="p-head">
     <span class="p-icon" id="p-icon" aria-hidden="true"><span class="spin"></span></span>
     <div class="p-text"><h2 id="p-title">Researching the network</h2><p id="p-sub" hidden></p></div>
+    <span class="p-state" id="p-state" data-state="running">Running</span>
     <span class="clock" id="p-clock" role="timer" aria-label="Time running">0:00</span>
   </div>
-  <div class="p-bar" aria-hidden="true"><span></span></div>
   <div class="p-foot"><p id="p-message">Starting the research.</p><span id="p-action"></span></div>
   <p class="sr-only" id="p-announce" role="status"></p>
 </section>
@@ -343,7 +342,8 @@
       verify: "From public sources. Verify before contacting.",
     },
     loading: "Loading the network…",
-    loadFailed: "The map could not be loaded. A map can be opened for a day after its research; after that, ask in the chat to run the research again.",
+    replaced: "A later research of this person drew this network again. The map of that research shows it.",
+    loadFailed: "The map could not be loaded. A map can be opened for a while after its research; after that, ask in the chat to run the research again.",
     retry: "Try again",
     leadFailed: "The researched lead could not be added to the map. ",
     noNetwork: "No one in this network to show yet.",
@@ -360,9 +360,10 @@
       steps: "{{count}} steps so far", oneStep: "1 step so far",
       done: "Done in {{time}}.",
       missedMap: "If the network map isn't shown, ", showMap: "show it here",
-      noLive: "The steps cannot be read here, so only the time is shown. The research is running.",
+      noLive: "The card cannot reach the server here, so it cannot tell how the research stands. The answer in the chat says how it went.",
       unclaimedTitle: "No live progress here",
-      unclaimed: "The answer comes once the research is done.",
+      unclaimed: "This card was opened for a research the server does not know, or the server has restarted since. The answer in the chat says how the research went.",
+      states: { running: "Running", finishing: "Finishing", done: "Done", ended: "Ended", failed: "Stopped", stale: "Not updating", unclaimed: "No status" },
     },
   };
 
@@ -1303,7 +1304,9 @@
     const people = Array.isArray(payload?.people) ? payload.people : null;
     if (!people?.length) {
       networkId = null;
-      if (people === null) {
+      if (result?.isError && /^A later research/.test(textOf(result))) {
+        showStatus(COPY.replaced);
+      } else if (people === null) {
         const retry = htmlEl("button", { type: "button", class: "btn outline" }, COPY.retry);
         retry.addEventListener("click", () => { void showMap(id, leadId); });
         showStatus(COPY.loadFailed, retry);
@@ -1371,13 +1374,7 @@
 
   const PROGRESS = COPY.progress;
   const POLL_MS = 2000, SLOW_POLL_MS = 10000, SLOW_AFTER_MS = 300000;
-  // A job is on the board as running before it opens its chat, so a card that has not seen its
-  // job run by then follows none: its chat was opened again later, or the server restarted.
-  const UNCLAIMED_MS = 60000;
-  // How much earlier than the view a job may have started and still be the view's: the model
-  // calls show_progress just after its research started.
-  const START_SLACK_MS = 120000;
-  const progress = { tool: null, args: null, startedAt: 0, openedAt: 0, ended: false, seenRunning: false, answered: false, unknownSince: 0, lastEnd: null, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
+  const progress = { tool: null, args: null, ids: {}, startedAt: 0, openedAt: 0, ended: false, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
 
   const whoOf = (tool, input) => {
     const person = input?.person;
@@ -1412,6 +1409,12 @@
     }
   }
 
+  // What the card says of its research, in words, beside the spinner.
+  function setState(state) {
+    $("p-state").dataset.state = state;
+    $("p-state").textContent = PROGRESS.states[state];
+  }
+
   function endProgress(stage, message, view) {
     if (progress.ended) { return; }
     progress.ended = true;
@@ -1421,7 +1424,9 @@
     $("p-icon").replaceChildren(stage === "done" ? icon("check", 16) : icon("alert", 16));
     // A done without a network asks the user something (a choice of people, nobody found),
     // which the model's answer says.
-    renderProgressHead(stage === "done" && !view?.network_id ? "ended" : stage, view?.steps ?? 0);
+    const shown = stage === "done" && !view?.network_id ? "ended" : stage;
+    setState(shown);
+    renderProgressHead(shown, view?.steps ?? 0);
     const ran = typeof view?.running_seconds === "number" ? view.running_seconds : (Date.now() - progress.startedAt) / 1000;
     // The job's own "Done in …" holds however long it ran, whenever the card reads it; the
     // clock would count on to now.
@@ -1445,82 +1450,81 @@
   function applyView(view) {
     // A poll in flight when the card ended must not bring back "running".
     if (progress.ended || progress.tool === null || !view) { return; }
-    if (view.stage === "unknown") {
-      // The board lost a job it had: the server restarted, or the job was forgotten.
-      if (progress.seenRunning) { progress.unknownSince ||= Date.now(); }
-      return;
-    }
-    progress.unknownSince = 0;
-    const ranMs = typeof view.running_seconds === "number" ? view.running_seconds * 1000 : null;
+    // A research is on the board from its start, so the board not knowing this card's id means
+    // it names no research of the caller's, or the server restarted and lost its board.
+    if (view.stage === "unknown") { endUnclaimed(); return; }
     if (view.stage === "running") {
-      progress.seenRunning = true;
       // The card opens after its research started: count from the job's start.
-      if (ranMs !== null) { progress.startedAt = Math.min(progress.startedAt, Date.now() - ranMs); }
+      if (typeof view.running_seconds === "number") { progress.startedAt = Math.min(progress.startedAt, Date.now() - view.running_seconds * 1000); }
       renderProgressHead("running", view.steps ?? 0);
-      $("p-message").textContent = /^Asking the space/.test(view.message) ? PROGRESS.finishing : PROGRESS.running;
+      const finishing = /^Asking the space/.test(view.message);
+      setState(finishing ? "finishing" : "running");
+      $("p-message").textContent = finishing ? PROGRESS.finishing : PROGRESS.running;
       announce(view.message);
       return;
     }
-    // A done or failed entry before this card's job ran belongs to an earlier job. The card
-    // takes the end of a job that started just before it opened, which may have ended before
-    // its first look.
-    const startedWithCard = ranMs !== null && ranMs <= Date.now() - progress.openedAt + START_SLACK_MS;
-    if (progress.seenRunning || startedWithCard) {
-      endProgress(view.stage, view.message || COPY.progress.failedTitle, view);
-    } else {
-      progress.lastEnd = view;
-    }
+    // The board keys each entry by this card's own job, so its end is this card's.
+    endProgress(view.stage, view.message || COPY.progress.failedTitle, view);
   }
 
-  // After UNCLAIMED_MS without its job running: the end of the latest job about the same
-  // request, most likely this card's own in a chat opened again, else a card with no progress.
+  // A card that names no job, whose id the board does not know, or whose call was refused.
   function endUnclaimed() {
-    const last = progress.lastEnd;
-    if (last) {
-      endProgress(last.stage, last.message || PROGRESS.failedTitle, last);
-      $("p-clock").textContent = "";
-      return;
-    }
     progress.ended = true;
     clearTimeout(progress.pollTimer);
     clearInterval(progress.clockTimer);
     $("progress").classList.add("ended");
+    $("p-icon").replaceChildren(icon("alert", 16));
+    setState("unclaimed");
     $("p-title").textContent = PROGRESS.unclaimedTitle;
     $("p-sub").hidden = true;
     $("p-clock").textContent = "";
     $("p-message").textContent = PROGRESS.unclaimed;
   }
 
+  // A card whose polls do not reach the server, as one the host shows again in an old chat,
+  // cannot tell whether its research runs, so it stops its spinner and clock until one does.
+  function setStale(stale) {
+    $("progress").classList.toggle("stale", stale);
+    clearInterval(progress.clockTimer);
+    if (stale) {
+      setState("stale");
+      $("p-clock").textContent = "";
+      $("p-message").textContent = PROGRESS.noLive;
+      return;
+    }
+    tick();
+    progress.clockTimer = setInterval(tick, 1000);
+  }
+
   async function poll() {
     if (progress.ended) { return; }
     try {
-      const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args } });
-      // A tool error says nothing about the job: it counts as a failed poll.
-      if (result?.isError) { throw new Error("progress refused"); }
+      const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args, ...progress.ids } });
+      // A refusal is the server's answer for this card's id: it follows no research.
+      if (result?.isError) { endUnclaimed(); return; }
+      if (progress.failures >= 3) { setStale(false); }
       progress.failures = 0;
-      progress.answered = true;
       applyView(result?.structuredContent);
     } catch {
       progress.failures += 1;
-      if (progress.failures >= 3) { $("p-message").textContent = PROGRESS.noLive; }
+      if (progress.failures === 3) { setStale(true); }
     }
     if (progress.ended) { return; }
     const waited = Date.now() - progress.openedAt;
-    const lost = progress.unknownSince > 0 && Date.now() - progress.unknownSince > UNCLAIMED_MS;
-    // A card whose polls never get through keeps its clock: it cannot tell whether its job runs.
-    const unclaimed = progress.answered && !progress.seenRunning && waited > UNCLAIMED_MS;
-    if (unclaimed || lost) { endUnclaimed(); return; }
     const slow = progress.failures >= 3 || waited > SLOW_AFTER_MS;
     progress.pollTimer = setTimeout(poll, slow ? SLOW_POLL_MS : POLL_MS);
   }
 
-  function followProgress(tool, args) {
+  // The card follows its job by the job's id or its task's, never by what the job is about.
+  function followProgress(tool, args, ids) {
     if (progress.args !== null) { return; }
     progress.tool = tool;
     progress.args = args;
+    progress.ids = ids;
     progress.startedAt = progress.openedAt = Date.now();
     $("progress").hidden = false;
     renderProgressHead("running", 0);
+    if (Object.keys(ids).length === 0) { endUnclaimed(); return; }
     $("p-message").textContent = PROGRESS.starting;
     tick();
     progress.clockTimer = setInterval(tick, 1000);
@@ -1540,7 +1544,8 @@
 
   function onInput(input) {
     if (RESEARCH_TOOLS.includes(input?.tool) && input.arguments && typeof input.arguments === "object") {
-      followProgress(input.tool, input.arguments);
+      const ids = Object.fromEntries(["job_id", "task_id"].filter((key) => typeof input[key] === "string").map((key) => [key, input[key]]));
+      followProgress(input.tool, input.arguments, ids);
     } else if (typeof input?.network_id === "string" && NETWORK_ID.test(input.network_id)) {
       void showMap(input.network_id, typeof input.lead_id === "string" ? input.lead_id : null);
     }
@@ -1548,8 +1553,9 @@
 
   function onResult(result) {
     const payload = result?.structuredContent;
-    // show_progress's own result is the job's first look; an error leaves the card polling.
+    // show_progress's own result is the job's first look; its refusal means the card follows none.
     if (payload?.stage !== undefined) { applyView(payload); return; }
+    if (result?.isError && progress.args !== null) { endUnclaimed(); return; }
     if (typeof payload?.network_id === "string") { void showMap(payload.network_id, payload.lead_id ?? null); return; }
     if (result?.isError && progress.args === null && networkId === null) {
       $("map").hidden = false;

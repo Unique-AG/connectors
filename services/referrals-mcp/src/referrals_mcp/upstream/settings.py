@@ -1,6 +1,6 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
-from typing import ClassVar, Self
+from typing import Annotated, ClassVar, Self
 
 from mcp_configs import RetrySettings
 from mcp_configs import shared_config
@@ -8,8 +8,11 @@ from pydantic import AnyHttpUrl
 from pydantic import Field
 from pydantic import model_validator
 from pydantic import SecretStr
+from pydantic import StringConstraints
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
+
+from referrals_mcp.shared import has_duplicates
 
 
 class UpstreamSettings(BaseSettings):
@@ -26,13 +29,21 @@ class UpstreamSettings(BaseSettings):
     # https://<api host>/public/chat.
     api_url: AnyHttpUrl
     company_id: str = Field(min_length=1)
-    # Needs the space's USE access and the chat.chat.basic role in that company.
-    user_id: str = Field(min_length=1)
+    # The pool of users the jobs run as, a JSON list. Unique runs each user's chats in one
+    # sandbox pod, so more users spread the load. Each needs the space's USE access, the
+    # chat.chat.basic role and read access to the result files in that company.
+    user_ids: list[Annotated[str, StringConstraints(min_length=1)]] = Field(min_length=1)
     app_id: str | None = Field(default=None, min_length=1)
     api_key: SecretStr | None = Field(default=None, min_length=1)
     timeout_seconds: float = Field(default=30, gt=0, le=120)
     # Read from UPSTREAM_RETRY_*, with the defaults every MCP shares.
     retry: RetrySettings = Field(default_factory=RetrySettings)
+
+    @model_validator(mode="after")
+    def _distinct_users(self) -> Self:
+        if has_duplicates(self.user_ids):
+            raise ValueError("UPSTREAM_USER_IDS names a user more than once")
+        return self
 
     @model_validator(mode="after")
     def _gateway_key(self) -> Self:

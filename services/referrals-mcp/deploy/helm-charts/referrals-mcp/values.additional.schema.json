@@ -7,7 +7,7 @@
   "properties": {
     "mcpConfig": {
       "type": "object",
-      "description": "Per-deployment, non-secret settings mapped to environment variables on the app container. A field renders only when set, so an empty or null one keeps the app default. Takes precedence over the same variable under env. Secrets stay in envVars. With mcpConfig enabled, server.baseUrl, unique.companyId, unique.userId and network.spaceId are required, and auth.client.clientId and auth.client.redirectUris when auth.mode is client.",
+      "description": "Per-deployment, non-secret settings mapped to environment variables on the app container. A field renders only when set, so an empty or null one keeps the app default. Takes precedence over the same variable under env. Secrets stay in envVars. With mcpConfig enabled, server.baseUrl, unique.companyId, unique.userIds and network.spaceId are required, and auth.clients and auth.redirectUris when auth.mode is client.",
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -34,44 +34,60 @@
               "type": "string",
               "enum": ["client", "none"],
               "default": "client",
-              "description": "MCP_AUTH_MODE. client lets the one registered OAuth client connect. none serves without sign-in, which the app allows on loopback only: never for a deployment."
+              "description": "MCP_AUTH_MODE. client lets the registered OAuth clients connect. none serves without sign-in, which the app allows on loopback only: never for a deployment."
             },
-            "client": {
-              "type": "object",
-              "description": "The one OAuth client, read when mode is client. MCP_AUTH_CLIENT_SECRET and MCP_AUTH_TOKEN_SIGNING_KEY stay in envVars.",
-              "properties": {
-                "clientId": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9._~-]*$",
-                  "description": "MCP_AUTH_CLIENT_ID. The id the caller enters in its MCP client, with the secret. Not a secret. Letters, digits and . _ ~ - only, which HTTP Basic auth sends unchanged."
-                },
-                "redirectUris": {
-                  "type": "array",
-                  "items": {
+            "clients": {
+              "type": "array",
+              "description": "MCP_AUTH_CLIENTS, rendered as JSON without secrets: each client's secret is read from MCP_AUTH_CLIENT_SECRET__<ALIAS>, its alias upper-cased with - as _, which stays in envVars or extraEnvSecrets.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
                     "type": "string",
-                    "pattern": "^https?://\\S+$"
+                    "minLength": 1,
+                    "pattern": "^[A-Za-z0-9._~-]+$",
+                    "description": "The id the caller enters in its MCP client, with the secret. Not a secret. Letters, digits and . _ ~ - only, which HTTP Basic auth sends unchanged."
                   },
-                  "description": "MCP_AUTH_REDIRECT_URIS, rendered as JSON. The caller's OAuth callback URLs."
+                  "alias": {
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^[a-z0-9-]+$",
+                    "description": "A neutral name such as client-01, never a company's. Names the secret's variable and its Key Vault secret manual-referrals-mcp-client-<alias>."
+                  },
+                  "maxRunningJobs": {
+                    "type": ["integer", "null"],
+                    "minimum": 1,
+                    "description": "How many researches this client may run at once. App default: 10."
+                  }
                 },
-                "accessTokenMinutes": {
-                  "type": ["integer", "null"],
-                  "description": "MCP_AUTH_ACCESS_TOKEN_MINUTES. App default: 60.",
-                  "minimum": 1
-                },
-                "refreshTokenDays": {
-                  "type": ["integer", "null"],
-                  "description": "MCP_AUTH_REFRESH_TOKEN_DAYS. App default: 30.",
-                  "minimum": 1
-                }
+                "required": ["id", "alias"],
+                "additionalProperties": false
+              }
+            },
+            "redirectUris": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^https?://\\S+$"
               },
-              "additionalProperties": false
+              "description": "MCP_AUTH_REDIRECT_URIS, rendered as JSON. The callers' OAuth callback URLs, shared by every client."
+            },
+            "accessTokenMinutes": {
+              "type": ["integer", "null"],
+              "description": "MCP_AUTH_ACCESS_TOKEN_MINUTES. App default: 60.",
+              "minimum": 1
+            },
+            "refreshTokenDays": {
+              "type": ["integer", "null"],
+              "description": "MCP_AUTH_REFRESH_TOKEN_DAYS. App default: 30.",
+              "minimum": 1
             }
           },
           "additionalProperties": false
         },
         "unique": {
           "type": "object",
-          "description": "The Unique company and user the space runs as, reached inside the cluster or through the API gateway.",
+          "description": "The Unique company and the pool of users the space runs as, reached inside the cluster or through the API gateway.",
           "properties": {
             "apiUrl": {
               "type": "string",
@@ -83,10 +99,15 @@
               "pattern": "^[^\\s]*$",
               "description": "UPSTREAM_COMPANY_ID. The company the space belongs to."
             },
-            "userId": {
-              "type": "string",
-              "pattern": "^[^\\s]*$",
-              "description": "UPSTREAM_USER_ID. The user the space runs as. It needs USE access to the space and the chat.chat.basic role."
+            "userIds": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^\\s]+$"
+              },
+              "description": "UPSTREAM_USER_IDS, rendered as JSON. The pool of users the jobs run as, each with USE access to the space, read access to the result files and the chat.chat.basic role."
             },
             "appId": {
               "type": "string",
@@ -155,15 +176,26 @@
               "description": "JOBS_POLL_INTERVAL_SECONDS. How often a call asks unique-api whether the space has answered. App default: 2.",
               "exclusiveMinimum": 0
             },
-            "maxRunning": {
+            "maxJobsPerUser": {
               "type": ["integer", "null"],
-              "description": "JOBS_MAX_RUNNING. How many researches may run at once; a job holds its place until a call sees it end, or NETWORK_MAX_RUN_SECONDS has passed if nobody polls it. App default: 20.",
+              "description": "JOBS_MAX_JOBS_PER_USER. How many researches one pool user runs at once; the server runs at most this many times the users. App default: 2.",
               "minimum": 1
             },
-            "startsPerHour": {
+            "sweepIntervalSeconds": {
+              "type": ["number", "null"],
+              "description": "JOBS_SWEEP_INTERVAL_SECONDS. How often the sweep deletes the chats whose time has come, frees the places of ended runs and stops runs past NETWORK_MAX_RUN_SECONDS. App default: 300.",
+              "exclusiveMinimum": 0
+            },
+            "keepResultsBusinessDays": {
               "type": ["integer", "null"],
-              "description": "JOBS_STARTS_PER_HOUR. How many researches one sign-in may start per hour, counting a job get_job makes again; polling a running job is not counted. App default: 30.",
-              "minimum": 1
+              "description": "JOBS_KEEP_RESULTS_BUSINESS_DAYS. A finished job's answer, job id and network id last until the end of this many business days after the request's day. The caller's time zone is unknown, so 2 covers its next business day wherever it is. App default: 2.",
+              "minimum": 1,
+              "maximum": 5
+            },
+            "resultsTimezone": {
+              "type": ["string", "null"],
+              "description": "JOBS_RESULTS_TIMEZONE. The IANA time zone those business days end in. App default: Europe/Zurich.",
+              "minLength": 1
             }
           },
           "additionalProperties": false
@@ -248,13 +280,13 @@
                 }
               },
               "unique": {
-                "required": ["companyId", "userId"],
+                "required": ["companyId", "userIds"],
                 "properties": {
                   "companyId": {
                     "minLength": 1
                   },
-                  "userId": {
-                    "minLength": 1
+                  "userIds": {
+                    "minItems": 1
                   }
                 }
               },
@@ -293,18 +325,13 @@
           "then": {
             "properties": {
               "auth": {
-                "required": ["client"],
+                "required": ["clients", "redirectUris"],
                 "properties": {
-                  "client": {
-                    "required": ["clientId", "redirectUris"],
-                    "properties": {
-                      "clientId": {
-                        "minLength": 1
-                      },
-                      "redirectUris": {
-                        "minItems": 1
-                      }
-                    }
+                  "clients": {
+                    "minItems": 1
+                  },
+                  "redirectUris": {
+                    "minItems": 1
                   }
                 }
               }

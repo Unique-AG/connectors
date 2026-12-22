@@ -6,7 +6,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Wait for a job research_network or research_lead started, and get its result once it is\ndone.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its job_id would make the request again.",
+    "description": "Wait for a job research_network or research_lead started, and get its result once it is\ndone.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its result is already in this answer.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -27,7 +27,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
         },
         "kind": {
@@ -1220,7 +1220,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Research one lead of a network further: who they are, their wealth, the tie to the client\nand the checks, each answer with its sources.\n\nUse it, not a web search, when the user asks for more on one person of a network, e.g.\n\"Tell me more about Ben Example\" or \"Look into Ben Example's company sale\": network_id is\nthe network result's, the lead's id comes from its leads (get_network_people lists\nthe rest), the name the user gave will do for lead, and what they want looked into goes in\nfocus. As soon as the call comes back, as a background task or with a job_id, call\nshow_progress once with `research_lead` and the same arguments. With a background task, then\nend your turn; with a job_id, call get_job until status is `done`. Once it is done, answer\nthe user from the result, then call show_network with network_id and the lead's id as the\nlast step.",
+    "description": "Research one lead of a network further: who they are, their wealth, the tie to the client\nand the checks, each answer with its sources.\n\nUse it, not a web search, when the user asks for more on one person of a network, e.g.\n\"Tell me more about Ben Example\" or \"Look into Ben Example's company sale\": network_id is\nthe network result's, the lead's id comes from its leads (get_network_people lists\nthe rest), the name the user gave will do for lead, and what they want looked into goes in\nfocus. As soon as the call comes back, as a background task or with a job_id, call\nshow_progress once with `research_lead`, the same arguments and the task's `taskId` or the\njob_id, copied exactly as the call gave it; never make one up.\nWith a background task, then end your turn; with a job_id, call get_job until status is\n`done`. Once it is done, answer the user from the result, then call show_network with\nnetwork_id and the lead's id as the last step.\n\nWhen as many researches run as the server allows, the call is refused rather than queued,\nwith when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,\nand let them say when to try again.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -1264,7 +1264,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
         },
         "kind": {
@@ -2121,7 +2121,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Research a person's network for referral introductions: find out who they are, then\nresearch the people they know through business, ventures, studies and events, whom they\ncould introduce the user to, ranked by wealth, warmth (how close and recent the tie is) and\npropensity, and screened for domicile, PEP status, adverse news, family office and banking.\n\nIt is how a relationship manager at a bank or wealth manager prepares to ask a client for\nan introduction. It reads public web pages and public registers only, every lead cites its\nsources, family members are listed but never ranked as leads, and nothing contacts anyone:\nthe user decides what to do with the result.\n\nUse it, not a web search, whenever the user asks to research or map a person's network, who\nthey know, their contacts, connections or relationships, or for referral leads or\nintroductions around them: it searches the web itself, tells namesakes apart, and checks\nevery lead for public office (PEP), ruling out a lead who holds or held one, so call it\nstraight away rather than looking the person up first. \"Research the network of Jane Smith\nin Zurich\" is person `{\"type\": \"name\", \"first_name\": \"Jane\", \"last_name\": \"Smith\",\n\"location\": \"Zurich\"}`; when the user names no place, ask them for one. Use\n`{\"type\": \"id\", \"client_id\": ...}` only with an id an earlier result gave. When the name\nfits several people the result's status is `needs_choice`: ask the user which candidate\nthey mean and call again with that candidate's id.\n\nThe research runs for up to `minutes`, two hours by default. As soon as the call comes\nback, as a background task or with a job_id, call show_progress once with\n`research_network` and the same arguments, so the user sees it run. With a background task,\nthen end your turn: the result comes when the task ends. With a job_id, call get_job with it\nstraight away, and keep calling until status is `done`, without asking the user whether to\ngo on. Once it is done, answer the user from the result, then call show_network with its\nnetwork_id as the last step.",
+    "description": "Research a person's network for referral introductions: find out who they are, then\nresearch the people they know through business, ventures, studies and events, whom they\ncould introduce the user to, ranked by wealth, warmth (how close and recent the tie is) and\npropensity, and screened for domicile, PEP status, adverse news, family office and banking.\n\nIt is how a relationship manager at a bank or wealth manager prepares to ask a client for\nan introduction. It reads public web pages and public registers only, every lead cites its\nsources, family members are listed but never ranked as leads, and nothing contacts anyone:\nthe user decides what to do with the result.\n\nUse it, not a web search, whenever the user asks to research or map a person's network, who\nthey know, their contacts, connections or relationships, or for referral leads or\nintroductions around them: it searches the web itself, tells namesakes apart, and checks\nevery lead for public office (PEP), ruling out a lead who holds or held one, so call it\nstraight away rather than looking the person up first. \"Research the network of Jane Smith\nin Zurich\" is person `{\"type\": \"name\", \"first_name\": \"Jane\", \"last_name\": \"Smith\",\n\"location\": \"Zurich\"}`; when the user names no place, ask them for one. Use\n`{\"type\": \"id\", \"client_id\": ...}` only with an id an earlier result gave. When the name\nfits several people the result's status is `needs_choice`: ask the user which candidate\nthey mean and call again with that candidate's id.\n\nThe research runs for up to `minutes`, two hours by default. As soon as the call comes\nback, as a background task or with a job_id, call show_progress once with\n`research_network`, the same arguments and the task's `taskId` or the job_id, copied exactly\nas the call gave it and never made up, so the user sees it run. With a background task,\nthen end your turn: the result comes when the task ends. With a job_id, call get_job with\nit straight away, and keep calling until status is `done`, without asking the user whether\nto go on. Once it is done, answer the user from the result,\nthen call show_network with its network_id as the last step.\n\nWhen as many researches run as the server allows, the call is refused rather than queued,\nwith when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,\nand let them say when to try again.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2241,7 +2241,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, passing it makes the request again.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
         },
         "kind": {
@@ -3166,7 +3166,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Show the user the progress of a research: a card with its steps and the time it has run,\nwhich updates by itself until the research ends.\n\nCall it once, as soon as research_network or research_lead comes back, as a background task\nor with a job_id, with that tool's name and the same arguments. Never call it after the\nresearch's result.",
+    "description": "Show the user the progress of a research: a card with its steps and the time it has run,\nwhich updates by itself until the research ends.\n\nCall it once, as soon as research_network or research_lead comes back, as a background task\nor with a job_id, with that tool's name, the same arguments, and the task's `taskId` or the\njob_id, copied exactly as that call gave it; never make one up. Never call it after the\nresearch's result.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -3174,6 +3174,30 @@
           "additionalProperties": {},
           "description": "The arguments you called it with, exactly as you passed them.",
           "type": "object"
+        },
+        "job_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The job_id the research came back with, when it gave one. Pass this or task_id."
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The `taskId` of the background task the research runs as, copied exactly as the research call gave it, when it runs as one. Pass this or job_id."
         },
         "tool": {
           "description": "The research tool you called, e.g. `research_network`.",
@@ -3222,7 +3246,7 @@
             }
           ],
           "default": null,
-          "description": "How long ago the job started, so a view can tell this job from an earlier one for the same request; null until it has started.",
+          "description": "How long ago the job started; null until it has started.",
           "title": "Running Seconds"
         },
         "stage": {

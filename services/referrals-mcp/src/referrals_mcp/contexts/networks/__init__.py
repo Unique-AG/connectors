@@ -3,6 +3,8 @@ from referrals_mcp.contexts.networks.answer import Lead
 from referrals_mcp.contexts.networks.answer import NetworkResult
 from referrals_mcp.contexts.networks.ask_network import ask_network
 from referrals_mcp.contexts.networks.network_file import NetworkPeople
+from referrals_mcp.contexts.networks.network_file import NetworkReplacedError
+from referrals_mcp.contexts.networks.network_file import pin_drawing
 from referrals_mcp.contexts.networks.network_file import read_lead
 from referrals_mcp.contexts.networks.network_file import read_people
 from referrals_mcp.contexts.networks.read_network import read_network
@@ -17,6 +19,7 @@ __all__ = [
     "GetNetwork",
     "Lead",
     "NetworkPeople",
+    "NetworkReplacedError",
     "NetworkRequest",
     "NetworkResult",
     "NetworkSettings",
@@ -25,6 +28,7 @@ __all__ = [
     "ResearchNetwork",
     "ask_network",
     "follow_up",
+    "pin_drawing",
     "read_lead",
     "read_network",
     "read_people",

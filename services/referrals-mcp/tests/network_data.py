@@ -2,8 +2,10 @@
 names, which holds everyone with their sources.
 """
 
+from collections.abc import Callable
 import json
 import time
+from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue
 
@@ -113,6 +115,11 @@ LEAD_BLOCK: dict[str, object] = {
 }
 
 
+def fake_handles(handle_key: bytes, clock: Callable[[], float] = time.time) -> Handles:
+    """The handles of a server that keeps results for two business days in Zurich."""
+    return Handles(handle_key, clock, business_days=2, timezone=ZoneInfo("Europe/Zurich"))
+
+
 def answer(block: dict[str, object], text: str | None = None) -> dict[str, object]:
     """A space message with the skill's JSON, which the skill's schema accepts: alone, as the
     skill sends it, or after `text` in a ```json block.
@@ -128,20 +135,26 @@ def network_id(
     client_id: str = "cw-ab12cd",
     *,
     issued_at: float | None = None,
+    oauth_client: str = "",
 ) -> str:
-    """A network id the server with `handle_key` gave, for a request made at `issued_at`, or
+    """A network id the server with `handle_key` gave the OAuth client `oauth_client`, the one
+    local caller of a server without sign-in unless named, for a request made at `issued_at`, or
     now.
     """
-    return Handles(handle_key).seal(
+    handles = fake_handles(handle_key)
+    return handles.seal(
         NetworkSource(
             content_id=content_id,
             client_id=client_id,
+            user_id="user_fake",
+            client_key=handles.client_key(oauth_client),
             issued_at=time.time() if issued_at is None else issued_at,
         )
     )
 
 
 def sealed_file(handle_key: bytes, network_id: str) -> tuple[str, str] | None:
-    """The result file and client a network id seals."""
-    source = Handles(handle_key).open_network(network_id)
+    """The result file and client a network id seals for the local caller."""
+    handles = fake_handles(handle_key)
+    source = handles.open_network(network_id, client_key=handles.client_key(""))
     return None if source is None else (source.content_id, source.client_id)

@@ -72,11 +72,16 @@ async def research_network(
 
     The research runs for up to `minutes`, two hours by default. As soon as the call comes
     back, as a background task or with a job_id, call show_progress once with
-    `research_network` and the same arguments, so the user sees it run. With a background task,
-    then end your turn: the result comes when the task ends. With a job_id, call get_job with it
-    straight away, and keep calling until status is `done`, without asking the user whether to
-    go on. Once it is done, answer the user from the result, then call show_network with its
-    network_id as the last step.
+    `research_network`, the same arguments and the task's `taskId` or the job_id, copied exactly
+    as the call gave it and never made up, so the user sees it run. With a background task,
+    then end your turn: the result comes when the task ends. With a job_id, call get_job with
+    it straight away, and keep calling until status is `done`, without asking the user whether
+    to go on. Once it is done, answer the user from the result,
+    then call show_network with its network_id as the last step.
+
+    When as many researches run as the server allows, the call is refused rather than queued,
+    with when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,
+    and let them say when to try again.
     """
     request = contexts.ResearchNetwork(
         client=client_of(person),

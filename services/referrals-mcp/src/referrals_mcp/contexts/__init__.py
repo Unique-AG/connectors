@@ -1,5 +1,6 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
+from referrals_mcp.contexts.jobs import ClientScope
 from referrals_mcp.contexts.jobs import handle_key
 from referrals_mcp.contexts.jobs import Handles
 from referrals_mcp.contexts.jobs import JobFailedError
@@ -20,6 +21,7 @@ from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.subjects import Subject
 
 __all__ = [
+    "ClientScope",
     "Handles",
     "JobFailedError",
     "JobProgress",

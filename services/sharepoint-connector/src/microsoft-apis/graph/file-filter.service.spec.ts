@@ -1,6 +1,7 @@
 import { ConfigService } from '@nestjs/config';
 import { TestBed } from '@suites/unit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Config } from '../../config';
 import { DEFAULT_MAX_FILE_SIZE_BYTES, DEFAULT_MIME_TYPE } from '../../constants/defaults.constants';
 import { ModerationStatus } from '../../constants/moderation-status.constants';
 import { MimeTypeResolverService } from '../../shared/services/mime-type-resolver.service';
@@ -384,6 +385,45 @@ describe('FileFilterService', () => {
 
     it('rejects an attachment whose MIME type is not allowed', () => {
       expect(service.isAttachmentValidForIngestion(attachment('setup.exe', 1024))).toBe(false);
+    });
+  });
+
+  describe('MIME type casing', () => {
+    const macroEnabledWorkbook = 'application/vnd.ms-excel.sheet.macroEnabled.12';
+
+    beforeEach(() => {
+      const configService = {
+        get: vi.fn((key: string) => {
+          const values: Record<string, unknown> = {
+            'processing.allowedMimeTypes': [macroEnabledWorkbook],
+            'processing.maxFileSizeToIngestBytes': DEFAULT_MAX_FILE_SIZE_BYTES,
+            'processing.mimeTypeOverridesByExtension': {},
+          };
+          return values[key];
+        }),
+      } as unknown as ConfigService<Config, true>;
+      service = new FileFilterService(configService, new MimeTypeResolverService(configService));
+    });
+
+    it('accepts a drive item whose reported MIME type differs only in case', () => {
+      const item = mockDriveItem({
+        name: 'model.xlsm',
+        file: {
+          mimeType: 'application/vnd.ms-excel.sheet.macroenabled.12',
+          hashes: { quickXorHash: 'hash1' },
+        },
+      });
+
+      expect(service.isFileValidForIngestion(item, 'FinanceGPTKnowledge')).toBe(true);
+    });
+
+    it('accepts an attachment whose extension lookup returns the lowercase MIME type', () => {
+      expect(
+        service.isAttachmentValidForIngestion({
+          fileName: createSmeared('model.xlsm'),
+          size: 1024,
+        }),
+      ).toBe(true);
     });
   });
 });

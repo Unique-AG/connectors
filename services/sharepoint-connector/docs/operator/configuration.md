@@ -563,6 +563,8 @@ Configure allowed types via the `allowedMimeTypes` processing option. There is n
 
 **Note:** `.aspx` SharePoint pages bypass the MIME type filter and are always eligible for ingestion regardless of `allowedMimeTypes`.
 
+**Case:** MIME types are matched case-insensitively, as RFC 2045 and RFC 6838 define them. One entry covers every spelling of a type: `application/vnd.ms-excel.sheet.macroEnabled.12` also allows the `application/vnd.ms-excel.sheet.macroenabled.12` that the connector derives from an `.xlsm` file name. The connector passes the type on to ingestion as it resolved it, without changing its case.
+
 ## MIME Type Overrides by Extension
 
 SharePoint occasionally reports the wrong MIME type for a file (notably `.csv` files come back as `application/vnd.ms-excel`). This causes the ingestion service to reject the file even when the operator has whitelisted the correct type. The `mimeTypeOverridesByExtension` map rewrites the SharePoint-reported MIME type by file extension before the allow-list check runs, so both the filter and the registered content carry the canonical value.

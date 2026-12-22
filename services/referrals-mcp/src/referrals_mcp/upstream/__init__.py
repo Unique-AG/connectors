@@ -1,13 +1,14 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
-"""unique-api, called inside the cluster or through Unique's API gateway as the configured user
-of one company, through the client `uv run poe codegen` generates from `openapi.yml`.
+"""unique-api, called inside the cluster or through Unique's API gateway as one of the pool
+users of one company, through the client `uv run poe codegen` generates from `openapi.yml`.
 """
 
 from mcp_openapi.upstream import UpstreamError
 
 from referrals_mcp.upstream.client import open_upstream
 from referrals_mcp.upstream.client import Upstream
+from referrals_mcp.upstream.client import Upstreams
 from referrals_mcp.upstream.content import content_file
 from referrals_mcp.upstream.generated.operations import SPACE_CONTROLLER_CREATE_CHAT
 from referrals_mcp.upstream.generated.operations import SPACE_CONTROLLER_CREATE_MESSAGE
@@ -43,6 +44,7 @@ __all__ = [
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",
+    "Upstreams",
     "content_file",
     "open_upstream",
 ]

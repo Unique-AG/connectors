@@ -1,8 +1,21 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
-"""Storage the MCP owns: a database, Redis, a key-value store. Empty until an MCP needs one.
+"""Storage the MCP owns: Postgres holds each job's lease of a pool user and its chat record."""
 
-Expose a store's interface here, never its driver: contexts depend on what is stored, not where.
-"""
+from referrals_mcp.persistence.job_store import JobRecord
+from referrals_mcp.persistence.job_store import JobStore
+from referrals_mcp.persistence.job_store import LeaseRefusal
+from referrals_mcp.persistence.models import Base
+from referrals_mcp.persistence.persistence import open_persistence
+from referrals_mcp.persistence.persistence import Persistence
+from referrals_mcp.persistence.persistence import PersistenceSettings
 
-__all__: list[str] = []
+__all__ = [
+    "Base",
+    "JobRecord",
+    "JobStore",
+    "LeaseRefusal",
+    "Persistence",
+    "PersistenceSettings",
+    "open_persistence",
+]

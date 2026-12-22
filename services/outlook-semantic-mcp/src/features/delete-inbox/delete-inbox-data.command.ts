@@ -9,9 +9,7 @@ import { DRIZZLE, DrizzleDatabase, inboxConfigurations } from '~/db';
 import { DeleteInboxDataEventDto } from './delete-inbox-data-event.dto';
 
 export type DeleteInboxDataResult =
-  | 'deletion-started'
-  | 'deletion-already-in-progress'
-  | 'inbox-already-deleted';
+  'deletion-started' | 'deletion-already-in-progress' | 'inbox-already-deleted';
 
 @Injectable()
 export class DeleteInboxDataCommand {

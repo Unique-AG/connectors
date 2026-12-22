@@ -33,12 +33,12 @@ packages = ["src/mcp_openapi"]
 [dependency-groups]
 dev = [
     "basedpyright==1.40.2",
-    "datamodel-code-generator==0.86.0",
+    "datamodel-code-generator==0.114.0",
     "openapi-pydantic==0.6.0",
     "poethepoet==0.49.0",
     "pytest==9.2.0",
-    "pyyaml==6.0.4",
-    "ruff==0.17.7",
+    "pyyaml==6.0.5",
+    "ruff==0.17.8",
 ]
 
 [tool.poe.tasks]
@@ -54,6 +54,8 @@ ci = { sequence = [{ cmd = "ruff format --check ." }, "lint", "typecheck", "test
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+# Many tests leave a discriminator out on purpose; the ones about the warning use pytest.warns.
+filterwarnings = ["ignore::mcp_openapi.codegen.DroppedDiscriminatorWarning"]
 
 [tool.ruff]
 line-length = 100

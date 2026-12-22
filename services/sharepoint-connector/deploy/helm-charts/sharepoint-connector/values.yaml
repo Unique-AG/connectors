@@ -61,7 +61,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/sharepoint-connector
-  tag: 3.3.1 # x-release-please-version
+  tag: 4.0.0 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
@@ -358,7 +358,6 @@ connectorConfig:
       - text/html
       - application/x-asp
       - application/vnd.openxmlformats-officedocument.wordprocessingml.document
-      - application/vnd.ms-excel
       - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
       - application/vnd.openxmlformats-officedocument.presentationml.presentation
       - text/csv
