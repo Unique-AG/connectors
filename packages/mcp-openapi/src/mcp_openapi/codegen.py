@@ -2,6 +2,7 @@ import json
 import re
 import subprocess
 import sys
+import warnings
 from collections.abc import Callable, Collection, Iterable, Mapping
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -59,6 +60,11 @@ _DROPPED = dict.fromkeys(
 
 # Schema fields that document a schema without changing the type of its model.
 _DOCUMENTATION = dict.fromkeys(["description", "title", "example", "externalDocs"])
+
+
+class DroppedDiscriminatorWarning(UserWarning):
+    """A request discriminator left out because a value it maps breaks its property's enum,
+    length bounds or pattern."""
 
 
 def _with_children(
@@ -597,7 +603,8 @@ def generate_request_models(
     selected_by, available = settled(sent)
     while (written := written_in(available)) != seen[-1]:
         if written in seen:
-            raise ValueError("the schemas discriminators pin keep changing which bases are written")
+            flipping = ", ".join(sorted(written ^ seen[-1]))
+            raise ValueError(f"pinning discriminator values keeps writing and dropping {flipping}")
         seen.append(written)
         selected_by, available = settled(written)
     # A mapped value may only beat an implied name whose discriminator no written model keeps;
@@ -607,7 +614,7 @@ def generate_request_models(
         *values_in(sorted(written), selected_by, mapped_first=False).items(),
     ]
     for target, values in sorted(checked, key=lambda item: item[0]):
-        _ = _single_values(target, values)
+        _refuse_several_values(target, values)
     selected = {
         name: available[name].model_dump(by_alias=True, exclude_none=True, mode="json")
         for name in sorted(available)
@@ -641,9 +648,12 @@ def _discriminator_mapping(
     name: str | None,
     spec: OpenAPI,
     declared: Reference | Schema | None = None,
+    *,
+    warn: bool = False,
 ) -> dict[str, str]:
     """The component schema each value of `discriminator` on `node`, the component `name` if any,
-    selects; empty when the property on `declared` (else `node`) or a target forbids a value."""
+    selects; empty when the property on `declared` (else `node`) or a target forbids a value,
+    with a warning when `warn`."""
     components = _component_schemas(spec)
     explicit = {
         key: target
@@ -660,11 +670,20 @@ def _discriminator_mapping(
     mapped = set(explicit.values())
     mapping = {**{target: target for target in implied if target not in mapped}, **explicit}
     prop = discriminator.propertyName
-    fits = all(
-        _allows(prop, value, [declared or node, _schema_reference(target)], spec)
+    refused = [
+        f"{value!r} ({target})"
         for value, target in mapping.items()
-    )
-    return mapping if fits else {}
+        if not _allows(prop, value, [declared or node, _schema_reference(target)], spec)
+    ]
+    if refused and warn:
+        holder = name or "an inline schema"
+        forbidden = f"the enum, length bounds or pattern of {prop} forbid {', '.join(refused)}"
+        warnings.warn(
+            f"{holder}: discriminator {prop} left out, as {forbidden}",
+            DroppedDiscriminatorWarning,
+            stacklevel=2,
+        )
+    return {} if refused else mapping
 
 
 def _allows(prop: str, value: str, holders: list[Reference | Schema], spec: OpenAPI) -> bool:
@@ -812,7 +831,7 @@ def _selections(
     mapping = (
         {}
         if discriminator is None
-        else _discriminator_mapping(discriminator, node, name, spec, declared)
+        else _discriminator_mapping(discriminator, node, name, spec, declared, warn=True)
     )
     named = (
         {ref.rsplit("/", 1)[-1] for ref in (discriminator.mapping or {}).values()}
@@ -892,15 +911,14 @@ def _with_discriminator_values(
     )
 
 
-def _single_values(name: str, values: Mapping[str, set[tuple[str, ...]]]) -> dict[str, list[str]]:
-    """The one value set per property that selects `name`. Two are refused: the model could hold
-    only one, and the other union would send it."""
+def _refuse_several_values(name: str, values: Mapping[str, set[tuple[str, ...]]]) -> None:
+    """Refuse two value sets of a property selecting `name`: the model could hold only one, and
+    the other union would send it."""
     for prop, selecting in values.items():
         if len(selecting) > 1:
             raise ValueError(
                 f"{name}: discriminators select it by different {prop} values {sorted(selecting)}"
             )
-    return {prop: list(next(iter(selecting))) for prop, selecting in values.items()}
 
 
 def _with_input_mappings(

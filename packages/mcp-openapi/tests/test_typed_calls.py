@@ -2,6 +2,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 from types import ModuleType
 from typing import Protocol, cast
@@ -10,8 +11,9 @@ import httpx2
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from mcp_openapi.cli import CodegenConfig
+from mcp_openapi.cli import CodegenConfig, main
 from mcp_openapi.codegen import (
+    DroppedDiscriminatorWarning,
     generate_operations,
     generate_request_models,
     generate_response_models,
@@ -1686,6 +1688,128 @@ def test_a_pattern_python_cannot_read_does_not_leave_a_mapping_out(
     assert bus.model_validate({"kind": "coach"}).model_dump()["kind"] == "coach"
     with pytest.raises(ValidationError, match="kind"):
         _ = bus.model_validate({"kind": "bus"})
+
+
+FISH_RESPONSE_SPEC = NESTED_ALLOF_SPEC.replace(
+    "- {type: object, properties: {fins: {type: integer}}}",
+    "- {type: object, properties: {kind: {type: integer}, fins: {type: integer}}}",
+).replace("{schema: {type: object}}", '{schema: {$ref: "#/components/schemas/Fish"}}')
+
+
+def test_a_left_out_mapping_warns_with_its_value_and_the_schema_it_selects(
+    requests_for: RequestsFor,
+) -> None:
+    with pytest.warns(DroppedDiscriminatorWarning, match=r"kind left out.* forbid 'coach' \(Bus\)"):
+        _ = requests_for(["addBus"], NESTED_ALLOF_SPEC)
+
+
+def test_a_left_out_mapping_under_a_read_only_property_does_not_warn(
+    requests_for: RequestsFor,
+) -> None:
+    spec_text = NESTED_ALLOF_SPEC.replace(
+        """            schema:
+              oneOf: [{$ref: "#/components/schemas/Bus"}]
+              discriminator: {propertyName: kind, mapping: {coach: Bus}}""",
+        """            schema:
+              type: object
+              properties:
+                name: {type: string}
+                parked:
+                  readOnly: true
+                  oneOf: [{$ref: "#/components/schemas/Bus"}]
+                  discriminator: {propertyName: kind, mapping: {coach: Bus}}""",
+    )
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", DroppedDiscriminatorWarning)
+        _ = requests_for(["addBus"], spec_text)
+
+
+def test_the_cli_prints_each_left_out_mapping_once(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "spec.yml").write_text(FISH_RESPONSE_SPEC)
+    (tmp_path / "pyproject.toml").write_text(
+        """
+[tool.mcp-openapi]
+spec = "spec.yml"
+operation-ids = ["addAnimal", "addBus", "addMutt"]
+operation-module = "mcp_openapi.upstream"
+models-module = "models"
+models-output = "models.py"
+requests-module = "requests"
+requests-output = "requests.py"
+operations-output = "operations.py"
+"""
+    )
+
+    main([str(tmp_path)])
+
+    left_out = "an inline schema: discriminator kind left out, as the enum, length bounds or"
+    assert capsys.readouterr().out.splitlines() == [
+        f"{left_out} pattern of kind forbid 'coach' (Bus)",
+        f"{left_out} pattern of kind forbid 'dog' (Mutt)",
+    ]
+
+
+def test_a_discriminator_that_keeps_changing_which_bases_are_written_is_refused(
+    requests_for: RequestsFor,
+) -> None:
+    # Pinning Truck copies Cargo into it, which drops the only path to Kind. Kind unwritten no
+    # longer pins Truck, which brings Cargo and Kind back.
+    spec_text = """
+openapi: 3.0.3
+info: {title: t, version: "1"}
+paths:
+  /trucks:
+    post:
+      operationId: addTruck
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: "#/components/schemas/Truck"}}}
+      responses:
+        "200": {description: ok, content: {application/json: {schema: {type: object}}}}
+components:
+  schemas:
+    Kind:
+      type: object
+      properties: {kind: {type: string}}
+      discriminator: {propertyName: kind, mapping: {truck: Truck}}
+    Cargo:
+      type: object
+      properties: {kind: {$ref: "#/components/schemas/Kind"}}
+    Truck:
+      allOf:
+        - $ref: "#/components/schemas/Cargo"
+        - {type: object, properties: {wheels: {type: integer}}}
+"""
+
+    with pytest.raises(ValueError, match="keeps writing and dropping Cargo, Kind"):
+        _ = requests_for(["addTruck"], spec_text)
+
+
+def test_a_response_retyping_a_field_of_a_nested_allof_base_passes_the_type_check(
+    tmp_path: Path,
+) -> None:
+    spec = tmp_path / "spec.yml"
+    spec.write_text(FISH_RESPONSE_SPEC)
+    generate_response_models(
+        spec_path=spec, operation_ids=["addAnimal"], output=tmp_path / "responses.py"
+    )
+    (tmp_path / "pyrightconfig.json").write_text(
+        json.dumps({"typeCheckingMode": "all", "include": ["responses.py"]})
+    )
+
+    checked = subprocess.run(
+        [str(Path(sys.executable).parent / "basedpyright"), "--pythonpath", sys.executable],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert "class Fish(BaseModel):" in (tmp_path / "responses.py").read_text()
+    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 UNWRITTEN_BASE_SPEC = """
