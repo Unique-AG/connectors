@@ -74,7 +74,7 @@ Run `bash agentic/skills/vulna-squash/scripts/entry-check.sh <n>`. If a person s
 
 ## Part C: Assess
 
-Use the skill `dependency-pr-review` for this PR. Skip its scratch run (lens C), because CI runs the checks. Take its report and its verdict. Do not post its report in chat.
+Before you read the PR, record its head commit as the reviewed commit: `gh pr view <n> --json headRefOid --jq .headRefOid`. Then use the skill `dependency-pr-review` for this PR. Skip its scratch run (lens C), because CI runs the checks. Take its report and its verdict. Do not post its report in chat. Then read the head commit again. If it is not the reviewed commit, record the new one and do Part C again.
 
 ## Part D: Watch CI and fix
 
@@ -111,6 +111,7 @@ To make a fix:
 5. Set the scope of the PR title from the files of the PR. Keep the type and the subject of the title. Do this after every push.
    - Run `bash agentic/skills/vulna-squash/scripts/set-pr-scope.sh <n>`.
    - If the script fails, the result is `human-required`. Put the error in the hand-off section.
+6. Do Part C again for the new head commit, and record that commit as the reviewed commit.
 
 After attempt 2, go to Part E.
 
@@ -135,7 +136,7 @@ Next steps:
 1. <exact action for a person>
 ```
 
-5. Save the report to a file. Run `bash agentic/skills/vulna-squash/scripts/post-report.sh <n> <file>`. It writes the head commit of the PR under the marker as `Reviewed commit`. It posts ONE comment, or it updates the comment that starts with `<!-- vulna-squash-report -->` in place.
+5. Save the report to a file. Run `bash agentic/skills/vulna-squash/scripts/post-report.sh <n> <file> <reviewed commit>`. Give the commit that you recorded in Part C, not the current head commit. The script writes it under the marker as `Reviewed commit`. If the head moved after the assessment, the script says so in the report. It posts ONE comment, or it updates the comment that starts with `<!-- vulna-squash-report -->` in place.
 
 Do not merge. Do not close the PR. Do not create a GitHub issue. Stop.
 
