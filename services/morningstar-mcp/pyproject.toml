@@ -20,7 +20,7 @@ dependencies = [
     "pydantic-settings==2.16.4",
     "pydantic==2.14.4",
     "sqlalchemy[asyncio]==2.1.10",
-    "starlette==1.10.0",
+    "starlette==1.11.1",
     "tenacity==9.2.1",
     "uvicorn[standard]==0.55.0",
 ]

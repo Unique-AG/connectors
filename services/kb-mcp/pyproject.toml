@@ -19,7 +19,7 @@ dependencies = [
     "unique-toolkit[monitoring]==2026.50.2",
     "unique-sdk==2026.50.2",
     "httpx==0.28.1",
-    "starlette==1.10.0",
+    "starlette==1.11.1",
     "pydantic-settings==2.16.4",
     "python-dotenv==1.2.4",
     "mcp==2.3.0",
