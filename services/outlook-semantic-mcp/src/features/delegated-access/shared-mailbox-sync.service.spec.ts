@@ -4,7 +4,6 @@ import { GraphError } from '@microsoft/microsoft-graph-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { McpBackendType } from '~/config';
 import { sourceOnListedMailboxConflict } from '~/db';
-import { obfuscateEmail } from '~/utils/obfuscate-email';
 import {
   SHARED_MAILBOX_SYNC_CACHE_KEY,
   SharedMailboxSyncService,
@@ -577,7 +576,7 @@ describe('SharedMailboxSyncService', () => {
 
       expect(warn).toHaveBeenCalledWith(
         expect.objectContaining({
-          domainEmails: [obfuscateEmail('shared@example.com')],
+          domainEmails: ['a4d26868017c@example.com'],
         }),
       );
       expect(JSON.stringify(warn.mock.calls)).not.toContain('shared@example.com');

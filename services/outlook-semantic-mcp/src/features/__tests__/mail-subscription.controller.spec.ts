@@ -1,11 +1,10 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: Construct the controller with stub dependencies and read its private logger */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { obfuscateEmail } from '~/utils/obfuscate-email';
 import { Redacted } from '~/utils/redacted';
 import { MailSubscriptionController } from '../mail-subscription.controller';
 
 const mailboxAddress = 'jane.doe@contoso.example';
-const hashedMailbox = obfuscateEmail(mailboxAddress);
+const hashedMailbox = 'd48722fc2e5e@contoso.example';
 
 const resourceData = {
   id: 'AAMkMessage=',
