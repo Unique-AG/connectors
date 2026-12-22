@@ -1,5 +1,6 @@
+import type { Context, Middleware } from '@microsoft/microsoft-graph-client';
 import type { MetricService } from 'nestjs-otel';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MetricsMiddleware } from '../metrics.middleware';
 
 const mockCounter = { add: vi.fn() };
@@ -9,92 +10,103 @@ const mockMetricService: Pick<MetricService, 'getCounter' | 'getHistogram'> = {
   getHistogram: vi.fn().mockReturnValue(mockHistogram),
 };
 
-interface MetricsMiddlewareInternals {
-  extractEndpoint(request: RequestInfo): string;
-  sanitizeEndpointForMetrics(endpoint: string): string;
-}
+const mailboxAddress = 'jane.doe@contoso.example';
+const messageId = 'AAMkADc4ZTM3OWQ4LWJlOGEtNGVjZi1hMjFlLWI4NDE2ZWIyZGUyNgBGAAAAAAB';
+const mailboxMessageUrl = `https://graph.microsoft.com/v1.0/users/${mailboxAddress}/messages/${messageId}`;
+
+const respondWith =
+  (response: Response): Middleware['execute'] =>
+  async (context) => {
+    context.response = response;
+  };
 
 describe('MetricsMiddleware', () => {
   let unit: MetricsMiddleware;
-  let internals: MetricsMiddlewareInternals;
+  let next: { execute: ReturnType<typeof vi.fn<Middleware['execute']>>; setNext: () => void };
+  let logger: { warn: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
+
+  const run = (request: RequestInfo) => unit.execute({ request, options: {} } as Context);
 
   beforeEach(() => {
     vi.clearAllMocks();
+    next = { execute: vi.fn(respondWith(new Response(null, { status: 200 }))), setNext: vi.fn() };
     unit = new MetricsMiddleware(mockMetricService as MetricService);
-    internals = unit as unknown as MetricsMiddlewareInternals;
+    unit.setNext(next);
+    logger = { warn: vi.fn(), error: vi.fn() };
+    // biome-ignore lint/suspicious/noExplicitAny: Replace the private logger to read its calls
+    (unit as any).logger = logger;
   });
 
-  describe('extractEndpoint', () => {
-    it('strips v1.0 version prefix from path', () => {
-      expect(internals.extractEndpoint('https://graph.microsoft.com/v1.0/me/messages')).toBe(
-        '/me/messages',
-      );
-    });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-    it('strips v1 version prefix from path', () => {
-      expect(internals.extractEndpoint('https://graph.microsoft.com/v1/me/messages')).toBe(
-        '/me/messages',
-      );
-    });
+  it('labels the request with the path template, not the mailbox address', async () => {
+    await run(mailboxMessageUrl);
 
-    it('strips v2.0 version prefix from path', () => {
-      expect(internals.extractEndpoint('https://graph.microsoft.com/v2.0/users')).toBe('/users');
+    expect(mockCounter.add).toHaveBeenCalledWith(1, {
+      endpoint: '/users/:id/messages/:id',
+      method: 'GET',
+      status_class: '2xx',
     });
-
-    it('extracts endpoint from a Request object', () => {
-      const request = new Request('https://graph.microsoft.com/v1.0/me/mailFolders');
-      expect(internals.extractEndpoint(request)).toBe('/me/mailFolders');
-    });
-
-    it('returns / for root path', () => {
-      expect(internals.extractEndpoint('https://graph.microsoft.com/v1.0/')).toBe('/');
-    });
-
-    it('returns unknown for an invalid URL', () => {
-      expect(internals.extractEndpoint('not-a-url')).toBe('unknown');
+    expect(mockHistogram.record).toHaveBeenCalledWith(expect.any(Number), {
+      endpoint: '/users/:id/messages/:id',
+      method: 'GET',
     });
   });
 
-  describe('sanitizeEndpointForMetrics', () => {
-    it('leaves clean resource names unchanged', () => {
-      expect(internals.sanitizeEndpointForMetrics('/me/messages')).toBe('/me/messages');
+  it('labels a Request object with its path template', async () => {
+    await run(new Request('https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages'));
+
+    expect(mockCounter.add).toHaveBeenCalledWith(1, {
+      endpoint: '/me/mailFolders/inbox/messages',
+      method: 'GET',
+      status_class: '2xx',
+    });
+  });
+
+  it('logs the path template when Graph throttles the request', async () => {
+    next.execute.mockImplementation(
+      respondWith(new Response(null, { status: 429, headers: { 'Retry-After': '10' } })),
+    );
+
+    await run(mailboxMessageUrl);
+
+    expect(mockCounter.add).toHaveBeenCalledWith(1, { policy: 'retry-after' });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: '/users/:id/messages/:id', rateLimited: true }),
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(mailboxAddress);
+  });
+
+  it('logs the path template when the request is slow', async () => {
+    vi.useFakeTimers();
+    next.execute.mockImplementation(async (context) => {
+      vi.advanceTimersByTime(6000);
+      context.response = new Response(null, { status: 200 });
     });
 
-    it('leaves childFolders unchanged (12 chars, no digit)', () => {
-      expect(internals.sanitizeEndpointForMetrics('/me/mailFolders/childFolders')).toBe(
-        '/me/mailFolders/childFolders',
-      );
-    });
+    await run(mailboxMessageUrl);
 
-    it('replaces a UUID segment', () => {
-      expect(
-        internals.sanitizeEndpointForMetrics(
-          '/users/550e8400-e29b-41d4-a716-446655440000/mailFolders',
-        ),
-      ).toBe('/users/:id/mailFolders');
-    });
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: '/users/:id/messages/:id', performanceIssue: true }),
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(mailboxAddress);
+  });
 
-    it('replaces a long Outlook base64 ID segment containing a digit', () => {
-      const outlookId = 'AAMkADc4ZTM3OWQ4LWJlOGEtNGVjZi1hMjFlLWI4NDE2ZWIyZGUyNgBGAAAAAAB';
-      expect(internals.sanitizeEndpointForMetrics(`/me/messages/${outlookId}`)).toBe(
-        '/me/messages/:id',
-      );
-    });
+  it('labels and logs the path template when the request fails', async () => {
+    const failure = new Error('network down');
+    next.execute.mockRejectedValue(failure);
 
-    it('replaces multiple ID segments in one path', () => {
-      const folderId = 'AAMkADc4ZTM3OWQ4LWJlOGEtNGVjZi1hMjFlLWI4NDE2ZWIyZGUyNgBGAAAAAAB';
-      const messageId = 'AAMkADc4ZTM3OWQ4LWJlOGEtNGVjZi1hMjFlLWI4NDE2ZWIyZGUyNgBGBBBBBBB1';
-      expect(
-        internals.sanitizeEndpointForMetrics(`/me/mailFolders/${folderId}/messages/${messageId}`),
-      ).toBe('/me/mailFolders/:id/messages/:id');
-    });
+    await expect(run(mailboxMessageUrl)).rejects.toBe(failure);
 
-    it('does not replace short alphanumeric segment without digit', () => {
-      expect(internals.sanitizeEndpointForMetrics('/me/drive/root')).toBe('/me/drive/root');
+    expect(mockCounter.add).toHaveBeenCalledWith(1, {
+      endpoint: '/users/:id/messages/:id',
+      method: 'GET',
+      status_class: '5xx',
     });
-
-    it('preserves empty segments from leading slash', () => {
-      expect(internals.sanitizeEndpointForMetrics('/me/messages')).toMatch(/^\/me\/messages/);
-    });
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ endpoint: '/users/:id/messages/:id', requestFailed: true }),
+    );
   });
 });
