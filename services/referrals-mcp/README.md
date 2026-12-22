@@ -235,8 +235,9 @@ carries on with the job.
   is refused, so a client never names another's person. A user taken out of the pool still runs
   the jobs bound to it, since only its files hold those people. An answer whose ids cannot be
   recorded keeps its job running, and the next poll records them; once the job's run time is up,
-  it answers without them. A user runs at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so
-  the server runs at most that many times the pool's users. Each OAuth client also runs at most its own `max_running_jobs` (10 by
+  it answers without them, and has the agent choose a candidate by name and place instead. A user
+  runs at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so the server runs at most that many
+  times the pool's users. Each OAuth client also runs at most its own `max_running_jobs` (10 by
   default). A lease is reserved in one transaction, under a lock, and lives in Postgres, so it
   outlives a restart. Only leases count toward the caps: deleting a chat, reading a chat or a
   network's file takes none.

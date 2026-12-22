@@ -629,7 +629,8 @@ class Jobs:
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
-            if not await self._record_people(state, network) and not self._past_run_time(state):
+            recorded = await self._record_people(state, network)
+            if not recorded and not self._past_run_time(state):
                 return None
             if await self._timed_out(state.chat_id):
                 await self._fail(state, chat, _TIMED_OUT)
@@ -649,6 +650,7 @@ class Jobs:
                 took_seconds=int(
                     max(0, (self._clock() if finished is None else finished) - state.started_at)
                 ),
+                people_recorded=recorded,
             )
             return chat.result
         await self._check_run_time(state, chat)
@@ -846,7 +848,9 @@ class Jobs:
             else result.took_seconds,
             progress=progress,
             network=network,
-            next_step=_next_step(kind, network),
+            next_step=_next_step(
+                kind, network, people_recorded=result is None or result.people_recorded
+            ),
         )
 
 
@@ -982,16 +986,18 @@ class _Moved(BaseModel):
 
 
 class _Result(BaseModel):
-    """A finished job's answer, the result file of the network it is about, if any, and how
-    long its run took, which later reads of the answer, however late, report.
+    """A finished job's answer, the result file of the network it is about, if any, how long
+    its run took, which later reads of the answer, however late, report, and whether the person
+    ids it gives were recorded, without which a research by one of them is refused.
     """
 
     network: NetworkResult
     source: NetworkSource | None
     took_seconds: int
+    people_recorded: bool
 
 
-def _next_step(kind: JobKind, network: NetworkResult | None) -> str:
+def _next_step(kind: JobKind, network: NetworkResult | None, *, people_recorded: bool) -> str:
     if network is None:
         return (
             "The job is still running. If you have not called show_progress for this research "
@@ -1010,6 +1016,14 @@ def _next_step(kind: JobKind, network: NetworkResult | None) -> str:
         return (
             "The network has no such lead. Tell the user, ask which person of the network they "
             "mean, then call research_lead again with the same network_id and that lead."
+        )
+    if network.status == "needs_choice" and not people_recorded:
+        return (
+            "The name fits more than one person, and the candidates' ids cannot be used. Show "
+            "the user the candidates with what tells them apart, ask which one they mean, then "
+            'call research_network again with person set to {"type": "name", "first_name": '
+            '..., "last_name": ..., "location": ...}: the name and the town or country of the '
+            "one they mean."
         )
     if network.status == "needs_choice":
         return (

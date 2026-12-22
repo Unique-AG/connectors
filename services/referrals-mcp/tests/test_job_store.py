@@ -884,3 +884,9 @@ async def test_answers_without_recording_its_ids_once_its_run_time_is_up(
     done = await jobs.get(running.job_id, client=CLIENT)
 
     assert (running.status, done.status) == ("running", "done")
+    assert done.next_step.startswith(
+        "The name fits more than one person, and the candidates' ids cannot be used."
+    )
+    assert '{"type": "name", "first_name": ..., "last_name": ..., "location": ...}' in (
+        done.next_step
+    )
