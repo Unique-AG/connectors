@@ -10,6 +10,7 @@ from tests.calls import network
 from tests.calls import status
 from tests.network_data import answer
 from tests.network_data import BY_ID
+from tests.network_data import CHOICE_BLOCK
 from tests.network_data import DONE_BLOCK
 from tests.network_data import LEAD_BLOCK
 from tests.network_data import NAMED
@@ -167,11 +168,14 @@ async def test_sends_the_request_as_json_to_the_network_space(
 async def test_sends_requests_the_skill_s_schema_accepts(
     client: McpClient, space: FakeSpace, *, tool: str, arguments: dict[str, object]
 ) -> None:
+    # The candidate's id comes from an earlier answer.
+    space.answer = answer(CHOICE_BLOCK)
+    _ = await client.call_tool("research_network", NAMED)
     space.hold = True
 
     await client.call_tool(tool, arguments)
 
-    [message] = space.bodies("/space/message")
+    message = space.bodies("/space/message")[-1]
     request = JSON_OBJECT.validate_json(str(message["text"]).splitlines()[-1])
     assert schema_errors(NETWORK_REQUEST, request) == []
 
@@ -184,6 +188,7 @@ def test_the_final_message_and_the_result_file_fit_the_skill_s_answer_schema() -
 async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_for(
     client: McpClient, space: FakeSpace
 ) -> None:
+    _ = await client.call_tool("research_network", NAMED)
     space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
 
     result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
@@ -280,13 +285,10 @@ async def test_returns_the_candidates_when_the_name_fits_several_people(
 async def test_reports_a_failed_request_with_the_space_s_reason(
     client: McpClient, space: FakeSpace
 ) -> None:
-    space.answer = answer({"status": "failed", "why": "no client cw-zz99zz"})
+    _ = await client.call_tool("research_network", NAMED)
+    space.answer = answer({"status": "failed", "why": "no client cw-ab12cd"})
 
-    result = await client.call_tool(
-        "research_network",
-        {"person": {"type": "id", "client_id": "cw-zz99zz"}},
-        raise_on_error=False,
-    )
+    result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
 
     assert error_text(result) == "The research failed in its space. Try again later."
 

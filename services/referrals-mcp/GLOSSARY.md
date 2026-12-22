@@ -24,6 +24,12 @@ A **Pool user**'s place for one **Run**, held from when it is reserved until the
 leases count toward the caps.
 _Avoid_: Lock, slot
 
+**Person id**:
+A `cw-…` client id or `nc-…` candidate id a **Run**'s answer gives, to name a person by in a
+later request. The space keeps it in the files of the **Pool user** that ran it, so every later
+**Job** about that person leases that user.
+_Avoid_: Client id (for both kinds)
+
 **Chat record**:
 The note of a chat the MCP opened as a **Pool user**, kept until the MCP deletes that chat.
 Deleting a chat needs no **Lease**.

@@ -82,9 +82,7 @@ async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusin
     earlier = status(await limited.call_tool("research_network", NAMED))
     space.hold = True
     for _ in range(3):
-        _ = await limited.call_tool(
-            "research_network", {"person": {"type": "id", "client_id": "cw-ab12cd"}}
-        )
+        _ = await limited.call_tool("research_network", NAMED)
     _ = await limited.call_tool("research_network", NAMED, raise_on_error=False)
 
     shown = await limited.call_tool(

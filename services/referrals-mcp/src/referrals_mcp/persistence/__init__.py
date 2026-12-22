@@ -1,6 +1,8 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
-"""Storage the MCP owns: Postgres holds each job's lease of a pool user and its chat record."""
+"""Storage the MCP owns: Postgres holds each job's lease of a pool user and its chat record, and
+the pool user each person id came from.
+"""
 
 from referrals_mcp.persistence.job_store import JobRecord
 from referrals_mcp.persistence.job_store import JobStore

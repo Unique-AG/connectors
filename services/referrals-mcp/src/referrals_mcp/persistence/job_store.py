@@ -18,10 +18,13 @@ from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy import text
 from sqlalchemy import update
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from referrals_mcp.persistence.database import Database
 from referrals_mcp.persistence.models import JobRow
+from referrals_mcp.persistence.models import PersonRow
 
 # Held while a lease is reserved, so two servers on one database never both see the last place.
 _LEASE_LOCK = 0x7265_6665_7272
@@ -42,11 +45,13 @@ class JobRecord(BaseModel):
 
 
 class LeaseRefusal(BaseModel):
-    """No lease: the cap that is full, and when the oldest job it counts started."""
+    """No lease: the cap that is full, and when the oldest job it counts started. `user` is the
+    cap of the one pool user a job was bound to.
+    """
 
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
 
-    cap: Literal["client", "server"]
+    cap: Literal["client", "server", "user"]
     oldest_started_at: float
 
 
@@ -63,10 +68,13 @@ class JobStore:
         client_key: str,
         client_cap: int | None,
         now: float,
+        bound_to: str | None = None,
     ) -> JobRecord | LeaseRefusal:
         """Leases the user of `users` with the fewest leases, the first of them on a tie, to a
         new job, unless `client_key` holds `client_cap` leases or every user holds `per_user`.
+        A job `bound_to` a user leases that user or none, whether it is in `users` or not.
         """
+        candidates = users if bound_to is None else [bound_to]
         async with self._reserving, self._database.begin() as session:
             await _lock(session)
             if client_cap is not None:
@@ -84,16 +92,19 @@ class JobStore:
             per_user_rows = (
                 await session.execute(
                     select(JobRow.user_id, func.count(), func.min(JobRow.started_at))
-                    .where(JobRow.user_id.in_(users), _LEASED)
+                    .where(JobRow.user_id.in_(candidates), _LEASED)
                     .group_by(JobRow.user_id)
                 )
             ).all()
             leased = {user: count for user, count, _ in per_user_rows}
-            user = min(users, key=lambda user: leased.get(user, 0))
+            user = min(candidates, key=lambda user: leased.get(user, 0))
             if leased.get(user, 0) >= per_user:
                 # Every user is full, so each has a row, and the oldest job is in one of them.
                 oldest = min(started for _, _, started in per_user_rows)
-                return LeaseRefusal(cap="server", oldest_started_at=_seconds(oldest))
+                return LeaseRefusal(
+                    cap="server" if bound_to is None else "user",
+                    oldest_started_at=_seconds(oldest),
+                )
             job = JobRecord(id=uuid.uuid4().hex, user_id=user, chat_id=None, started_at=now)
             session.add(
                 JobRow(
@@ -105,6 +116,48 @@ class JobStore:
                 )
             )
             return job
+
+    async def record_people(
+        self, client_key: str, person_ids: Sequence[str], *, user_id: str, at: float
+    ) -> None:
+        """Records that the space keeps `person_ids` in the files of `user_id`, for the OAuth
+        client with the opaque key `client_key`. An id recorded before moves to `user_id`.
+        """
+        if not person_ids:
+            return
+        recorded_at = datetime.fromtimestamp(at, UTC)
+        async with self._database.begin() as session:
+            dialect = postgresql if session.get_bind().dialect.name == "postgresql" else sqlite
+            insert = dialect.insert(PersonRow).values(
+                [
+                    {
+                        "client_key": client_key,
+                        "person_id": person_id,
+                        "user_id": user_id,
+                        "recorded_at": recorded_at,
+                    }
+                    for person_id in dict.fromkeys(person_ids)
+                ]
+            )
+            _ = await session.execute(
+                insert.on_conflict_do_update(
+                    index_elements=[PersonRow.client_key, PersonRow.person_id],
+                    set_={"user_id": insert.excluded.user_id, "recorded_at": recorded_at},
+                )
+            )
+
+    async def person_user(self, client_key: str, person_id: str) -> str | None:
+        """The pool user whose files keep `person_id` for the OAuth client `client_key`, or None
+        when no answer gave that client the id.
+        """
+        async with self._database() as session:
+            return (
+                await session.execute(
+                    select(PersonRow.user_id).where(
+                        PersonRow.client_key == client_key, PersonRow.person_id == person_id
+                    )
+                )
+            ).scalar_one_or_none()
 
     async def record_chat(
         self, job_id: str, chat_id: str, *, at: float, delete_after: float

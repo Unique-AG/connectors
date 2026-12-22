@@ -85,6 +85,10 @@ _UNKNOWN_NETWORK = (
     "This is not a network_id this server gave, or it has expired. Run research_network for "
     "the person again to get a new one."
 )
+_UNKNOWN_PERSON = (
+    "No research of yours gave this id. Run research_network for the person by name and place, "
+    "and use an id its result gives."
+)
 
 
 class Jobs:
@@ -375,11 +379,14 @@ class Jobs:
         issued_at: float | None,
         progress_id: str,
         on_admitted: Callable[[str], None] | None = None,
+        user_id: str | None = None,
     ) -> JobState:
         """Opens the job's chat for `client` as the pool user it leases; `issued_at` is when its
-        request was first made.
+        request was first made. A job leases `user_id` when given, else the user whose files keep
+        the person the request names by id, else the pool user with the fewest leases.
         """
-        job = await self._reserve_lease(client)
+        bound_to = user_id if user_id is not None else await self._home_of(request, client)
+        job = await self._reserve_lease(client, bound_to=bound_to)
         if on_admitted is not None:
             try:
                 on_admitted(progress_id)
@@ -443,9 +450,24 @@ class Jobs:
             progress_id=progress_id,
         )
 
-    async def _reserve_lease(self, client: ClientScope) -> JobRecord:
-        """Reserves a lease of the pool user with the fewest leases, or refuses a job that the
-        client's cap or the server's leaves no room for.
+    async def _home_of(self, request: JobRequest, client: ClientScope) -> str | None:
+        """The pool user whose files keep the person `request` is about, since the space finds
+        a person by id only there: a lead's network names it, and an id an answer gave `client`
+        was recorded with it. None for a person named by name and place, whom any user may
+        research. An id no answer gave `client` is refused.
+        """
+        if isinstance(request, ResearchLead):
+            return request.network.user_id
+        if not isinstance(request.client, str):
+            return None
+        user_id = await self._store.person_user(client.key, request.client)
+        if user_id is None:
+            raise JobFailedError(_UNKNOWN_PERSON)
+        return user_id
+
+    async def _reserve_lease(self, client: ClientScope, *, bound_to: str | None) -> JobRecord:
+        """Reserves a lease of the pool user with the fewest leases, or of `bound_to` alone, or
+        refuses a job that the client's cap, the server's or that user's leaves no room for.
         """
         taken = await self._store.reserve_lease(
             users=self._upstreams.pool,
@@ -453,6 +475,7 @@ class Jobs:
             client_key=client.key,
             client_cap=client.max_running_jobs,
             now=self._clock(),
+            bound_to=bound_to,
         )
         if isinstance(taken, JobRecord):
             return taken
@@ -460,6 +483,8 @@ class Jobs:
         limit = (
             client.max_running_jobs
             if taken.cap == "client" and client.max_running_jobs is not None
+            else self._settings.max_jobs_per_user
+            if taken.cap == "user"
             else self._settings.max_running_jobs(len(self._upstreams.pool))
         )
         raise TooManyJobsError(_refusal(taken, limit=limit))
@@ -558,6 +583,8 @@ class Jobs:
                         restarted=True,
                         issued_at=state.issued_at,
                         progress_id=state.progress_id,
+                        # The space keeps what the run found in this user's files.
+                        user_id=state.user_id,
                     )
                 except TooManyJobsError:
                     # Refused before it ran: a later call may restart it.
@@ -602,6 +629,16 @@ class Jobs:
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
+            if not isinstance(state.request, ResearchLead):
+                await self._update_job(
+                    state.chat_id,
+                    self._store.record_people(
+                        state.client_key,
+                        _person_ids(network),
+                        user_id=state.user_id,
+                        at=self._clock(),
+                    ),
+                )
             if await self._timed_out(state.chat_id):
                 await self._fail(state, chat, _TIMED_OUT)
             if source is not None and isinstance(state.request, ResearchLead):
@@ -801,17 +838,27 @@ def _refusal(refusal: LeaseRefusal, *, limit: int) -> str:
     """Why a job was refused by the cap of `limit` jobs, with what the caller needs to choose
     when to try again, and nothing that names the client or the pool user.
     """
-    whose = (
-        "Your organisation already runs"
-        if refusal.cap == "client"
-        else "This server already runs, across the organisations it serves,"
-    )
+    whose = {
+        "client": "Your organisation already runs",
+        "server": "This server already runs, across the organisations it serves,",
+        "user": "The researches about this person run in one place, which already runs",
+    }[refusal.cap]
     oldest = datetime.fromtimestamp(refusal.oldest_started_at, UTC).strftime("%Y-%m-%d %H:%M UTC")
     return (
         f"{whose} as many researches as it may at once ({limit}). A research takes 30 "
         f"minutes to 2 hours, and the oldest of these started at {oldest}. Nothing is queued: "
         "try again once one of them has finished."
     )
+
+
+def _person_ids(network: NetworkResult) -> list[str]:
+    """The ids `network` gives a later request to name a person by: its candidates' and its
+    client's.
+    """
+    ids = [one for candidate in network.candidates for one in (candidate.id, candidate.client_id)]
+    if network.client is not None:
+        ids.append(network.client.client_id)
+    return [one for one in ids if one]
 
 
 def _asks_more(answer: str) -> bool:
