@@ -629,16 +629,8 @@ class Jobs:
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
-            if not isinstance(state.request, ResearchLead):
-                await self._update_job(
-                    state.chat_id,
-                    self._store.record_people(
-                        state.client_key,
-                        _person_ids(network),
-                        user_id=state.user_id,
-                        at=self._clock(),
-                    ),
-                )
+            if not await self._record_people(state, network) and not self._past_run_time(state):
+                return None
             if await self._timed_out(state.chat_id):
                 await self._fail(state, chat, _TIMED_OUT)
             if source is not None and isinstance(state.request, ResearchLead):
@@ -681,10 +673,34 @@ class Jobs:
         _LOGGER.info("Asked the space to finish its answer", extra={"chat_id": state.chat_id})
         return None
 
+    async def _record_people(self, state: JobState, network: NetworkResult) -> bool:
+        """Records the person ids `network` gives with the job's pool user, and returns whether it
+        could. An id not on record is refused in every later request, so a job whose ids could not
+        be recorded keeps running, and its next poll reads the answer and records them again,
+        until its run time is up: then it answers without them rather than lose the answer.
+        """
+        if isinstance(state.request, ResearchLead):
+            return True
+        try:
+            await self._store.record_people(
+                state.client_key, _person_ids(network), user_id=state.user_id, at=self._clock()
+            )
+        except Exception:
+            _LOGGER.warning(
+                "Could not record the person ids of an answer",
+                extra={"chat_id": state.chat_id},
+                exc_info=True,
+            )
+            return False
+        return True
+
     async def _check_run_time(self, state: JobState, chat: _Chat) -> None:
         """Fails the job once it has run longer than its space may take."""
-        if self._clock() - state.started_at > self._network.max_run_seconds:
+        if self._past_run_time(state):
             await self._fail(state, chat, _TIMED_OUT)
+
+    def _past_run_time(self, state: JobState) -> bool:
+        return self._clock() - state.started_at > self._network.max_run_seconds
 
     async def _fail(self, state: JobState, chat: _Chat, reason: str) -> NoReturn:
         chat.failure = reason

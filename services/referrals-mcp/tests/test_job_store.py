@@ -4,7 +4,7 @@ deleted by the sweep once due.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
 from datetime import UTC
 
@@ -844,3 +844,43 @@ async def test_refuses_a_person_by_id_while_their_user_runs_its_most_though_othe
         "them has finished."
     )
     assert opened_as(space) == ["user_fake", "user_fake"]
+
+
+async def test_answers_once_the_ids_its_answer_gives_are_recorded(
+    jobs: Jobs, pool: Pool, space: FakeSpace, *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = pool.store.record_people
+    database_down = True
+
+    async def record_unless_down(
+        client_key: str, person_ids: Sequence[str], *, user_id: str, at: float
+    ) -> None:
+        if database_down:
+            raise ConnectionError("the database is gone")
+        await record(client_key, person_ids, user_id=user_id, at=at)
+
+    monkeypatch.setattr(pool.store, "record_people", record_unless_down)
+    space.answer = answer(CHOICE_BLOCK)
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    database_down = False
+
+    done = await jobs.get(running.job_id, client=CLIENT)
+    follow_up = await jobs.start(ResearchNetwork(client="nc-ab12cd"), to_end=False, client=CLIENT)
+
+    assert (running.status, done.status, follow_up.status) == ("running", "done", "done")
+
+
+async def test_answers_without_recording_its_ids_once_its_run_time_is_up(
+    jobs: Jobs, pool: Pool, clock: Clock, *, space: FakeSpace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def record_never(*_args: object, **_kwargs: object) -> None:
+        raise ConnectionError("the database is gone")
+
+    monkeypatch.setattr(pool.store, "record_people", record_never)
+    space.answer = answer(CHOICE_BLOCK)
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += 3 * 60 * 60
+
+    done = await jobs.get(running.job_id, client=CLIENT)
+
+    assert (running.status, done.status) == ("running", "done")

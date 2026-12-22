@@ -136,7 +136,8 @@ class JobStore:
                         "user_id": user_id,
                         "recorded_at": recorded_at,
                     }
-                    for person_id in dict.fromkeys(person_ids)
+                    # In one order on every server, so two upserts never lock rows crosswise.
+                    for person_id in sorted(set(person_ids))
                 ]
             )
             _ = await session.execute(
