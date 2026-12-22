@@ -31,3 +31,17 @@ class JobRow(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delete_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
     drawing: Mapped[str | None] = mapped_column(Text)
+
+
+class PersonRow(Base):
+    """A person id a run's answer gave the OAuth client with the opaque key `client_key`: a
+    `cw-…` client id or an `nc-…` candidate id, and the pool user whose files the space keeps it
+    in, the only one a later job about that person may run as.
+    """
+
+    __tablename__: str = "person_ids"
+
+    client_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    person_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    user_id: Mapped[str] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

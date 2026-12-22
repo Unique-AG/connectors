@@ -302,3 +302,16 @@ async def test_keeps_the_first_drawing_of_a_lead_s_job(persistence: Persistence)
     assert first == second == "2026-12-16T09:00:00+00:00"
     assert await store.drawing("chat_lead") == "2026-12-16T09:00:00+00:00"
     assert await store.keep_drawing("chat_forgotten", "2026-12-16T09:00:00+00:00") is None
+
+
+async def test_keeps_each_person_id_with_the_user_that_gave_it_last_for_its_client_alone(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    now = time.time()
+    await store.record_people("client-a", ["nc-ab12cd", "cw-ab12cd"], user_id="user_1", at=now)
+    await store.record_people("client-a", ["cw-ab12cd", "cw-ab12cd"], user_id="user_2", at=now)
+
+    assert await store.person_user("client-a", "nc-ab12cd") == "user_1"
+    assert await store.person_user("client-a", "cw-ab12cd") == "user_2"
+    assert await store.person_user("client-b", "cw-ab12cd") is None
