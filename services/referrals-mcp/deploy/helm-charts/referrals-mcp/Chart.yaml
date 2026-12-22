@@ -4,8 +4,8 @@ description: >-
   Researches the referral network around a person in public sources through a
   preconfigured Unique space.
 type: application
-version: 0.2.0
-appVersion: 0.2.0
+version: 0.2.1
+appVersion: 0.2.1
 dependencies:
   - name: base
     repository: oci://ghcr.io/unique-ag/helm
