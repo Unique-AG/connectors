@@ -75,6 +75,18 @@ describe(obfuscateEmailsInText.name, () => {
     expect(obfuscateEmail("o'connor@example.com")).toBe('4f2ef4a6a43f@example.com');
   });
 
+  it('keeps a leading apostrophe of the local part in both path forms', () => {
+    const hashed = obfuscateEmail("'connor@example.com");
+
+    expect(obfuscateEmailsInText("Users/'connor@example.com/Messages/AAMk=")).toBe(
+      `Users/${hashed}/Messages/AAMk=`,
+    );
+    expect(obfuscateEmailsInText("Users('''connor@example.com')/Messages('AAMk')")).toBe(
+      `Users('${hashed}')/Messages('AAMk')`,
+    );
+    expect(hashed).not.toBe(obfuscateEmail('connor@example.com'));
+  });
+
   it('leaves a path without an address unchanged', () => {
     const path = 'Users/0b4f6f8e-1c2d-4e5f-9a0b-1c2d3e4f5a6b/Messages/AAMk=';
     expect(obfuscateEmailsInText(path)).toBe(path);
