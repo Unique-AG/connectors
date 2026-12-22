@@ -12,7 +12,7 @@ service=$1 to=$2
 [[ $service =~ ^[a-z0-9][a-z0-9-]*$ && $to =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
 
 clients="" ours=""
-while IFS=$'\t' read -r cluster env from pr action; do
+while IFS=$'\t' read -r cluster env from pr action || [ -n "$cluster" ]; do
   [ -n "$cluster" ] || continue
   rest=": $from → $to"
   if [ "$pr" != "-" ]; then rest="$rest, [#${pr##*/}]($pr)"; fi

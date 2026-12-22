@@ -16,6 +16,12 @@ target=$1 service=$2 version=$3
 sha=$(git ls-remote https://github.com/Unique-AG/connectors.git "refs/tags/$service@$version^{}" "refs/tags/$service@$version" | awk '{ print $1 }' | tail -1)
 [[ $sha =~ ^[0-9a-f]{40}$ ]] || { echo "error: the tag $service@$version does not exist" >&2; exit 1; }
 
+notes=${NOTES_FILE:-}
+if [ -n "$notes" ]; then
+  [ -f "$notes" ] || { echo "error: the notes file $notes does not exist" >&2; exit 1; }
+  notes=$(cd "$(dirname "$notes")" && pwd)/$(basename "$notes")
+fi
+
 cd "$("$here/clone.sh" "$target")"
 case $target in
   monorepo)
@@ -49,7 +55,7 @@ if [ "${OPEN:-0}" = 1 ]; then
   {
     echo "## Summary"
     echo "- Changes $service from ${old:-dev} to $version in $where."
-    if [ -s "${NOTES_FILE:-}" ]; then cat "$NOTES_FILE"; fi
+    if [ -n "$notes" ]; then cat "$notes"; fi
     echo
     echo "## Test plan"
     if [ "$target" = monorepo ] && grep -q 'autoSync: false' "$files"; then
@@ -78,5 +84,5 @@ for file in $files; do
 done
 git add -- $files
 git commit --no-verify -q -m "$title"
-git show --stat --format='%s' HEAD
+git show --format='%s' HEAD
 echo "prepared branch $branch in $PWD. Edit it if needed, then run again with OPEN=1."

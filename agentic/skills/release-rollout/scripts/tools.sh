@@ -21,8 +21,9 @@ declared() {
       my %c = /^(\w+)(?:\s*:\s*[^=\n]+)?\s*=\s*"([^"]+)"/mg;
       while (/^[ \t]*@(?:Tool|(?:mcp\.)?tool)\(/mg) {
         my ($rest) = split /^[ \t]*@(?:Tool|(?:mcp\.)?tool)\(/m, substr($_, pos), 2;
+        my ($arguments) = split /^[ \t]*(?:async[ \t]+)?def[ \t]/m, $rest, 2;
         my $n = "?";
-        if (substr($rest, 0, 500) =~ /\bname\s*[:=]\s*(?:\x27([^\x27]+)\x27|"([^"]+)"|(\w+))/) { $n = $1 // $2 // $c{$3} // $3 }
+        if (substr($arguments, 0, 500) =~ /\bname\s*[:=]\s*(?:\x27([^\x27]+)\x27|"([^"]+)"|(\w+))/) { $n = $1 // $2 // $c{$3} // $3 }
         elsif ($rest =~ /\bdef\s+(\w+)/) { $n = $1 }
         print "$n\t$ENV{FILE}\n";
       }'
@@ -44,10 +45,10 @@ found=0
 while IFS=$'\t' read -r name file; do
   grep -qxF "$name" <(names "$before") || continue
   git cat-file -e "$a:$file" 2> /dev/null || { echo "$name: moved to $file"; found=1; continue; }
-  lines=$(git diff -U0 "$a" "$b" -- "$file" | grep -E "^[+-][^+-].*[\"']" | grep -Ev "^[+-][[:space:]]*(import|from|#|//)" || true)
+  lines=$(git diff -U0 "$a" "$b" -- "$file" | grep -E '^[+-][^+-]' | grep -Ev "^[+-][[:space:]]*(import|from|#|//)" || true)
   [ -n "$lines" ] || continue
   found=1
-  printf '%s (%s): %s changed lines with text\n' "$name" "$file" "$(wc -l <<< "$lines" | tr -d ' ')"
+  printf '%s (%s): %s changed lines\n' "$name" "$file" "$(wc -l <<< "$lines" | tr -d ' ')"
   head -6 <<< "$lines" | cut -c1-170 | sed 's/^/    /'
 done <<< "$after"
 if [ "$found" = 0 ]; then echo "(none)"; fi
