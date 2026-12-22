@@ -9,6 +9,7 @@ import type { SharepointContentItem } from '../../microsoft-apis/graph/types/sha
 import { SharepointRestClientService } from '../../microsoft-apis/sharepoint-rest/sharepoint-rest-client.service';
 import { HttpClientService } from '../../shared/services/http-client.service';
 import { UniqueFilesService } from '../../unique-api/unique-files/unique-files.service';
+import { isMimeTypeAllowed } from '../../utils/mime-type.util';
 import { sanitizeError } from '../../utils/normalize-error';
 import { createSmeared } from '../../utils/smeared';
 import type { ProcessingContext } from '../types/processing-context';
@@ -192,7 +193,7 @@ export class UploadContentStep implements IPipelineStep {
     const allowedMimeTypes = this.configService.get('processing.allowedMimeTypes', { infer: true });
     assert.ok(context.mimeType, `MIME type is missing for this item. Skipping download.`);
     assert.ok(
-      allowedMimeTypes.includes(context.mimeType),
+      isMimeTypeAllowed(allowedMimeTypes, context.mimeType),
       `MIME type ${context.mimeType} is not allowed. Skipping download.`,
     );
   }
