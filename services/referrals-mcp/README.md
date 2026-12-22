@@ -120,11 +120,12 @@ file per person and pool user and draws it again under the same `content_id` whe
 that person again, so a `network_id` opens the file only while its `generated_at` is the one sealed:
 an earlier network's map and tools then say that a later research replaced it, never show the later
 network as the earlier one. A lead's research draws its network's file again before it answers,
-but its answer names no file, so the `network_id` it carries on seals the latest the file may have
-been drawn instead: the time of the answer, with five minutes' slack for the space's clock, or
-without it the latest a run may end. It opens the file while its `generated_at` is no later, and
-not once a later research drew it again. A `network_id` sealed before it kept either opens the file
-as it is. `get_network_people` and `get_lead_details` read the file
+but its answer names no file, so when the lead's job ends it reads the file once and seals the
+`generated_at` it finds, as long as that is no later than the answer, with five minutes' slack for
+the space's clock, or without the answer's time the latest a run may end. A file drawn later than
+that gives the lead no `network_id`, since a later research drew it. A file whose `generated_at`
+is missing or no ISO 8601 time, or that cannot be read then, is sealed without one and opens as it
+is; a time without an offset is read as UTC. `get_network_people` and `get_lead_details` read the file
 through `GET /content/{id}/file` with it: its people without sources, or one lead with them.
 A network holds 10 to 300 people, at about 900 characters each, and a host may drop a tool result
 over about 150,000, so `get_network_people` pages them in the file's order, best first: `limit`
@@ -193,7 +194,7 @@ the other way round.
 
 A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, the pool user
 it runs as, the key of the OAuth client it runs for, when it started, when its request was first
-made and whether it was restarted. A `network_id` carries the pool user and the client key too.
+made, whether it was restarted, and the progress id it goes by. A `network_id` carries the pool user and the client key too.
 The client key is an HMAC of the client id, so neither the id nor the key names the client, and
 neither is logged. An id sealed for another client gets the same "not found" as an unknown one.
 Postgres holds the leases and chat records below; the pod holds in memory only the progress

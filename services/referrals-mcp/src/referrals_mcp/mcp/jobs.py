@@ -71,9 +71,6 @@ def _reporter(ctx: Context) -> contexts.OnProgress:
     return report
 
 
-def _ids(progress_id: str | None, ctx: Context) -> tuple[str, ...]:
-    """The ids a job goes by for show_progress: its progress id, which its job_id opens to, and
-    the id of the task it runs as, if it runs as one. None for a job id sealed before jobs had a
-    progress id.
-    """
-    return tuple(job for job in (progress_id, ctx.task_id) if job is not None)
+def _ids(progress_id: str, ctx: Context) -> tuple[str, ...]:
+    """The ids a job goes by for show_progress: its progress id and its task id, if any."""
+    return (progress_id,) if ctx.task_id is None else (progress_id, ctx.task_id)

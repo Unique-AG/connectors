@@ -78,17 +78,18 @@ async def show_progress(
             f"These are not arguments {tool} takes. Call show_progress with the arguments you "
             f"called {tool} with, exactly as you passed them."
         )
-    if job_id is None and task_id is None:
+    if job_id is not None:
+        try:
+            job = jobs.progress_id_of(job_id, client=client)
+        except contexts.UnknownJobError as error:
+            raise ToolError(str(error)) from None
+    elif task_id is not None:
+        job = task_id
+    else:
         raise ToolError(
             f"Say which research to show: pass the job_id {tool} came back with, or the id of "
             "the background task it runs as."
         )
-    job = task_id
-    if job_id is not None:
-        try:
-            job = jobs.progress_id_of(job_id, client=client) or task_id
-        except contexts.UnknownJobError as error:
-            raise ToolError(str(error)) from None
     view = board.read(get_caller(ctx), job)
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "

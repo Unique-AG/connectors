@@ -15,9 +15,8 @@ from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.inputs.person import Person
 
 type ResearchTool = Literal["research_network", "research_lead"]
-# The longest a job id lives: from a Friday to the end of JOBS_KEEP_RESULTS_BUSINESS_DAYS at its
-# most, 5, business days after it, 8 days, and a day more for a night the clocks go back. And room
-# for far more jobs than run in that time, each under up to two ids.
+# Outlives the longest-lived job id (8 days at JOBS_KEEP_RESULTS_BUSINESS_DAYS=5, plus a day for
+# a clock change), with room for far more jobs than run in that time, each under up to two ids.
 _KEEP_SECONDS = 9 * 86_400
 _MAX_ENTRIES = 2000
 STOPPED = "The research stopped."
@@ -25,10 +24,8 @@ STARTING = "Starting the research."
 
 
 class ProgressBoard:
-    """The latest progress of each job, in memory, keyed by a hash of the caller's grant and an
-    id the job goes by: its progress id, which every job_id it is given opens to, and the id of
-    the task it runs as. Two jobs never share an entry, a sign-in never reads another's job, and
-    the board holds no names.
+    """The latest progress of each job, in memory, keyed by a hash of the caller's grant and
+    each id the job goes by. Holds no names.
     """
 
     def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
@@ -46,8 +43,7 @@ class ProgressBoard:
 
     def record(self, caller: str | None, jobs: Sequence[str], view: ProgressView) -> None:
         """Keeps `view` as the latest of the job going by the ids `jobs`. A failure is kept as
-        `STOPPED`: its reason may quote the space, which may name a person. The model gets the
-        reason from the research's own result and tells the user.
+        `STOPPED`, since its reason may quote the space.
         """
         if view.stage == "failed":
             view = ProgressView(stage="failed", message=STOPPED, steps=view.steps)
@@ -62,11 +58,9 @@ class ProgressBoard:
         while len(self._entries) > _MAX_ENTRIES:
             _ = self._entries.popitem(last=False)
 
-    def read(self, caller: str | None, job: str | None) -> ProgressView:
-        """The latest progress of the caller's job going by the id `job`; `unknown` for None, a
-        job id sealed before jobs had a progress id.
-        """
-        entry = None if job is None else self._entries.get(_key(caller, job))
+    def read(self, caller: str | None, job: str) -> ProgressView:
+        """The latest progress of the caller's job going by the id `job`."""
+        entry = self._entries.get(_key(caller, job))
         if entry is None or self._clock() - entry[0] > _KEEP_SECONDS:
             return ProgressView(stage="unknown", message="")
         return entry[2].model_copy(update={"running_seconds": self._clock() - entry[1]})

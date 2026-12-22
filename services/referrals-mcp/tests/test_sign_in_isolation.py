@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
-from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]
+from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]  # its signature takes dict[str, Any]
 import httpx2
 from mcp_configs import ServerSettings
 import pytest

@@ -284,7 +284,6 @@ async def test_passes_the_progress_on_after_each_poll_while_it_runs(
         ("done", "Done in 1 min."),
     ]
     assert len({p.progress_id for p in passed}) == 1
-    assert passed[0].progress_id is not None
     waited = [p.waited_seconds for p in passed]
     assert waited == sorted(set(waited))
 
@@ -465,16 +464,6 @@ async def test_keeps_a_job_s_progress_id_through_a_restart(jobs: Jobs, space: Fa
     assert jobs.progress_id_of(restarted.job_id, client=CLIENT) == jobs.progress_id_of(
         finished.job_id, client=CLIENT
     )
-    assert jobs.progress_id_of(finished.job_id, client=CLIENT) is not None
-
-
-async def test_gives_no_progress_id_for_a_job_id_sealed_before_jobs_had_one(jobs: Jobs) -> None:
-    started = await jobs.start(ADA, to_end=False, client=CLIENT)
-    state = jobs._handles.open(started.job_id, client_key=CLIENT.key)
-    assert state is not None
-    sealed_before = jobs._handles.seal(state.model_copy(update={"progress_id": None}))
-
-    assert jobs.progress_id_of(sealed_before, client=CLIENT) is None
 
 
 async def test_makes_the_request_again_for_a_restarted_job_once_its_chat_is_gone_too(
@@ -751,6 +740,7 @@ async def test_refuses_a_job_id_past_the_end_of_the_business_day_after_its_reque
         started_at=clock.now,
         # Thursday: kept until Monday's end.
         issued_at=clock.now - 5 * DAY,
+        progress_id="progress-1",
     )
 
     with pytest.raises(UnknownJobError):

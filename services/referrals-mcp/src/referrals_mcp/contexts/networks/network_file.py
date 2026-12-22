@@ -1,4 +1,5 @@
 from datetime import datetime
+from datetime import UTC
 import logging
 
 from pydantic import BaseModel
@@ -16,6 +17,9 @@ from referrals_mcp.upstream import Upstream
 from referrals_mcp.upstream import UpstreamError
 
 _LOGGER = logging.getLogger(__name__)
+# How much later than a lead's answer the space may stamp the file it drew: the space's clock and
+# Unique's are not the same one.
+_CLOCK_SLACK_SECONDS = 300
 
 
 async def read_people(
@@ -39,12 +43,32 @@ async def read_people(
     )
 
 
+async def pin_drawing(
+    upstream: Upstream, source: NetworkSource, *, drawn_by: float
+) -> NetworkSource | None:
+    """`source` sealed to the drawing its file holds, which a lead's research drew again before
+    it answered at `drawn_by`, in seconds since the epoch; None once a later research drew it.
+    A file that cannot be read, or whose time cannot be, is not sealed to a drawing.
+    """
+    unsealed = source.model_copy(update={"generated_at": None})
+    file = await _read(upstream, unsealed, _FILE)
+    drawn = None if file is None else _timestamp(file.generated_at)
+    if file is None or drawn is None:
+        return unsealed
+    if drawn > drawn_by + _CLOCK_SLACK_SECONDS:
+        return None
+    return source.model_copy(update={"generated_at": file.generated_at})
+
+
 def _timestamp(text: str) -> float | None:
+    """`text` in seconds since the epoch, a time without an offset read as UTC; None when it is
+    no ISO 8601 time.
+    """
     try:
         moment = datetime.fromisoformat(text)
     except ValueError:
         return None
-    return None if moment.tzinfo is None else moment.timestamp()
+    return (moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)).timestamp()
 
 
 async def read_lead(upstream: Upstream, source: NetworkSource, lead_id: str) -> Lead | None:
@@ -77,10 +101,6 @@ async def _read[T: _File](
         return None
     if source.generated_at is not None and file.generated_at != source.generated_at:
         raise NetworkReplacedError
-    if source.drawn_by is not None:
-        drawn = _timestamp(file.generated_at)
-        if drawn is None or drawn > source.drawn_by:
-            raise NetworkReplacedError
     return file
 
 
@@ -103,6 +123,7 @@ class _LeadsFile(_File):
     people: list[Lead] = []
 
 
+_FILE = TypeAdapter(_File)
 _PEOPLE = TypeAdapter(_PeopleFile)
 _LEADS = TypeAdapter(_LeadsFile)
 

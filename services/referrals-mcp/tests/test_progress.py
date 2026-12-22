@@ -122,13 +122,6 @@ def test_knows_no_job_of_another_sign_in_by_its_id() -> None:
     assert board.read("g-other", "progress-1").stage == "unknown"
 
 
-def test_knows_no_job_without_an_id() -> None:
-    board = ProgressBoard()
-    board.record(CALLER, ("progress-1",), RUNNING)
-
-    assert board.read(CALLER, None) == ProgressView(stage="unknown", message="")
-
-
 def test_keeps_no_reason_for_a_failure_since_it_may_name_a_person() -> None:
     board = ProgressBoard()
 

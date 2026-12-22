@@ -132,5 +132,5 @@ class JobState(BaseModel):
     issued_at: float
     # The request was made again after the chat of an earlier run was gone.
     restarted: bool = False
-    # Names the job for its progress, the same through restarts. None in an id sealed before it.
-    progress_id: str | None = None
+    # Names the job for its progress, the same through restarts.
+    progress_id: str

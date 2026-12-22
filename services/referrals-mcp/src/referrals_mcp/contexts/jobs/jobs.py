@@ -28,6 +28,7 @@ from referrals_mcp.contexts.networks import NetworkReplacedError
 from referrals_mcp.contexts.networks import NetworkResult
 from referrals_mcp.contexts.networks import NetworkSettings
 from referrals_mcp.contexts.networks import NetworkSource
+from referrals_mcp.contexts.networks import pin_drawing
 from referrals_mcp.contexts.networks import read_lead
 from referrals_mcp.contexts.networks import read_network
 from referrals_mcp.contexts.networks import read_people
@@ -189,10 +190,8 @@ class Jobs:
             raise UnknownJobError(_UNKNOWN_NETWORK)
         return source
 
-    def progress_id_of(self, job_id: str, *, client: ClientScope) -> str | None:
-        """The progress id of `client`'s job `job_id`, which every id the job is given shares;
-        None for an id sealed before jobs had one.
-        """
+    def progress_id_of(self, job_id: str, *, client: ClientScope) -> str:
+        """The progress id of `client`'s job `job_id`, which every id the job is given shares."""
         state = self._handles.open(job_id, client_key=client.key)
         if state is None:
             raise UnknownJobError(_UNKNOWN_JOB)
@@ -556,7 +555,7 @@ class Jobs:
                         client=client,
                         restarted=True,
                         issued_at=state.issued_at,
-                        progress_id=state.progress_id or uuid.uuid4().hex,
+                        progress_id=state.progress_id,
                     )
                 except TooManyJobsError:
                     # Refused before it ran: a later call may restart it.
@@ -598,13 +597,19 @@ class Jobs:
                 state.request,
                 read.answer.text,
                 issued_at=state.issued_at,
-                # Without its time, the latest the answer can come, the same each time it is read.
-                answered_at=state.started_at + self._network.max_run_seconds
-                if finished is None
-                else finished,
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
+            if source is not None and isinstance(state.request, ResearchLead):
+                source = await pin_drawing(
+                    upstream,
+                    source,
+                    # Without its time, the latest the answer can come, the same each time it is
+                    # read.
+                    drawn_by=state.started_at + self._network.max_run_seconds
+                    if finished is None
+                    else finished,
+                )
             if await self._timed_out(state.chat_id):
                 await self._fail(state, chat, _TIMED_OUT)
             chat.result = _Result(
@@ -989,9 +994,7 @@ class JobProgress(BaseModel):
     that leaves it running, and once when it is done or has failed.
     """
 
-    progress_id: str | None = Field(
-        description="The id the job's progress goes by; None for a job id sealed before it."
-    )
+    progress_id: str = Field(description="The id the job's progress goes by.")
     stage: JobStage
     waited_seconds: float = Field(
         description="Seconds the call has waited, which only grows, unlike the job's running "

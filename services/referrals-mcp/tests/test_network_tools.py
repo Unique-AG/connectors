@@ -182,7 +182,7 @@ async def test_refuses_a_network_a_later_research_drew_again(
     assert error_text(result) == REPLACED
 
 
-async def test_reads_the_file_through_a_network_id_sealed_before_it_kept_when_it_was_drawn(
+async def test_reads_the_file_through_a_network_id_that_holds_no_drawing_time(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.files = {"cont_1": REDRAWN}
@@ -239,7 +239,7 @@ async def test_refuses_a_lead_s_network_once_a_later_research_drew_its_file_agai
     assert error_text(result) == REPLACED
 
 
-async def test_gives_a_lead_s_network_as_replaced_once_a_later_research_drew_it_again(
+async def test_gives_a_lead_no_network_id_once_a_later_research_drew_its_file_again(
     client: McpClient, space: FakeSpace
 ) -> None:
     earlier = network(status(await client.call_tool("research_network", NAMED)))
@@ -255,12 +255,47 @@ async def test_gives_a_lead_s_network_as_replaced_once_a_later_research_drew_it_
 
     # Read again from its chat, after a later research of the person drew the file again.
     again = network(await get_job(client, first.job_id))
-    assert again.network_id is not None
-    replaced = await client.call_tool(
-        "get_network_people", {"network_id": again.network_id}, raise_on_error=False
-    )
 
-    assert error_text(replaced) == REPLACED
+    assert again.network_id is None
+
+
+async def test_reads_a_time_without_an_offset_in_a_lead_s_file_as_utc(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:00:00"})}
+
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+    assert lead.network_id is not None
+    people = await client.call_tool("get_network_people", {"network_id": lead.network_id})
+
+    assert NetworkPeople.model_validate_json(text_of(people.content)).total == 2
+
+
+async def test_opens_a_lead_s_file_as_it_is_when_its_time_is_not_a_time(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": ""})}
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+    assert lead.network_id is not None
+    space.files = {"cont_1": LATER}
+
+    people = await client.call_tool("get_network_people", {"network_id": lead.network_id})
+
+    assert NetworkPeople.model_validate_json(text_of(people.content)).total == 2
 
 
 async def test_fails_when_the_result_file_cannot_be_read(

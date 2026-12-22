@@ -6,30 +6,20 @@ from referrals_mcp.contexts.networks.requests import NetworkSource
 from referrals_mcp.contexts.networks.requests import ResearchLead
 from referrals_mcp.contexts.space_chat import SpaceAnswerError
 
-# How much later than its answer the space may stamp the file a lead's research drew: the space's
-# clock and Unique's are not the same one.
-_CLOCK_SLACK_SECONDS = 300
-
 
 def read_network(
     request: NetworkRequest,
     text: str,
     *,
     issued_at: float,
-    answered_at: float,
     user_id: str,
     client_key: str,
 ) -> tuple[NetworkResult, NetworkSource | None]:
-    """The network research space's answer `text` to `request`, which `follow_up` has accepted
-    at `answered_at`, and the result file of the network it is about, when there is one, issued
-    with the request at `issued_at` to read as `user_id` for the OAuth client `client_key`.
-
-    The answer is the space's final message, which holds the best ranked leads without their
-    sources, so a caller gets it as it is: the whole network, about 230 KB for 90 people, is
-    read from the result file only when asked for, through the network's id. A lead's answer
-    names no file, so it keeps the network the request named, whose file the space draws
-    again under the same id before it answers: the file then opens while it was drawn by the
-    answer, and not once a later research drew it again.
+    """The network research space's answer `text` to `request`, which `follow_up` has accepted,
+    and the result file of the network it is about, when there is one, issued with the request
+    at `issued_at` to read as `user_id` for the OAuth client `client_key`. A lead's answer names
+    no file, so it keeps the network the request named, which `pin_drawing` seals to the drawing
+    the lead's research made.
     """
     block = read_answer(text)
     assert block is not None, "follow_up accepts only an answer with a readable block"
@@ -46,9 +36,7 @@ def read_network(
         raise SpaceAnswerError("The space answered about another client than the one asked for.")
     result = block.files.get("result")
     source = (
-        request.network.model_copy(
-            update={"generated_at": None, "drawn_by": answered_at + _CLOCK_SLACK_SECONDS}
-        )
+        request.network
         if isinstance(request, ResearchLead)
         else NetworkSource(
             content_id=result.content_id,
