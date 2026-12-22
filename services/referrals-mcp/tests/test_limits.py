@@ -2,7 +2,9 @@
 
 from collections.abc import AsyncIterator
 
+from fastmcp import Client
 from fastmcp import FastMCP
+from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]  # its signature takes dict[str, Any]
 from fastmcp_tasks import TasksExtension
 import pytest
 
@@ -91,6 +93,29 @@ async def test_leaves_the_progress_of_an_earlier_research_as_it_was_when_refusin
     )
 
     assert ProgressView.model_validate(shown.structured_content).stage == "done"
+
+
+async def test_shows_a_task_the_limits_refused_as_stopped(
+    upstream_settings: UpstreamSettings, space: FakeSpace
+) -> None:
+    jobs = fake_job_settings().model_copy(update={"max_jobs_per_user": 1})
+    server = build_server(upstream_settings, space.transport(), jobs=jobs)
+    space.hold = True
+    async with Client(server) as tasks:
+        for _ in range(3):
+            _ = await call_tool_task(tasks, "research_network", NAMED)
+        refused = await call_tool_task(tasks, "research_network", NAMED, raise_on_error=False)
+        _ = await refused.result()
+
+        shown = await tasks.call_tool(
+            "show_progress",
+            {"tool": "research_network", "arguments": NAMED, "task_id": refused.task_id},
+        )
+        space.hold = False
+
+    view = ProgressView.model_validate(shown.structured_content)
+    assert (view.stage, view.message) == ("failed", "The research stopped.")
+    assert len(space.bodies("/space/chat")) == 3
 
 
 def test_runs_more_tasks_at_once_than_the_pool_runs_jobs_so_a_task_over_the_cap_is_refused(

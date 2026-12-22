@@ -20,13 +20,18 @@ async def start_job(
     progress view reads the progress from the board either way.
     """
     board, caller = get_board(ctx), get_caller(ctx)
-    # The ids the job goes by on the board, set once the limits admit it, when it always has a
-    # progress id: a refused call leaves the board as it was.
+    # The ids the job goes by on the board, set once the limits admit it, when it has a progress
+    # id. A task the limits refused still ends on the board under its own id.
     ids: list[str] = []
 
     def mark_started(progress_id: str) -> None:
         ids.extend(_ids(progress_id, ctx))
         board.start(caller, ids)
+
+    def mark_stopped() -> None:
+        stopped = ids or ([] if ctx.task_id is None else [ctx.task_id])
+        if stopped:
+            board.record(caller, stopped, ProgressView(stage="failed", message=STOPPED))
 
     try:
         return await jobs.start(
@@ -37,14 +42,12 @@ async def start_job(
             on_admitted=mark_started,
         )
     except contexts.JobFailedError as error:
-        if ids:
-            # Also when the job failed before it had a chat to report from.
-            board.record(caller, ids, ProgressView(stage="failed", message=STOPPED))
+        # Also when the job failed before it had a chat to report from, or was refused.
+        mark_stopped()
         # `from None`: the space caused it, and the job has logged a failure.
         raise ToolError(str(error)) from None
     except asyncio.CancelledError:
-        if ids:
-            board.record(caller, ids, ProgressView(stage="failed", message=STOPPED))
+        mark_stopped()
         raise
 
 
