@@ -1,5 +1,5 @@
 # Python services are not part of the pnpm and turbo workspace, so ci-services.yaml does not cover them.
-# Each service job runs for a changed service and for every service that uses a changed shared package.
+# Each service job, except Helm and Terraform, runs for a changed service and for every service that uses a changed shared package.
 name: "[CI] Python"
 
 on:

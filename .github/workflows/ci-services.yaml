@@ -84,8 +84,6 @@ jobs:
       # 2. A change to a package, to the lock file, or to a workflow file lists all services.
       # 3. A change in services only lists the changed services that still exist.
       # In all other cases the list is empty and the CI jobs do not run.
-      # The Helm and Terraform jobs use a second list, deploy-services. A manual run or a change to a workflow file
-      # gives it the same services. In all other cases it lists only the services with a change in their deploy directory.
       # Python services (pyproject.toml only) are never listed. ci-python.yaml covers them.
       - name: Build service matrix
         id: build-matrix
