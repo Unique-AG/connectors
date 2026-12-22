@@ -445,7 +445,7 @@ uc-05-29:
   asks_user: false
   chain:
     - tool: outlook_browse_folders
-  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in again. No access, shared/seam/advice.py:261-270: ask an administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-05-51), so the third row means busy through every try."
+  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in again. No access, shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask an administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-05-51), so the third row means busy through every try."
 
 uc-05-30:
   status: working
@@ -471,7 +471,7 @@ uc-05-31:
     - tool: outlook_move_mail
       args: {destination: archive}
       uses: {message_refs: uri values from the previous listing}
-  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in again. No access, shared/seam/advice.py:261-270: ask an administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. When every message fails, the first failure is the answer (shared/mail.py:434-439). The move runs with no_retry (tools/outlook_move_mail.py:279), and a 503 with a wait time can arrive after Microsoft did the move (errors.py:293-303, uc-05-50), so the busy row does not say that the messages did not move."
+  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in again. No access, shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask an administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. When every message fails, the first failure is the answer (shared/mail.py:434-439). The move runs with no_retry (tools/outlook_move_mail.py:279), and a 503 with a wait time can arrive after Microsoft did the move (errors.py:293-303, uc-05-50), so the busy row does not say that the messages did not move."
 
 uc-05-32:
   status: working

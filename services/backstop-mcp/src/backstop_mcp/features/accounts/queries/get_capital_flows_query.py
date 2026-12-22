@@ -42,6 +42,7 @@ from backstop_mcp.features.accounts.responses import (
     CapitalFlowRowResponse,
     CapitalFlowsResolvedResponse,
 )
+from backstop_mcp.features.ui_links import AccountLinkTarget, BuildEntityLinkUtil
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +65,11 @@ class _CapitalFlowScan(NamedTuple):
 class GetCapitalFlowsQuery:
     """Actual subscriptions and redemptions in a date window."""
 
-    def __init__(self, *, client: BackstopClient) -> None:
+    def __init__(
+        self, *, client: BackstopClient, build_entity_link_util: BuildEntityLinkUtil
+    ) -> None:
         self._client: BackstopClient = client
+        self._build_entity_link_util: BuildEntityLinkUtil = build_entity_link_util
 
     @traced(
         arguments=("start_date", "end_date", "owner_id", "account_ids"),
@@ -187,6 +191,20 @@ class GetCapitalFlowsQuery:
         return CapitalFlowRowResponse(
             id=resource.id,
             kind=kind,
+            title=(
+                None
+                if account is None
+                else self._title(
+                    kind=kind, account=account, transaction_date=attributes.transaction_date
+                )
+            ),
+            url=(
+                None
+                if account is None
+                else self._build_entity_link_util.canonical_url(
+                    target=AccountLinkTarget(entity_id=account.id)
+                )
+            ),
             amount=attributes.amount,
             transaction_date=attributes.transaction_date,
             notice_date=attributes.notice_date,
@@ -199,6 +217,17 @@ class GetCapitalFlowsQuery:
             owner=owner,
             unattributed=account is None,
         )
+
+    def _title(
+        self,
+        *,
+        kind: FlowKind,
+        account: CapitalFlowPartyResponse,
+        transaction_date: date | None,
+    ) -> str:
+        direction = "Subscription to" if kind == "subscription" else "Redemption from"
+        title = f"{direction} {account.name or f'account {account.id}'}"
+        return title if transaction_date is None else f"{title} on {transaction_date.isoformat()}"
 
     def _subscription_attribution(
         self, resource: FlowResource | _SubscriptionInclude, included: Included

@@ -162,7 +162,10 @@ import { deploymentSecrets } from './utils/log-secrets';
         }),
 
         clientId: configService.get('microsoft.clientId', { infer: true }),
-        clientSecret: configService.get('microsoft.clientSecret', { infer: true }).value,
+        clientAuthentication: {
+          method: 'client_secret_post',
+          clientSecret: configService.get('microsoft.clientSecret', { infer: true }).value,
+        },
         hmacSecret: configService.get('auth.hmacSecret', { infer: true }).value,
 
         serverUrl: configService.get('app.selfUrl', { infer: true }).toString().slice(0, -1),

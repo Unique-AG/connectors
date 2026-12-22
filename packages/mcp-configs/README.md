@@ -16,17 +16,17 @@ which the type check rejects, since it cannot see that the environment gives the
 
 | Class | Env | Defaults |
 |---|---|---|
-| `ServerSettings` | `HOST`, `PORT`, `MCP_BASE_URL`, `MCP_ALLOWED_ORIGINS` | `127.0.0.1:8000`; the base URL from them; the MCP Inspector's origin on localhost. A remote base URL needs https and no path. `binds_to_loopback` says whether `HOST` is loopback, which a server without auth must keep to. |
+| `ServerSettings` | `HOST`, `PORT`, `MCP_BASE_URL`, `MCP_ALLOWED_ORIGINS` | `127.0.0.1:8000`; the base URL from them; the MCP Inspector's origin on localhost. A remote base URL needs https and no path. `binds_to_loopback` says whether both `HOST` and the base URL's host are loopback, which a server without auth must keep to: a tunnel on the same host reaches a loopback bind, so a remote base URL counts as public. |
 | `RedisSettings` | `REDIS_URL` | required |
 | `PostgresSettings` | `DATABASE_URL` or `DB_URL`, or `DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD`; `PG_DATABASE_SSL_MODE`, `DB_SSL_ROOT_CERT`, `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | pool 5 + 10 overflow. `connection_url` and `connect_args` are ready for `create_async_engine` with asyncpg: `sslmode`, `sslrootcert` and `application_name` move from the URL into `connect_args`, and the libpq parameters asyncpg rejects are dropped. With a URL, `DB_PORT` is ignored. |
-| `ZitadelSettings` | `ZITADEL_BASE_URL`, `ZITADEL_CLIENT_ID`, `ZITADEL_CLIENT_SECRET`, `ZITADEL_JWT_SIGNING_KEY`, `ZITADEL_ORG_ID` | https outside localhost; a public PKCE client without a secret; `openid profile urn:zitadel:iam:user:resourceowner`, plus the organisation scope when set |
+| `ZitadelSettings` | `ZITADEL_BASE_URL`, `ZITADEL_CLIENT_ID`, `ZITADEL_CLIENT_SECRET`, `ZITADEL_JWT_SIGNING_KEY`, `ZITADEL_ORG_ID` | https outside localhost; a public PKCE client without a secret. `mcp-auth` decides the scopes |
 | `RetrySettings` | `UPSTREAM_RETRY_MAX_ATTEMPTS`, `UPSTREAM_RETRY_MAX_WAIT_SECONDS`, `UPSTREAM_RETRY_STATUSES` | 5 attempts, at most 30 s apart, on 429 and 503. A `POST` or `PATCH` is sent again only on a 429. |
-| `LoggingSettings` | `LOG_LEVEL`, `LOGS_DIAGNOSTICS_DATA_POLICY` | `INFO`; identifying values concealed as `sha256:<hex>` |
+| `LoggingSettings` | `LOG_LEVEL`, `LOGS_DIAGNOSTICS_DATA_POLICY`, `LOG_FORMAT` | `INFO`; identifying values concealed as `sha256:<hex>`; `json`, while `pretty` writes readable lines on a terminal only |
 | `TracingSettings` | `OTEL_TRACES_EXPORTER`, `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT`, and the Node services' `ENABLE_OPENTELEMETRY` with `OTEL_SPAN_PROCESSOR` | off; an OTLP endpoint alone turns on OTLP |
-| `ElicitationSettings` | `ELICITATION_FOR_DISAMBIGUATION`, `ELICITATION_FOR_DATA_MODIFICATION`, `ELICITATION_FOR_DATA_REMOVAL` (`enabled` or `disabled`), `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`, `ELICITATION_REQUEST_STATE_KEYS` (a JSON list of secrets of at least 32 characters, shared by every replica) | all enabled; 120 s; no keys, so each process seals under its own |
+| `ElicitationSettings` | `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS`, `ELICITATION_REQUEST_STATE_KEYS` (a JSON list of secrets of at least 32 characters, shared by every replica) | 120 s; no keys, so each process seals under its own. The timeout applies up to protocol 2025-11-25 only; 2026-07-28 has no answer timeout. The first key seals and every key opens, so a key can rotate. `packages/mcp-elicitation` reads it; the keys only let another replica take an answer when every replica shares that package's store. |
 
-The Postgres names are the ones the base Helm chart injects, and the Zitadel names match
-`unique_mcp.auth.zitadel.ZitadelOIDCProxySettings`. A service with a second upstream reads its
+The Postgres names are the ones the base Helm chart injects, and the Zitadel names are
+`ZITADEL_*`, which `mcp-auth` reads through `ZitadelSettings`. A service with a second upstream reads its
 retries under another prefix: `RetrySettings(_env_prefix="BILLING_RETRY_")`.
 
 ## Install

@@ -20,7 +20,7 @@ contains, so they double as a test plan.
 cp .env.example .env   # set SEC_USER_AGENT, and DATABASE_URL to a local Postgres
 uv sync
 uv run alembic upgrade head
-uv run edgar-mcp       # http://127.0.0.1:8000/mcp, without sign-in
+uv run edgar-mcp       # http://127.0.0.1:9550/mcp, without sign-in
 ```
 
 Keep `SEC_REQUESTS_PER_SECOND` at 2 or less while developing.
@@ -82,6 +82,13 @@ answer.
   `1 / SEC_REQUESTS_PER_SECOND` apart by the database's clock, with at most
   `SEC_MAX_CONCURRENT_REQUESTS` in flight. A call that would wait past `SEC_TOOL_WAIT_SECONDS`,
   or past what its 25 s deadline leaves, answers that the SEC is busy instead.
+- **One User-Agent per deployment.** The SEC's 10 a second is per company, across all its
+  machines, and it throttles by IP. Give each deployment its own `SEC_USER_AGENT`, naming the
+  company and the deployment, such as `Example Corp edgar-mcp-prod admin@example.com`, with a
+  mailbox someone reads, so the SEC can tell which deployment sent a request. Keep all of a
+  company's SEC traffic at 10 a second or below: every deployment's `SEC_REQUESTS_PER_SECOND`
+  plus whatever else the company sends the SEC. A deployment run for another company names
+  that company and its contact: its requests are that company's, not ours.
 - **Throttled means stop.** A 403 or 429 pauses every request of the deployment for
   `SEC_THROTTLE_PAUSE_SECONDS`, and is logged as an error. A call already waiting for its turn
   answers busy instead of sending.
@@ -209,7 +216,9 @@ computed here, carries `derived: true`, and says how in `derivation`:
   of currency, another unit both parts were reported in.
 - **A trailing twelve months** is the fiscal year when it ends at one, a balance as at its end,
   and otherwise the sum of the four quarters to it, reported or derived, in one unit, each
-  starting where the one before ends, at most two days later, and spanning a year.
+  starting where the one before ends, at most two days later, and spanning a year. When a company
+  changed concept inside the year, so that no one concept has all four quarters, the quarters as
+  merged across concepts sum it, and `derivation` names the concepts in order.
 - **Share counts** and ratios are never derived, since they don't add up: `missing` says so, as
   `not_derived`, also when no figure at all comes back, as for a count reported only in 10-Qs
   asked as a trailing twelve months. Per-share figures add up only roughly, and their `derivation` says so.
@@ -224,9 +233,14 @@ trailing twelve months that sums one:
 - **One part was restated after the other was filed**: the longer period as last filed by the
   shorter one's last filing differs from it as last filed, or the shorter period as last filed by
   the longer one's last filing does. A version of a period counts when it starts within 7 days
-  of the other, as the nine months a fourth quarter takes may. Figures within 0.1% of each other
+  of the fiscal year's, as the nine months a fourth quarter takes may. Figures within 0.1% of each other
   are the same figure, rounded. A business sold or a stock split restates the year in later 10-Ks, while the nine
   months come from 10-Qs filed before, or the other way round.
+- **A trailing twelve months whose quarters disagree with the year to date**: the quarters inside
+  the latest quarter's six or nine months, as last filed, don't sum to it within 0.1%, or within
+  a rounding unit a quarter (up to a million, as the figures are presented), since a
+  10-Q can restate the year to date without restating the quarters before it. Per-share figures
+  are not checked, as they don't add up exactly.
 - **A per-share figure whose parts were filed on both sides of a jump in shares outstanding**
   (see "Stock splits"), as reported quarters filed before and after a split are.
 
@@ -307,7 +321,9 @@ answers, as in `get_financials`, except:
 net incomes for 2025 come from proxy statements, some a thousand times off (Medline at $1.157
 trillion). So from the top of the order down, each company's figure is replaced by the one
 `get_financials` takes from its loaded company facts for the same fiscal period, its 10-K, 10-Q,
-20-F or 40-F, and carries `checked: true`. A figure that changes goes back into the order, so the
+20-F or 40-F, and carries `checked: true`. A quarter `get_financials` derives, as a cash flow
+from the year to date, keeps its `derived` and `derivation`, and its title ends in "(derived)",
+since its filing shows the longer period. A figure that changes goes back into the order, so the
 walk goes on until `limit` figures hold, and they are ranked by their final figures. A company
 `get_financials` counts as a bank (see "Aliases") is left out of a revenue ranking only when no
 revenue is left once its fee-only concepts are set aside; a net-of-interest revenue is checked and
@@ -441,16 +457,18 @@ filing dates.
 ### Successor issuers
 
 A holding-company reorganization can move a ticker to a new CIK: in 2026 `XOM` moved from Exxon
-Mobil Corp (CIK 34088) to ExxonMobil Holdings Corp (CIK 2115436). The new filer's filings and
-figures start at the reorganization, and everything before stays under the old CIK, which keeps
-no ticker. EDGAR's data names no predecessor, and the filing's text names it in words that don't
-resolve to a CIK ("the successor registrant of ExxonMobil's common stock").
+Mobil Corp (CIK 34088) to ExxonMobil Holdings Corp (CIK 2115436). Most of the new filer's
+history starts at the reorganization, and most of what came before is under the old CIK, which
+keeps no ticker. Not all of it: a successor can file a registration statement before its
+succession report, and its first reports can carry the predecessor's figures as comparatives.
+EDGAR's data names no predecessor, and the filing's text names it in words that don't resolve to
+a CIK ("the successor registrant of ExxonMobil's common stock").
 
 So a filer is taken for a new registrant by succession when it filed an 8-K12B or 8-K12G3 and no
 10-K, 10-Q, 20-F or 40-F before it, and all its filings fit in the `submissions` file. Most
 reorganizations keep the old CIK, which has reports from before and isn't one. For such a filer,
-`list_filings` adds a note that links the form and says the earlier history is under the
-predecessor's CIK, which `find_company` finds by name. `get_financials` adds the same note for a
+`list_filings` adds a note that links the form, gives the date it was filed (the succession can
+take effect a few days earlier), and says the earlier history may be under the predecessor's CIK, which `find_company` finds by name. `get_financials` adds the same note for a
 company with fewer periods than asked for, at the cost of one `submissions` request each, cached
 for half an hour.
 
@@ -570,7 +588,8 @@ The server registers it only when `MCP_TOOLS` lists it.
   filing in range. A series' feed holds its 40 newest filings, so a quarter before them is
   `not_searched`, with the date the feed reached, as is a feed of 40 amendments, whose original
   is older.
-- The original report is returned. An NPORT-P/A for the same period, filed later or on the same
+- The original report is returned, or an amendment, said so in `notes`, when the original is
+  older than the filings read. An NPORT-P/A for the same period, filed later or on the same
   day, is named in `notes`. Its period comes from a trust's filing list, or from the index page of each of the
   series' first 3 later amendments. Any more are named as unchecked.
 - A trust files for several funds when its newest period has more than one original report, or

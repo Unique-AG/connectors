@@ -76,7 +76,7 @@ one shape (`queries/`, `commands/`, `responses`, `tools/`), each part present on
 | `contact_categories`, `contact_sources`, `system_users`, `time_zones` | Reference vocabularies |
 | `reports` | Saved Report Center reports |
 | `ui_links` | Building and parsing Backstop UI URLs (no HTTP) |
-| `collection_scan`, `bulk_writes`, `includes`, `elicitation_utils` | Shared mechanics: paging, bulk write outcomes, side-loads, delete confirmation |
+| `collection_scan`, `bulk_writes`, `includes`, `confirm_hard_delete` | Shared mechanics: paging, bulk write outcomes, side-loads, delete confirmation |
 
 ## HTTP Surface
 
@@ -98,13 +98,13 @@ FastMCP places its own request-context and bearer-token middlewares outermost: e
 a bearer token is hashed and looked up there, before any of the app's own middleware runs. The app
 then adds five, outermost first:
 
-1. **Log redaction.** `RedactRequestSecretsMiddleware` redacts the request's bearer token from every
-   line logged while the request is handled.
+1. **`mcp_observability.observability_http_middleware()`**: an id for every request
+   (`http_request_id`, the gateway's `x-request-id` when it sends one), the request's bearer token
+   redacted from every line logged while the request is handled, and the HTTP request metrics.
 2. **Request body limit**, 4 MiB, the same cap as the MCP SDK's streamable HTTP transport. It also
    bounds the unauthenticated login POST.
-3. **OpenTelemetry ASGI** instrumentation.
-4. **HTTP request metrics** from `mcp_observability.setup_ops`.
-5. **Session-revoked rewrite.** When a tool call confirms the user's Backstop credential is dead,
+3. **OpenTelemetry ASGI** instrumentation, for spans only.
+4. **Session-revoked rewrite.** When a tool call confirms the user's Backstop credential is dead,
    this turns the in-flight `200` into `401` so the client reconnects at once. See
    [Authentication: When Backstop rejects the credential](../operator/authentication.md#When-Backstop-rejects-the-credential).
 
@@ -128,7 +128,7 @@ sequenceDiagram
     BC->>BC: decrypt caller's credential, wait for a slot (max 5)
     BC->>BS: request as the user
     BS-->>BC: candidates
-    alt several matches
+    alt several matches on a read
         T-->>C: ask the user to pick (elicitation)
     end
     T->>Q: run(party id, filters)
@@ -155,16 +155,22 @@ separate id spaces.
 The outcome follows one policy, in [`features/resolution.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/resolution.py):
 
 1. One match: resolved. The tool echoes the resolved id, type, and name so a wrong match is visible.
-2. Several matches on a single-party call: the user is asked to pick, through MCP elicitation.
+2. Several matches on a single-party read: the user is asked to pick, through MCP elicitation. A
+   write never asks. It returns the candidate list of step 4, the assistant asks in chat, and the
+   client's approval of the write call is the only prompt.
 3. Several matches inside a batch: everything that resolved plus every unresolved item, in one
    payload, so the model asks once.
-4. The client cannot elicit, the user declines or cancels, or nobody answers within
-   `RESOLUTION_ELICIT_TIMEOUT_SECONDS`: the same structured candidate list as step 3.
+4. The client cannot elicit, the user declines or cancels, nobody answers in time
+   (`ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` up to protocol 2025-11-25; on 2026-07-28 a question
+   stays open for 10 minutes), or the call carries skip-confirmation: the same
+   structured candidate list as step 3.
 5. No match: `not_found`, naming the query that was used.
 
-The server supports both elicitation styles in the MCP specification: a mid-call `elicitation/create`
-request (sent on the standalone GET stream for streamable HTTP), and, for clients on protocol
-version 2026-07-28, an `InputRequiredResult` the client answers by calling the tool again.
+Asking goes through [`packages/mcp-elicitation`](https://github.com/Unique-AG/connectors/tree/main/packages/mcp-elicitation),
+which supports both elicitation styles in the MCP specification: a mid-call `elicitation/create`
+request on the open `tools/call`, and, for clients on protocol version 2026-07-28, an
+`InputRequiredResult` the client answers by calling the tool again. On 2026-07-28 an answer is
+held in memory, so it has to reach the replica that asked.
 
 Products resolve differently, through
 [`accounts/resolve_product.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/accounts/resolve_product.py):
@@ -234,9 +240,8 @@ PostgreSQL holds only authentication state:
 - `backstop_credentials`: one row per Backstop username, with the Fernet-encrypted credential and the
   system-user record captured at login.
 - `mcp_auth_*`: OAuth clients, pending authorizations, authorization codes, hashed tokens, login
-  attempts. These tables come from the shared
-  [`mcp-credential-auth`](https://github.com/Unique-AG/connectors/tree/main/packages/mcp-credential-auth)
-  package.
+  attempts. These tables are defined in
+  [`credential_auth/models.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/credential_auth/models.py).
 
 Every request with a bearer token reads the token table, which is why `/ready` depends on the
 database. Schema changes are Alembic migrations in
@@ -247,17 +252,19 @@ See [Authentication: Data stored](../operator/authentication.md#Data-Stored).
 
 ### Logs
 
-Structured JSON on stderr, through `mcp_observability.configure_logging` (the chart labels pods so
-Loki parses it). FastMCP, uvicorn and Python warnings join the same stream.
+Structured JSON on stderr, through `mcp_observability.configure_observability` (the chart labels
+pods so Loki parses it). FastMCP, uvicorn and Python warnings join the same stream. Every line has a
+`correlation_id`, and inside a request its `http_request_id` and MCP `request_id`.
 
 A message is a fixed sentence and values stay in `extra`, never interpolated, so every occurrence of
 a line has the same `msg` and groups in Loki: `Fetched tasks for party`, `Backstop request failed`,
 `Login rejected`, `Applied tenant guidance`. Outcomes are past tense, state is present tense, with
 no trailing period and no ids in the text.
 
-`LOG_LEVEL` is the level of the `backstop_mcp` loggers. `LIBRARY_LOG_LEVELS` sets libraries over
-defaults that keep `httpx` and `httpcore` at WARNING, because their INFO lines are request URLs
-with query strings, and `sse_starlette` at INFO, because its DEBUG lines are tool results.
+`LOG_LEVEL` is the level of the `backstop_mcp` loggers. `LIBRARY_LOG_LEVELS` sets libraries, but
+`httpx`, `httpx2`, `httpcore`, `hpack` and `sse_starlette` stay at WARNING or higher, because
+below it they write request URLs with query strings, HTTP/2 headers and tool results. A library
+line below INFO is written without its values.
 FastMCP's DEBUG line that prints a tool call's arguments is dropped.
 
 Identifying values go through `identifiable_value`: Backstop logins are `hmac-sha256:<hex>`, keyed
@@ -309,13 +316,15 @@ while the tool runs, the tool-call lines included. `ToolCallObservabilityMiddlew
 `duration_ms` and the values the tool's `@trace_arguments` declared. A failure is logged at its level: WARNING when the caller or
 Backstop caused it, ERROR when a developer has to act; an exception class declares its own level
 with `DeclaresFailureLevel`. An invalid argument is named in `failed_fields` without its value.
-FastMCP's own per-call failure lines and `setup_ops`'s per-call line for a tool are dropped,
-because they repeat these and can quote the caller's input.
+FastMCP's own per-call failure lines are dropped, because they repeat these and can quote the
+caller's input.
 
 ### Metrics
 
-Served on `/metrics` in Prometheus format. `setup_ops` contributes the HTTP request metrics and the
-`mcp_*` tool metrics; the rest are defined in `metrics.py`.
+Served on `/metrics` in Prometheus format. `mcp_observability`'s default middleware contributes
+the HTTP request metrics and the `mcp_*` tool metrics; the rest are defined in `metrics.py`, with
+`mcp_observability.MetricNamespace`. Every duration histogram of backstop-mcp's own has the same
+buckets, from 1 ms to 60 s.
 
 | Metric | Type | What it tells you |
 |---|---|---|

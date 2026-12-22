@@ -1,21 +1,17 @@
 """`delete_person`: hard-delete one person after removing contact-locations."""
 
-import logging
 from typing import Annotated
 
 from fastmcp import Context
 from fastmcp.dependencies import Depends
-from fastmcp.exceptions import ToolError
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import ASKS_CONFIRMATION, Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
-from backstop_mcp.features.elicitation_utils import (
-    DELETION_NOT_CONFIRMED,
-    EntityDeletion,
-    elicit_entity_deletion,
-)
+from backstop_mcp.dependencies import get_elicitation
+from backstop_mcp.features.confirm_hard_delete import confirm_hard_delete
 from backstop_mcp.features.org_people_writes import (
     DELETE_PERSON_INPUT_DESCRIPTION,
     DeletedPersonResponse,
@@ -32,10 +28,8 @@ from backstop_mcp.features.party_resolver import (
     get_resolve_party_query_factory,
     unresolved_party_response,
 )
-from backstop_mcp.features.resolution import Resolved, input_required
+from backstop_mcp.features.resolution import Resolved
 from backstop_mcp.models import published_output_schema
-
-logger = logging.getLogger(__name__)
 
 
 @tool(
@@ -45,6 +39,7 @@ logger = logging.getLogger(__name__)
         idempotent_hint=False,
         open_world_hint=False,
     ),
+    meta=ASKS_CONFIRMATION,
     output_schema=published_output_schema(DeletePersonResponse),
 )
 @trace_arguments("person.search_type", "person.party_id")
@@ -55,6 +50,7 @@ async def delete_person(
     delete_party_with_locations_command: DeletePartyWithLocationsCommand = Depends(
         get_delete_party_with_locations_command_factory
     ),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> DeletePersonResponse | InputRequiredResult:
     """Permanently delete one CRM person and their locations.
 
@@ -62,8 +58,8 @@ async def delete_person(
     Deletion is permanent: Backstop has no recycle bin. Locations are removed first.
     Refuse bulk wipes, "all test records", and any search-then-delete sweep.
 
-    When the client supports elicitation, this tool reads the person first and asks the
-    user to confirm before deleting. When the client cannot elicit, it deletes immediately.
+    This tool reads the person first and asks the user to confirm before deleting.
+    When the client cannot ask, nothing is deleted.
 
     Call like: {"person": {"search_type": "people", "party_id": "<id from get_person>"}}
     """
@@ -76,25 +72,16 @@ async def delete_person(
     party = result.value
     collection = as_person_collection(party.search_type)
 
-    async def prompt() -> str:
-        return await delete_party_with_locations_command.preview(
+    answer = await confirm_hard_delete(
+        ctx,
+        elicitation,
+        lambda: delete_party_with_locations_command.preview(
             collection=collection, party_id=party.id
-        )
-
-    outcome = await elicit_entity_deletion(ctx, callback=prompt)
-    if input_required(outcome):
-        return outcome
-    if outcome is EntityDeletion.DECLINED:
-        logger.info(
-            "Person deletion not confirmed",
-            extra={"search_type": collection, "party_id": party.id},
-        )
-        raise ToolError(DELETION_NOT_CONFIRMED)
-    if outcome is EntityDeletion.NOT_AVAILABLE:
-        logger.info(
-            "Elicitation not available for person deletion",
-            extra={"search_type": collection, "party_id": party.id},
-        )
+        ),
+        record="person",
+    )
+    if needs_answer(answer):
+        return answer
     deleted_location_ids = await delete_party_with_locations_command.run(
         collection=collection, party_id=party.id
     )

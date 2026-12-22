@@ -8,7 +8,6 @@ from pathlib import Path
 from typing import Annotated, ClassVar, Literal, Self, TypedDict, cast
 from urllib.parse import urlparse
 
-from mcp_credential_auth import RedirectAllowlistSettings
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -25,6 +24,8 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine.url import URL, make_url
+
+from backstop_mcp.credential_auth import RedirectAllowlistSettings
 
 PKG_VERSION = pkg_version("backstop-mcp")
 
@@ -140,7 +141,7 @@ class AppConfig(BaseSettings):
 
     app_env: AppEnv = AppEnv.PRODUCTION
     version: str = PKG_VERSION
-    port: int = Field(default=9010, ge=0, le=65535)
+    port: int = Field(default=9546, ge=0, le=65535)
 
     # The externally-reachable URL of this service — used as the OAuth issuer/base URL
     # (discovery metadata, /authorize, /token, and the Backstop login form all hang off it).
@@ -149,7 +150,7 @@ class AppConfig(BaseSettings):
     # Kept as the validated `HttpUrl` rather than a string: `host` and `scheme` are both read
     # downstream (here, and for the login cookie's `Secure` flag in `auth/provider.py`), and one
     # parse serving all of them is why none of those places re-parse it.
-    public_base_url: HttpUrl = HttpUrl("http://localhost:9010")
+    public_base_url: HttpUrl = HttpUrl("http://localhost:9546")
 
     @model_validator(mode="after")
     def _reject_local_base_url_in_production(self) -> Self:
@@ -407,26 +408,6 @@ class ActivityHistoryConfig(BaseSettings):
 
     page_size: int = Field(default=10, gt=0)
     gist_chars: int = Field(default=300, gt=0)
-
-
-class ResolutionConfig(BaseSettings):
-    """Tuning knobs for the shared ambiguity policy in `features/resolution.py`.
-
-    `elicit_timeout_seconds` bounds how long a tool waits for the user to pick between
-    candidates before degrading to the structured candidate list (policy step 4). It exists
-    because `ctx.elicit` has no deadline of its own: an unanswered prompt otherwise blocks the
-    tool until the *client* cancels the call, which discards the candidates already fetched and
-    returns nothing at all.
-
-    The server waits 2 minutes so a user who reads the candidates before picking is not cut
-    off. The Unique chat client can still cancel a tool call at 60 seconds, and then the
-    candidates are discarded. Configurable so the deadline can be matched per deployment
-    without a release.
-    """
-
-    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_prefix="RESOLUTION_")
-
-    elicit_timeout_seconds: float = Field(default=120.0, gt=0)
 
 
 class ProductInvestorsConfig(BaseSettings):

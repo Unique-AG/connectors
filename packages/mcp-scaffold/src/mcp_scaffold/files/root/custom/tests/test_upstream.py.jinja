@@ -1,24 +1,24 @@
-{% if options.auth %}
+{% if options.credentials %}
 import base64
 
 {% endif %}
 from mcp_configs import RetrySettings
 import httpx2
 from pydantic import BaseModel
-{% if options.auth %}
+{% if options.credentials %}
 from pydantic import SecretStr
 {% endif %}
 from pydantic import TypeAdapter
 import pytest
 
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.shared import CredentialsProvider
 from mcp_skeleton.shared import UpstreamCredentials
 {% endif %}
 from mcp_skeleton.upstream import open_upstream
 from mcp_skeleton.upstream import UpstreamError
 from mcp_skeleton.upstream import UpstreamSettings
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.upstream import verify_credentials
 {% endif %}
 
@@ -64,7 +64,7 @@ async def test_parses_the_body_into_the_model(settings: UpstreamSettings) -> Non
     assert await request(settings, Answers(200)) == Thing(name="anvil")
 
 
-{% if options.auth %}
+{% if options.credentials %}
 def credentials_of(username: str) -> CredentialsProvider:
     async def credentials() -> UpstreamCredentials:
         return UpstreamCredentials(username=username, password=SecretStr("s3cret"))

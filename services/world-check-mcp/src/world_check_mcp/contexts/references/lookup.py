@@ -24,15 +24,16 @@ from world_check_mcp.upstream import primary_name
 from world_check_mcp.upstream import ProviderDetail
 from world_check_mcp.upstream import SearchParameterCollection
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 ReferenceKind = Literal["countries", "nationalities", "providers", "search_filters", "api_info"]
 
 
 @traced(arguments=("reference_id",))
-async def get_profile(*, upstream: Upstream, reference_id: str) -> Profile:
+async def get_profile(*, upstream: Upstream, web_app: WebApp, reference_id: str) -> Profile:
     """The World-Check record for a match referenceId, not a resultId."""
     record = await upstream.call(GET_RECORD, GetRecordRequest(path=GetRecordPath(id=reference_id)))
-    return _profile(record=record)
+    return _profile(record=record, web_app=web_app)
 
 
 @traced(arguments=("kind",))
@@ -58,23 +59,24 @@ async def get_reference_data(*, upstream: Upstream, kind: ReferenceKind) -> Refe
     )
 
 
-def _profile(*, record: Entity) -> Profile:
+def _profile(*, record: Entity, web_app: WebApp) -> Profile:
     name_details = record.names.name_details or []
     names = [part.value for detail in name_details for part in detail.details or [] if part.value]
     categories = [category.value for category in record.categories or [] if category.value]
     links = record.source_reference_links
-    pages = (
+    source_pages = [
         link.uri
         for link in (links.source_reference_link_details or [] if links else [])
         if link.uri and link.uri.lower().startswith(("https://", "http://"))
-    )
+    ]
     return Profile(
         name=primary_name(name_details),
-        url=next(pages, None),
+        url=web_app.record_page(record.reference_id),
         reference_id=record.reference_id,
         entity_type=record.entity_type,
         names=names,
         categories=categories,
+        source_pages=source_pages,
     )
 
 

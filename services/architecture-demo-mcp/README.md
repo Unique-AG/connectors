@@ -45,7 +45,7 @@ cp .env.example .env   # then set UPSTREAM_API_KEY, DATABASE_URL and the ZITADEL
                        # or MCP_AUTH_MODE=none to skip sign-in
 uv sync
 uv run alembic upgrade head
-uv run architecture-demo-mcp   # http://127.0.0.1:8000/mcp
+uv run architecture-demo-mcp   # http://127.0.0.1:9554/mcp
 ```
 
 `uv run pytest` needs neither database nor Zitadel: the tests open SQLite and an in-memory store

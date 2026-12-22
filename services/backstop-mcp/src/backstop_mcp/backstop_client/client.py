@@ -312,7 +312,7 @@ class BackstopClient:
             waiting_since = time.monotonic()
             async with self._gate(credential.username):
                 started = time.monotonic()
-                BACKSTOP_CONCURRENCY_WAIT.record(started - waiting_since, {"route": route})
+                BACKSTOP_CONCURRENCY_WAIT.labels(route=route).observe(started - waiting_since)
                 try:
                     response = await shared_client.request(
                         method,
@@ -323,13 +323,11 @@ class BackstopClient:
                         timeout=timeout,
                     )
                 finally:
-                    BACKSTOP_REQUEST_DURATION.record(
-                        time.monotonic() - started, {"method": method, "route": route}
+                    BACKSTOP_REQUEST_DURATION.labels(method=method, route=route).observe(
+                        time.monotonic() - started
                     )
 
-            BACKSTOP_REQUESTS.add(
-                1, {"method": method, "route": route, "status": response.status_code}
-            )
+            BACKSTOP_REQUESTS.labels(method=method, route=route, status=response.status_code).inc()
             # 401 handling is outside the gate: a re-check must not hold the caller's slot, and
             # the first probe waits so in-flight requests can drain.
             if response.status_code == 401:
@@ -536,7 +534,7 @@ class BackstopClient:
         waiting_since = time.monotonic()
         async with asyncio.timeout(budget_seconds), self._gate(credential.username):
             started = time.monotonic()
-            BACKSTOP_CONCURRENCY_WAIT.record(started - waiting_since, {"route": route})
+            BACKSTOP_CONCURRENCY_WAIT.labels(route=route).observe(started - waiting_since)
             leftover = deadline - started
             if leftover <= 0:
                 raise TimeoutError
@@ -548,8 +546,8 @@ class BackstopClient:
                     timeout=min(self._settings.default_timeout_seconds, leftover),
                 )
             finally:
-                BACKSTOP_REQUEST_DURATION.record(
-                    time.monotonic() - started, {"method": "GET", "route": route}
+                BACKSTOP_REQUEST_DURATION.labels(method="GET", route=route).observe(
+                    time.monotonic() - started
                 )
-        BACKSTOP_REQUESTS.add(1, {"method": "GET", "route": route, "status": response.status_code})
+        BACKSTOP_REQUESTS.labels(method="GET", route=route, status=response.status_code).inc()
         return response

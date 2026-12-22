@@ -1,7 +1,8 @@
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { type Context } from '@unique-ag/mcp-server-module';
+import { ConfirmSchema } from '@unique-ag/mcp-server-module';
 import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { describe, expect, it, type Mock, vi } from 'vitest';
+import { createToolContext } from '~/__mocks__';
 import { CalendarMetricsService } from '~/features/metrics/calendar-metrics.service';
 import { GetUserProfileQuery } from '~/features/user-utils/get-user-profile.query';
 import { GraphClientFactory } from '~/msgraph/graph-client.factory';
@@ -49,6 +50,10 @@ const OWN_PRIMARY = {
   },
 };
 
+const REQUEST = {
+  user: { userProfileId: USER_PROFILE_ID.toString() },
+} as unknown as McpAuthenticatedRequest;
+
 function createTool(opts: { get?: Mock; getCalendar?: Mock; run?: Mock; elicit?: Mock } = {}) {
   const get = opts.get ?? vi.fn().mockResolvedValue(SNAPSHOT);
   const getCalendar = opts.getCalendar ?? vi.fn().mockResolvedValue(OWN_PRIMARY);
@@ -79,7 +84,7 @@ describe(CancelEventTool.name, () => {
 
     const result = await tool.cancelEvent(
       { eventRef: EVENT_REF, comment: 'Travel conflict' },
-      { elicit } as unknown as Context,
+      createToolContext(elicit),
       { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
     );
 
@@ -108,11 +113,9 @@ describe(CancelEventTool.name, () => {
       }),
     });
 
-    const result = await tool.cancelEvent(
-      { eventRef: EVENT_REF },
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.cancelEvent({ eventRef: EVENT_REF }, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(elicit).not.toHaveBeenCalled();
     expect(run).not.toHaveBeenCalled();
@@ -126,11 +129,9 @@ describe(CancelEventTool.name, () => {
     const elicit = vi.fn().mockResolvedValue(elicitResult);
     const { tool, run } = createTool({ elicit });
 
-    const result = await tool.cancelEvent(
-      { eventRef: EVENT_REF },
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.cancelEvent({ eventRef: EVENT_REF }, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -142,11 +143,9 @@ describe(CancelEventTool.name, () => {
       .mockRejectedValue(new McpError(ErrorCode.RequestTimeout, 'Request timed out'));
     const { tool, run } = createTool({ elicit });
 
-    const result = await tool.cancelEvent(
-      { eventRef: EVENT_REF },
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.cancelEvent({ eventRef: EVENT_REF }, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -159,11 +158,9 @@ describe(CancelEventTool.name, () => {
       .mockRejectedValue(new Error('Client does not support form elicitation.'));
     const { tool, run } = createTool({ elicit });
 
-    const result = await tool.cancelEvent(
-      { eventRef: EVENT_REF },
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.cancelEvent({ eventRef: EVENT_REF }, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(run).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
@@ -193,13 +190,83 @@ describe(CancelEventTool.name, () => {
     );
     const elicit = vi.fn().mockResolvedValue({ action: 'cancel' });
 
-    const result = await tool.cancelEvent(
-      { eventRef: EVENT_REF },
-      { elicit } as unknown as Context,
-      { user: { userProfileId: USER_PROFILE_ID.toString() } } as unknown as McpAuthenticatedRequest,
-    );
+    const result = await tool.cancelEvent({ eventRef: EVENT_REF }, createToolContext(elicit), {
+      user: { userProfileId: USER_PROFILE_ID.toString() },
+    } as unknown as McpAuthenticatedRequest);
 
     expect(post).not.toHaveBeenCalled();
     expect(result.success).toBe(false);
+  });
+
+  it('returns the series question without cancelling when MCP Hub skips the prompt', async () => {
+    const { tool, run, elicit } = createTool();
+
+    const result = await tool.cancelEvent(
+      { eventRef: EVENT_REF },
+      createToolContext(elicit, { skipConfirmation: true }),
+      REQUEST,
+    );
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(run).not.toHaveBeenCalled();
+    expect(result.success).toBe(false);
+    expect(result.message).toMatch(/applyTo set to thisOccurrence or entireSeries/);
+  });
+
+  it('cancels the series the model named when MCP Hub skips the prompt', async () => {
+    const { tool, run, elicit } = createTool();
+
+    await tool.cancelEvent(
+      { eventRef: EVENT_REF, applyTo: 'entireSeries' },
+      createToolContext(elicit, { skipConfirmation: true }),
+      REQUEST,
+    );
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith(
+      USER_PROFILE_ID,
+      expect.objectContaining({ targetEventId: 'master-1' }),
+    );
+  });
+
+  it('cancels a single event without asking when MCP Hub skips the prompt', async () => {
+    const { tool, run, elicit } = createTool({
+      get: vi.fn().mockResolvedValue({
+        ...SNAPSHOT,
+        event: { ...SNAPSHOT.event, type: 'singleInstance', seriesMasterId: null },
+      }),
+    });
+
+    await tool.cancelEvent(
+      { eventRef: EVENT_REF, applyTo: 'entireSeries' },
+      createToolContext(elicit, { skipConfirmation: true }),
+      REQUEST,
+    );
+
+    expect(elicit).not.toHaveBeenCalled();
+    expect(run).toHaveBeenCalledWith(
+      USER_PROFILE_ID,
+      expect.objectContaining({ targetEventId: 'evt-1' }),
+    );
+  });
+
+  it('confirms the series the model named without asking for it again', async () => {
+    const elicit = vi.fn().mockResolvedValue({ action: 'accept', content: {} });
+    const { tool, run } = createTool({ elicit });
+
+    await tool.cancelEvent(
+      { eventRef: EVENT_REF, applyTo: 'entireSeries' },
+      createToolContext(elicit),
+      REQUEST,
+    );
+
+    expect(elicit).toHaveBeenCalledWith(
+      ConfirmSchema,
+      expect.stringContaining('The cancellation applies to every date in the series.'),
+    );
+    expect(run).toHaveBeenCalledWith(
+      USER_PROFILE_ID,
+      expect.objectContaining({ targetEventId: 'master-1' }),
+    );
   });
 });

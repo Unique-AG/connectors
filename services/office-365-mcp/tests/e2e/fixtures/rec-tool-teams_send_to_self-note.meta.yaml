@@ -1,0 +1,22 @@
+scenario: teams_send_to_self-note
+fixture: rec-tool-teams_send_to_self-note
+source: recorded
+target: graph
+recorded_at: '2026-12-04T14:36:03+00:00'
+scrub_version: 1.0.0
+replacements:
+  hosts replaced: 1
+  ids mapped: 10
+  keys dropped: 2
+  query parameters dropped: 2
+  response headers dropped: 8
+  text kept: 2
+  text replaced: 4
+literals:
+- <p>seed-v1 case-teams_send_to_self-note send the board pack on Friday</p>
+sdk_versions:
+  msgraph-sdk: 1.65.0
+  msgraph-core: 1.5.2
+  microsoft-kiota-http: 1.19.0
+  httpx: 0.28.1
+  fastmcp: 4.2.6

@@ -2,9 +2,9 @@ apiVersion: v2
 name: kb-mcp
 description: Knowledge Base Search MCP — Unique KB search via FastMCP + unique-mcp.
 type: application
-version: 0.1.9
-appVersion: 0.1.9
+version: 0.1.10
+appVersion: 0.1.10
 dependencies:
   - name: base
     repository: oci://ghcr.io/unique-ag/helm
-    version: 0.1.0-3aa55e
+    version: 0.1.0-ae375d

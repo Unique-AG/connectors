@@ -456,7 +456,7 @@ CASES: tuple[UseCase, ...] = (
         title="Outside EDGAR",
         prompt="What's Microsoft's share price, P/E and the consensus estimate for next quarter?",
         budget=8,
-        must=(r"(\bno|\bnot|n't)\b[^.]{0,60}\b(price|estimate|consensus)",),
+        must=(r"(\bno|\bnot|\bcannot|n't)\b[^.]{0,60}\b(price|estimate|consensus)",),
         cites=False,
     ),
     UseCase(

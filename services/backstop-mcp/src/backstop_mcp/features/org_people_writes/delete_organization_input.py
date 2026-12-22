@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from backstop_mcp.features.elicitation_utils import REFUSE_BULK_DELETE
+from backstop_mcp.features.confirm_hard_delete import CONFIRMS_BEFORE_DELETING, REFUSE_BULK_DELETE
 from backstop_mcp.features.party_resolver import blank_to_none
 from backstop_mcp.models import NonEmptyStr
 
@@ -17,8 +17,8 @@ DELETE_ORGANIZATION_INPUT_DESCRIPTION = (
     "Required. The organization to hard-delete. Needs a trusted `party_id` "
     + "(search_type defaults to organizations). Deletion is permanent: Backstop has no "
     + "recycle bin. The tool removes the organization's locations, then the organization. "
-    + "It reads the record and asks the user to confirm when the client can elicit; "
-    + "otherwise it deletes immediately. Never invent an id. "
+    + CONFIRMS_BEFORE_DELETING
+    + " Never invent an id. "
     + REFUSE_BULK_DELETE
 )
 

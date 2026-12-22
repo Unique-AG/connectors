@@ -30,25 +30,18 @@ from key_value.aio.wrappers.base import BaseWrapper
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
 from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from mcp.types import TextContent
+from mcp_observability import UNRESOLVED_NAME, metrics_text
 from starlette.applications import Starlette
 from starlette.routing import Route
 from starlette.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
-from unique_mcp.monitoring import _McpMetrics  # pyright: ignore[reportPrivateUsage]
-from unique_toolkit.monitoring import get_metrics
 
 import office_365_mcp.app as app_module
 from office_365_mcp.app import create_app
 from office_365_mcp.auth import build_auth, build_oauth_storage
-from office_365_mcp.cardinality import (
-    UNMATCHED_METHOD,
-    UNMATCHED_PATH,
-    UNRESOLVED_NAME,
-    BoundedNameMiddleware,
-)
+from office_365_mcp.cardinality import UNMATCHED_METHOD, UNMATCHED_PATH
 from office_365_mcp.config import AppConfig, DatabaseConfig, EntraConfig, SurfaceConfig, ToolsPreset
 from office_365_mcp.graph_client import GraphSettings, create_graph_transport
-from office_365_mcp.graph_operations import GraphOperationMiddleware
 from office_365_mcp.server import readiness
 from office_365_mcp.server_icons import SERVER_ICONS
 from office_365_mcp.shared.seam import REQUESTABLE_PERMISSIONS, graph_scope
@@ -162,7 +155,7 @@ def _call_label_values(kind: str) -> set[str]:
     """
     return {
         match.group(1)
-        for line in get_metrics().decode().splitlines()
+        for line in metrics_text().decode().splitlines()
         if line.startswith("mcp_calls_total{") and f'kind="{kind}"' in line
         for match in [_NAME_LABEL.search(line)]
         if match is not None
@@ -216,7 +209,7 @@ class TestRoutes:
 
     def test_only_one_family_measures_request_latency(self, app_client: TestClient) -> None:
         """`OpenTelemetryMiddleware` brings its own instruments, and left to the global meter
-        provider they land in the same registry as unique_toolkit's: a scrape would answer
+        provider they land in the same registry as mcp_observability's: a scrape would answer
         `http_server_duration_milliseconds` *and* `python_http_request_duration_seconds` for the
         same requests, in different units. `app.py` hands it a no-op meter provider. Asserted on the
         family names rather than the middleware's arguments, because the scrape is what regresses.
@@ -241,8 +234,8 @@ class TestRoutes:
         """`prometheus_client`'s default layout stops at 10 s, and one inbound MCP request holds a
         tool call plus every Graph call it made — four 30 s attempts before any Retry-After wait —
         so every slow request would fall into `+Inf` with p95 and p99 both reading 10. Asserted on
-        the scrape, because the histogram is registered once per process and the first middleware
-        to declare it wins. `/manifest` not `/health`: `setup_ops` excludes the probe routes.
+        the scrape, which is what the dashboard reads. `/manifest` not `/health`: the HTTP metrics
+        leave the probe routes out.
         """
         assert _get(app_client, "/manifest").status_code == 200
 
@@ -753,47 +746,14 @@ class TestTheSessionIdleTimeoutIsInjected:
 
 
 class TestTheNameLabelIsBoundedByWhatIsRegistered:
-    """`unique_mcp`'s metrics middleware reads `context.message.name` before FastMCP has resolved
-    anything, so one authenticated caller looping over `tools/call {"name": "aaa1"}` mints a time
-    series per name, permanently. `BoundedNameMiddleware` renames a call the server cannot resolve
-    before that middleware sees it; `cardinality.py` says why the fix belongs upstream instead.
+    """One authenticated caller looping over `tools/call {"name": "aaa1"}` must not mint a time
+    series per name. `mcp_observability` labels a call with what it resolved to on the server, and
+    `GraphOperationMiddleware` counts nothing for a name the server does not have.
     """
 
     def test_the_sentinel_is_not_a_tool_this_server_registers(self) -> None:
         """Otherwise a bogus call would not just be counted as a real tool — it would run one."""
         assert UNRESOLVED_NAME not in resolve(presets=[ToolsPreset.TEAMS], enabled=None).tools
-
-    async def test_this_server_registers_no_resource_and_no_prompt_today(self) -> None:
-        """Not a decision: empty only means the resolve-first branch on those two paths is never
-        taken here, so the Outlook or SharePoint surface that adds a member fails this and is
-        asked to cover the branch that starts running.
-        """
-        async with Client(FastMCPTransport(_server_of(_app()))) as client:
-            assert await client.list_resources() == []
-            assert await client.list_resource_templates() == []
-            assert await client.list_prompts() == []
-
-    async def test_a_resource_and_a_prompt_that_do_resolve_keep_their_own_name(self) -> None:
-        server: FastMCP[None] = FastMCP("Office 365 MCP", middleware=[BoundedNameMiddleware()])
-
-        @server.resource("resource://kept")
-        def kept_resource() -> str:
-            return "resource reached"
-
-        @server.prompt
-        def kept_prompt() -> str:
-            return "prompt reached"
-
-        async with Client(FastMCPTransport(server)) as client:
-            read = await client.read_resource("resource://kept")
-            got = await client.get_prompt("kept_prompt")
-
-        assert [getattr(content, "text", None) for content in read] == ["resource reached"]
-        assert [
-            block.text
-            for message in got.messages
-            if isinstance(block := message.content, TextContent)
-        ] == ["prompt reached"]
 
     async def test_every_registered_tool_still_dispatches_under_its_own_name(self) -> None:
         """Every tool is called with no arguments, so each fails — on its arguments, or on the
@@ -808,40 +768,19 @@ class TestTheNameLabelIsBoundedByWhatIsRegistered:
         assert registered, "the guard for everything below: a surface with no tools proves nothing"
         for name, message in refused.items():
             assert "Unknown tool" not in message, f"{name} stopped dispatching: {message}"
-            assert UNRESOLVED_NAME not in message, f"{name} was renamed: {message}"
         assert set(registered) <= _call_label_values("tool"), (
             "and each was counted under its own name"
         )
 
     async def test_an_unknown_tool_is_still_refused_by_the_name_the_caller_sent(self) -> None:
-        """`_call_tool_mcp` wraps the failure with `Unknown tool: {key!r}` from the original request
-        params, outside the middleware chain: the renaming reaches the label and stops there."""
+        """The bounding is in the label only: the caller still reads the name it sent."""
         async with Client(FastMCPTransport(_server_of(_app()))) as client:
             result = await client.call_tool("no_such_tool", {}, raise_on_error=False)
 
         assert result.is_error
         assert _error_text(result) == "Unknown tool: 'no_such_tool'"
 
-    async def test_the_refusal_is_word_for_word_the_one_an_unguarded_server_gives(self) -> None:
-        """Against an unguarded server, not a literal: an upstream rewording moves both sides."""
-        texts: list[str] = []
-        for middleware in ([], [BoundedNameMiddleware()]):
-            server: FastMCP[None] = FastMCP("Office 365 MCP", middleware=middleware)
-
-            @server.tool
-            def registered() -> str:
-                return "reached"
-
-            async with Client(FastMCPTransport(server)) as client:
-                texts.append(
-                    _error_text(await client.call_tool("no_such_tool", {}, raise_on_error=False))
-                )
-
-        assert texts[0] == texts[1], "the middleware changed what an unknown tool call answers"
-
     async def test_an_unresolvable_name_is_counted_as_one_value(self) -> None:
-        """The label is read by a middleware `setup_ops` *appends*, so this passes only while the
-        renaming one is still outside it."""
         async with Client(FastMCPTransport(_server_of(_app()))) as client:
             for attempt in range(3):
                 await client.call_tool(f"zz_probe_{attempt}", {}, raise_on_error=False)
@@ -852,37 +791,13 @@ class TestTheNameLabelIsBoundedByWhatIsRegistered:
             "three made-up names became three permanent time series"
         )
 
-    def test_it_is_mounted_outside_the_middleware_that_reads_the_label(self) -> None:
-        """FastMCP builds its chain over `reversed(self.middleware)`, so earlier in the list is
-        further out: constructor middlewares wrap everything `add_middleware` appends."""
-        installed = _server_of(_app()).middleware
-        ours = [i for i, mw in enumerate(installed) if isinstance(mw, BoundedNameMiddleware)]
-        metrics = [i for i, mw in enumerate(installed) if isinstance(mw, _McpMetrics)]
-
-        assert len(ours) == 1 and len(metrics) == 1, f"expected one of each: {installed}"
-        assert ours[0] < metrics[0], (
-            "BoundedNameMiddleware has to run outside unique_mcp's metrics middleware, which reads "
-            + "the tool name the client sent as a Prometheus label before anything resolves it"
-        )
-
-    def test_it_is_mounted_outside_the_graph_operation_middleware(self) -> None:
-        installed = _server_of(_app()).middleware
-        ours = [i for i, mw in enumerate(installed) if isinstance(mw, BoundedNameMiddleware)]
-        graph = [i for i, mw in enumerate(installed) if isinstance(mw, GraphOperationMiddleware)]
-
-        assert len(ours) == 1 and len(graph) == 1, f"expected one of each: {installed}"
-        assert ours[0] < graph[0], (
-            "GraphOperationMiddleware labels graph_operations_total with the tool name, so the "
-            + "name has to be bounded before it gets there"
-        )
-
 
 def _http_label_values(label: str) -> set[str]:
     """Same registry and same caveat as `_call_label_values`."""
     pattern = re.compile(rf'{label}="([^"]*)"')
     return {
         match.group(1)
-        for line in get_metrics().decode().splitlines()
+        for line in metrics_text().decode().splitlines()
         if line.startswith("python_http_requests_total{")
         for match in [pattern.search(line)]
         if match is not None
@@ -890,11 +805,11 @@ def _http_label_values(label: str) -> set[str]:
 
 
 class TestThePathAndMethodLabelsAreBoundedByTheRouter:
-    """`unique_toolkit`'s metrics middleware reads `scope["path"]` and `scope["method"]` verbatim,
-    and this service publishes its OAuth endpoints on the public internet, so unlike the MCP `name`
-    label these need no credential at all: one `GET /wp-login.php` from a scanner mints a counter
-    series and a histogram that live until the process dies. `cardinality.py` says why the fix
-    belongs upstream instead.
+    """This service publishes its OAuth endpoints on the public internet, so unlike the MCP `name`
+    label these need no credential at all: one `GET /wp-login.php` from a scanner would mint a
+    counter series and a histogram that live until the process dies. `mcp_observability` labels a
+    request by its route template and a served method; `BoundedRequestMiddleware` does the same for
+    the request span.
     """
 
     def test_the_sentinels_are_not_routes_or_methods_this_service_serves(self) -> None:
@@ -910,7 +825,7 @@ class TestThePathAndMethodLabelsAreBoundedByTheRouter:
             assert _get(app_client, path).status_code == 404
 
         counted = _http_label_values("path")
-        assert UNMATCHED_PATH in counted
+        assert "unmatched" in counted
         assert not [path for path in counted if "wp-login" in path or "thread.v2" in path], (
             "an unauthenticated request minted a permanent time series per path"
         )
@@ -921,7 +836,7 @@ class TestThePathAndMethodLabelsAreBoundedByTheRouter:
         there, so the path is genuine and only the verb is invented."""
         assert _request(app_client, "BANANA", "/manifest").status_code in {404, 405}
 
-        assert UNMATCHED_METHOD in _http_label_values("method")
+        assert "OTHER" in _http_label_values("method")
         assert "BANANA" not in _http_label_values("method")
 
     def test_a_real_route_keeps_its_own_path_and_still_answers(
@@ -939,9 +854,9 @@ class TestThePathAndMethodLabelsAreBoundedByTheRouter:
         assert answered.status_code == 404
         assert answered.text == "Not Found", "Starlette's own 404, not one this middleware wrote"
 
-    def test_it_is_mounted_inside_the_request_id_line_and_outside_everything_else(self) -> None:
+    def test_it_is_mounted_inside_the_request_id_and_outside_the_span(self) -> None:
         """Starlette applies `user_middleware` outside-in, so earlier in the list is further out.
-        Outside the metrics middleware, or the label has already been read; inside the request-id
+        Outside `OpenTelemetryMiddleware`, or the span already has the path; inside the request-id
         one, so a flood of 404s still logs its real paths.
         """
         # `Middleware.cls` is typed as a factory protocol, so the name comes off it through
@@ -957,14 +872,13 @@ class TestThePathAndMethodLabelsAreBoundedByTheRouter:
 
         ours = position("BoundedRequestMiddleware")
 
-        assert position("HttpRequestIdMiddleware") < ours, (
+        assert position("RequestIdMiddleware") < ours, (
             "the request-id line has to see the real path, or a 404 flood is unreadable in the logs"
         )
-        for reader in ("OpenTelemetryMiddleware", "MetricsMiddleware"):
-            assert ours < position(reader), (
-                f"{reader} turns the path into a label or a span attribute, so the bounding has to "
-                + f"happen outside it. Got {installed}"
-            )
+        assert ours < position("OpenTelemetryMiddleware"), (
+            "OpenTelemetryMiddleware turns the path into a span name and attribute, so the "
+            + f"bounding has to happen outside it. Got {installed}"
+        )
 
 
 # Anchored at the start: `is_closed` is a flag, and the flag that lied about the Graph transport.

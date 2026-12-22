@@ -95,6 +95,7 @@ WELL_KNOWN_TEXT = frozenset(
 )
 
 _KEY = b"office-365-mcp recorded cassettes, seed-v1"
+WELL_KNOWN_IDS = frozenset({"48:notes"})
 _PREFIXES = ("AAMkAG", "AAMk", "AQMk", "AAQk", "b!", "01", 'W/"', "19:")
 PREVIEW_CHARACTERS = 255
 _TAG_LENGTH = 4
@@ -450,6 +451,8 @@ def _thread_suffix(body: str) -> tuple[str, str]:
 
 
 def map_id(raw: str) -> str:
+    if raw in WELL_KNOWN_IDS:
+        return raw
     for retry in count():
         mapped = mapped_id(raw, retry)
         if "eyJ" not in mapped:

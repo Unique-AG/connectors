@@ -3,12 +3,12 @@ from logging.config import fileConfig
 
 from alembic import context
 from dotenv import load_dotenv
-from mcp_credential_auth import AuthBase
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from backstop_mcp.config import DatabaseConfig
+from backstop_mcp.credential_auth import AuthBase
 from backstop_mcp.db.models import Base
 
 load_dotenv()

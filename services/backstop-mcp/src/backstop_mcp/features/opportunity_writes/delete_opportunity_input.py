@@ -2,7 +2,7 @@
 
 from pydantic import BaseModel, Field
 
-from backstop_mcp.features.elicitation_utils import REFUSE_BULK_DELETE
+from backstop_mcp.features.confirm_hard_delete import CONFIRMS_BEFORE_DELETING, REFUSE_BULK_DELETE
 from backstop_mcp.models import NonEmptyStr
 
 __all__ = [
@@ -14,8 +14,9 @@ DELETE_OPPORTUNITY_INPUT_DESCRIPTION = (
     "Required. The opportunity to hard-delete. Needs `opportunity_id` from "
     + "`search_opportunities`, `get_opportunities`, `get_opportunities_by_ids`, or a "
     + "create result. Never invent an id. Deletion is "
-    + "permanent: Backstop has no recycle bin. The tool reads the record and asks the "
-    + "user to confirm when the client can elicit; otherwise it deletes immediately. "
+    + "permanent: Backstop has no recycle bin. "
+    + CONFIRMS_BEFORE_DELETING
+    + " "
     + REFUSE_BULK_DELETE
 )
 

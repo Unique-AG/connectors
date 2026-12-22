@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader, select_autoescape
-from mcp_credential_auth import RedirectTarget
+
+from backstop_mcp.credential_auth import RedirectTarget
 
 _PROFILE_INSTRUCTIONS = "Main Menu > System Tools > Administrative > Update Your Profile"
 _DOCS_URL = "https://backstopsolutions.elevio.help/en/articles/236"

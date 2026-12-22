@@ -9,9 +9,11 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import ExternalId
 from world_check_mcp.mcp.inputs.identifiers import GroupId
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 Name = Annotated[str, Field(min_length=1, max_length=1000, description="Name to screen.")]
 Country = Annotated[str, Field(pattern=r"^[A-Za-z]{3}$", description="ISO alpha-3 country code.")]
@@ -70,10 +72,12 @@ async def screen_entity(
     ] = None,
     limit: PageSize = 20,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.ScreeningOutcome:
     try:
         return await contexts.screen_entity(
             upstream=upstream,
+            web_app=web_app,
             name=name,
             entity_type=entity_type,
             group_id=group_id,

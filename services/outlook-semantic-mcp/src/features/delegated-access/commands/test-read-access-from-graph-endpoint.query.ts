@@ -5,9 +5,7 @@ import { CannotReadErrorReason, DataAccessError } from '../utils/data-access-err
 import { isDelegatedAccessNotAvailableError } from '../utils/is-delegated-access-not-available-error';
 
 export type TestReadAccessFromGraphEndpointOutput =
-  | { canRead: true }
-  | { canRead: false }
-  | DataAccessError;
+  { canRead: true } | { canRead: false } | DataAccessError;
 
 @Injectable()
 export class TestReadAccessFromGraphEndpointQuery {

@@ -2,6 +2,7 @@ import httpx
 import pytest
 import respx
 
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.tasks import TasksResolvedResponse
 from backstop_mcp.features.tasks.tools.get_tasks_for_party import get_tasks_for_party
 from backstop_mcp.server.tools import TOOLS
@@ -61,6 +62,7 @@ class TestGetTasksForParty:
                     party_id=_ORG_ID,
                     resolve_party_query=make_resolve_party_query(client),
                     get_tasks_for_party_query=make_get_tasks_for_party_query(client),
+                    elicitation=get_elicitation(),
                 ),
                 TasksResolvedResponse,
             )
@@ -97,6 +99,7 @@ class TestGetTasksForParty:
                     status="open",
                     resolve_party_query=make_resolve_party_query(client),
                     get_tasks_for_party_query=make_get_tasks_for_party_query(client),
+                    elicitation=get_elicitation(),
                 ),
                 TasksResolvedResponse,
             )

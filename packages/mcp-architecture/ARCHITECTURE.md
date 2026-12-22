@@ -36,7 +36,7 @@ version bump:
 - `packages/mcp-configs`: the settings with their defaults. Fix a shared setting there, never
   only in one service.
 - `packages/mcp-observability`: the logs, traces and metrics, and the `/probe`, `/health` and
-  `/metrics` routes, which `telemetry/setup.py` sets up.
+  `/metrics` routes, which `main` and `mcp/` set up.
 - `packages/mcp-openapi`: the retry policy of every upstream client, and for an OpenAPI
   upstream the client and the codegen.
 - `packages/mcp-architecture`: this file, the code style and type check the MCP extends, the
@@ -57,8 +57,8 @@ codegen's output, an Alembic migration or the tool surface snapshot.
    server and tool middleware, `Depends` and `CurrentContext`, elicitation, providers such as
    `FileSystemProvider` and `OpenAPIProvider`, auth and its exceptions.
 2. The packages every MCP shares: `mcp-configs` for settings, `mcp-observability` for logs,
-   traces and metrics, `mcp-openapi` for an upstream's client, retries and locks, and
-   `unique_mcp` for Zitadel sign-in.
+   traces and metrics, and `mcp-openapi` for an upstream's client, retries and locks.
+   `mcp-auth` signs users in. Zitadel is `mcp_auth.zitadel`. Add it when the MCP signs users in, as `kyckr-mcp` does.
 3. A library the MCP already depends on, such as SQLAlchemy, `py-key-value-aio` or pydantic.
 
 Write code only for what none of them provide.
@@ -72,13 +72,13 @@ main.py ─▶ mcp ─▶ contexts ─▶ upstream ────┐
 
 | Layer | Owns | May import |
 |---|---|---|
-| `main.py` | Starts telemetry, builds the server, runs it | everything |
-| `mcp/` | The FastMCP server, its HTTP serving and middleware, auth, tools and their inputs and responses | `contexts`, `upstream`, `persistence`, `shared`, `telemetry` |
+| `main.py` | Sets up logging and tracing, builds the server, runs it | everything |
+| `mcp/` | The FastMCP server, its HTTP serving and middleware (the observability lists first), the `/probe`, `/health` and `/metrics` routes, auth, tools and their inputs and responses | `contexts`, `upstream`, `persistence`, `shared`, `telemetry` |
 | `contexts/` | The domain: one folder per feature, and the modules several features share | `upstream`, `persistence`, `shared`, `telemetry` |
 | `upstream/` | The system the MCP fronts: its client, settings and, for OpenAPI, the spec and generated code | `shared`, `telemetry` |
 | `persistence/` | Storage the MCP owns: Postgres, Redis, a key-value store | `shared`, `telemetry` |
 | `shared/` | What more than one layer uses: `contracts/`, the types two layers agree on without importing each other, and `utils/`, helpers such as a formatter. [`guides/shared.md`](guides/shared.md) says what belongs there | `telemetry` |
-| `telemetry/` | Tracing, logging, metrics and the ops routes | nothing in the package |
+| `telemetry/` | The MCP's own metrics | nothing in the package |
 
 `upstream` and `persistence` do not import each other. The package holds these and nothing else:
 a new top-level folder or module, such as `<package>/logic/`, breaks the `layers` contract. An

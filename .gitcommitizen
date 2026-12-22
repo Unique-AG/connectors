@@ -24,6 +24,8 @@ revert = Reverts a previous commit
 
 [scopes]
 # Services
+swiss-registry-mcp = services/swiss-registry-mcp/**
+referrals-mcp = services/referrals-mcp/**
 edgar-mcp = services/edgar-mcp/**
 polixis-mcp = services/polixis-mcp/**
 kyckr-mcp = services/kyckr-mcp/**
@@ -38,16 +40,16 @@ temenos-mcp = services/temenos-mcp/**
 kb-mcp = services/kb-mcp/**
 backstop-mcp = services/backstop-mcp/**
 office-365-mcp = services/office-365-mcp/**
-with-intelligence-mcp = services/with-intelligence-mcp/**
 exp-tiingo-mcp = services/exp-tiingo-mcp/**
 services = services/**
 
 # Packages
 logger = packages/logger/**
 mcp-architecture = packages/mcp-architecture/**
+mcp-auth = packages/mcp-auth/**
 mcp-configs = packages/mcp-configs/**
 mcp-observability = packages/mcp-observability/**
-mcp-credential-auth = packages/mcp-credential-auth/**
+mcp-elicitation = packages/mcp-elicitation/**
 mcp-oauth = packages/mcp-oauth/**
 mcp-openapi = packages/mcp-openapi/**
 mcp-scaffold = packages/mcp-scaffold/**

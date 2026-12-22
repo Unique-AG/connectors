@@ -1,12 +1,14 @@
 import asyncio
+import inspect
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from typing import ClassVar, Generic, TypeVar, cast
 from urllib.parse import quote
 
 import httpx2
+import tenacity
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.openapi import HTTPRoute, parse_openapi_to_http_routes
 from fastmcp.utilities.openapi.director import RequestDirector
@@ -14,6 +16,7 @@ from jsonschema_path import SchemaPath
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
 from mcp_openapi.lock import LockConfig
+from mcp_openapi.openapi import DELIMITERS
 from mcp_openapi.retry import RetryPolicy
 
 
@@ -30,6 +33,10 @@ class UpstreamError(ToolError):
 
 class LockTimeoutError(UpstreamError):
     """The lock of the `LockConfig` was not acquired within its timeout."""
+
+
+class ResponseTooLargeError(UpstreamError):
+    """The response's body is longer than the client's `max_response_bytes`."""
 
 
 type ResponseCheck = Callable[[object], None]
@@ -67,6 +74,9 @@ class OperationClient:
     `lock_config` names a lock held around each attempt. None sends without one.
     `response_check` looks at every parsed response, for an upstream that reports some failures
     with a success status. None checks nothing.
+    `max_response_bytes` refuses a 2xx once its decoded body passes that many bytes and cuts any
+    other status's body there, and needs a client that does not follow redirects. None reads
+    every body whole.
     """
 
     def __init__(
@@ -77,8 +87,15 @@ class OperationClient:
         retry_policy: RetryPolicy | None = None,
         lock_config: LockConfig | None = None,
         response_check: ResponseCheck | None = None,
+        max_response_bytes: int | None = None,
     ) -> None:
+        if max_response_bytes is not None and max_response_bytes < 1:
+            raise ValueError("max_response_bytes must be at least 1.")
+        if max_response_bytes is not None and http.follow_redirects:
+            message = "max_response_bytes needs a client that does not follow redirects, since"
+            raise ValueError(f"{message} httpx2 reads a redirect's body whole before the cap.")
         self._http: httpx2.AsyncClient = http
+        self._max_response_bytes: int | None = max_response_bytes
         self._response_check: ResponseCheck | None = response_check
         self._retry_policy: RetryPolicy | None = retry_policy
         self._lock_config: LockConfig | None = lock_config
@@ -87,7 +104,9 @@ class OperationClient:
             for route in parse_openapi_to_http_routes(spec)
             if route.operation_id
         }
-        self._director: RequestDirector = RequestDirector(SchemaPath.from_dict(spec))
+        self._director: RequestDirector = RequestDirector(
+            SchemaPath.from_dict(spec), allow_path_slashes=True
+        )
 
     @property
     def operation_ids(self) -> set[str]:
@@ -121,10 +140,11 @@ class OperationClient:
             raise ValueError(f"{operation.operation_id}: path {unsafe} is empty, . or ..")
         path = _PATH_PARAMETER.sub(lambda name: _path_segment(values[name[1]]), route.path)
         body = request.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"body"})
+        query = cast(dict[str, _QueryValue], parameters.get("query", {}))
         built = self._http.build_request(
             route.method,
             path,
-            params=cast(dict[str, _QueryValue], parameters.get("query")) or None,
+            params=_joined(query, route) or None,
             json=cast(dict[str, object], body).get("body"),
             headers=headers,
         )
@@ -202,9 +222,12 @@ class OperationClient:
         try:
             if self._retry_policy is None:
                 return await self._attempt(request)
-            return await self._retry_policy.retrying()(self._attempt, request)
+            retrying = self._retry_policy.retrying()
+            if self._max_response_bytes is not None:
+                retrying = retrying.copy(retry=_unless_too_large(retrying.retry))
+            return await retrying(self._attempt, request)
         except httpx2.HTTPStatusError as exc:
-            url = exc.request.url.copy_with(query=None)
+            url = _shown(exc.request.url)
             status = f"{exc.response.status_code} {exc.response.reason_phrase}"
             message = f"{status} for {exc.request.method} {url}"
             body = exc.response.text[:200]
@@ -213,7 +236,7 @@ class OperationClient:
             ) from exc
         except httpx2.PoolTimeout as exc:
             # The client's connection limit caps the requests in flight; this one waited too long.
-            url = request.url.copy_with(query=None)
+            url = _shown(request.url)
             message = (
                 f"No free connection to the upstream for {request.method} {url}: every "
                 "connection the client allows stayed busy past its timeout. Try again shortly."
@@ -226,7 +249,12 @@ class OperationClient:
         async with AsyncExitStack() as held:
             if self._lock_config is not None:
                 await self._acquire(request, held)
-            response = await self._http.send(request)
+            if self._max_response_bytes is None:
+                response = await self._http.send(request)
+            else:
+                response = await _read_within(
+                    await self._http.send(request, stream=True), self._max_response_bytes
+                )
         response.raise_for_status()
         return response.content
 
@@ -243,7 +271,7 @@ class OperationClient:
             # A TimeoutError of the lock's own, such as a socket timeout, is not ours to rename.
             if not deadline.expired():
                 raise
-            url = request.url.copy_with(query=None)
+            url = _shown(request.url)
             message = f"No lock acquired within {timeout}s for {request.method} {url}"
             raise LockTimeoutError(message) from None
 
@@ -273,3 +301,90 @@ def _path_segment(value: object) -> str:
 # What a query parameter dumps to in JSON mode: a value, or a list of them sent repeated.
 type _Scalar = str | int | float | bool | None
 type _QueryValue = _Scalar | list[_Scalar]
+
+
+def _joined(query: dict[str, _QueryValue], route: HTTPRoute) -> dict[str, _QueryValue]:
+    """The query with each list the spec sends delimited joined into one value: `a|b`."""
+    delimiters = {
+        parameter.name: DELIMITERS[parameter.style]
+        for parameter in route.parameters
+        if parameter.location == "query"
+        and parameter.style in DELIMITERS
+        and parameter.explode is not True
+    }
+    return {
+        name: delimiters[name].join(_query_text(item) for item in value)
+        if name in delimiters and isinstance(value, list)
+        else value
+        for name, value in query.items()
+    }
+
+
+def _query_text(value: _Scalar) -> str:
+    return str(value).lower() if isinstance(value, bool) else str(value)
+
+
+_UNREAD_HEADERS = frozenset({"content-encoding", "content-length", "transfer-encoding"})
+
+
+async def _read_within(response: httpx2.Response, limit: int) -> httpx2.Response:
+    """Read the streamed `response` up to `limit` decoded bytes: a 2xx past it raises
+    `ResponseTooLargeError`, any other status is cut there. Drops the undecoded body's headers."""
+    failed = not response.is_success
+    try:
+        declared = response.headers.get("content-length", "")
+        if not failed and _has_body(response) and declared.isdigit() and int(declared) > limit:
+            raise _too_large(response.request, limit)
+        body = bytearray()
+        async for chunk in response.aiter_bytes():
+            if not failed and len(body) + len(chunk) > limit:
+                raise _too_large(response.request, limit)
+            body += chunk[: limit - len(body)]
+            if failed and len(body) == limit:
+                break
+    finally:
+        await response.aclose()
+    return httpx2.Response(
+        response.status_code,
+        headers=[
+            (name, value)
+            for name, value in response.headers.multi_items()
+            if name.lower() not in _UNREAD_HEADERS
+        ],
+        content=bytes(body),
+        request=response.request,
+        extensions=response.extensions,
+    )
+
+
+def _has_body(response: httpx2.Response) -> bool:
+    return response.request.method != "HEAD" and response.status_code != 304
+
+
+def _unless_too_large(
+    policy: Callable[[tenacity.RetryCallState], object],
+) -> Callable[[tenacity.RetryCallState], Awaitable[bool]]:
+    """`policy`'s decision, awaited when it is a coroutine, but never to send a response past the
+    cap again."""
+
+    async def decide(state: tenacity.RetryCallState) -> bool:
+        if state.outcome is not None and isinstance(
+            state.outcome.exception() if state.outcome.failed else None, ResponseTooLargeError
+        ):
+            return False
+        decision = policy(state)
+        return bool(await decision if inspect.isawaitable(decision) else decision)
+
+    return decide
+
+
+def _shown(url: httpx2.URL) -> httpx2.URL:
+    """The URL without the query or credentials, for a message the client may see."""
+    return url.copy_with(query=None, userinfo=b"")
+
+
+def _too_large(request: httpx2.Request, limit: int) -> ResponseTooLargeError:
+    url = _shown(request.url)
+    return ResponseTooLargeError(
+        f"The response to {request.method} {url} is longer than {limit} bytes."
+    )

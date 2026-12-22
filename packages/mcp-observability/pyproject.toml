@@ -10,6 +10,9 @@ dependencies = [
     "mcp-types>=2.3,<3",
     "opentelemetry-api>=1.40,<2",
     "opentelemetry-exporter-otlp-proto-http>=1.40,<2",
+    # 0.65 is the first release with `HTTPX2ClientInstrumentor`.
+    "opentelemetry-instrumentation-httpx>=0.65b0,<1",
+    "opentelemetry-instrumentation-requests>=0.65b0,<1",
     # 1.40 is the first release that calls `SpanProcessor._on_ending`, which the span redaction needs.
     "opentelemetry-sdk>=1.40,<2",
     "prometheus-client>=0.24.1,<1",
@@ -27,11 +30,12 @@ packages = ["src/mcp_observability"]
 [dependency-groups]
 dev = [
     "basedpyright==1.40.2",
-    "httpx2==2.16.2",
+    "hpack==4.2.0",
+    "httpx2==2.18.1",
     "poethepoet==0.49.0",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
 ]
 
 [tool.uv.sources]

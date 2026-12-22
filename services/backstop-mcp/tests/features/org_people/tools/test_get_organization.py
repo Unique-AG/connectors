@@ -6,6 +6,7 @@ import pytest
 import respx
 
 from backstop_mcp.backstop_client import BackstopClient, BackstopResponseSchemaError
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.custom_fields import CustomFieldsService
 from backstop_mcp.features.data_hygiene import AsOfResponse
 from backstop_mcp.features.includes import InternalOwnerResponse
@@ -147,6 +148,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -204,6 +206,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -246,6 +249,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PartyAmbiguousResponse,
         )
@@ -302,6 +306,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -344,6 +349,7 @@ class TestGetOrganization:
                 build_entity_link_util=BuildEntityLinkUtil(
                     ui_base_url="https://tenant.example.test"
                 ),
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -386,6 +392,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -408,6 +415,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -434,6 +442,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
         assert exc_info.value.path == "/organizations/trusted-9"
@@ -462,6 +471,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             GetOrganizationResponse,
         )
@@ -508,6 +518,7 @@ class TestGetOrganization:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -555,6 +566,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -603,6 +615,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -662,6 +675,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -727,6 +741,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )
@@ -765,6 +780,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -792,6 +808,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -825,6 +842,7 @@ class TestGetOrganizationIncludes:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -867,6 +885,7 @@ class TestGetOrganizationOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -905,6 +924,7 @@ class TestGetOrganizationOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -935,6 +955,7 @@ class TestGetOrganizationOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -962,6 +983,7 @@ class TestGetOrganizationOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -1110,6 +1132,7 @@ async def _organization_custom_fields(
             custom_field_group_ids=custom_field_group_ids,
             custom_field_definition_ids=cast(Sequence[CoercedId], custom_field_definition_ids),
             custom_field_names=custom_field_names,
+            elicitation=get_elicitation(),
         )
     )
     return [object_dict(item) for item in object_list(payload["custom_field_values"])]
@@ -1341,6 +1364,7 @@ class TestGetOrganizationCustomFields:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -1375,6 +1399,7 @@ class TestGetOrganizationCustomFields:
                     client, custom_fields=_catalog(client)
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             OrganizationResolvedResponse,
         )

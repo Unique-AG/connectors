@@ -42,7 +42,7 @@ In `.env`, set at least:
 
 ```bash
 APP_ENV=development
-PUBLIC_BASE_URL=http://localhost:9010
+PUBLIC_BASE_URL=http://localhost:9546
 BACKSTOP_BASE_URL=https://<firm>.backstopsolutions.com
 BACKSTOP_MCP_ENCRYPTION_KEY=<the key printed above>
 ```
@@ -59,16 +59,16 @@ uv run alembic upgrade head
 uv run backstop-mcp
 ```
 
-`backstop-mcp` loads `.env` and serves on `PORT` (default `9010`):
+`backstop-mcp` loads `.env` and serves on `PORT` (default `9546`):
 
 | URL | What |
 |---|---|
-| `http://localhost:9010/mcp` | MCP endpoint (streamable HTTP) |
-| `http://localhost:9010/.well-known/oauth-authorization-server` | OAuth discovery |
-| `http://localhost:9010/backstop/login` | Login form (reached through the OAuth flow, not directly) |
-| `http://localhost:9010/health` | Process is up |
-| `http://localhost:9010/ready` | PostgreSQL is reachable |
-| `http://localhost:9010/metrics` | Prometheus metrics |
+| `http://localhost:9546/mcp` | MCP endpoint (streamable HTTP) |
+| `http://localhost:9546/.well-known/oauth-authorization-server` | OAuth discovery |
+| `http://localhost:9546/backstop/login` | Login form (reached through the OAuth flow, not directly) |
+| `http://localhost:9546/health` | Process is up |
+| `http://localhost:9546/ready` | PostgreSQL is reachable |
+| `http://localhost:9546/metrics` | Prometheus metrics |
 
 ## 4. Connect a client
 
@@ -79,7 +79,7 @@ Use any MCP client that supports OAuth over streamable HTTP, for example the
 npx @modelcontextprotocol/inspector
 ```
 
-Point it at `http://localhost:9010/mcp`. The client registers itself, your browser opens the login
+Point it at `http://localhost:9546/mcp`. The client registers itself, your browser opens the login
 form, and after you submit your Backstop username and API token the client is connected. Start with a
 read tool such as `list_system_users` or `search_organizations`.
 

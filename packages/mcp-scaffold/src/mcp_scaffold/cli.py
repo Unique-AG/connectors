@@ -2,7 +2,7 @@
 
 uv run --project packages/mcp-scaffold mcp-scaffold <name> \\
     --description "<what it does>" [--upstream openapi|custom] [--spec <path or URL>] \\
-    [--persistence postgres|redis [postgres|redis]] [--auth credentials]
+    [--persistence postgres|redis [postgres|redis]] [--auth credentials|zitadel]
 
 The `new-mcp` skill asks for the options and runs it. The MCP owns every file it generates.
 """
@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import cast
 
-import yaml
 from pydantic import ValidationError
 from pydantic_core import ErrorDetails
 
@@ -50,7 +49,9 @@ def main() -> None:
         "--auth",
         type=Auth,
         choices=list(Auth),
-        help="how users sign in; leave it out for an MCP that starts without sign-in",
+        help="how users sign in: with their own upstream credentials, or with Zitadel, kept in "
+        "Postgres with --persistence postgres and in memory otherwise; leave it out for an MCP "
+        "that starts without sign-in",
     )
     parser.add_argument(
         "--no-release",
@@ -71,7 +72,7 @@ def main() -> None:
     commit = _head_commit(parser, repo)
     try:
         spec = load_spec(options, repo)
-    except (OSError, ValueError, yaml.YAMLError) as error:
+    except (OSError, ValueError) as error:
         parser.error(f"cannot use the spec {options.spec}: {error}")
     undo = (
         "Undo the run from the repository root:\n"

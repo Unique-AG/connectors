@@ -11,9 +11,9 @@ Manifest path in `Unique-AG/monorepo`:
 
 | Cluster | Argo CD URL | Auto-Sync | Deployed Connectors & MCPs |
 | --- | --- | --- | --- |
-| `unique/qa` | `https://qa-argo.alpine-bowfin.ts.net` | `true` (verify in UI; some apps require manual sync) | `confluence-connector` (`confluence-connector-v2`), `sharepoint-connector`, `backstop-mcp`, `kb-mcp`, `office-365-mcp`, `outlook-semantic-mcp`, `teams-mcp`, `with-intelligence-mcp` |
-| `unique/uat01` | `https://argo.uat1.unique.app` | `false` | `confluence-connector` (`confluence-connector-v2`), `sharepoint-connector`, `backstop-mcp`, `kb-mcp`, `outlook-semantic-mcp`, `teams-mcp`, `with-intelligence-mcp` *(Note: `office-365-mcp` is not deployed on `uat01`)* |
-| `unique/prod` | `https://prod-argo.alpine-bowfin.ts.net` | `false` | `confluence-connector` (`confluence-connector-v2`), `sharepoint-connector` (3 releases: `sharepoint-connector`, `sharepoint-connector-central-sales-demo`, `sharepoint-connector-seedling`), `kb-mcp`, `office-365-mcp`, `outlook-semantic-mcp`, `teams-mcp`, `with-intelligence-mcp` *(Note: `backstop-mcp` is not deployed on `prod`)* |
+| `unique/qa` | `https://qa-argo.alpine-bowfin.ts.net` | `true` (verify in UI; some apps require manual sync) | `confluence-connector` (`confluence-connector-v2`), `sharepoint-connector`, `backstop-mcp`, `kb-mcp`, `office-365-mcp`, `outlook-semantic-mcp`, `teams-mcp` |
+| `unique/uat01` | `https://argo.uat1.unique.app` | `false` | `confluence-connector` (`confluence-connector-v2`), `sharepoint-connector`, `backstop-mcp`, `kb-mcp`, `outlook-semantic-mcp`, `teams-mcp` *(Note: `office-365-mcp` is not deployed on `uat01`)* |
+| `unique/prod` | `https://prod-argo.alpine-bowfin.ts.net` | `false` | `confluence-connector` (`confluence-connector-v2`), `sharepoint-connector` (3 releases: `sharepoint-connector`, `sharepoint-connector-central-sales-demo`, `sharepoint-connector-seedling`), `kb-mcp`, `office-365-mcp`, `outlook-semantic-mcp`, `teams-mcp` *(Note: `backstop-mcp` is not deployed on `prod`)* |
 | `unique/ch01` | `https://argo.ch.one.unique.app` | `false` | `outlook-semantic-mcp` (2 apps: `outlook-semantic` and `outlook-semantic-01`) |
 | `unique/us01` | `https://argo.us1.unique.app` | `false` | `outlook-semantic-mcp` |
 

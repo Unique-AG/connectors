@@ -2,18 +2,6 @@ import logging
 import uuid
 from collections.abc import Awaitable, Callable, Iterable
 
-from mcp_credential_auth import (
-    MAX_USERNAME_LENGTH,
-    CredentialOAuthProvider,
-    LoginCsrf,
-    LoginThrottleConfig,
-    PendingAuthorization,
-    describe_redirect_target,
-    discard_login_attempt,
-    finalize_login_failure,
-    record_login_success,
-    reserve_login_attempt,
-)
 from mcp_observability import identifiable_value
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -24,6 +12,18 @@ from backstop_mcp.backstop_client import (
     BackstopClientFactory,
     BackstopCredentialSecret,
     BackstopUnreachableError,
+)
+from backstop_mcp.credential_auth import (
+    MAX_USERNAME_LENGTH,
+    CredentialOAuthProvider,
+    LoginCsrf,
+    LoginThrottleConfig,
+    PendingAuthorization,
+    describe_redirect_target,
+    discard_login_attempt,
+    finalize_login_failure,
+    record_login_success,
+    reserve_login_attempt,
 )
 from backstop_mcp.db import read_session
 from backstop_mcp.features.auth.credential_store import (

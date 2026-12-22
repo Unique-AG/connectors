@@ -18,7 +18,7 @@ from backstop_mcp.features.opportunity_writes.tools.create_opportunity import cr
 from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
 from tests.features.opportunity_writes.test_update_opportunity_command import VOCABULARY
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import (
     BASE_URL,
     client_factory,
@@ -110,7 +110,6 @@ class TestCreateOpportunity:
 
         result = tool_model(
             await create_opportunity(
-                ctx_never_elicit(),
                 opportunity=_OPPORTUNITY.validate_python(
                     {
                         "name": "Contoso - Harbor Select",

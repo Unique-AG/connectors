@@ -10,11 +10,7 @@ import {
 } from './calendar-graph-errors';
 
 export type CalendarRecoveredOutcome =
-  | 'consent'
-  | 'not_found'
-  | 'invalid'
-  | 'too_many_entries'
-  | 'delegated_skipped';
+  'consent' | 'not_found' | 'invalid' | 'too_many_entries' | 'delegated_skipped';
 
 export function calendarUserProfileId(userProfileId: UserProfileTypeID | string): string {
   return userProfileId.toString();

@@ -66,9 +66,9 @@ mcpConfig:
   logging:
     # LOG_LEVEL, the level of backstop-mcp's own loggers.
     level: info
-    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, over the app's defaults (httpx
-    # and httpcore WARNING, sse_starlette INFO), e.g. {httpx: INFO}. A library not named logs at
-    # INFO.
+    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, e.g. {fastmcp: WARNING}. A library
+    # not named logs at INFO. Loggers that write payloads or URLs, such as httpx and sse_starlette,
+    # stay at WARNING or higher.
     libraryLevels: {}
     # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become
     # hmac-sha256:<hex>, so they correlate without leaking. disclose: the original (debugging).
@@ -83,8 +83,16 @@ podLabels:
   logging.unique.app/format: pino-json
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   APP_ENV: production
   PORT: "8000"
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   # PUBLIC_BASE_URL, BACKSTOP_BASE_URL, BACKSTOP_UI_BASE_URL, the employment relationship
   # types, the redirect allowlist (AUTH_ALLOWED_REDIRECT_HOSTS, AUTH_ALLOWED_REDIRECT_SCHEMES),
   # BACKSTOP_MCP_TENANT_GUIDANCE and the logging settings (LOG_LEVEL, LIBRARY_LOG_LEVELS,
@@ -123,10 +131,9 @@ env:
   BACKSTOP_SYSTEM_USER_CACHE_ENABLED: "false"
   BACKSTOP_TIME_ZONE_CACHE_ENABLED: "false"
 
-  # Bounds how long a tool waits for the user to choose between ambiguous matches before
-  # returning the candidate list instead. The server waits 2 minutes. The Unique chat client
-  # can still cancel a tool call at 60s, and then the candidates are discarded.
-  RESOLUTION_ELICIT_TIMEOUT_SECONDS: "120"
+  # How long a tool waits for the user to pick a match or confirm a delete. See
+  # docs/operator/configuration.md.
+  ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS: "120"
 
   # Most accounts get_product_investors values in one call. Each is one Backstop request
   # (about 0.14s warm, so 150 is about 21s); keep it well inside the chat client's 60s
@@ -148,7 +155,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/backstop-mcp
-  tag: 3.1.0 # x-release-please-version
+  tag: 4.1.0 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
@@ -228,8 +235,13 @@ rabbitmq:
 service:
   port: 80
 
-# Who may call this service (used by base NetworkPolicy generators).
 internalServices:
+  dependencies:
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
+  # Who may call this service (used by base NetworkPolicy generators).
   dependents:
     ingressGateway:
       name: gateway

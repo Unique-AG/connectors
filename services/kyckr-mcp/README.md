@@ -79,7 +79,7 @@ The chart also sets `HOST`, `MCP_AUTH_MODE=zitadel` and `DB_SSL_ROOT_CERT` (the 
 
 ## Sign-in and the organisation restriction
 
-Users sign in with Zitadel through the OIDC proxy of `unique_mcp`. The Zitadel application needs the redirect URI `<MCP_BASE_URL>/auth/callback`.
+Users sign in with Zitadel through `mcp_auth.zitadel`. The Zitadel application needs the redirect URI `<MCP_BASE_URL>/auth/callback`.
 
 The application also needs the Refresh Token grant, or Zitadel issues no refresh token and every user signs in again when the access token expires. The MCP asks for `offline_access` at sign-in and lets clients register it, but does not require it, so a token without it is still accepted.
 
@@ -120,7 +120,7 @@ uv sync
 uv run kyckr-mcp
 ```
 
-The MCP endpoint is `http://127.0.0.1:8000/mcp`. Without sign-in no database is needed: the dummy `DATABASE_URL` in `.env.example` is enough. `.env.example` sets `UPSTREAM_API_URL` to the Kyckr test API, so no real credits are spent by accident. The app has no default for it and refuses to start without one.
+The MCP endpoint is `http://127.0.0.1:9551/mcp`. Without sign-in no database is needed: the dummy `DATABASE_URL` in `.env.example` is enough. `.env.example` sets `UPSTREAM_API_URL` to the Kyckr test API, so no real credits are spent by accident. The app has no default for it and refuses to start without one.
 
 `uv run poe ci` runs every check CI runs.
 

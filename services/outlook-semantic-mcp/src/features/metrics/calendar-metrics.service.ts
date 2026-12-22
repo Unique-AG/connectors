@@ -22,11 +22,7 @@ export type CalendarOperation =
   | 'respond_to_invite';
 
 export type CalendarMetricErrorType =
-  | 'consent'
-  | 'not_found'
-  | 'invalid'
-  | 'too_many_entries'
-  | 'other';
+  'consent' | 'not_found' | 'invalid' | 'too_many_entries' | 'other';
 
 interface CalendarSearchMetricResult {
   success: boolean;

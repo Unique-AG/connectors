@@ -1,10 +1,15 @@
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { type Context, Tool } from '@unique-ag/mcp-server-module';
+import {
+  ConfirmSchema,
+  type Context,
+  confirmationSkipped,
+  confirmWrite,
+  Tool,
+} from '@unique-ag/mcp-server-module';
 import { Injectable, Logger } from '@nestjs/common';
 import { Span } from 'nestjs-otel';
 import { Temporal } from 'temporal-polyfill';
 import * as z from 'zod';
-import { ConfirmSchema, confirmWrite } from '~/utils/confirm-write';
 import { extractUserProfileId } from '~/utils/extract-user-profile-id';
 import { oneLine } from '~/utils/one-line';
 import { offsetDateTime } from '~/utils/relative-range';
@@ -13,7 +18,7 @@ import type { CalendarEventSnapshot } from './get-calendar-event.query';
 import { GetCalendarEventQuery } from './get-calendar-event.query';
 import { UpdateEventCommand } from './update-event.command';
 import { META } from './update-event-tool.meta';
-import { describeCalendar, formatDisplayWhen } from './utils/calendar-display';
+import { describeCalendar, describeSeriesScope, formatDisplayWhen } from './utils/calendar-display';
 import { ConsentRequiredSchema, EventDateTimeSchema } from './utils/calendar-output.schema';
 import { EVENT_WRITE_IS_NOT_A_SOURCE } from './utils/calendar-tool-format';
 import { EventRefSchema } from './utils/event-ref.schema';
@@ -22,6 +27,7 @@ import {
   parseSeriesScope,
   resolveWriteEventId,
   SERIES_SCOPES,
+  type SeriesScope,
 } from './utils/resolve-write-event-id';
 import { smtpAddress } from './utils/smtp-address.schema';
 
@@ -71,6 +77,12 @@ export const UpdateEventInputSchema = z
       .literal(true)
       .optional()
       .describe('If true, add a Teams meeting. Omit to leave the online-meeting flag unchanged.'),
+    applyTo: z
+      .enum(SERIES_SCOPES)
+      .optional()
+      .describe(
+        'For one date of a recurring meeting, and only when the user said which: thisOccurrence updates this date, entireSeries updates every date. Omit it otherwise, and the user chooses in the confirmation.',
+      ),
   })
   .superRefine((value, ctx) => {
     const hasChange =
@@ -155,7 +167,7 @@ export class UpdateEventTool {
   @Tool({
     name: 'update_event',
     title: 'Update Event',
-    description: `Update an existing Outlook calendar event. Pass eventRef from search_calendar_events unchanged. There is no draft — attendees are notified immediately after the user confirms. For a recurring meeting the user chooses this occurrence or the whole series in the confirmation. startDateTime and endDateTime must include a timezone offset. If consentRequired is true, ask the user to reconnect Outlook. ${EVENT_WRITE_IS_NOT_A_SOURCE}`,
+    description: `Update an existing Outlook calendar event. Pass eventRef from search_calendar_events unchanged. There is no draft — attendees are notified immediately after the user confirms. For one date of a recurring meeting, pass applyTo when the user said which dates to update; otherwise the user chooses in the confirmation. startDateTime and endDateTime must include a timezone offset. If consentRequired is true, ask the user to reconnect Outlook. ${EVENT_WRITE_IS_NOT_A_SOURCE}`,
     parameters: UpdateEventInputSchema,
     outputSchema: UpdateEventOutputSchema,
     annotations: {
@@ -203,10 +215,20 @@ export class UpdateEventTool {
         message: `Cannot update events on ${describeCalendar(calendar)} — it is read-only.`,
       };
     }
+    const isOccurrence = isSeriesOccurrence(snapshot.type);
+    const chosenScope = isOccurrence ? input.applyTo : undefined;
+    const asksScope = isOccurrence && chosenScope === undefined;
+    if (asksScope && confirmationSkipped(context)) {
+      return {
+        success: false,
+        message:
+          'This is one date in a recurring series. Nothing was updated. Ask the user whether to update only this occurrence or the entire series, then call update_event again with applyTo set to thisOccurrence or entireSeries.',
+      };
+    }
     const confirmation = await confirmWrite({
       context,
-      schema: isSeriesOccurrence(snapshot.type) ? SeriesConfirmSchema : ConfirmSchema,
-      message: elicitMessage(input, snapshot, calendar),
+      schema: asksScope ? SeriesConfirmSchema : ConfirmSchema,
+      message: elicitMessage(input, snapshot, calendar, chosenScope),
       logger: this.logger,
       operation: 'update_event',
       userProfileId: userProfileId.toString(),
@@ -214,7 +236,7 @@ export class UpdateEventTool {
     if (confirmation.status === 'unavailable') {
       return { success: false, message: confirmation.message };
     }
-    if (confirmation.status !== 'accepted') {
+    if (confirmation.status === 'declined') {
       this.logger.debug({
         userProfileId: userProfileId.toString(),
         calendarId: input.eventRef.calendarId,
@@ -222,7 +244,9 @@ export class UpdateEventTool {
       });
       return { success: false, message: 'Event update was cancelled. No attendees were notified.' };
     }
-    const applyTo = parseSeriesScope(confirmation.content);
+    const applyTo =
+      chosenScope ??
+      parseSeriesScope(confirmation.status === 'accepted' ? confirmation.content : undefined);
     this.logger.debug({
       userProfileId: userProfileId.toString(),
       calendarId: input.eventRef.calendarId,
@@ -259,13 +283,9 @@ function elicitMessage(
   input: z.infer<typeof UpdateEventInputSchema>,
   snapshot: CalendarEventSnapshot,
   calendar: CalendarSummary,
+  chosenScope: SeriesScope | undefined,
 ): string {
-  const series =
-    snapshot.type === 'seriesMaster'
-      ? 'This is the series master — the update applies to every date.'
-      : isSeriesOccurrence(snapshot.type)
-        ? 'This is one date in a series. Choose this occurrence or the entire series.'
-        : 'This is a single event.';
+  const series = describeSeriesScope(snapshot.type, chosenScope, 'update');
   const current = `Current title: ${oneLine(snapshot.subject ?? '(no title)')}.`;
   const changes = [
     input.subject !== undefined ? `New title: ${oneLine(input.subject)}.` : undefined,

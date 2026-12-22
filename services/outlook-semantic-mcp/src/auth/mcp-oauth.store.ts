@@ -8,9 +8,9 @@ import {
   OAuthClient,
   OAuthSession,
   OAuthUserProfile,
-  PassportUser,
   RefreshTokenMetadata,
   RevokedTokens,
+  UpstreamUser,
 } from '@unique-ag/mcp-oauth';
 import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Logger } from '@nestjs/common';
@@ -40,6 +40,7 @@ import { UserAuthorizedEventDto } from './dtos/user-authorized-event.dto';
 
 // The cache is per pod: a token revoked elsewhere stays usable here until its entry expires.
 const MAX_TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;
+const TYPEID_PREFIX_MAX_LENGTH = 63;
 
 export class McpOAuthStore implements IOAuthStore {
   private readonly logger = new Logger(this.constructor.name);
@@ -93,9 +94,12 @@ export class McpOAuthStore implements IOAuthStore {
   }
 
   public generateClientId(client: OAuthClient): string {
-    const normalizedName = client.client_name.toLowerCase().replace(/[^a-z0-9]/g, '');
-    // TODO: We need to discuss if we want to add the normalizedName as a clientId prefix.
-    return typeid(normalizedName).toString();
+    // TODO: We need to discuss if we want to keep the client name as the clientId prefix.
+    const prefix = client.client_name
+      .toLowerCase()
+      .replace(/[^a-z]/g, '')
+      .slice(0, TYPEID_PREFIX_MAX_LENGTH);
+    return typeid(prefix).toString();
   }
 
   public async storeAuthCode(code: AuthorizationCode): Promise<void> {
@@ -172,7 +176,7 @@ export class McpOAuthStore implements IOAuthStore {
     }
   }
 
-  public async upsertUserProfile(user: PassportUser): Promise<string> {
+  public async upsertUserProfile(user: UpstreamUser): Promise<string> {
     const { profile, accessToken, refreshToken, provider } = user;
 
     const encryptedAccessToken = this.encryptionService.encryptToString(accessToken);

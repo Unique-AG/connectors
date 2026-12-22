@@ -11,13 +11,39 @@ lets that fallback trigger.
 import secrets
 from unittest.mock import MagicMock, patch
 
+import httpx2
 import pytest
+from fastmcp.server.auth.oidc_proxy import OIDCProxy
 
 from kb_mcp.auth import build_auth
 from kb_mcp.auth.storage import build_storage
 from kb_mcp.settings import get_settings
 
 pytestmark = pytest.mark.ai
+
+_SIGNING_KEY = "test-jwt-signing-key-0123456789abcdef"
+
+
+@pytest.fixture
+def zitadel_discovery(monkeypatch):
+    """Answers the proxy's OIDC discovery request without a network."""
+
+    def get(url: str, **_: object) -> httpx2.Response:
+        issuer = url.removesuffix("/.well-known/openid-configuration")
+        configuration = {
+            "issuer": issuer,
+            "authorization_endpoint": f"{issuer}/oauth/v2/authorize",
+            "token_endpoint": f"{issuer}/oauth/v2/token",
+            "jwks_uri": f"{issuer}/oauth/v2/keys",
+            "response_types_supported": ["code"],
+            "subject_types_supported": ["public"],
+            "id_token_signing_alg_values_supported": ["RS256"],
+        }
+        return httpx2.Response(
+            200, json=configuration, request=httpx2.Request("GET", url)
+        )
+
+    monkeypatch.setattr(httpx2, "get", get)
 
 
 @pytest.fixture
@@ -68,37 +94,29 @@ def test_build_auth_uses_a_secretless_zitadel_client(durable_settings, monkeypat
         build_auth(durable_settings)
 
     _, kwargs = mock_create.call_args
-    zitadel_settings = kwargs["zitadel_oidc_proxy_settings"]
-    assert zitadel_settings.client_secret is None
+    zitadel = kwargs["zitadel"]
+    assert zitadel.client_secret is None
+    assert zitadel.org_id is None
+    assert zitadel.client_id == "test-client-id"
+    assert zitadel.issuer == "https://id.test.unique.app"
     # Local secret for FastMCP's own downstream JWTs, never sent to Zitadel —
     # required because OIDCProxy raises without either client_secret or this.
-    assert zitadel_settings.jwt_signing_key.get_secret_value() == "test-jwt-signing-key"
+    assert zitadel.jwt_signing_key.get_secret_value() == _SIGNING_KEY
+    assert kwargs["base_url"] == durable_settings.base_url.encoded_string()
 
 
-def test_build_auth_passes_required_scopes(durable_settings):
+def test_build_auth_passes_no_salt_since_the_storage_encrypts_itself(durable_settings):
     with patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create:
         mock_create.return_value = MagicMock()
         build_auth(durable_settings)
 
     _, kwargs = mock_create.call_args
-    # Identity only — mcp:* must stay advertised, not required (RequireAuthMiddleware).
-    assert kwargs["required_scopes"] == [
-        "openid",
-        "profile",
-        "urn:zitadel:iam:user:resourceowner",
-    ]
-    assert kwargs["verify_id_token"] is True
+    assert kwargs.get("encryption_salt") is None
 
 
-def test_build_auth_requests_offline_access_from_zitadel(durable_settings):
-    with patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create:
-        mock_create.return_value = MagicMock()
-        build_auth(durable_settings)
-
-    _, kwargs = mock_create.call_args
-    assert "offline_access" in kwargs["extra_authorize_params"]["scope"].split()
-    assert "offline_access" in kwargs["valid_scopes"]
-    assert "offline_access" not in kwargs["required_scopes"]
+@pytest.mark.usefixtures("zitadel_discovery")
+def test_build_auth_builds_a_zitadel_proxy(durable_settings):
+    assert isinstance(build_auth(durable_settings), OIDCProxy)
 
 
 def test_build_storage_treats_decryption_errors_as_misses(durable_settings):
@@ -106,13 +124,25 @@ def test_build_storage_treats_decryption_errors_as_misses(durable_settings):
     assert store.raise_on_decryption_error is False
 
 
-def test_build_auth_passes_storage_even_in_ephemeral_dev_mode(ephemeral_settings):
+async def test_build_auth_passes_the_ephemeral_dev_store_in_ephemeral_dev_mode(
+    ephemeral_settings, tmp_path
+):
     with patch("kb_mcp.auth.oidc_proxy.create_zitadel_oidc_proxy") as mock_create:
         mock_create.return_value = MagicMock()
         build_auth(ephemeral_settings)
 
     _, kwargs = mock_create.call_args
-    assert kwargs["client_storage"] is not None
+    storage = kwargs["client_storage"]
+    await storage.put("client-1", {"token": "plain-token"}, collection="clients")
+
+    assert await storage.get("client-1", collection="clients") == {
+        "token": "plain-token"
+    }
+    written = [
+        path for path in (tmp_path / "kb-mcp-oauth-dev").rglob("*") if path.is_file()
+    ]
+    assert written
+    assert not any("plain-token" in path.read_text() for path in written)
 
 
 def test_missing_database_url_raises_instead_of_falling_back(monkeypatch):
@@ -122,5 +152,13 @@ def test_missing_database_url_raises_instead_of_falling_back(monkeypatch):
     monkeypatch.setenv("ALLOW_EPHEMERAL_OAUTH_STORAGE", "false")
     get_settings.cache_clear()
     with pytest.raises(Exception, match="OAuth storage is not durable"):
+        get_settings()
+    get_settings.cache_clear()
+
+
+def test_a_signing_key_under_32_characters_is_refused(monkeypatch):
+    monkeypatch.setenv("ZITADEL_JWT_SIGNING_KEY", "k" * 31)
+    get_settings.cache_clear()
+    with pytest.raises(Exception, match="ZITADEL_JWT_SIGNING_KEY"):
         get_settings()
     get_settings.cache_clear()

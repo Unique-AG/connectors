@@ -1,0 +1,85 @@
+{
+  "additionalProperties": false,
+  "description": "One request of a caller outside the bank, as the JSON object it\nsends. The person is named by an id an earlier answer gave, or by first\nname, last name and location.",
+  "properties": {
+    "request": {
+      "enum": ["research_network", "get_network", "research_lead", "get_lead"],
+      "title": "Request",
+      "type": "string"
+    },
+    "client": {
+      "default": "",
+      "description": "An id an earlier answer gave: a client `cw-…` or a candidate `nc-…`. In place of the three name fields.",
+      "title": "Client",
+      "type": "string"
+    },
+    "first_name": {
+      "default": "",
+      "title": "First Name",
+      "type": "string"
+    },
+    "last_name": {
+      "default": "",
+      "title": "Last Name",
+      "type": "string"
+    },
+    "location": {
+      "default": "",
+      "description": "A town or a country.",
+      "title": "Location",
+      "type": "string"
+    },
+    "coverage": {
+      "default": [],
+      "description": "The countries a lead must live in, in English. Kept with the client when the research around them starts.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Coverage",
+      "type": "array"
+    },
+    "lead": {
+      "default": "",
+      "description": "For the two lead requests: the lead's id `cn-…` or their name.",
+      "title": "Lead",
+      "type": "string"
+    },
+    "focus": {
+      "default": "",
+      "description": "For `research_lead`: what to look into, free text.",
+      "title": "Focus",
+      "type": "string"
+    },
+    "leads": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For `research_network`: how many leads one call researches; 30 when left out.",
+      "title": "Leads"
+    },
+    "minutes": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For `research_network`: the time limit of one call; 120 when left out.",
+      "title": "Minutes"
+    }
+  },
+  "required": ["request"],
+  "title": "NetworkRequest",
+  "type": "object"
+}

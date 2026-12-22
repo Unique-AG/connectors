@@ -17,7 +17,8 @@ _TOO_MANY_REQUESTS = 429
 
 class RetryPolicy(Protocol):
     def retrying(self) -> tenacity.AsyncRetrying:
-        """A new `AsyncRetrying` for each request.
+        """A new `AsyncRetrying` for each request. With `max_response_bytes`, `OperationClient`
+        copies it with a narrower `retry`, so it must copy, and decide every resend by `retry`.
 
         Tenacity keeps the state of a call in a thread-local, which every coroutine on the event
         loop shares, so two requests running at once through one instance would corrupt it.

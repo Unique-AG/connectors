@@ -5,8 +5,7 @@ need to resolve the calling user. Credential types live in `backstop_client/cred
 Enforced by `tests/test_layering.py`.
 """
 
-from mcp_credential_auth import LoginThrottleConfig
-
+from backstop_mcp.credential_auth import LoginThrottleConfig
 from backstop_mcp.features.auth.cleanup import cleanup_lifespan
 from backstop_mcp.features.auth.context import (
     BackstopAuthContext,

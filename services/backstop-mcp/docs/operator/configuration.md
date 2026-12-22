@@ -15,7 +15,7 @@ supported.
 - Most values are validated at startup, and a value outside its allowed range stops the server.
   The error names the settings class and field, for example `BackstopConfig` / `max_retry_attempts`
   for `BACKSTOP_MAX_RETRY_ATTEMPTS`. `BACKSTOP_CUSTOM_FIELD_SCHEMA_TTL_MINUTES` is clamped instead.
-- `SEARCH_*`, `RESOLUTION_*`, `PRODUCT_INVESTORS_*`, and `ACTIVITY_HISTORY_*` are read on the first
+- `SEARCH_*`, `PRODUCT_INVESTORS_*`, and `ACTIVITY_HISTORY_*` are read on the first
   tool call that uses them. A bad value there does not stop startup; it fails those tool calls.
 - Variable names are case-insensitive, except `DATABASE_URL`, which must be upper case. Booleans
   accept `true` / `false`.
@@ -68,7 +68,7 @@ mcpConfig:
   logging:
     level: debug
     libraryLevels:
-      httpx: INFO
+      fastmcp: WARNING
 ```
 
 - A misspelt key fails `helm install` against the chart schema. A URL must start with `http://` or
@@ -111,12 +111,12 @@ mcpConfig:
 | Variable | App default | Chart default | Description |
 |---|---|---|---|
 | `APP_ENV` | `production` | `production` | `development`, `production`, or `test`. Only `production` enforces a public `PUBLIC_BASE_URL` |
-| `PORT` | `9010` | `8000` | HTTP port. The container image also sets `PORT=8000`. The chart writes it from `ports.application` and overwrites any `env.PORT` |
+| `PORT` | `9546` | `8000` | HTTP port. The container image also sets `PORT=8000`. The chart writes it from `ports.application` and overwrites any `env.PORT` |
 | `LOG_LEVEL` | `info` | `info`, from `mcpConfig.logging.level` | Level of backstop-mcp's own loggers: `debug`, `info`, `warning`, `error`, `critical`. Libraries are set by `LIBRARY_LOG_LEVELS` |
-| `LIBRARY_LOG_LEVELS` | `{}` | Unset. Set per deployment in `mcpConfig.logging.libraryLevels` | A JSON object of logger name to level, such as `{"httpx": "INFO"}`, merged over the defaults: `httpx` and `httpcore` at `WARNING` (their `INFO` lines are request URLs with query strings) and `sse_starlette` at `INFO` (its `DEBUG` lines are tool results). A library not named logs at `INFO`. In the chart, set `mcpConfig.logging.libraryLevels` as a map; it is rendered as JSON |
+| `LIBRARY_LOG_LEVELS` | `{}` | Unset. Set per deployment in `mcpConfig.logging.libraryLevels` | A JSON object of logger name to level, such as `{"fastmcp": "WARNING"}`. A library not named logs at `INFO`, and a library line below `INFO` is written without its values. `httpx`, `httpx2`, `httpcore`, `hpack` and `sse_starlette`, and their child loggers, stay at `WARNING` or higher whatever this says: below it they write request URLs with query strings, HTTP/2 headers and tool results. In the chart, set `mcpConfig.logging.libraryLevels` as a map; it is rendered as JSON |
 | `LOGS_DIAGNOSTICS_DATA_POLICY` | `conceal` | `conceal`, from `mcpConfig.logging.diagnosticsDataPolicy` | `conceal` makes log lines and spans write identifying values such as Backstop logins, search terms and report names as `hmac-sha256:<hex>`, keyed with a secret derived from `BACKSTOP_MCP_ENCRYPTION_KEY`, so lines can be correlated without the value; at `LOG_LEVEL=debug` they are plain `sha256:<hex>`, so a developer can hash a login to find its lines. `disclose` writes the original. This includes the Backstop client's request and re-check lines and the login lines. API tokens are never logged |
 | `ERROR_DETAILS_POLICY` | `redact` | `redact`, from `mcpConfig.logging.errorDetailsPolicy` | `redact` keeps exception messages and stack text out of logs and spans, which can quote a Backstop record or the caller's input: every line logged with an exception names it in `error_type`, a line at `error` keeps the stack's frames and exception types, and a pydantic validation error adds `failed_fields` (field path, error type and the type of the input, never the value) and `failed_field_count`. `disclose` keeps the message and full stack at `error` and on spans, for debugging. Separate from `LOGS_DIAGNOSTICS_DATA_POLICY`, so reading an error does not also disclose every login |
-| `PUBLIC_BASE_URL` | `http://localhost:9010` | Set per deployment in `mcpConfig.app.publicBaseUrl` | See [Required](#Required) |
+| `PUBLIC_BASE_URL` | `http://localhost:9546` | Set per deployment in `mcpConfig.app.publicBaseUrl` | See [Required](#Required) |
 | `VERSION` | Package version | `image.tag`, falling back to the chart `appVersion` (set by the base chart) | Reported as the MCP server version and on metrics. Not meant to be set by hand |
 
 ## Backstop API
@@ -211,7 +211,7 @@ types mean employment and which mean it has ended.
 | Variable | App default | Chart default | Description |
 |---|---|---|---|
 | `SEARCH_RESULT_SIZE` | `100` | `100` | Rows one call of `search_organizations`, `search_people`, `search_opportunities`, or `search_activities` returns before handing back a cursor. 1 to 1000 |
-| `RESOLUTION_ELICIT_TIMEOUT_SECONDS` | `120` | `120` | How long a tool waits for the user to pick between several matching records before returning the candidate list instead. The Unique chat client can cancel a tool call at 60 seconds |
+| `ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS` | `120` | `120` | How long a tool waits for the user to pick between several matching records, or to confirm a delete. Unanswered, a pick returns the candidate list and a delete deletes nothing. The Unique chat client can cancel a tool call at 60 seconds |
 | `PRODUCT_INVESTORS_MAX_VALUED_ACCOUNTS` | `100` | `150` | Most accounts `get_product_investors` fetches a latest value for (`include_latest_value`). Each is one Backstop request; measured at about 0.14 s per account warm |
 | `ACTIVITY_HISTORY_PAGE_SIZE` | `10` | | Page size per stream in `get_activity_history`. Up to five streams are fetched at this size, so one page can return up to five times this many rows |
 | `ACTIVITY_HISTORY_GIST_CHARS` | `300` | | Characters each activity body is cut to in `get_activity_history`. A gist is the start of the body, not a summary |

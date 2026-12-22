@@ -165,3 +165,121 @@ tests:
     asserts:
       - failedTemplate:
           errorPattern: "needs mcpConfig.auth.refreshTokenExpiresInSeconds of at most 3600"
+
+  - it: renders client_secret auth mode by default and no certificate settings
+    values:
+      - ../ci-values.yaml
+    set:
+      mcpConfig:
+        enabled: true
+        app:
+          selfUrl: https://outlook-mcp.example.com
+          tools:
+            - search_emails
+        microsoft:
+          clientId: test-client-id
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_AUTH_MODE
+            value: client_secret
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH
+          any: true
+
+  - it: renders the certificate settings in certificate auth mode
+    values:
+      - ../ci-values.yaml
+    set:
+      mcpConfig:
+        enabled: true
+        app:
+          selfUrl: https://outlook-mcp.example.com
+          tools:
+            - search_emails
+        microsoft:
+          clientId: test-client-id
+          authMode: certificate
+          certificate:
+            privateKeyPath: /app/microsoft-certificate/key.pem
+            thumbprint: A1B2C3D4E5F60718293A4B5C6D7E8F9012345678
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_AUTH_MODE
+            value: certificate
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH
+            value: /app/microsoft-certificate/key.pem
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MICROSOFT_CERTIFICATE_THUMBPRINT
+            value: A1B2C3D4E5F60718293A4B5C6D7E8F9012345678
+
+  - it: fails in certificate auth mode without a private key path
+    values:
+      - ../ci-values.yaml
+    set:
+      mcpConfig:
+        enabled: true
+        app:
+          selfUrl: https://outlook-mcp.example.com
+          tools:
+            - search_emails
+        microsoft:
+          clientId: test-client-id
+          authMode: certificate
+          certificate:
+            thumbprint: A1B2C3D4E5F60718293A4B5C6D7E8F9012345678
+    asserts:
+      - failedTemplate:
+          errorMessage: mcpConfig.microsoft.authMode certificate needs mcpConfig.microsoft.certificate.privateKeyPath.
+
+  - it: fails in certificate auth mode without a thumbprint
+    values:
+      - ../ci-values.yaml
+    set:
+      mcpConfig:
+        enabled: true
+        app:
+          selfUrl: https://outlook-mcp.example.com
+          tools:
+            - search_emails
+        microsoft:
+          clientId: test-client-id
+          authMode: certificate
+          certificate:
+            privateKeyPath: /app/microsoft-certificate/key.pem
+    asserts:
+      - failedTemplate:
+          errorMessage: mcpConfig.microsoft.authMode certificate needs mcpConfig.microsoft.certificate.thumbprint.
+
+  - it: rejects an unknown auth mode
+    values:
+      - ../ci-values.yaml
+    set:
+      mcpConfig:
+        enabled: true
+        app:
+          selfUrl: https://outlook-mcp.example.com
+          tools:
+            - search_emails
+        microsoft:
+          clientId: test-client-id
+          authMode: managed_identity
+    asserts:
+      - failedTemplate:
+          errorPattern: "at '/mcpConfig/microsoft/authMode': value must be one of 'client_secret', 'certificate'"

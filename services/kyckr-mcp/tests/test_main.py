@@ -9,6 +9,8 @@ import httpx2
 from mcp_observability import RateLimitMiddleware
 from mcp_observability import RedactRequestSecretsMiddleware
 from mcp_observability import RedactToolCallSecretsMiddleware
+from mcp_observability import RequestIdMiddleware
+from mcp_observability import TraceContextMiddleware
 import pytest
 from starlette.middleware import Middleware
 
@@ -128,16 +130,29 @@ async def test_logs_the_failed_call_to_kyckr_but_not_its_url_at_info(
 
 
 @pytest.mark.usefixtures("served")
-async def test_the_library_log_levels_setting_brings_the_url_line_back(
+async def test_the_library_log_levels_setting_keeps_the_url_line_out(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("LIBRARY_LOG_LEVELS", '{"httpx2":"INFO"}')
+
+    err, lines = await failed_call_log_lines(capsys)
+
+    assert httpx_lines(lines) == []
+    assert "Acme Placeholder" not in err
+
+
+@pytest.mark.usefixtures("served")
+async def test_only_the_unsafe_library_log_levels_setting_brings_the_url_line_back(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("UNSAFE_LIBRARY_LOG_LEVELS", '{"httpx2":"INFO"}')
 
     _, lines = await failed_call_log_lines(capsys)
 
     (request,) = httpx_lines(lines)
     assert request["context"] == "httpx2"
-    assert "/companies?name=Acme+Placeholder" in str(request["msg"])
+    # The line is back, but its query values are not: the log redacts every one of a URL.
+    assert "/companies?name=[Redacted]" in str(request["msg"])
 
 
 def test_redacts_the_callers_token_around_every_request_and_tool_call(served: Runs) -> None:
@@ -145,7 +160,11 @@ def test_redacts_the_callers_token_around_every_request_and_tool_call(served: Ru
 
     ((mcp, options),) = served
     http_middleware = cast(list[Middleware], options["middleware"])
-    assert http_middleware[0].cls is RedactRequestSecretsMiddleware
+    assert [entry.cls for entry in http_middleware[:3]] == [
+        TraceContextMiddleware,
+        RequestIdMiddleware,
+        RedactRequestSecretsMiddleware,
+    ]
     assert isinstance(mcp.middleware[0], RedactToolCallSecretsMiddleware)
 
 

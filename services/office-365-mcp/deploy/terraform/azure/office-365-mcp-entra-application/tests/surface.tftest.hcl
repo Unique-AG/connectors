@@ -227,6 +227,7 @@ run "every_preset_as_a_list_resolves_every_tool" {
       "teams-meetings-write",
       "teams-chat-admin",
       "teams-files",
+      "teams-self",
       "outlook-read",
       "outlook-mailbox",
       "outlook-write",
@@ -433,6 +434,27 @@ run "preset_teams_chat_admin" {
   assert {
     condition     = length(local.admin_consent) == 1
     error_message = "teams-chat-admin needs an administrator for ChatMember.ReadWrite only, and this needs ${join(",", local.admin_consent)}"
+  }
+}
+
+run "preset_teams_self" {
+  variables {
+    tools_preset = "teams-self"
+  }
+
+  assert {
+    condition     = join(",", local.permissions) == "User.Read,ChatMessage.Send"
+    error_message = "teams-self composed ${join(",", local.permissions)}"
+  }
+
+  assert {
+    condition     = join(",", local.tools) == "get_me,teams_send_to_self"
+    error_message = "teams-self resolved ${join(",", local.tools)}"
+  }
+
+  assert {
+    condition     = length(local.admin_consent) == 0
+    error_message = "teams-self needs no administrator, and this needs ${join(",", local.admin_consent)}"
   }
 }
 

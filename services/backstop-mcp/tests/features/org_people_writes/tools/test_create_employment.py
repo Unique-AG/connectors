@@ -18,7 +18,7 @@ from backstop_mcp.features.org_people_writes import (
 )
 from backstop_mcp.features.org_people_writes.tools.create_employment import create_employment
 from backstop_mcp.server.tools import TOOLS
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import (
     BASE_URL,
     build_employment_index_factory,
@@ -97,7 +97,6 @@ class TestCreateEmployment:
 
         result = tool_model(
             await create_employment(
-                ctx_never_elicit(),
                 employment=_EMPLOYMENT.validate_python(
                     {
                         "party_id": _PERSON_ID,

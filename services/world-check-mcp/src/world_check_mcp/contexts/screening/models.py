@@ -5,6 +5,9 @@ from pydantic import AfterValidator
 from pydantic import BaseModel
 from pydantic import Field
 
+from world_check_mcp.contexts.links import CASE_PAGE
+from world_check_mcp.contexts.links import MATCHED_RECORD_PAGE
+
 EntityType = Literal["INDIVIDUAL", "ORGANISATION"]
 Gender = Literal["MALE", "FEMALE", "UNSPECIFIED"]
 
@@ -26,6 +29,7 @@ class FieldValue(BaseModel):
 
 class ScreeningMatch(BaseModel):
     result_id: str | None = Field(description="ID of the result within the case.")
+    name: str | None = Field(description="Name of the matched World-Check record.")
     reference_id: str | None = Field(
         description="World-Check record reference ID, for get_profile."
     )
@@ -34,6 +38,7 @@ class ScreeningMatch(BaseModel):
     )
     match_strength: str | None = Field(description="Match strength, e.g. EXACT or WEAK.")
     submitted_term: str | None = Field(description="Submitted term that produced the match.")
+    url: str | None = Field(description=MATCHED_RECORD_PAGE)
     mrz_line_1: str | None = Field(
         default=None, description="First MRZ line, passport results only."
     )
@@ -53,6 +58,7 @@ class ScreeningOutcome(BaseModel):
     name: str | None = Field(description="Screened entity name.")
     entity_type: str | None = Field(description="Entity type, INDIVIDUAL or ORGANISATION.")
     group_id: str | None = Field(description="ID of the group that owns the case.")
+    url: str = Field(description=CASE_PAGE)
     matches_returned: int = Field(description="Total matches the screening returned.")
     watchlist_matches: list[ScreeningMatch] = Field(
         description="WATCHLIST matches, truncated to the requested limit."

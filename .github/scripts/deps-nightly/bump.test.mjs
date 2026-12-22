@@ -1,6 +1,13 @@
 import assert from 'node:assert';
 import { describe, it } from 'node:test';
-import { pnpmCommands, renderBody, renderTitle, uvLockArgs, withOverrides } from './bump.mjs';
+import {
+  needsRelock,
+  pnpmCommands,
+  renderBody,
+  renderTitle,
+  uvLockArgs,
+  withOverrides,
+} from './bump.mjs';
 
 const RELEASE_AGE = '--config.minimumReleaseAge=4320';
 const single = {
@@ -131,6 +138,41 @@ describe('uvLockArgs', () => {
       '--upgrade-package',
       'a==1',
     ]);
+  });
+});
+
+describe('uvLockArgs with no member behind', () => {
+  it('relocks without an upgrade, so only a stale pin in the lock metadata changes', () => {
+    assert.deepStrictEqual(uvLockArgs([], ['--exclude-newer', '3 days']), [
+      'lock',
+      '--exclude-newer',
+      '3 days',
+    ]);
+  });
+});
+
+describe('needsRelock', () => {
+  const behind = [{ name: 'httpx2', to: '2.16.0' }];
+
+  it('relocks when a member is behind, without a lock check', () => {
+    assert.strictEqual(
+      needsRelock(behind, () => assert.fail('the lock check must not run')),
+      true,
+    );
+  });
+
+  it('relocks when no member is behind but the lock is out of date', () => {
+    assert.strictEqual(
+      needsRelock([], () => false),
+      true,
+    );
+  });
+
+  it('skips when no member is behind and the lock is current', () => {
+    assert.strictEqual(
+      needsRelock([], () => true),
+      false,
+    );
   });
 });
 

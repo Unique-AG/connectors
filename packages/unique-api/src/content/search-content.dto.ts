@@ -28,9 +28,7 @@ export const UniqueQLConditionSchema = z.object({
 export type UniqueQLCondition = z.infer<typeof UniqueQLConditionSchema>;
 
 type MetadataFilterInput =
-  | UniqueQLCondition
-  | { and: MetadataFilterInput[] }
-  | { or: MetadataFilterInput[] };
+  UniqueQLCondition | { and: MetadataFilterInput[] } | { or: MetadataFilterInput[] };
 
 export const MetadataFilterSchema: z.ZodType<MetadataFilterInput> = z.union([
   UniqueQLConditionSchema,

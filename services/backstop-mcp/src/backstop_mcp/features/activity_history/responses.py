@@ -19,7 +19,7 @@ discriminators reject aliases on `type`) stay on those constructors.
 """
 
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import date, datetime
 from typing import Annotated, ClassVar, Literal, Self, override
 
@@ -1039,6 +1039,21 @@ class PartyLastActivityResponse(OmitNoneModel):
             "report an `unknown` party as inactive. Retry it or say it could not be checked."
         )
     )
+    title: str | None = Field(
+        default=None,
+        description=(
+            "`last_activity.title`, set here so this row is cited as that activity. Present "
+            "when `status` is `found` and the activity has a title."
+        ),
+    )
+    url: str | None = Field(
+        default=None,
+        description=(
+            "CRM page of `last_activity` — the activity, not the party. Absent when `status` is "
+            "not `found`, when that activity type has no CRM page, or when this deployment has "
+            "no UI origin. Echo it; never invent one."
+        ),
+    )
     last_activity: LastActivityResponse | None = Field(
         default=None, description="Present when `status` is `found`."
     )
@@ -1059,7 +1074,13 @@ class PartyLastActivityResponse(OmitNoneModel):
     )
 
     @classmethod
-    def from_dto(cls, dto: PartyLastActivityDto, *, end_date: date) -> Self:
+    def from_dto(
+        cls,
+        dto: PartyLastActivityDto,
+        *,
+        end_date: date,
+        activity_url: Callable[[EntityActivityDto], str | None],
+    ) -> Self:
         fetch = dto.fetch
         if fetch is None:
             return cls(
@@ -1099,6 +1120,8 @@ class PartyLastActivityResponse(OmitNoneModel):
             party_id=dto.party_id,
             search_type=dto.search_type,
             status="found",
+            title=row.title,
+            url=activity_url(row),
             last_activity=LastActivityResponse(
                 id=row.id, type=row.type, title=row.title, effective_date=row.effective_date
             ),

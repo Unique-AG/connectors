@@ -39,7 +39,7 @@ gh pr checks <n> --repo Unique-AG/connectors
 
 - Only the newest run per check counts. Older runs show `cancelled` when a push replaced them.
 - `gatekeeper` can fail by timeout while 0 jobs failed. The log says `context deadline exceeded` and `Completed job count`. Report it as a timeout. Recommend a re-run.
-- `skipping` means the job did not apply to this change. Name which test jobs did not run. A shared package with its own test job (for example `mcp-credential-auth`) can be skipped while services still use its code. Report that gap.
+- `skipping` means the job did not apply to this change. Name which test jobs did not run. A shared package with its own test job (for example `mcp-openapi`) can be skipped while services still use its code. Report that gap.
 - Check if the tests prove the changed behavior:
   - `vi.mock` or `unittest.mock` on the dependency means CI does not call the real library.
   - `overrideGuard` or a stubbed client means CI does not exercise the real path.

@@ -11,9 +11,11 @@ on:
           - docs/recordings-and-transcripts
           - services/backstop-mcp/docs
           - services/confluence-connector/docs
+          - services/edgar-mcp/docs
           - services/kb-mcp/docs
           - services/office-365-mcp/docs
           - services/outlook-semantic-mcp/docs
+          - services/polixis-mcp/docs
           - services/sharepoint-connector/docs
           - services/teams-mcp/docs
   push:

@@ -43,7 +43,8 @@
 
    Auth tests (`tests/features/auth/`) are walked. They may import `features.auth.*`
    (`features/auth/` was left out of the rename) but still enter `db` and
-   `backstop_client` through those packages' `__init__`.
+   `backstop_client` through those packages' `__init__`. `tests/credential_auth/` may import
+   `credential_auth.*` the same way: they are the unit tests of that package's internals.
 
    Tool tests (`tests/features/<feature>/tools/` and leftover `tests/server/tools/`) are the
    tool-level layer. They import the tool under test from its module
@@ -93,7 +94,13 @@
    unreachable tool. `_`-prefixed modules (`_page_input.py`) and `tools/__init__.py` are not
    tools.
 
-Rules 1–6 are asserted by walking the AST rather than importing anything, so a violation is
+8. **Only tools and `dependencies.py` call a provider.** Under `features/`, a module outside
+   `<feature>/tools/` and not named `dependencies.py` must not import `backstop_mcp.dependencies`.
+   A tool takes its collaborators as `Depends(...)` and hands them down as parameters, so what a
+   helper needs is in its signature. `resolution.py` used to call `get_elicitation()` itself,
+   which let a utility ask the user without the tool that called it knowing.
+
+Rules 1–6 and 8 are asserted by walking the AST rather than importing anything, so a violation is
 reported as a failing test with a file and line instead of an ImportError at collection time.
 Rule 7 uses AST for the `@tool` shape and imports `TOOLS` for the registry check.
 `src/backstop_mcp/` and `tests/` must not mention `agent-explore` — that folder is a
@@ -110,6 +117,7 @@ from backstop_mcp.server.tools import TOOLS
 _SRC = pathlib.Path(__file__).parent.parent / "src" / "backstop_mcp"
 _TESTS = pathlib.Path(__file__).parent
 _TESTS_AUTH = _TESTS / "features" / "auth"
+_TESTS_CREDENTIAL_AUTH = _TESTS / "credential_auth"
 _TESTS_FEATURES = _TESTS / "features"
 _TESTS_SERVER_TOOLS = _TESTS / "server" / "tools"
 _SRC_SERVER_TOOLS = _SRC / "server" / "tools"
@@ -118,8 +126,10 @@ _FEATURES = _SRC / "features"
 _BACKSTOP_CLIENT = _SRC / "backstop_client"
 _SERVER_PREFIX = "backstop_mcp.server"
 _FEATURES_AUTH_PACKAGE = "backstop_mcp.features.auth"
+_CREDENTIAL_AUTH_PACKAGE = "backstop_mcp.credential_auth"
 _FEATURES_PREFIX = "backstop_mcp.features"
 _CONFIG_MODULE = "backstop_mcp.config"
+_PROVIDERS_MODULE = "backstop_mcp.dependencies"
 
 # Packages that publish a surface: outside code imports the package, never a module inside it.
 # Tests walk the same rule (auth internals and tool-module imports excepted; see rule 4).
@@ -127,6 +137,7 @@ _CONFIG_MODULE = "backstop_mcp.config"
 _PUBLIC_SURFACE_PACKAGES: tuple[str, ...] = (
     "backstop_mcp.backstop_client",
     "backstop_mcp.caching",
+    "backstop_mcp.credential_auth",
     "backstop_mcp.db",
     "backstop_mcp.features.accounts",
     "backstop_mcp.features.activity_history",
@@ -139,7 +150,6 @@ _PUBLIC_SURFACE_PACKAGES: tuple[str, ...] = (
     "backstop_mcp.features.contact_sources",
     "backstop_mcp.features.custom_fields",
     "backstop_mcp.features.data_hygiene",
-    "backstop_mcp.features.elicitation_utils",
     "backstop_mcp.features.includes",
     "backstop_mcp.features.opportunities",
     "backstop_mcp.features.opportunity_writes",
@@ -201,6 +211,10 @@ def _violations(source: pathlib.Path, prefix: str) -> list[str]:
     ]
 
 
+def _may_call_providers(source: pathlib.Path) -> bool:
+    return source.name == "dependencies.py" or _is_under_feature_tools(source)
+
+
 def _declares_dunder_all(node: ast.AST) -> bool:
     """Both spellings: bare `__all__ = [...]` and annotated `__all__: list[str] = [...]`.
 
@@ -246,6 +260,10 @@ def _is_auth_test(directory: pathlib.Path) -> bool:
     return directory == _TESTS_AUTH or directory.is_relative_to(_TESTS_AUTH)
 
 
+def _is_credential_auth_test(directory: pathlib.Path) -> bool:
+    return directory.is_relative_to(_TESTS_CREDENTIAL_AUTH)
+
+
 def _is_server_tools_directory(directory: pathlib.Path) -> bool:
     return directory == _SRC_SERVER_TOOLS or directory.is_relative_to(_SRC_SERVER_TOOLS)
 
@@ -284,6 +302,8 @@ def _skip_internal_import(module: str, directory: pathlib.Path) -> bool:
         module == _FEATURES_AUTH_PACKAGE or module.startswith(f"{_FEATURES_AUTH_PACKAGE}.")
     ):
         return True
+    if _is_credential_auth_test(directory) and module.startswith(f"{_CREDENTIAL_AUTH_PACKAGE}."):
+        return True
     if not _is_feature_tool_module_import(module):
         return False
     return _is_tool_test(directory) or _is_server_tools_directory(directory)
@@ -296,7 +316,8 @@ def _internal_imports(source: str, directory: pathlib.Path) -> list[tuple[str, i
     composing itself — so the directory the file lives in, not its name, decides.
 
     Auth tests may import `backstop_mcp.features.auth.*`; they still enter `db` and
-    `backstop_client` through those packages' `__init__`.
+    `backstop_client` through those packages' `__init__`. `tests/credential_auth/` may import
+    `backstop_mcp.credential_auth.*`.
 
     Tool tests may import the tool module under test (`features.<pkg>.tools.get_*` / `list_*` /
     `search_*` / `log_*` / `attach_*` / `update_*` / `delete_*` / `backfill_*` / `create_*` /
@@ -631,11 +652,20 @@ class TestTheDetectionItself:
             "backstop_mcp.server.instructions"
         ]
 
+    def test_only_tools_and_dependencies_may_call_providers(self) -> None:
+        assert _imports_under(
+            "from backstop_mcp.dependencies import get_elicitation", _PROVIDERS_MODULE
+        ) == ["backstop_mcp.dependencies"]
+        assert not _may_call_providers(_FEATURES / "resolution.py")
+        assert not _may_call_providers(_FEATURES / "accounts" / "resolve_product.py")
+        assert _may_call_providers(_FEATURES / "org_people" / "tools" / "get_person.py")
+        assert _may_call_providers(_FEATURES / "tasks" / "dependencies.py")
+
     def test_does_not_fire_on_permitted_imports(self) -> None:
         assert not _imports_under(
             "from backstop_mcp.backstop_client.client import BackstopClient\n"
             + "from backstop_mcp.features.custom_fields import CustomFieldsService\n"
-            + "from backstop_mcp.logging import configure_logging\n",
+            + "from backstop_mcp.logging import configure_telemetry\n",
             _SERVER_PREFIX,
         )
 
@@ -731,6 +761,18 @@ class TestTheDetectionItself:
             "from backstop_mcp.features.auth.credential_store import save_credential\n",
             _TESTS / "features" / "auth",
         )
+
+    def test_credential_auth_tests_may_import_its_internals(self) -> None:
+        assert not _internal_imports(
+            "from backstop_mcp.credential_auth.redirect_policy import RedirectUriPolicy\n",
+            _TESTS / "credential_auth",
+        )
+
+    def test_other_tests_enter_credential_auth_through_init(self) -> None:
+        assert _internal_imports(
+            "from backstop_mcp.credential_auth.redirect_policy import RedirectUriPolicy\n",
+            _TESTS / "features" / "auth",
+        ) == [("backstop_mcp.credential_auth.redirect_policy", 1)]
 
     def test_auth_tests_still_enter_db_and_client_through_init(self) -> None:
         assert _internal_imports(
@@ -976,6 +1018,21 @@ class TestBackstopClientDoesNotImportConfig:
             + "from backstop_client/settings.py, which dependencies.transport_settings "
             + "translates BackstopConfig into. Add the field to BackstopTransportSettings "
             + "(or RetrySettings) and map it in dependencies.transport_settings instead:\n  "
+            + "\n  ".join(violations)
+        )
+
+
+class TestOnlyToolsAndDependenciesCallProviders:
+    @pytest.mark.parametrize(
+        "source",
+        [source for source in sorted(_FEATURES.rglob("*.py")) if not _may_call_providers(source)],
+        ids=_source_id,
+    )
+    def test_no_feature_helper_imports_providers(self, source: pathlib.Path) -> None:
+        violations = _violations(source, _PROVIDERS_MODULE)
+        assert not violations, (
+            "Only a tool or a dependencies.py may import backstop_mcp.dependencies. Take the "
+            + "collaborator as a Depends(...) parameter on the tool and pass it down:\n  "
             + "\n  ".join(violations)
         )
 

@@ -246,8 +246,12 @@ async def test_answers_live_without_an_amendment_that_adds_no_figures(
 
 @pytest.mark.parametrize(
     "body",
-    [{"facts": ["not", "a", "taxonomy"]}, {"cik": 320193, "entityName": "Apple Inc."}],
-    ids=["not_parsing", "without_facts"],
+    [
+        {"facts": ["not", "a", "taxonomy"]},
+        {"cik": 320193, "entityName": "Apple Inc."},
+        {"cik": 320193, "entityName": "Apple Inc.", "facts": {"us-gaap": {}}},
+    ],
+    ids=["not_parsing", "without_facts", "with_empty_taxonomies"],
 )
 async def test_answers_from_the_nightly_file_when_the_live_facts_do_not_parse(
     upstream: Upstream, persistence: Persistence, sec: FakeSec, *, body: dict[str, object]
@@ -285,6 +289,27 @@ async def test_says_the_live_figures_of_a_company_without_nightly_figures_could_
         "reads the filing itself."
     )
     assert result.companies[0].as_of == NIGHTLY
+
+
+async def test_says_the_sec_lacks_the_filing_of_a_company_whose_earlier_facts_it_has(
+    upstream: Upstream, persistence: Persistence, sec: FakeSec
+) -> None:
+    first = ("10-K", 1_000_001, "0001000001-26-000001", "2026-11-30T16:05:00-05:00")
+    earlier = fact("2025-12-31", 1.0, "0001000001-26-000000", start="2025-01-01")
+    sec.answers["https://data.sec.gov/api/xbrl/companyfacts/CIK0001000001.json"] = lambda: {
+        "cik": 1000001,
+        "facts": {"us-gaap": {"Revenues": concept("Revenues", "USD", [earlier])}},
+    }
+    recent = await recent_filers(upstream, sec, first)
+
+    result = await eps(upstream, persistence, recent, company="1000001")
+
+    assert [missing.reason for missing in result.missing] == ["not_in_company_facts"]
+    assert result.missing[0].message == (
+        "CIK 1000001 filed a 10-K at 2026-11-30T16:05:00-05:00, which the SEC's company facts "
+        "don't include yet, and the nightly file has none of its figures. Try again later, or "
+        "get_filing reads the filing itself."
+    )
 
 
 async def test_says_the_sec_has_no_figures_of_a_company_whose_first_filing_it_lacks(

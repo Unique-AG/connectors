@@ -8,12 +8,7 @@ export interface AuthorMetadata {
 }
 
 export type ContentMetadataValue =
-  | string
-  | number
-  | boolean
-  | null
-  | AuthorMetadata
-  | ContentMetadataValue[];
+  string | number | boolean | null | AuthorMetadata | ContentMetadataValue[];
 
 export interface ContentMetadata {
   [key: string]: ContentMetadataValue;

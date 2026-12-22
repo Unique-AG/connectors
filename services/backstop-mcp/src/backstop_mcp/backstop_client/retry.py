@@ -38,7 +38,9 @@ def _record_rate_limit(exc: BackstopRateLimitError, *, retried: bool) -> None:
     `retried=true` with `limit_kind=concurrency` is the gate doing its job under load. Both
     labels are bounded, so cardinality is too.
     """
-    BACKSTOP_RATE_LIMITED.add(1, {"limit_kind": exc.limit_kind or "unknown", "retried": retried})
+    BACKSTOP_RATE_LIMITED.labels(
+        limit_kind=exc.limit_kind or "unknown", retried=str(retried).lower()
+    ).inc()
 
 
 def _next_backoff_seconds(attempt_number: int) -> float:

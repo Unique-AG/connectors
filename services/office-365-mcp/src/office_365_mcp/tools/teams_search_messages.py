@@ -41,6 +41,7 @@ from office_365_mcp.shared.teams.messages import (
     MessageReaction,
     MessageSender,
     TeamsMessage,
+    message_title,
 )
 from office_365_mcp.shared.window import DayOrMoment, as_utc
 
@@ -60,6 +61,10 @@ _HYDRATION_CONCURRENCY = 3
 
 _UNHASHED_GRAPH_TYPE = re.compile(rb'("@odata\.type"\s*:\s*")(microsoft\.graph\.)')
 
+# Graph marks each matched term in a hit's summary with <c0>…</c0> and each cut with <ddd/>.
+_HIGHLIGHT = re.compile(r"</?c\d+>")
+_CUT = "<ddd/>"
+
 _DESCRIPTION = (
     "Searches every Teams message the signed-in user can see, by keyword, sender, mention, "
     "date, attachment, or read state."
@@ -71,6 +76,12 @@ class MessageHit(BaseModel):
         description=(
             "A handle for this message; pass it to teams_read_message. Null when the hit "
             "cannot be addressed."
+        )
+    )
+    title: str | None = Field(
+        description=(
+            "A short label for this message, to name it when you cite it: its subject; else who "
+            + "sent it and how `summary` opens. Null when there is neither."
         )
     )
     message_id: str = Field(
@@ -87,7 +98,10 @@ class MessageHit(BaseModel):
     )
     subject: str | None = Field(description="The message subject, usually null.")
     summary: str | None = Field(
-        description="Microsoft's snippet of the matching text, not the full message."
+        description=(
+            "Microsoft's snippet of the matching text, not the full message. An ellipsis marks "
+            + "where Microsoft left text out."
+        )
     )
     sender: MessageSender = Field(description="Who sent the message.")
     created_at: datetime | None = Field(description="When the message was sent.")
@@ -122,6 +136,7 @@ class MessageHit(BaseModel):
         team_id = channel.team_id if channel is not None else None
         channel_id = channel.channel_id if channel is not None else None
         chat_id = None if team_id is not None and channel_id is not None else resource.chat_id
+        summary = _plain_snippet(hit.summary) if hit.summary is not None else None
         return cls(
             uri=_hit_uri(
                 message_id=resource.id,
@@ -129,12 +144,15 @@ class MessageHit(BaseModel):
                 team_id=team_id,
                 channel_id=channel_id,
             ),
+            title=message_title(
+                resource.subject, sender, summary, None, None, None, plain_text=True
+            ),
             message_id=resource.id,
             chat_id=chat_id,
             team_id=team_id,
             channel_id=channel_id,
             subject=resource.subject,
-            summary=hit.summary,
+            summary=summary,
             sender=sender,
             created_at=resource.created_date_time,
             last_modified_at=resource.last_modified_date_time,
@@ -266,6 +284,10 @@ async def _search(client: GraphServiceClient, body: QueryPostRequestBody) -> Que
     response = node.get_object_value(QueryPostResponse)
     assert response is not None, "Graph answered POST /search/query with no response"
     return response
+
+
+def _plain_snippet(summary: str) -> str:
+    return _HIGHLIGHT.sub("", summary.replace(_CUT, "…"))
 
 
 def _web_link(message: ChatMessage) -> str | None:

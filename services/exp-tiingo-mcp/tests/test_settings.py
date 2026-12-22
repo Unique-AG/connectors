@@ -39,8 +39,8 @@ def test_accepted_configurations(overrides: dict[str, Any]) -> None:
         {"mcp_auth_mode": "none", "host": "0.0.0.0"},
         {"mcp_auth_mode": "none", "mcp_base_url": "http://example.com"},
         {"mcp_auth_mode": "zitadel", "python_env": "production", **ZITADEL},
-        {"mcp_auth_mode": "none", "mcp_base_url": "http://localhost:8741/mcp"},
-        {"mcp_auth_mode": "none", "mcp_base_url": "http://user:pw@localhost:8741"},
+        {"mcp_auth_mode": "none", "mcp_base_url": "http://localhost:9549/mcp"},
+        {"mcp_auth_mode": "none", "mcp_base_url": "http://user:pw@localhost:9549"},
         {"mcp_auth_mode": "zitadel"},
         {"mcp_auth_mode": "zitadel", **ZITADEL_IDENTITY},
         {
@@ -69,9 +69,9 @@ def test_rejected_configurations(overrides: dict[str, Any]) -> None:
 @pytest.mark.parametrize(
     ("overrides", "expected"),
     [
-        ({}, "http://127.0.0.1:8741"),
+        ({}, "http://127.0.0.1:9549"),
         ({"port": 9000}, "http://127.0.0.1:9000"),
-        ({"host": "::1"}, "http://[::1]:8741"),
+        ({"host": "::1"}, "http://[::1]:9549"),
         ({"mcp_base_url": "https://tunnel.example.com"}, "https://tunnel.example.com"),
     ],
 )
@@ -84,7 +84,7 @@ def test_base_url_defaults_to_host_and_port(overrides: dict[str, Any], expected:
     [
         ({"mcp_auth_mode": "none"}, ["localhost", "127.0.0.1"]),
         (
-            {"mcp_auth_mode": "none", "mcp_base_url": "http://localhost:8741"},
+            {"mcp_auth_mode": "none", "mcp_base_url": "http://localhost:9549"},
             ["localhost", "127.0.0.1"],
         ),
         (
@@ -129,7 +129,7 @@ def test_allowed_origins_default_to_the_inspector_only_in_development(
     assert [str(origin) for origin in settings.mcp_allowed_origins] == expected
 
 
-def test_log_level_is_validated() -> None:
-    assert build(mcp_auth_mode="none", log_level="DEBUG").log_level == "DEBUG"
-    with pytest.raises(ValueError):
-        build(mcp_auth_mode="none", log_level="LOUD")
+def test_the_secret_values_are_the_configured_secrets() -> None:
+    settings = build(mcp_auth_mode="none")
+
+    assert settings.secret_values() == (settings.tiingo_api_key.get_secret_value(),)

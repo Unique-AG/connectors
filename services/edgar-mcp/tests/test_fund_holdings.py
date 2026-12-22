@@ -29,6 +29,7 @@ from tests.fake_funds import SPY_Q2_AMENDED
 from tests.fake_funds import SPY_Q3
 from tests.fake_funds import SPY_SUBMISSIONS_URL
 from tests.fake_funds import TOTAL_MARKET
+from tests.fake_funds import TOTAL_MARKET_AMENDMENT_ONLY_FEED
 from tests.fake_funds import TOTAL_MARKET_NEXT_FEED
 from tests.fake_funds import TOTAL_MARKET_Q1_AMENDED
 from tests.fake_funds import TOTAL_MARKET_Q2
@@ -294,6 +295,20 @@ async def test_names_a_later_amendment_of_the_report_it_returns(call_tool: CallT
     assert not any("amendment" in note for note in notes(latest))
 
 
+async def test_says_so_when_an_amendment_answers_for_an_original_older_than_the_feed(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    sec.pages = {**FUND_PAGES, feed_url(TOTAL_MARKET): TOTAL_MARKET_AMENDMENT_ONLY_FEED}
+
+    result = await call_tool("get_fund_holdings", {"fund": "VTI", "quarter": "2026-Q2"})
+
+    assert filing(result)["accession"] == TOTAL_MARKET_Q2_AMENDED
+    assert (
+        f"This is the amendment {TOTAL_MARKET_Q2_AMENDED}, filed 2026-08-29: the original report "
+        "for this period was not among the filings read."
+    ) in notes(result)
+
+
 async def test_names_a_trust_s_later_amendment_from_its_filing_list(call_tool: CallTool) -> None:
     amended = await call_tool("get_fund_holdings", {"fund": "SPY", "quarter": "2026-Q2"})
 
@@ -479,6 +494,20 @@ async def test_finds_a_trust_s_report_older_than_its_newest_forty(
 
     assert result["reason"] is None
     assert filing(result)["accession"] == oldest
+
+
+async def test_never_says_a_trust_filed_no_report_while_later_filings_went_unread(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    submissions, _ = quarterly_trust(1234800, "EXAMPLE LONG LIVED TRUST", quarters=110)
+    sec.answers["https://data.sec.gov/submissions/CIK0001234800.json"] = lambda: submissions
+
+    result = await call_tool("get_fund_holdings", {"fund": "1234800", "quarter": "1998-Q4"})
+
+    assert result["reason"] == "not_searched"
+    assert notes(result)[0] == (
+        "EXAMPLE LONG LIVED TRUST's N-PORT-P for 1998-Q4 was not found among the filings read."
+    )
 
 
 async def test_asks_for_the_fund_of_a_trust_whose_funds_end_quarters_in_other_months(

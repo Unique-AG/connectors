@@ -1,5 +1,53 @@
 # Changelog
 
+## [7.0.0](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@6.0.1...outlook-semantic-mcp@7.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **mcp-oauth,outlook-semantic-mcp:** the mcp-oauth option `clientSecret` is replaced by `clientAuthentication`, either `{ method: "client_secret_post", clientSecret }` or `{ method: "private_key_jwt", privateKey, certificateThumbprint }`. outlook-semantic-mcp refreshes Microsoft tokens through mcp-oauth, and some stored refresh-failure codes are renamed. Existing outlook-semantic-mcp deployments keep working unchanged, because `MICROSOFT_AUTH_MODE` defaults to `client_secret`.
+* **mcp-oauth:** mcp-oauth signs in with openid-client instead of passport. The module options drop `provider.strategy` and `provider.strategyOptions` and take `provider.issuer`, `provider.scopes`, `provider.loadProfile` and an optional `provider.fetch`; `OAuthStrategyService` and `PassportUser` are no longer exported, and `passport` is no longer a peer dependency. At startup the server now discovers the provider and stops on a 4xx or an invalid discovery document, and sign-in checks the ID token's issuer and audience.
+
+### Features
+
+* **mcp-oauth,outlook-semantic-mcp:** sign in to Microsoft Entra with a certificate ([#2250](https://github.com/Unique-AG/connectors/issues/2250)) ([524e1cd](https://github.com/Unique-AG/connectors/commit/524e1cde5743508d891a636efa30c9116c9e7d6a))
+* **outlook-semantic-mcp,mcp-server-module:** ask for confirmation with the UN-27224 protocol (UN-30569) ([#2137](https://github.com/Unique-AG/connectors/issues/2137)) ([0b171d3](https://github.com/Unique-AG/connectors/commit/0b171d3cc6e00ff945bf2e91e82fd9de92bf95f8))
+
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+* **outlook-semantic-mcp,teams-mcp:** accept any client name in OAuth client registration ([#2383](https://github.com/Unique-AG/connectors/issues/2383)) ([f376ca9](https://github.com/Unique-AG/connectors/commit/f376ca930cdc7f661ff13ba994839ca8549dcdbb))
+* **outlook-semantic-mcp:** keep mailbox addresses out of Graph metrics and warning logs (UN-32288, UN-32291) ([#2474](https://github.com/Unique-AG/connectors/issues/2474)) ([1d5e71a](https://github.com/Unique-AG/connectors/commit/1d5e71a0d25393e1f625e80dd86e82a2f8cdcc0d))
+
+
+### Code Refactoring
+
+* **mcp-oauth:** sign users in with openid-client instead of passport ([#2249](https://github.com/Unique-AG/connectors/issues/2249)) ([d7904d2](https://github.com/Unique-AG/connectors/commit/d7904d25b4036934f0499ebdedb49c2bf7687e7a))
+
+
+### Dependencies
+
+* **deps:** bump @testcontainers/postgresql from 12.2.2 to 12.2.3 ([#2361](https://github.com/Unique-AG/connectors/issues/2361)) ([27ddc4b](https://github.com/Unique-AG/connectors/commit/27ddc4b002d586e685e1585e2b25dc30df3d62d5))
+* **deps:** bump lru-cache from 11.5.4 to 11.6.0 ([#2287](https://github.com/Unique-AG/connectors/issues/2287)) ([a58c724](https://github.com/Unique-AG/connectors/commit/a58c72418e9c67e677571a23b99efe85f9a42444))
+* **deps:** bump lru-cache from 11.6.0 to 11.6.2 ([#2454](https://github.com/Unique-AG/connectors/issues/2454)) ([8936a8d](https://github.com/Unique-AG/connectors/commit/8936a8de1b0678ac2e2440837668482ff685ba87))
+* **deps:** bump markdown-it from 15.0.3 to 15.1.0 ([#2359](https://github.com/Unique-AG/connectors/issues/2359)) ([20062e9](https://github.com/Unique-AG/connectors/commit/20062e91fe665dab28be443f6dcefaebe18ba844))
+* **deps:** bump markdown-it from 15.1.0 to 15.1.1 ([#2455](https://github.com/Unique-AG/connectors/issues/2455)) ([ec15862](https://github.com/Unique-AG/connectors/commit/ec15862cbb6ce494833ea33ba0b2a52889262e6c))
+* **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
+* **main:** bump @biomejs/biome from 2.6.10 to 2.6.11 ([#2329](https://github.com/Unique-AG/connectors/issues/2329)) ([6dfeb92](https://github.com/Unique-AG/connectors/commit/6dfeb92f2c2cb7dc8a6dc80189453036ea7b02ac))
+
+## [6.0.1](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@6.0.0...outlook-semantic-mcp@6.0.1) (2026-12-08)
+
+
+### Dependencies
+
+* **deps:** bump azurerm from 5.14.0 to 5.15.0 ([#1927](https://github.com/Unique-AG/connectors/issues/1927)) ([aa6838e](https://github.com/Unique-AG/connectors/commit/aa6838ee2abd419d48e77e13647ecd38409e35c8))
+* **deps:** bump azurerm from 5.15.0 to 5.16.0 ([#2123](https://github.com/Unique-AG/connectors/issues/2123)) ([d58c576](https://github.com/Unique-AG/connectors/commit/d58c576c497703061cd1015361bd76a498f179f3))
+* **deps:** bump lru-cache from 11.5.3 to 11.5.4 ([#2049](https://github.com/Unique-AG/connectors/issues/2049)) ([e3c579f](https://github.com/Unique-AG/connectors/commit/e3c579f4c7d9744fbb4dda2ba6c3cd0165c34fc5))
+* **deps:** bump node from 26.13.1-trixie@e18c3ccdf7d7 to 26.13.1-trixie@f8e5d4bb28fa ([#1960](https://github.com/Unique-AG/connectors/issues/1960)) ([e21ada2](https://github.com/Unique-AG/connectors/commit/e21ada2cab541f754755298b08f8025674dfb90e))
+* **deps:** bump node from 26.13.1-trixie@f8e5d4bb28fa to 26.14.0-trixie@7cac8c49096b ([#2149](https://github.com/Unique-AG/connectors/issues/2149)) ([70ead78](https://github.com/Unique-AG/connectors/commit/70ead78b7971e1071baf7d8f247bca8f85dc9a80))
+* **deps:** bump temporal-polyfill from 1.0.8 to 1.0.9 ([#2050](https://github.com/Unique-AG/connectors/issues/2050)) ([db7e3bf](https://github.com/Unique-AG/connectors/commit/db7e3bf7abe7568d6b46641ccec7b722c44d28a0))
+
 ## [6.0.0](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@5.1.0...outlook-semantic-mcp@6.0.0) (2026-11-27)
 
 

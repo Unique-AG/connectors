@@ -10,15 +10,16 @@ The FastMCP server, its HTTP serving and middleware, auth, tools and their input
   `http_app` serves the same app to the tests. `run_server` refuses to bind beyond loopback
   while the server has no auth provider, `FastMCP(auth=...)`, so an MCP without auth runs
   locally but never in a pod.
-- `middleware.py`: `http_middleware` puts `RedactRequestSecretsMiddleware` first, which redacts the
-  request's bearer token from every line logged while the request is handled, then the host and
-  origin guard, then CORS, then the MCP's own HTTP middleware, such as a request id, after
-  `instrument(mcp)`. The guard lets a
+- `middleware.py`: `http_middleware` starts with `*observability_http_middleware()`: an id for
+  every request, the request's bearer token redacted from every line logged while it is handled,
+  and the HTTP metrics. Then the host and origin guard, then CORS, then the MCP's own HTTP
+  middleware. The guard lets a
   request through only for the host of `MCP_BASE_URL` (`localhost`, `127.0.0.1` and `[::1]`
   alike when that is local) and, from a browser, an allowed origin. `/probe`, `/health` and `/metrics` skip it, since Kubernetes and Prometheus
   reach the pod by IP. MCP-level middleware, which sees tool calls rather than HTTP requests,
-  goes on the server in `create_server`: `mcp.add_middleware(...)`, after
-  `RedactToolCallSecretsMiddleware`, which stays outermost.
+  goes on the server in `create_server`, in `FastMCP(middleware=[...])` after
+  `*observability_mcp_middleware()`, which stays outermost. Use these two lists rather than
+  listing their middleware one by one, and `mount_ops_routes(mcp)` for the routes.
 - `auth/`, once the MCP has auth: what FastMCP does not provide itself, behind its own
   `__init__.py`. With `--auth credentials` it is the OAuth server the clients use and its
   `/sign-in` page (see [auth](auth.md)).

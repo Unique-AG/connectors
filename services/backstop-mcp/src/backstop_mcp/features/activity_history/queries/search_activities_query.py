@@ -510,4 +510,4 @@ class SearchActivitiesQuery:
                 },
             )
             if name != "total_count":
-                BACKSTOP_FILTER_IGNORED.add(1, {"endpoint": "entity-activities", "filter": name})
+                BACKSTOP_FILTER_IGNORED.labels(endpoint="entity-activities", filter=name).inc()

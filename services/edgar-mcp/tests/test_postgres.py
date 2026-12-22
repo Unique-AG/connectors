@@ -316,6 +316,27 @@ async def test_waits_for_a_pooled_connection_no_longer_than_the_call_has_left(
 
 
 @pytest.mark.usefixtures("persistence")
+async def test_checks_for_a_pause_after_its_slot_no_longer_than_the_call_has_left(
+    open_one: OpenPersistence,
+) -> None:
+    async with open_one(pool_size=1, requests_per_second=2) as persistence:
+        async with persistence.pacer.hold("document"):
+            pass
+
+        async def hold_the_only_connection_once_the_turn_is_taken() -> None:
+            await asyncio.sleep(0.1)
+            async with persistence.database() as holding:
+                await holding.connection()
+                await asyncio.sleep(1.5)
+
+        holder = asyncio.create_task(hold_the_only_connection_once_the_turn_is_taken())
+        with call_deadline(0.8), pytest.raises(SecBusyError):
+            async with persistence.pacer.hold("document"):
+                pass
+        await holder
+
+
+@pytest.mark.usefixtures("persistence")
 @pytest.mark.parametrize("pause_seconds", [1, 60], ids=["shorter_than_the_wait", "longer"])
 async def test_a_pause_set_while_a_turn_waits_for_its_slot_makes_the_call_busy(
     open_one: OpenPersistence, pause_seconds: int

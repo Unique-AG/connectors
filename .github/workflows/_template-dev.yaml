@@ -60,6 +60,10 @@ jobs:
               fi
             fi
           fi
+          latest=$(git ls-remote --tags origin "refs/tags/dev-$SERVICE@$base-dev.*" | sed -E 's#.*-dev\.##' | { grep -E '^[0-9]+$' || true; } | sort -n | tail -1)
+          if [ -n "$latest" ] && [ $((10#$latest + 1)) -gt "$counter" ]; then
+            counter=$((10#$latest + 1))
+          fi
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           echo "version=$base-dev.$counter" >> "$GITHUB_OUTPUT"
 
@@ -94,6 +98,9 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.sha }}
 
+      - name: Tag the source commit
+        run: git push origin "$SOURCE_SHA:refs/tags/dev-$SERVICE@$VERSION"
+
       - name: Stamp the dev version and push the dev branch
         run: |
           set -euo pipefail
@@ -117,5 +124,6 @@ jobs:
             echo
             echo "- Image: \`ghcr.io/$GITHUB_REPOSITORY/services/$SERVICE:$VERSION\`"
             echo "- Source commit: \`$SOURCE_SHA\`"
+            echo "- Tag for Terraform: \`dev-$SERVICE@$VERSION\`"
             echo "- Branch for ArgoCD: \`dev/$SERVICE/main\`"
           } >> "$GITHUB_STEP_SUMMARY"

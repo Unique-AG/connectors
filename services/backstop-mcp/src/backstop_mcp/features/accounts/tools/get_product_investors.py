@@ -13,11 +13,12 @@ from fastmcp import Context
 from fastmcp.dependencies import Depends
 from fastmcp.tools import tool
 from mcp.types import InputRequiredResult, ToolAnnotations
+from mcp_elicitation import Elicitation, needs_answer
 from mcp_observability import trace_arguments
 from pydantic import Field
 
 from backstop_mcp.backstop_client import BackstopClient
-from backstop_mcp.dependencies import get_backstop_client_for_current_caller
+from backstop_mcp.dependencies import get_backstop_client_for_current_caller, get_elicitation
 from backstop_mcp.features.accounts import (
     GetProductInvestorsQuery,
     ProductAmbiguousResponse,
@@ -26,7 +27,7 @@ from backstop_mcp.features.accounts import (
     resolve_product_family,
 )
 from backstop_mcp.features.accounts.dependencies import get_product_investors_query_factory
-from backstop_mcp.features.resolution import NotFoundResponse, input_required
+from backstop_mcp.features.resolution import NotFoundResponse
 from backstop_mcp.models import CoercedId, coerce_ids, published_output_schema
 
 type GetProductInvestorsResponse = (
@@ -121,6 +122,7 @@ async def get_product_investors(
     get_product_investors_query: GetProductInvestorsQuery = Depends(
         get_product_investors_query_factory
     ),
+    elicitation: Elicitation = Depends(get_elicitation),
 ) -> GetProductInvestorsResponse | InputRequiredResult:
     """The accounts in one or more products, and who owns them.
 
@@ -159,7 +161,7 @@ async def get_product_investors(
     Call like: {"products": ["NGUP"], "include_latest_value": false}
     Several vehicles: {"products": ["NWON", "NWOF"]}
     """
-    resolved_products = await _resolve_products(ctx, client, products=products)
+    resolved_products = await _resolve_products(ctx, elicitation, client, products=products)
     if not isinstance(resolved_products, tuple):
         return resolved_products
     return await get_product_investors_query.run(
@@ -172,7 +174,7 @@ async def get_product_investors(
 
 
 async def _resolve_products(
-    ctx: Context, client: BackstopClient, *, products: list[str]
+    ctx: Context, elicitation: Elicitation, client: BackstopClient, *, products: list[str]
 ) -> (
     tuple[ResolvedProductDto, ...]
     | ProductAmbiguousResponse
@@ -186,8 +188,8 @@ async def _resolve_products(
     """
     collected: dict[str, ResolvedProductDto] = {}
     for entry in products:
-        family = await resolve_product_family(ctx, client, product=entry)
-        if input_required(family):
+        family = await resolve_product_family(ctx, elicitation, client, product=entry)
+        if needs_answer(family):
             return family
         if not isinstance(family, tuple):
             return ProductAmbiguousResponse.from_unresolved(family)

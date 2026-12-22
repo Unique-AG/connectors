@@ -64,24 +64,17 @@ describe(resolveMicrosoftScopes.name, () => {
 });
 
 describe(createMicrosoftOAuthProvider.name, () => {
-  const strategyArgs = {
-    serverUrl: 'https://teams.mcp.example.com',
-    clientId: 'client-id',
-    clientSecret: 'client-secret',
-    callbackPath: '/auth/callback',
-  };
-
-  it('passes tenant common in strategy options', () => {
+  it('signs users in through the common Entra endpoint', () => {
     const provider = createMicrosoftOAuthProvider({
       chat: 'enabled',
       ingestion: 'disabled',
       signInTenantId: 'common',
     });
 
-    expect(provider.strategyOptions(strategyArgs).tenant).toBe('common');
+    expect(provider.issuer).toBe('https://login.microsoftonline.com/common/v2.0');
   });
 
-  it('passes a pinned sign-in tenant id in strategy options', () => {
+  it('signs users in through a pinned sign-in tenant', () => {
     const signInTenantId = 'f66cc3e7-9a7f-42ae-a0fa-adb72979b371';
     const provider = createMicrosoftOAuthProvider({
       chat: 'disabled',
@@ -89,7 +82,17 @@ describe(createMicrosoftOAuthProvider.name, () => {
       signInTenantId,
     });
 
-    expect(provider.strategyOptions(strategyArgs).tenant).toBe(signInTenantId);
+    expect(provider.issuer).toBe(`https://login.microsoftonline.com/${signInTenantId}/v2.0`);
+  });
+
+  it('requests the scopes of the enabled capabilities', () => {
+    const provider = createMicrosoftOAuthProvider({
+      chat: 'enabled',
+      ingestion: 'enabled',
+      signInTenantId: 'common',
+    });
+
+    expect(provider.scopes).toEqual(SCOPES);
   });
 });
 

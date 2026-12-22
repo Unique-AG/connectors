@@ -1,26 +1,26 @@
 # mcp-scaffold-version: 0.0.1, timestamp: 2026-10-22T06:27:45+00:00
 [project]
 name = "world-check-mcp"
-version = "0.1.0"
+version = "0.1.2"
 description = "Screens people and organizations in LSEG World-Check One and returns sanctions, PEP, and adverse-media results for KYC and third-party due diligence."
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
     "asyncpg==0.32.0",
-    "fastmcp==4.1.6",
-    "httpx2==2.16.2",
+    "fastmcp==4.2.10",
+    "httpx2==2.18.1",
+    "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",
     "mcp-observability==0.1.0",
     "mcp-openapi==0.1.0",
     "mcp-types==2.3.0",
-    "py-key-value-aio[postgresql,wrappers-encryption]==0.4.6",
-    "pydantic-settings==2.16.3",
+    "py-key-value-aio[postgresql,wrappers-encryption]==0.5.0",
+    "pydantic-settings==2.16.4",
     "pydantic==2.14.4",
-    "pyyaml==6.0.4",
-    "starlette==1.10.0",
+    "pyyaml==6.0.5",
+    "starlette==1.11.1",
     "tenacity==9.2.1",
-    "unique-mcp==2026.48.0",
-    "uvicorn[standard]==0.54.0",
+    "uvicorn[standard]==0.58.0",
 ]
 
 [project.scripts]
@@ -38,7 +38,7 @@ dev = [
     "poethepoet==0.49.0",
     "pytest-asyncio==1.5.0",
     "pytest==9.2.0",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
 ]
 
 [tool.poe.tasks]
@@ -60,7 +60,6 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src", "."]
-filterwarnings = ["ignore::DeprecationWarning:unique_toolkit.*"]
 
 [tool.ruff]
 # The code style every MCP keeps. Add to it here; a rule turned off here is an exception for review.
@@ -83,6 +82,7 @@ executionEnvironments = [{ root = "tests", extraPaths = ["."], reportPrivateUsag
 
 [tool.uv.sources]
 mcp-architecture = { path = "../../packages/mcp-architecture" }
+mcp-auth = { path = "../../packages/mcp-auth" }
 mcp-configs = { path = "../../packages/mcp-configs" }
 mcp-observability = { path = "../../packages/mcp-observability" }
 mcp-openapi = { path = "../../packages/mcp-openapi" }

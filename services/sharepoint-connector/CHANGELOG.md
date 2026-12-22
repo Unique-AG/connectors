@@ -1,5 +1,48 @@
 # Changelog
 
+## [4.0.0](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@3.3.1...sharepoint-connector@4.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sharepoint-connector:** the Helm chart no longer allows `application/vnd.ms-excel` by default, so deployments on the default `allowedMimeTypes` stop syncing `.xls` files and remove the ones already ingested on the next sync. `allowedMimeTypes` entries now match case-insensitively, so files that were skipped only because of casing are ingested.
+
+### Features
+
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+* **sharepoint-connector:** stop allowing .xls by default and match MIME types case-insensitively ([#2473](https://github.com/Unique-AG/connectors/issues/2473)) ([5812e40](https://github.com/Unique-AG/connectors/commit/5812e404f3cd4896d7d56043831318dc96c5cb7d))
+
+
+### Dependencies
+
+* **deps:** bump @azure/msal-node from 7.2.4 to 7.2.5 ([#2452](https://github.com/Unique-AG/connectors/issues/2452)) ([61cb049](https://github.com/Unique-AG/connectors/commit/61cb049f243488d80692ffd3a97e8147b93a46ea))
+* **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
+* **main:** bump @biomejs/biome from 2.6.10 to 2.6.11 ([#2329](https://github.com/Unique-AG/connectors/issues/2329)) ([6dfeb92](https://github.com/Unique-AG/connectors/commit/6dfeb92f2c2cb7dc8a6dc80189453036ea7b02ac))
+
+## [3.3.1](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@3.3.0...sharepoint-connector@3.3.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **sharepoint-connector:** skip empty rows in the sites configuration list (UN-17307) ([#1736](https://github.com/Unique-AG/connectors/issues/1736)) ([d5c1e4c](https://github.com/Unique-AG/connectors/commit/d5c1e4c756b3bc04943316ab0981212b3a70bc3f))
+
+
+### Dependencies
+
+* **deps:** bump @azure/msal-node from 7.2.1 to 7.2.2 ([#1699](https://github.com/Unique-AG/connectors/issues/1699)) ([8f3895f](https://github.com/Unique-AG/connectors/commit/8f3895f10372880eb8908367c5624a66d76117d8))
+* **deps:** bump @azure/msal-node from 7.2.2 to 7.2.3 ([#1822](https://github.com/Unique-AG/connectors/issues/1822)) ([81a39ad](https://github.com/Unique-AG/connectors/commit/81a39adb1c1319f3deede4b5ecaa7c9da152fadf))
+* **deps:** bump @azure/msal-node from 7.2.3 to 7.2.4 ([#2097](https://github.com/Unique-AG/connectors/issues/2097)) ([2f48ace](https://github.com/Unique-AG/connectors/commit/2f48ace32ff818169dfa2acac88d0911bc56cbe5))
+* **deps:** bump azurerm from 5.13.0 to 5.14.0 ([#1719](https://github.com/Unique-AG/connectors/issues/1719)) ([66e2f41](https://github.com/Unique-AG/connectors/commit/66e2f41280a3f3b1c491119fc3436689cc53abca))
+* **deps:** bump azurerm from 5.14.0 to 5.15.0 ([#1927](https://github.com/Unique-AG/connectors/issues/1927)) ([aa6838e](https://github.com/Unique-AG/connectors/commit/aa6838ee2abd419d48e77e13647ecd38409e35c8))
+* **deps:** bump azurerm from 5.15.0 to 5.16.0 ([#2123](https://github.com/Unique-AG/connectors/issues/2123)) ([d58c576](https://github.com/Unique-AG/connectors/commit/d58c576c497703061cd1015361bd76a498f179f3))
+* **deps:** bump node from 26.13.1-trixie@e18c3ccdf7d7 to 26.13.1-trixie@f8e5d4bb28fa ([#1960](https://github.com/Unique-AG/connectors/issues/1960)) ([e21ada2](https://github.com/Unique-AG/connectors/commit/e21ada2cab541f754755298b08f8025674dfb90e))
+* **deps:** bump node from 26.13.1-trixie@f8e5d4bb28fa to 26.14.0-trixie@7cac8c49096b ([#2149](https://github.com/Unique-AG/connectors/issues/2149)) ([70ead78](https://github.com/Unique-AG/connectors/commit/70ead78b7971e1071baf7d8f247bca8f85dc9a80))
+
 ## [3.3.0](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@3.2.0...sharepoint-connector@3.3.0) (2026-11-12)
 
 

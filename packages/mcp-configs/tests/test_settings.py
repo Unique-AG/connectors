@@ -8,13 +8,13 @@ from mcp_configs import (
     DiagnosticsDataPolicy,
     ElicitationSettings,
     ErrorDetailsPolicy,
+    LogFormat,
     LoggingSettings,
     LogLevel,
     RateLimitSettings,
     RedisSettings,
     RetrySettings,
     ServerSettings,
-    Toggle,
     TraceExporter,
     TracingSettings,
     ZitadelSettings,
@@ -99,10 +99,12 @@ def test_logging_defaults_to_info_and_conceals_diagnostics() -> None:
 
     assert settings.log_level is LogLevel.INFO
     assert settings.library_log_levels == {}
+    assert settings.unsafe_library_log_levels == {}
     assert settings.diagnostics_data_policy is DiagnosticsDataPolicy.CONCEAL
     assert not settings.discloses_diagnostics
     assert settings.error_details_policy is ErrorDetailsPolicy.REDACT
     assert not settings.discloses_error_details
+    assert settings.log_format is LogFormat.JSON
 
 
 def test_logging_reads_the_lowercase_level_the_charts_set(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -139,6 +141,14 @@ def test_logging_reads_library_levels_as_json_in_any_case(
         "httpx": LogLevel.INFO,
         "sqlalchemy.engine": LogLevel.WARNING,
     }
+
+
+def test_logging_reads_unsafe_library_levels_as_json_in_any_case(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("UNSAFE_LIBRARY_LOG_LEVELS", '{"sse_starlette": "debug"}')
+
+    assert LoggingSettings().unsafe_library_log_levels == {"sse_starlette": LogLevel.DEBUG}
 
 
 def test_logging_rejects_library_levels_that_are_not_json(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -212,25 +222,17 @@ def test_redis_ignores_a_url_without_its_prefix(monkeypatch: pytest.MonkeyPatch)
         from_environment(RedisSettings)
 
 
-def test_elicitation_asks_for_everything_by_default() -> None:
+def test_elicitation_waits_two_minutes_and_seals_per_process_by_default() -> None:
     settings = ElicitationSettings()
 
-    assert settings.for_disambiguation is Toggle.ENABLED
-    assert settings.for_data_modification is Toggle.ENABLED
-    assert settings.for_data_removal is Toggle.ENABLED
     assert settings.timeout_before_cancel_seconds == 120
     assert settings.request_state_keys == []
 
 
-def test_elicitation_reads_each_toggle(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("ELICITATION_FOR_DATA_MODIFICATION", "Disabled")
+def test_elicitation_reads_the_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS", "45")
 
-    settings = ElicitationSettings()
-
-    assert settings.for_data_modification is Toggle.DISABLED
-    assert settings.for_data_removal is Toggle.ENABLED
-    assert settings.timeout_before_cancel_seconds == 45
+    assert ElicitationSettings().timeout_before_cancel_seconds == 45
 
 
 def test_elicitation_reads_the_request_state_keys_in_order(
@@ -252,16 +254,7 @@ def test_elicitation_rejects_a_request_state_key_under_32_characters(
         ElicitationSettings()
 
 
-def test_elicitation_rejects_a_toggle_that_is_not_enabled_or_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("ELICITATION_FOR_DATA_REMOVAL", "sometimes")
-
-    with pytest.raises(ValidationError):
-        ElicitationSettings()
-
-
-def test_zitadel_derives_the_issuer_and_scopes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_zitadel_derives_the_issuer_and_reads_the_org(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ZITADEL_BASE_URL", "https://auth.example.com/")
     monkeypatch.setenv("ZITADEL_CLIENT_ID", "client")
     monkeypatch.setenv("ZITADEL_JWT_SIGNING_KEY", SIGNING_KEY)
@@ -272,12 +265,7 @@ def test_zitadel_derives_the_issuer_and_scopes(monkeypatch: pytest.MonkeyPatch) 
     assert settings.issuer == "https://auth.example.com"
     assert settings.config_url == "https://auth.example.com/.well-known/openid-configuration"
     assert settings.client_secret is None
-    assert settings.required_scopes == [
-        "openid",
-        "profile",
-        "urn:zitadel:iam:user:resourceowner",
-        "urn:zitadel:iam:org:id:42",
-    ]
+    assert settings.org_id == "42"
 
 
 def test_zitadel_requires_https_outside_localhost() -> None:
@@ -335,6 +323,18 @@ def test_server_settings_know_a_loopback_host(host: str) -> None:
     assert ServerSettings(host=host).binds_to_loopback
 
 
+def test_server_settings_are_not_loopback_behind_a_tunnel_on_a_remote_base_url() -> None:
+    settings = ServerSettings(host="127.0.0.1", mcp_base_url=AnyHttpUrl("https://tunnel.example"))
+
+    assert not settings.binds_to_loopback
+
+
+def test_server_settings_stay_loopback_on_a_loopback_base_url_with_a_port() -> None:
+    settings = ServerSettings(host="127.0.0.1", mcp_base_url=AnyHttpUrl("http://127.0.0.1:9000"))
+
+    assert settings.binds_to_loopback
+
+
 @pytest.mark.parametrize(
     ("url", "message"),
     [
@@ -382,3 +382,9 @@ def test_rate_limit_rejects_a_value_that_cannot_limit(
 
     with pytest.raises(ValidationError):
         RateLimitSettings()
+
+
+def test_logging_reads_the_log_format_in_any_case(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_FORMAT", "Pretty")
+
+    assert LoggingSettings().log_format is LogFormat.PRETTY

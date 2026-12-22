@@ -490,11 +490,21 @@ class _StubHistogram:
     def __init__(self) -> None:
         self.records: list[tuple[float, dict[str, object]]] = []
 
-    def record(self, amount: float, attributes: dict[str, object] | None = None) -> None:
-        self.records.append((amount, dict(attributes or {})))
+    def labels(self, **labels: object) -> _StubHistogram._Child:
+        return _StubHistogram._Child(self.records, labels)
 
-    def labels(self, key: str) -> list[object]:
-        return [attributes[key] for _duration, attributes in self.records]
+    def values(self, key: str) -> list[object]:
+        return [labels[key] for _duration, labels in self.records]
+
+    class _Child:
+        def __init__(
+            self, records: list[tuple[float, dict[str, object]]], labels: dict[str, object]
+        ) -> None:
+            self._records: list[tuple[float, dict[str, object]]] = records
+            self._labels: dict[str, object] = labels
+
+        def observe(self, amount: float) -> None:
+            self._records.append((amount, self._labels))
 
 
 class TestFetchTelemetry:
@@ -594,8 +604,8 @@ class TestGetDemandTelemetry:
 
         await cache.get(fetch)
 
-        assert histogram.labels("served") == ["backstop"]
-        assert histogram.labels("catalog") == [self._NAME]
+        assert histogram.values("served") == ["backstop"]
+        assert histogram.values("catalog") == [self._NAME]
 
     @pytest.mark.asyncio
     async def test_a_ttl_hit_is_served_by_cache_and_still_counts_as_demand(
@@ -609,7 +619,7 @@ class TestGetDemandTelemetry:
         await cache.get(fetch)
 
         assert calls[0] == 1
-        assert histogram.labels("served") == ["backstop", "cache"]
+        assert histogram.values("served") == ["backstop", "cache"]
 
     @pytest.mark.asyncio
     async def test_waiters_on_one_fetch_are_served_by_coalescing(
@@ -629,7 +639,7 @@ class TestGetDemandTelemetry:
         await _join_in_flight(started, release)
         await asyncio.wait_for(asyncio.gather(*gets), timeout=5)
 
-        served = histogram.labels("served")
+        served = histogram.values("served")
         assert len(served) == 3
         assert served.count("backstop") == 1
         assert served.count("coalesced") == 2
@@ -646,7 +656,7 @@ class TestGetDemandTelemetry:
         _value, freshness = await cache.get(fetch, refresh=True)
 
         assert freshness == "stale"
-        assert histogram.labels("served") == ["backstop", "stale"]
+        assert histogram.values("served") == ["backstop", "stale"]
 
     @pytest.mark.asyncio
     async def test_a_failed_get_is_still_demand(self, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -657,7 +667,7 @@ class TestGetDemandTelemetry:
         with pytest.raises(ConnectionError):
             await cache.get(fetch)
 
-        assert histogram.labels("served") == ["error"]
+        assert histogram.values("served") == ["error"]
 
     @pytest.mark.asyncio
     async def test_a_cancelled_get_is_recorded_as_cancelled(
@@ -678,7 +688,7 @@ class TestGetDemandTelemetry:
         with pytest.raises(asyncio.CancelledError):
             await task
 
-        assert histogram.labels("served") == ["cancelled"]
+        assert histogram.values("served") == ["cancelled"]
 
     @pytest.mark.asyncio
     async def test_demand_exceeds_fetches_by_exactly_what_the_cache_absorbed(
@@ -695,4 +705,4 @@ class TestGetDemandTelemetry:
 
         assert len(demand.records) == 5
         assert len(walks.records) == 1
-        assert demand.labels("served").count("cache") == len(demand.records) - len(walks.records)
+        assert demand.values("served").count("cache") == len(demand.records) - len(walks.records)

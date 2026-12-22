@@ -10,7 +10,8 @@ never as a shared service account. Failed logins are rate-limited per username
 (`AUTH_LOGIN_MAX_ATTEMPTS`) so the form can't be used to test credentials against Backstop.
 
 Tools resolve parties by name rather than by ID: "Northwind" is looked up against the live
-instance, and an ambiguous match asks the user to pick one.
+instance. An ambiguous match on a read asks the user to pick one; a write returns the matches so
+the assistant asks in chat.
 
 ## Documentation
 
@@ -103,11 +104,11 @@ uv run alembic upgrade head
 uv run backstop-mcp
 ```
 
-- MCP endpoint: `http://localhost:9010/mcp` (HTTP transport)
-- Health: `GET /health` — liveness via `mcp_observability.setup_ops`
-- Probe: `GET /probe` — process-up (setup_ops)
+- MCP endpoint: `http://localhost:9546/mcp` (HTTP transport)
+- Health: `GET /health` — liveness, from `mcp_observability.mount_ops_routes`
+- Probe: `GET /probe` — process-up (`mount_ops_routes`)
 - Ready: `GET /ready` — 503 when Postgres is unreachable
-- Metrics: `GET /metrics` — Prometheus (setup_ops)
+- Metrics: `GET /metrics` — Prometheus (`mount_ops_routes`)
 
 Generate an encryption key with:
 

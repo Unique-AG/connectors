@@ -217,6 +217,53 @@ async def test_never_takes_persons_without_amounts_for_one_shared_position(
     ] == [("filing_total", 6, 600)]
 
 
+async def test_takes_item_4_s_total_when_the_one_person_gives_no_amounts(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    unreadable = "See Item 4"
+    serve(
+        sec,
+        [
+            holder_13g(
+                1,
+                "2026-06-01",
+                persons=[("Example Fund", unreadable, unreadable)],
+                total=("600", "6"),
+            )
+        ],
+    )
+
+    result = await read(call_tool)
+
+    assert [
+        (owner.stake_basis, owner.percent_of_class, owner.shares) for owner in result.holders
+    ] == [("filing_total", 6, 600)]
+
+
+def unnamed_holder(accession: str, filed: str) -> Filing:
+    """A free-text Schedule 13G/A whose index page names no filer but the company."""
+    return (
+        accession,
+        filed,
+        "SC 13G/A",
+        "d1.htm",
+        f"{accession}-index.htm",
+        free_text_index(form="SC 13G/A", filed=filed, holder="Apple Inc.", cik="0000320193"),
+    )
+
+
+async def test_keeps_filings_that_name_no_holder_apart(call_tool: CallTool, sec: FakeSec) -> None:
+    newer, older = "0001193125-24-000002", "0001193125-24-000001"
+    serve(sec, [unnamed_holder(newer, "2024-03-01"), unnamed_holder(older, "2024-02-01")])
+
+    result = await read(call_tool, since="2024-01-01")
+
+    assert [(owner.holder, owner.accession) for owner in result.holders] == [
+        ("Unknown", newer),
+        ("Unknown", older),
+    ]
+
+
 async def test_keeps_a_holders_latest_filing_per_class_and_says_the_classes_differ(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

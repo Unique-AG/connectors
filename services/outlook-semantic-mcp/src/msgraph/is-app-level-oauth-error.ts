@@ -1,4 +1,6 @@
-const APP_LEVEL_OAUTH_ERROR_CODES = new Set(['invalid_client', 'unauthorized_client']);
+// invalid_client is left out: it blames the server's own credential, which the operator can fix,
+// so the refresh backs off instead of signing the user out.
+const APP_LEVEL_OAUTH_ERROR_CODES = new Set(['unauthorized_client']);
 
 const extractOAuthErrorCode = (error: unknown): string | undefined => {
   if (typeof error === 'string') {

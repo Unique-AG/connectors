@@ -23,6 +23,7 @@ from world_check_mcp.upstream import GetCountriesRequest
 from world_check_mcp.upstream import GetNationalitiesRequest
 from world_check_mcp.upstream import SAVE_AND_SCREEN
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(
@@ -32,6 +33,7 @@ from world_check_mcp.upstream import Upstream
 async def screen_entity(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     name: str,
     entity_type: EntityType,
     group_id: str,
@@ -100,7 +102,7 @@ async def screen_entity(
             custom_fields=list(custom_fields or []),
         ),
     )
-    return outcome(screened=saved, limit=limit)
+    return outcome(screened=saved, web_app=web_app, limit=limit)
 
 
 async def refuse_existing_case(

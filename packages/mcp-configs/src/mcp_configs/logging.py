@@ -15,6 +15,13 @@ class LogLevel(StrEnum):
     CRITICAL = "CRITICAL"
 
 
+class LogFormat(StrEnum):
+    """`json`, Pino JSON and the default, or `pretty`, one readable line per record on a tty."""
+
+    JSON = "json"
+    PRETTY = "pretty"
+
+
 class DiagnosticsDataPolicy(StrEnum):
     """Whether identifying values in logs are printed or replaced by `sha256:<hex>`, which still
     correlates them across lines."""
@@ -36,13 +43,18 @@ class LoggingSettings(BaseSettings):
 
     # The level of the MCP's own loggers.
     log_level: LogLevel = LogLevel.INFO
-    # `{"httpx": "INFO"}`, merged over the defaults. A library not named logs at INFO.
+    # `{"fastmcp": "WARNING"}`. A library not named logs at INFO. The loggers that write payloads or
+    # request URLs stay at WARNING or higher, whatever this says.
     library_log_levels: dict[str, LogLevel] = {}
+    # Emergencies only: the one way to set a payload logger below WARNING, such as
+    # `{"sse_starlette": "DEBUG"}`, which logs every tool result. No chart sets it.
+    unsafe_library_log_levels: dict[str, LogLevel] = {}
     diagnostics_data_policy: DiagnosticsDataPolicy = Field(
         default=DiagnosticsDataPolicy.CONCEAL,
         validation_alias="LOGS_DIAGNOSTICS_DATA_POLICY",
     )
     error_details_policy: ErrorDetailsPolicy = ErrorDetailsPolicy.REDACT
+    log_format: LogFormat = LogFormat.JSON
 
     @field_validator("log_level", mode="before")
     @classmethod
@@ -50,7 +62,7 @@ class LoggingSettings(BaseSettings):
         """The charts set `LOG_LEVEL: info`."""
         return value.upper() if isinstance(value, str) else value
 
-    @field_validator("library_log_levels", mode="before")
+    @field_validator("library_log_levels", "unsafe_library_log_levels", mode="before")
     @classmethod
     def _uppercase_each(cls, value: object) -> object:
         if not isinstance(value, dict):
@@ -61,7 +73,7 @@ class LoggingSettings(BaseSettings):
             for name, level in levels.items()
         }
 
-    @field_validator("diagnostics_data_policy", "error_details_policy", mode="before")
+    @field_validator("diagnostics_data_policy", "error_details_policy", "log_format", mode="before")
     @classmethod
     def _lowercase(cls, value: object) -> object:
         return value.lower() if isinstance(value, str) else value
