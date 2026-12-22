@@ -362,7 +362,7 @@
       missedMap: "If the network map isn't shown, ", showMap: "show it here",
       noLive: "The card cannot read the research's status right now, so only the time is shown. It keeps trying.",
       unclaimedTitle: "No live progress here",
-      unclaimed: "This card cannot follow its research. The answer in the chat says how it went.",
+      unclaimed: "This card was opened for a research the server does not know, or the server has restarted since. The answer in the chat says how the research went.",
       states: { running: "Running", finishing: "Finishing", done: "Done", ended: "Ended", failed: "Stopped", stale: "Not updating", unclaimed: "No status" },
     },
   };
@@ -1374,10 +1374,7 @@
 
   const PROGRESS = COPY.progress;
   const POLL_MS = 2000, SLOW_POLL_MS = 10000, SLOW_AFTER_MS = 300000;
-  // A job is on the board as running before it opens its chat, so a card that has not seen its
-  // job by then follows none: the server restarted, or forgot the job.
-  const UNCLAIMED_MS = 60000;
-  const progress = { tool: null, args: null, ids: {}, startedAt: 0, openedAt: 0, ended: false, seenJob: false, answered: false, unknownSince: 0, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
+  const progress = { tool: null, args: null, ids: {}, startedAt: 0, openedAt: 0, ended: false, failures: 0, announced: "", pollTimer: 0, clockTimer: 0 };
 
   const whoOf = (tool, input) => {
     const person = input?.person;
@@ -1453,13 +1450,9 @@
   function applyView(view) {
     // A poll in flight when the card ended must not bring back "running".
     if (progress.ended || progress.tool === null || !view) { return; }
-    if (view.stage === "unknown") {
-      // The board lost a job it had: the server restarted, or the job was forgotten.
-      if (progress.seenJob) { progress.unknownSince ||= Date.now(); }
-      return;
-    }
-    progress.unknownSince = 0;
-    progress.seenJob = true;
+    // A research is on the board from its start, so the board not knowing this card's id means
+    // it names no research of the caller's, or the server restarted and lost its board.
+    if (view.stage === "unknown") { endUnclaimed(); return; }
     if (view.stage === "running") {
       // The card opens after its research started: count from the job's start.
       if (typeof view.running_seconds === "number") { progress.startedAt = Math.min(progress.startedAt, Date.now() - view.running_seconds * 1000); }
@@ -1474,8 +1467,7 @@
     endProgress(view.stage, view.message || COPY.progress.failedTitle, view);
   }
 
-  // A card that names no job, as one from before cards did, or whose job the board does not
-  // know after UNCLAIMED_MS.
+  // A card that names no job, whose id the board does not know, or whose call was refused.
   function endUnclaimed() {
     progress.ended = true;
     clearTimeout(progress.pollTimer);
@@ -1493,10 +1485,9 @@
     if (progress.ended) { return; }
     try {
       const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args, ...progress.ids } });
-      // A tool error says nothing about the job: it counts as a failed poll.
-      if (result?.isError) { throw new Error("progress refused"); }
+      // A refusal is the server's answer for this card's id: it follows no research.
+      if (result?.isError) { endUnclaimed(); return; }
       progress.failures = 0;
-      progress.answered = true;
       applyView(result?.structuredContent);
     } catch {
       progress.failures += 1;
@@ -1507,10 +1498,7 @@
     }
     if (progress.ended) { return; }
     const waited = Date.now() - progress.openedAt;
-    const lost = progress.unknownSince > 0 && Date.now() - progress.unknownSince > UNCLAIMED_MS;
     // A card whose polls never get through keeps its clock: it cannot tell whether its job runs.
-    const unclaimed = progress.answered && !progress.seenJob && waited > UNCLAIMED_MS;
-    if (unclaimed || lost) { endUnclaimed(); return; }
     const slow = progress.failures >= 3 || waited > SLOW_AFTER_MS;
     progress.pollTimer = setTimeout(poll, slow ? SLOW_POLL_MS : POLL_MS);
   }
@@ -1553,8 +1541,9 @@
 
   function onResult(result) {
     const payload = result?.structuredContent;
-    // show_progress's own result is the job's first look; an error leaves the card polling.
+    // show_progress's own result is the job's first look; its refusal means the card follows none.
     if (payload?.stage !== undefined) { applyView(payload); return; }
+    if (result?.isError && progress.args !== null) { endUnclaimed(); return; }
     if (typeof payload?.network_id === "string") { void showMap(payload.network_id, payload.lead_id ?? null); return; }
     if (result?.isError && progress.args === null && networkId === null) {
       $("map").hidden = false;

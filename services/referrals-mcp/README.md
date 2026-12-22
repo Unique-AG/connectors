@@ -64,12 +64,12 @@ job opens its chat, and a task the limits refuse ends its card as stopped. A vie
 its timer from the job's start. Once the job is done, the board holds its `network_id` too, and the
 card ends with "If the network map isn't shown, show it here", a link that opens the map in place,
 for when the model forgets `show_network`. `show_progress` refuses arguments the research tool would
-refuse, so the model learns it passed the wrong ones, and an error leaves the view polling. The view
-polls every 2 seconds, then every 10 after 5 minutes or after three failed polls in a row, and never
-stops on failures. A view that names no job, as one opened before views named theirs, shows "No live
-progress here" without polling. A view whose polls are answered but whose job the board does not
-know after a minute, or no longer knows for a minute, since the server restarted or forgot it, shows
-it too. A failure is kept as "The research stopped.", since its reason may quote the space. The
+refuse, so the model learns it passed the wrong ones. The view polls every 2 seconds, then every 10
+after 5 minutes or after three polls in a row that did not reach the server, and never stops on
+those. A research is on the board from its start, so a view shows "No live progress here" as soon as
+the server refuses its call or answers that the board does not know its id: an id that names no
+research of the caller's, or a server that restarted since. A view that names no job shows it
+without polling. A failure is kept as "The research stopped.", since its reason may quote the space. The
 board keeps each sign-in's jobs apart: its keys start with the grant the caller's token carries, so
 a token of another sign-in that passes a job's id reads "No live progress here", never whether or
 when that job ran nor its `network_id`. A token renewed with its refresh token keeps its grant and
