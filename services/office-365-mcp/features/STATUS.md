@@ -98,5 +98,5 @@ Scenarios tagged `@deferred`: 14 of 794. Recorder cases with a `deferred` reason
 | Tool | happy | unhappy | Reason |
 | --- | --- | --- | --- |
 | `outlook_list_calendar_groups` | 1 | 0 | The only condition of its own is a listing that stops after 1000 groups or calendars, which no user reaches. The faults of a read are stated for the read chain of uc-03-10. |
-| `teams_list_call_transcripts` | 1 | 0 | Call transcripts are a separate Teams surface, and the current use-case corpus covers meetings but has no call scenario yet. |
-| `teams_read_call_transcript` | 1 | 0 | Call transcripts are a separate Teams surface, and the current use-case corpus covers meetings but has no call scenario yet. |
+| `teams_list_call_transcripts` | 1 | 0 | The use-case corpus has one call scenario, uc-06-61, and no scenario for a call without a transcript yet. |
+| `teams_read_call_transcript` | 1 | 0 | The use-case corpus has one call scenario, uc-06-61, and no scenario for a call without a transcript yet. |
