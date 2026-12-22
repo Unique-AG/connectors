@@ -8,11 +8,13 @@ from referrals_mcp.mcp.auth import StaticClientAuthProvider
 from referrals_mcp.mcp.http import http_app
 from referrals_mcp.mcp.http import run_server
 from referrals_mcp.mcp.server import create_server
+from referrals_mcp.mcp.server import CreditServing
 
 __all__ = [
     "AuthMode",
     "AuthSettings",
     "ClientAuthSettings",
+    "CreditServing",
     "RegisteredClient",
     "StaticClientAuthProvider",
     "create_server",

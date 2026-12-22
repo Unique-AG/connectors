@@ -1,12 +1,17 @@
 import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.context import Context
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import credits_left
 from referrals_mcp.mcp.dependencies import get_board
 from referrals_mcp.mcp.dependencies import get_caller
 from referrals_mcp.mcp.dependencies import get_client
+from referrals_mcp.mcp.dependencies import get_credits
+from referrals_mcp.mcp.dependencies import paying_client
 from referrals_mcp.mcp.progress import ProgressView
 from referrals_mcp.mcp.progress import STOPPED
 
@@ -37,13 +42,14 @@ async def start_job(
             board.record(caller, stopped, ProgressView(stage="failed", message=STOPPED))
 
     try:
-        return await jobs.start(
+        status = await jobs.start(
             request,
             client=get_client(ctx),
             to_end=ctx.is_background_task,
             on_progress=_reporter(ctx),
             on_admitted=mark_started,
         )
+        return status.model_copy(update={"credits": await credits_left(ctx, tool=status.kind)})
     except contexts.JobFailedError as error:
         # Also when the job failed before it had a chat to report from, or was refused.
         mark_stopped()
@@ -56,9 +62,24 @@ async def start_job(
 
 async def get_job(jobs: contexts.Jobs, job_id: str, ctx: Context) -> contexts.JobStatus:
     try:
-        return await jobs.get(job_id, client=get_client(ctx), on_progress=_reporter(ctx))
+        status = await jobs.get(job_id, client=get_client(ctx), on_progress=_reporter(ctx))
+        return status.model_copy(update={"credits": await credits_left(ctx, tool=status.kind)})
     except (contexts.JobFailedError, contexts.UnknownJobError) as error:
         raise ToolError(str(error)) from None
+
+
+@asynccontextmanager
+async def refunded_when_failed(tool: str, ctx: Context) -> AsyncGenerator[None]:
+    """Gives back what the call of `tool` cost when it fails as a background task. The
+    middleware that charged it only saw the task start, and gives back any other call's cost.
+    """
+    try:
+        yield
+    except Exception:
+        charged = get_credits(ctx)
+        if charged is not None and ctx.is_background_task and (cost := charged.cost(tool)):
+            await charged.give_back(paying_client(ctx), cost)
+        raise
 
 
 def _reporter(ctx: Context) -> contexts.OnProgress:

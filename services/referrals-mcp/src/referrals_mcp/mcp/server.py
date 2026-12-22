@@ -8,6 +8,7 @@ from contextlib import suppress
 from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
+from typing import ClassVar
 
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
@@ -17,14 +18,26 @@ import httpx2
 from mcp_observability import mount_ops_routes
 from mcp_observability import observability_mcp_middleware
 from mcp_observability import validate_trace_declarations
+from pydantic import BaseModel
+from pydantic import ConfigDict
 
+from referrals_mcp.contexts import AccountKeys
+from referrals_mcp.contexts import Credits
+from referrals_mcp.contexts import CreditSettings
 from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.mcp.auth import StaticClientAuthProvider
+from referrals_mcp.mcp.credits import CreditPages
+from referrals_mcp.mcp.credits import CREDITS_PATH
+from referrals_mcp.mcp.credits import CreditsMiddleware
 from referrals_mcp.mcp.progress import ProgressBoard
 from referrals_mcp.persistence import Persistence
+from referrals_mcp.upstream import open_stripe
 from referrals_mcp.upstream import open_upstream
+from referrals_mcp.upstream import Stripe
+from referrals_mcp.upstream import StripeSettings
 from referrals_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
@@ -56,6 +69,26 @@ INSTRUCTIONS = (
     "a network's people, best first, and get_lead_details one lead with their sources."
 )
 
+CREDIT_INSTRUCTIONS = (
+    " Each research uses prepaid credits. End your answer to a result with one short line from its "
+    "`credits`: how many it used and how many are left. When a call is refused for too few "
+    "credits, end your answer with the line the refusal provides, link included."
+)
+
+
+class CreditServing(BaseModel):
+    """What a server that charges credits needs. `stripe_transport` stands in for Stripe in the
+    tests.
+    """
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(arbitrary_types_allowed=True, frozen=True)
+
+    settings: CreditSettings
+    stripe: StripeSettings
+    # The public origin, which the page's address and the client's MCP address start with.
+    base_url: str
+    stripe_transport: httpx2.AsyncBaseTransport | None = None
+
 
 def create_server(
     upstream: UpstreamSettings,
@@ -66,20 +99,35 @@ def create_server(
     auth: AuthProvider | None,
     handle_key: bytes,
     client_caps: Mapping[str, int],
+    charging: CreditServing | None = None,
     transport: httpx2.AsyncBaseTransport | None = None,
     sweep: Callable[[Jobs], Coroutine[object, object, None]] = Jobs.sweep_periodically,
 ) -> FastMCP:
     """`open_persistence` opens every store, so the tests can open their own. `client_caps` holds
-    each OAuth client's cap on running researches, by client id. `sweep` runs in the background
+    each OAuth client's cap on running researches, by client id. Without `charging` every call is
+    free and nobody signs up. `sweep` runs in the background
     while the server serves, so the tests can sweep when they choose instead.
     """
+    pages: CreditPages | None = None
+    if charging is not None:
+        assert isinstance(auth, StaticClientAuthProvider), "only signed-in clients have credits"
+        pages = CreditPages(
+            auth=auth,
+            settings=charging.settings,
+            stripe_mode=charging.stripe.mode,
+            stripe_url=str(charging.stripe.api_url),
+            base_url=charging.base_url,
+        )
 
     @asynccontextmanager
-    async def lifespan(_server: FastMCP) -> AsyncGenerator[dict[str, object]]:
+    async def lifespan(server: FastMCP) -> AsyncGenerator[dict[str, object]]:
         async with (
             open_persistence() as persistence,
             open_upstream(upstream, transport) as upstreams,
+            _open_credits(charging, persistence, server) as opened,
         ):
+            if opened is not None and pages is not None:
+                pages.serve(*opened)
             running = Jobs(
                 upstreams=upstreams,
                 client_caps=client_caps,
@@ -91,10 +139,17 @@ def create_server(
                     timezone=jobs.results_timezone,
                 ),
                 network=network,
+                self_registered_cap=0
+                if charging is None
+                else charging.settings.self_registered_max_running_jobs,
             )
             sweeping = asyncio.create_task(sweep(running))
             try:
-                yield {"jobs": running, "progress": ProgressBoard()}
+                yield {
+                    "jobs": running,
+                    "progress": ProgressBoard(),
+                    "credits": None if opened is None else opened[0],
+                }
             finally:
                 _ = sweeping.cancel()
                 with suppress(asyncio.CancelledError):
@@ -103,11 +158,14 @@ def create_server(
     mcp = FastMCP(
         name="Referrals MCP",
         version=version("referrals-mcp"),
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS if charging is None else INSTRUCTIONS + CREDIT_INSTRUCTIONS,
         # Only a ToolError's message reaches the client; any other error shows the tool's name.
         mask_error_details=True,
         # Replaces FastMCP's per-call log lines, which can quote the input.
-        middleware=observability_mcp_middleware(),
+        middleware=[
+            *observability_mcp_middleware(),
+            *([] if charging is None else [CreditsMiddleware()]),
+        ],
         lifespan=lifespan,
         auth=auth,
     )
@@ -130,5 +188,36 @@ def create_server(
         )
     )
     mount_ops_routes(mcp)
+    if pages is None:
+        _ = mcp.disable(names={"get_credits"})
+    else:
+        pages.mount(mcp)
     validate_trace_declarations()
     return mcp
+
+
+@asynccontextmanager
+async def _open_credits(
+    serving: CreditServing | None, persistence: Persistence, server: FastMCP
+) -> AsyncGenerator[tuple[Credits, Stripe] | None]:
+    if serving is None:
+        yield None
+        return
+    settings = serving.settings
+    assert settings.account_key is not None, "CreditSettings checks that it is set when enabled"
+    for tool in settings.tool_costs:
+        # A misspelt tool would be free.
+        if await server.get_tool(tool) is None:
+            raise RuntimeError(f"CREDITS_TOOL_COSTS names no tool of this server: {tool}")
+    async with open_stripe(serving.stripe, serving.stripe_transport) as stripe:
+        account = Credits(
+            store=persistence.credit_store,
+            stripe=stripe,
+            keys=AccountKeys(settings.account_key.get_secret_value()),
+            settings=settings,
+            page_url=f"{serving.base_url}{CREDITS_PATH}",
+        )
+        try:
+            yield account, stripe
+        finally:
+            await account.finish()

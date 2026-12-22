@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+      <h1>Your research credits</h1>
+      <section>
+        <h2>Sign in</h2>
+        <p class="dimmed">Use the client ID and client secret you entered in your MCP client.</p>
+        <form method="post" action="/credits/sign-in">
+          <label class="field">Client ID <input type="text" name="client_id" autocomplete="username" spellcheck="false" required /></label>
+          <label class="field">Client secret <input type="password" name="client_secret" autocomplete="current-password" required /></label>
+          <button type="submit">Sign in</button>
+        </form>
+      </section>
+      {% if sign_up %}
+      <section>
+        <h2>New here?</h2>
+        <p class="dimmed">Create a client ID and secret, then buy credits. We ask for no name and no email address.</p>
+        <form method="post" action="/credits/sign-up"><button type="submit" class="quiet">Create client ID and secret</button></form>
+      </section>
+      {% endif %}
+{% endblock %}

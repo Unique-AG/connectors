@@ -84,6 +84,9 @@ class ProgressView(BaseModel):
         default=None,
         description="Once the job is done, the id of the network it is about, for the map.",
     )
+    credits: contexts.CreditsLeft | None = Field(
+        default=None, description="Null on a server that does not charge credits."
+    )
 
 
 def takes_arguments(

@@ -26,6 +26,50 @@
     "outputSchema": {
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
+        "credits": {
+          "anyOf": [
+            {
+              "description": "What the research cost and what is left. Tell the user both when you give the result.",
+              "properties": {
+                "left": {
+                  "description": "Credits left now.",
+                  "type": "integer"
+                },
+                "low": {
+                  "description": "True when few are left: suggest topping up at top_up_url.",
+                  "type": "boolean"
+                },
+                "top_up_url": {
+                  "description": "Where the user buys credits, signing in with the client ID and secret.",
+                  "type": "string"
+                },
+                "used": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Credits the research used; null when this is about no research."
+                }
+              },
+              "required": [
+                "left",
+                "low",
+                "top_up_url"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null on a server that does not charge credits."
+        },
         "job_id": {
           "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
@@ -1263,6 +1307,50 @@
     "outputSchema": {
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
+        "credits": {
+          "anyOf": [
+            {
+              "description": "What the research cost and what is left. Tell the user both when you give the result.",
+              "properties": {
+                "left": {
+                  "description": "Credits left now.",
+                  "type": "integer"
+                },
+                "low": {
+                  "description": "True when few are left: suggest topping up at top_up_url.",
+                  "type": "boolean"
+                },
+                "top_up_url": {
+                  "description": "Where the user buys credits, signing in with the client ID and secret.",
+                  "type": "string"
+                },
+                "used": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Credits the research used; null when this is about no research."
+                }
+              },
+              "required": [
+                "left",
+                "low",
+                "top_up_url"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null on a server that does not charge credits."
+        },
         "job_id": {
           "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
@@ -2240,6 +2328,50 @@
     "outputSchema": {
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
+        "credits": {
+          "anyOf": [
+            {
+              "description": "What the research cost and what is left. Tell the user both when you give the result.",
+              "properties": {
+                "left": {
+                  "description": "Credits left now.",
+                  "type": "integer"
+                },
+                "low": {
+                  "description": "True when few are left: suggest topping up at top_up_url.",
+                  "type": "boolean"
+                },
+                "top_up_url": {
+                  "description": "Where the user buys credits, signing in with the client ID and secret.",
+                  "type": "string"
+                },
+                "used": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Credits the research used; null when this is about no research."
+                }
+              },
+              "required": [
+                "left",
+                "low",
+                "top_up_url"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null on a server that does not charge credits."
+        },
         "job_id": {
           "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
           "type": "string"
@@ -3132,6 +3264,55 @@
     "outputSchema": {
       "description": "The network the view loads, through get_network_people, and the lead it opens.",
       "properties": {
+        "credits": {
+          "anyOf": [
+            {
+              "description": "What the research cost and what is left. Tell the user both when you give the result.",
+              "properties": {
+                "left": {
+                  "description": "Credits left now.",
+                  "title": "Left",
+                  "type": "integer"
+                },
+                "low": {
+                  "description": "True when few are left: suggest topping up at top_up_url.",
+                  "title": "Low",
+                  "type": "boolean"
+                },
+                "top_up_url": {
+                  "description": "Where the user buys credits, signing in with the client ID and secret.",
+                  "title": "Top Up Url",
+                  "type": "string"
+                },
+                "used": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Credits the research used; null when this is about no research.",
+                  "title": "Used"
+                }
+              },
+              "required": [
+                "left",
+                "low",
+                "top_up_url"
+              ],
+              "title": "CreditsLeft",
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null on a server that does not charge credits."
+        },
         "lead_id": {
           "anyOf": [
             {
@@ -3218,6 +3399,55 @@
     "outputSchema": {
       "description": "Where the job a research tool call started stands.",
       "properties": {
+        "credits": {
+          "anyOf": [
+            {
+              "description": "What the research cost and what is left. Tell the user both when you give the result.",
+              "properties": {
+                "left": {
+                  "description": "Credits left now.",
+                  "title": "Left",
+                  "type": "integer"
+                },
+                "low": {
+                  "description": "True when few are left: suggest topping up at top_up_url.",
+                  "title": "Low",
+                  "type": "boolean"
+                },
+                "top_up_url": {
+                  "description": "Where the user buys credits, signing in with the client ID and secret.",
+                  "title": "Top Up Url",
+                  "type": "string"
+                },
+                "used": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "default": null,
+                  "description": "Credits the research used; null when this is about no research.",
+                  "title": "Used"
+                }
+              },
+              "required": [
+                "left",
+                "low",
+                "top_up_url"
+              ],
+              "title": "CreditsLeft",
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Null on a server that does not charge credits."
+        },
         "message": {
           "description": "Where it stands, e.g. `Researching the network: 4 steps, 2 min so far.`.",
           "title": "Message",

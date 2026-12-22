@@ -15,6 +15,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import ValidationError
 
+from referrals_mcp.contexts.credits import CreditsLeft
 from referrals_mcp.contexts.jobs.handles import Handles
 from referrals_mcp.contexts.jobs.handles import JobRequest
 from referrals_mcp.contexts.jobs.handles import JobState
@@ -115,10 +116,13 @@ class Jobs:
         settings: JobSettings,
         handles: Handles,
         network: NetworkSettings,
+        self_registered_cap: int = 0,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._upstreams: Upstreams = upstreams
         self._client_caps: Mapping[str, int] = client_caps
+        # The cap of a client that is not in `client_caps`, as one that signed itself up.
+        self._self_registered_cap: int = self_registered_cap
         self._store: JobStore = store
         self._settings: JobSettings = settings
         self._handles: Handles = handles
@@ -138,7 +142,7 @@ class Jobs:
             return ClientScope(key=self._handles.client_key(""), max_running_jobs=None)
         return ClientScope(
             key=self._handles.client_key(client_id),
-            max_running_jobs=self._client_caps[client_id],
+            max_running_jobs=self._client_caps.get(client_id, self._self_registered_cap),
         )
 
     async def start(
@@ -1096,6 +1100,9 @@ class JobStatus(BaseModel):
     )
     network: NetworkResult | None = Field(description="Once status is done; otherwise null.")
     next_step: str = Field(description="What to do with this result.")
+    credits: CreditsLeft | None = Field(
+        default=None, description="Null on a server that does not charge credits."
+    )
 
 
 class JobProgress(BaseModel):

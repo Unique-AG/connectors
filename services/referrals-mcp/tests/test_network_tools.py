@@ -408,7 +408,11 @@ async def test_shows_the_network_without_reading_it(client: McpClient, space: Fa
         "show_network", {"network_id": shown, "lead_id": "cn-0123456789ab"}
     )
 
-    assert result.structured_content == {"network_id": shown, "lead_id": "cn-0123456789ab"}
+    assert result.structured_content == {
+        "network_id": shown,
+        "lead_id": "cn-0123456789ab",
+        "credits": None,
+    }
     assert space.requests == []
 
 

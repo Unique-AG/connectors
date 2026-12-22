@@ -8,6 +8,8 @@ from fastmcp.server.context import Context
 from fastmcp.server.dependencies import get_access_token
 
 from referrals_mcp import contexts
+from referrals_mcp.contexts import Credits
+from referrals_mcp.contexts import CreditsLeft
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.mcp.progress import ProgressBoard
 
@@ -18,6 +20,31 @@ def get_jobs(ctx: Context = CurrentContext()) -> Jobs:
 
 def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:
     return cast(ProgressBoard, ctx.lifespan_context["progress"])
+
+
+def get_credits(ctx: Context) -> Credits | None:
+    """None on a server that does not charge credits."""
+    return cast(Credits | None, ctx.lifespan_context["credits"])
+
+
+async def credits_left(ctx: Context, *, tool: str | None = None) -> CreditsLeft | None:
+    """What the calling client has left, for a result to say, with what the research `tool` it is
+    about cost; None where nothing is charged.
+    """
+    account = get_credits(ctx)
+    if account is None:
+        return None
+    left = await account.left(paying_client(ctx))
+    return left if tool is None else left.model_copy(update={"used": account.cost(tool)})
+
+
+def paying_client(ctx: Context) -> str:
+    """The id of the client whose credits a call spends. Only a server with sign-in charges."""
+    token = get_access_token()
+    if token is None:
+        _refuse_lost_sign_in(ctx)
+        raise RuntimeError("a server that charges credits has sign-in")
+    return token.client_id
 
 
 def get_client(ctx: Context = CurrentContext()) -> contexts.ClientScope:

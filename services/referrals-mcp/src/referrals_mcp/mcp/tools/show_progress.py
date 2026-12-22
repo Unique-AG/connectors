@@ -14,6 +14,7 @@ from pydantic import Field
 from pydantic import JsonValue
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import credits_left
 from referrals_mcp.mcp.dependencies import get_board
 from referrals_mcp.mcp.dependencies import get_caller
 from referrals_mcp.mcp.dependencies import get_client
@@ -99,6 +100,9 @@ async def show_progress(
             "the background task it runs as."
         )
     view = board.read(get_caller(ctx), job)
+    # A background task that failed got its credits back.
+    used_by = None if view.stage == "failed" else tool
+    view = view.model_copy(update={"credits": await credits_left(ctx, tool=used_by)})
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "
         "again. With a background task, end your turn: the research's result comes when its "

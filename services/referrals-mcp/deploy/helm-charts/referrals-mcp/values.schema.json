@@ -2787,6 +2787,110 @@
           },
           "additionalProperties": false
         },
+        "credits": {
+          "type": "object",
+          "description": "Prepaid credits per OAuth client, sold through Stripe on /credits.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "CREDITS_ENABLED. Needs the secrets CREDITS_ACCOUNT_KEY, STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET."
+            },
+            "stripeMode": {
+              "type": "string",
+              "enum": [
+                "test",
+                "live"
+              ],
+              "default": "test",
+              "description": "STRIPE_MODE. test takes Stripe's test cards and moves no money. The secret key must be of the same mode."
+            },
+            "toolCosts": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. Replaces the app default; a tool left out is free."
+            },
+            "startingCredits": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "CREDITS_STARTING_CREDITS. What each of auth.clients starts with, once. App default: 5000.",
+              "minimum": 0
+            },
+            "signUpCredits": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "CREDITS_SIGN_UP_CREDITS. What a client that signs itself up starts with. App default: 0.",
+              "minimum": 0
+            },
+            "selfRegistration": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "description": "CREDITS_SELF_REGISTRATION. Whether anyone may sign up on /credits. App default: true."
+            },
+            "selfRegisteredMaxRunningJobs": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "CREDITS_SELF_REGISTERED_MAX_RUNNING_JOBS. App default: 2.",
+              "minimum": 1
+            },
+            "currency": {
+              "type": "string",
+              "pattern": "^([a-z]{3})?$",
+              "description": "CREDITS_CURRENCY. A lower-case code with cents. App default: chf."
+            },
+            "packs": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "credits": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "amount": {
+                    "type": "integer",
+                    "minimum": 50,
+                    "description": "The price in cents."
+                  }
+                },
+                "required": [
+                  "credits",
+                  "amount"
+                ],
+                "additionalProperties": false
+              },
+              "description": "CREDITS_PACKS, rendered as JSON: what is sold."
+            },
+            "rechargeBelow": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "CREDITS_RECHARGE_BELOW. The balance the page suggests to top up under. App default: 500.",
+              "minimum": 1
+            },
+            "maxRechargesPerDay": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "CREDITS_MAX_RECHARGES_PER_DAY. Automatic charges of one saved card within 24 hours. App default: 5.",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
+        },
         "logging": {
           "type": "object",
           "description": "Logging and error-detail settings. An empty value leaves its variable unset, which keeps the app default.",

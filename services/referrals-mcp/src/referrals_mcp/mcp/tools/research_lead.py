@@ -16,6 +16,7 @@ from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.network import NetworkId
 from referrals_mcp.mcp.inputs.person import LongLine
 from referrals_mcp.mcp.inputs.person import OneLine
+from referrals_mcp.mcp.jobs import refunded_when_failed
 from referrals_mcp.mcp.jobs import start_job
 
 
@@ -61,9 +62,10 @@ async def research_lead(
     with when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,
     and let them say when to try again.
     """
-    try:
-        network = jobs.network(network_id, client=client)
-    except contexts.UnknownJobError as error:
-        raise ToolError(str(error)) from None
-    request = contexts.ResearchLead(network=network, lead=lead, focus=focus)
-    return await start_job(jobs, request, ctx)
+    async with refunded_when_failed("research_lead", ctx):
+        try:
+            network = jobs.network(network_id, client=client)
+        except contexts.UnknownJobError as error:
+            raise ToolError(str(error)) from None
+        request = contexts.ResearchLead(network=network, lead=lead, focus=focus)
+        return await start_job(jobs, request, ctx)

@@ -1,10 +1,11 @@
 import base64
 import binascii
+from collections.abc import Awaitable, Callable
 import hashlib
 import hmac
 import secrets
 import time
-from typing import cast, override
+from typing import override
 import uuid
 
 from cryptography.fernet import Fernet
@@ -36,6 +37,7 @@ from starlette.types import Scope
 from starlette.types import Send
 
 from referrals_mcp.mcp.auth.settings import ClientAuthSettings
+from referrals_mcp.mcp.bodies import capped_body
 
 # The caller exchanges its code as soon as the callback receives it.
 _AUTHORIZATION_CODE_SECONDS = 60
@@ -46,8 +48,13 @@ _CHALLENGE = b'Basic realm="token"'
 _MAX_TOKEN_BODY_BYTES = 16 * 1024
 
 
+# The secret of a client that signed itself up, by its id, or None for one that did not.
+type SelfRegisteredSecret = Callable[[str], Awaitable[str | None]]
+
+
 class StaticClientAuthProvider(OAuthProvider):
-    """An OAuth server for hand-registered clients, one per company, with no user sign-in (see
+    """An OAuth server for hand-registered clients, one per company, and for those that signed
+    themselves up on the credits page when `self_registered` is set, with no user sign-in (see
     the README). A token names the client it was issued to, and opens nothing for another.
     `authorize` approves at once; the code is useless without the client secret and PKCE.
 
@@ -63,17 +70,11 @@ class StaticClientAuthProvider(OAuthProvider):
         )
         self._settings: ClientAuthSettings = settings
         self._clients: dict[str, OAuthClientInformationFull] = {
-            client.id: OAuthClientInformationFull(
-                client_id=client.id,
-                client_secret=settings.secret(client),
-                redirect_uris=settings.redirect_uris,
-                grant_types=["authorization_code", "refresh_token"],
-                response_types=["code"],
-                # `/token` takes Basic auth too, which `_BasicAuthInForm` turns into this.
-                token_endpoint_auth_method="client_secret_post",
-            )
+            client.id: self._client(client.id, settings.secret(client))
             for client in settings.clients
         }
+        # Set once the server's database is open.
+        self.self_registered: SelfRegisteredSecret | None = None
         self._signing_key: bytes = derive_jwt_key(
             high_entropy_material=settings.token_signing_key.get_secret_value(),
             salt=_SIGNING_SALT,
@@ -119,7 +120,21 @@ class StaticClientAuthProvider(OAuthProvider):
         for known, client in self._clients.items():
             if hmac.compare_digest(client_id.encode(), known.encode()):
                 found = client
+        if found is None and self.self_registered is not None:
+            secret = await self.self_registered(client_id)
+            return None if secret is None else self._client(client_id, secret)
         return found
+
+    def _client(self, client_id: str, secret: str) -> OAuthClientInformationFull:
+        return OAuthClientInformationFull(
+            client_id=client_id,
+            client_secret=secret,
+            redirect_uris=self._settings.redirect_uris,
+            grant_types=["authorization_code", "refresh_token"],
+            response_types=["code"],
+            # `/token` takes Basic auth too, which `_BasicAuthInForm` turns into this.
+            token_endpoint_auth_method="client_secret_post",
+        )
 
     @override
     async def register_client(self, client_info: OAuthClientInformationFull) -> None:
@@ -183,7 +198,7 @@ class StaticClientAuthProvider(OAuthProvider):
     async def load_refresh_token(
         self, client: OAuthClientInformationFull, refresh_token: str
     ) -> RefreshToken | None:
-        claims = self._verify(refresh_token, token_use="refresh")
+        claims = await self._verify(refresh_token, token_use="refresh")
         if claims is None or claims.client_id != client.client_id or claims.grant is None:
             return None
         return _GrantRefreshToken(
@@ -218,7 +233,7 @@ class StaticClientAuthProvider(OAuthProvider):
 
     @override
     async def load_access_token(self, token: str) -> AccessToken | None:
-        claims = self._verify(token, token_use="access")
+        claims = await self._verify(token, token_use="access")
         # A token from before sign-ins had grants names the client, which every sign-in shares.
         if claims is None or claims.sub is None or claims.sub == claims.client_id:
             return None
@@ -258,7 +273,7 @@ class StaticClientAuthProvider(OAuthProvider):
             ),
         )
 
-    def _verify(self, token: str, *, token_use: str) -> _Claims | None:
+    async def _verify(self, token: str, *, token_use: str) -> _Claims | None:
         """The token's claims, or None for a token this server did not sign for one of its
         clients, or one that expired or is of the other use.
         """
@@ -267,9 +282,7 @@ class StaticClientAuthProvider(OAuthProvider):
             claims = _Claims.model_validate(payload)
         except JoseError, ValueError:
             return None
-        if claims.client_id not in self._clients:
-            return None
-        return claims
+        return None if await self.get_client(claims.client_id) is None else claims
 
     def _require_issuer(self) -> JWTIssuer:
         assert self._issuer is not None, "FastMCP sets the MCP path before serving a request"
@@ -288,7 +301,7 @@ class _BasicAuthInForm:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        body = await _capped_body(receive)
+        body = await capped_body(receive, _MAX_TOKEN_BODY_BYTES)
         if body is None:
             await _refuse(
                 scope,
@@ -387,23 +400,6 @@ def _challenging(send: Send) -> Send:
         await send(message)
 
     return challenge
-
-
-async def _capped_body(receive: Receive) -> bytes | None:
-    """The request's body, or None once it passes `_MAX_TOKEN_BODY_BYTES`."""
-    chunks: list[bytes] = []
-    size = 0
-    while True:
-        message = await receive()
-        if message["type"] != "http.request":
-            return b"".join(chunks)
-        chunk = cast(bytes, message.get("body", b""))
-        size += len(chunk)
-        if size > _MAX_TOKEN_BODY_BYTES:
-            return None
-        chunks.append(chunk)
-        if not message.get("more_body", False):
-            return b"".join(chunks)
 
 
 async def _refuse(

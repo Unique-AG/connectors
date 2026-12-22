@@ -14,6 +14,7 @@ from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.person import client_of
 from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.inputs.person import Person
+from referrals_mcp.mcp.jobs import refunded_when_failed
 from referrals_mcp.mcp.jobs import start_job
 
 
@@ -89,4 +90,5 @@ async def research_network(
         leads=leads,
         minutes=minutes,
     )
-    return await start_job(jobs, request, ctx)
+    async with refunded_when_failed("research_network", ctx):
+        return await start_job(jobs, request, ctx)
