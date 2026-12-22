@@ -2,6 +2,7 @@ import argparse
 import os
 import sys
 import tomllib
+import warnings
 from collections import Counter
 from importlib import import_module
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import ClassVar, Self, cast
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from mcp_openapi.codegen import (
+    DroppedDiscriminatorWarning,
     generate_operations,
     generate_request_models,
     generate_response_models,
@@ -226,15 +228,27 @@ def _generate(root: Path, config: CodegenConfig, label: str) -> None:
         output=root / config.models_output,
     )
     if config.requests_output is not None:
-        untyped = generate_request_models(
-            spec_path=spec_path,
-            spec_url=config.spec_url,
-            operation_ids=config.operation_ids,
-            output=root / config.requests_output,
-        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", DroppedDiscriminatorWarning)
+            untyped = generate_request_models(
+                spec_path=spec_path,
+                spec_url=config.spec_url,
+                operation_ids=config.operation_ids,
+                output=root / config.requests_output,
+            )
         for operation_id, reason in untyped.items():
             untyped_call = "has no request model, so only call_untyped calls it"
             print(f"{label}{operation_id} {untyped_call}: {reason}")
+        dropped: dict[str, None] = {}
+        for warning in caught:
+            if issubclass(warning.category, DroppedDiscriminatorWarning):
+                dropped[str(warning.message)] = None
+            else:
+                warnings.showwarning(
+                    warning.message, warning.category, warning.filename, warning.lineno
+                )
+        for message in dropped:
+            print(f"{label}{message}")
     generate_operations(
         spec_path=spec_path,
         spec_url=config.spec_url,

@@ -54,6 +54,8 @@ ci = { sequence = [{ cmd = "ruff format --check ." }, "lint", "typecheck", "test
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+# Many tests leave a discriminator out on purpose; the ones about the warning use pytest.warns.
+filterwarnings = ["ignore::mcp_openapi.codegen.DroppedDiscriminatorWarning"]
 
 [tool.ruff]
 line-length = 100
