@@ -2,9 +2,9 @@
 
 # Office 365 MCP: setup after a deployment
 
-!!! danger "Documentation Disclaimer"
-    This feature is `EXPERIMENTAL` and under active development. It may change significantly, be
-    discontinued, or have breaking changes without notice.
+!!! note "Beta"
+    office-365-mcp is in beta. You can use it in production. Tools, presets, and configuration can
+    change between versions, so read the release notes before you upgrade. No formal SLA applies.
 
 ## Overview
 
@@ -47,7 +47,7 @@ sequenceDiagram
 
 1. Open `$PUBLIC_BASE_URL/ready`. The answer must be `{"status":"healthy","checks":{"database":true}}`.
 2. Run `curl $PUBLIC_BASE_URL/manifest`. Note the number after `tools (` and the number after `permissions (`.
-3. Tell the customer in writing that the server is experimental. It can change or break without notice.
+3. Tell the customer in writing that the server is in beta. It can change between versions, and it has no formal SLA.
 4. Agree with the customer which data the test can use.
 5. Send these values to the customer:
 
@@ -103,4 +103,4 @@ CAUTION: Test write tools only with test data. These tools can send mail, change
 - [ ] The app shows in Enterprise applications.
 - [ ] The hub shows the tool count of `/manifest`.
 - [ ] One test user got an answer from a tool.
-- [ ] The customer knows that the server is experimental.
+- [ ] The customer knows that the server is in beta.
