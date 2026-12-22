@@ -1,7 +1,7 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
 import asyncio
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Callable, Coroutine, Mapping
 from contextlib import AbstractAsyncContextManager
 from contextlib import asynccontextmanager
 from contextlib import suppress
@@ -66,9 +66,11 @@ def create_server(
     handle_key: bytes,
     client_caps: Mapping[str, int],
     transport: httpx2.AsyncBaseTransport | None = None,
+    sweep: Callable[[Jobs], Coroutine[object, object, None]] = Jobs.sweep_periodically,
 ) -> FastMCP:
     """`open_persistence` opens every store, so the tests can open their own. `client_caps` holds
-    each OAuth client's cap on running researches, by client id.
+    each OAuth client's cap on running researches, by client id. `sweep` runs in the background
+    while the server serves, so the tests can sweep when they choose instead.
     """
 
     @asynccontextmanager
@@ -89,13 +91,13 @@ def create_server(
                 ),
                 network=network,
             )
-            sweep = asyncio.create_task(running.sweep_periodically())
+            sweeping = asyncio.create_task(sweep(running))
             try:
                 yield {"jobs": running, "progress": ProgressBoard()}
             finally:
-                _ = sweep.cancel()
+                _ = sweeping.cancel()
                 with suppress(asyncio.CancelledError):
-                    await sweep
+                    await sweeping
 
     mcp = FastMCP(
         name="Referrals MCP",
