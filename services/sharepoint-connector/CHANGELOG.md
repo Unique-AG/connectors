@@ -1,5 +1,29 @@
 # Changelog
 
+## [4.0.0](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@3.3.1...sharepoint-connector@4.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **sharepoint-connector:** the Helm chart no longer allows `application/vnd.ms-excel` by default, so deployments on the default `allowedMimeTypes` stop syncing `.xls` files and remove the ones already ingested on the next sync. `allowedMimeTypes` entries now match case-insensitively, so files that were skipped only because of casing are ingested.
+
+### Features
+
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+* **sharepoint-connector:** stop allowing .xls by default and match MIME types case-insensitively ([#2473](https://github.com/Unique-AG/connectors/issues/2473)) ([5812e40](https://github.com/Unique-AG/connectors/commit/5812e404f3cd4896d7d56043831318dc96c5cb7d))
+
+
+### Dependencies
+
+* **deps:** bump @azure/msal-node from 7.2.4 to 7.2.5 ([#2452](https://github.com/Unique-AG/connectors/issues/2452)) ([61cb049](https://github.com/Unique-AG/connectors/commit/61cb049f243488d80692ffd3a97e8147b93a46ea))
+* **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
+* **main:** bump @biomejs/biome from 2.6.10 to 2.6.11 ([#2329](https://github.com/Unique-AG/connectors/issues/2329)) ([6dfeb92](https://github.com/Unique-AG/connectors/commit/6dfeb92f2c2cb7dc8a6dc80189453036ea7b02ac))
+
 ## [3.3.1](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@3.3.0...sharepoint-connector@3.3.1) (2026-12-08)
 
 
