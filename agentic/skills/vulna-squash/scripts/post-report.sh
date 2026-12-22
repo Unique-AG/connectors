@@ -23,9 +23,12 @@ trap 'rm -f "$report"' EXIT
 } > "$report"
 
 me=$(gh api user --jq .login 2> /dev/null) || me=bot
-id=$(gh api --paginate "repos/{owner}/{repo}/issues/${number}/comments" \
-  | jq -r --arg me "$me" --arg marker "$marker" '.[] | select((.user.type == "Bot" or .user.login == $me) and (.body | startswith($marker))) | .id' | sed -n 1p)
-if [ -n "$id" ]; then
+posted=$(gh api --paginate "repos/{owner}/{repo}/issues/${number}/comments" \
+  | jq -c --arg me "$me" --arg marker "$marker" '.[] | select((.user.type == "Bot" or .user.login == $me) and (.body | startswith($marker))) | {id, body}' | sed -n 1p)
+id=$(jq -r .id <<< "$posted")
+if [ "$head_sha" != "$reviewed" ] && jq -r .body <<< "$posted" | grep -qF "Reviewed commit: \`${head_sha}\`"; then
+  echo "The posted report already covers the head commit ${head_sha}. It stays as it is."
+elif [ -n "$id" ]; then
   gh api --method PATCH "repos/{owner}/{repo}/issues/comments/${id}" -F body=@"$report" > /dev/null
 else
   gh pr comment "$number" --body-file "$report"

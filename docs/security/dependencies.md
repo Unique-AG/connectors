@@ -261,8 +261,8 @@ The job lists each ignored update in its summary. Pins are `override-dependencie
 ## Each day
 
 1. List the open dependency PRs: `gh pr list --label dependencies --state open`.
-2. If a PR has the label `ai-assisted`, CI is green. Read the report in its comment. If its `Reviewed commit` is not the head commit of the PR, the report is out of date. Then go to step 4. If the verdict is "safe to merge", merge the PR. If the verdict is "safe with a gap", run the check that the report names first.
-3. If a PR has the label `human-required`, CI is red. Read the report. Log the ticket from the draft. Then finish the work.
+2. If a PR has the label `ai-assisted`, CI is green. Read the report in its comment. If its `Reviewed commit` is not the head commit of the PR, the report is out of date. Then go to step 4. If the verdict is "safe to merge", merge the PR. If the verdict is "safe with a gap", run the check that the report names first. If the report has a ticket draft, log the ticket.
+3. If a PR has the label `human-required`, CI is red. Read the report. If it is out of date, go to step 4. If it has a ticket draft, log the ticket. Then finish the work.
 4. If a PR has no report comment, or its report is out of date, run the review by hand. A rebuild PR (label `rebuild`) gets no report. Follow the [Rebuild rules](./image-vulnerabilities.md#rebuild-rules) for it.
 5. Read the job summary of the last nightly run. The list "Needs a person" holds what the job cannot update.
 6. Every month, read each pin and override. Remove the entry when upstream fixes the problem.
@@ -276,6 +276,7 @@ The job lists each ignored update in its summary. Pins are `override-dependencie
 | A handled PR has a conflict with `main`. The nightly job warns in its summary. | Resolve the conflict, or close the PR to skip that version. |
 | A bump job is red. The job `Bump <slug>` shows the cause as an error annotation. No PR opens. | Read the cause. If a package pins the new version, wait for a release of that package. If other packages move too, put them in one group. |
 | The report says "safe with a gap". | Run the check that the report names. Then merge. |
+| CI is complete, but the PR has no result label. The workflow `[Deps] CI Label` is red. | Re-run the failed job of that workflow. |
 | The agent title step failed. The PR has `human-required` and a red title check. | Set the title scope by hand, from the files of the PR. |
 
 ## Checks on a PR

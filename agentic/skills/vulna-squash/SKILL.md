@@ -136,7 +136,7 @@ Next steps:
 1. <exact action for a person>
 ```
 
-5. Save the report to a file. Run `bash agentic/skills/vulna-squash/scripts/post-report.sh <n> <file> <reviewed commit>`. Give the commit that you recorded in Part C, not the current head commit. The script writes it under the marker as `Reviewed commit`. If the head moved after the assessment, the script says so in the report. It posts ONE comment, or it updates the comment that starts with `<!-- vulna-squash-report -->` in place.
+5. Save the report to a file. Run `bash agentic/skills/vulna-squash/scripts/post-report.sh <n> <file> <reviewed commit>`. Give the commit that you recorded in Part C, not the current head commit. The script writes it under the marker as `Reviewed commit`. If the head moved after the assessment, the script says so in the report. It does not replace a report that already covers the head commit. It posts ONE comment, or it updates the comment that starts with `<!-- vulna-squash-report -->` in place.
 
 Do not merge. Do not close the PR. Do not create a GitHub issue. Stop.
 

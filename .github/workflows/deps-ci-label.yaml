@@ -30,8 +30,6 @@ jobs:
       - name: Set the label from the CI result
         run: |
           [ -n "$NUMBER" ] || { echo "No pull request for this run."; exit 0; }
-          current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.head.sha')
-          [ "$current" = "$HEAD_SHA" ] || { echo "A newer commit replaced $HEAD_SHA."; exit 0; }
           if [ "$CONCLUSION" = success ]; then add=ai-assisted remove=human-required; else add=human-required remove=ai-assisted; fi
           labels="repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels"
           add_label() { gh api -X POST "$labels" -f "labels[]=$add" > /dev/null; }
@@ -41,11 +39,16 @@ jobs:
           }
           retry() {
             for wait in 5 15 0; do
-              "$@" && return 0
+              current=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.head.sha') || current=unknown
+              case $current in
+                "$HEAD_SHA") "$@" && return 0 ;;
+                unknown) echo "Cannot read the head of #$NUMBER." >&2 ;;
+                *) echo "A newer commit replaced $HEAD_SHA."; exit 0 ;;
+              esac
               sleep "$wait"
             done
             return 1
           }
-          retry add_label
           retry remove_label
+          retry add_label
           echo "#$NUMBER: $add" >> "$GITHUB_STEP_SUMMARY"
