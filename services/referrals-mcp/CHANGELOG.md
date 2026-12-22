@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.2](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.2.1...referrals-mcp@0.2.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **referrals-mcp:** run each later research about a person as the pool user whose files keep them ([#2479](https://github.com/Unique-AG/connectors/issues/2479)) ([031af54](https://github.com/Unique-AG/connectors/commit/031af549609786e63a414c112d3c50436754e2ec))
+
+
+### Dependencies
+
+* **deps:** bump pyyaml from 6.0.4 to 6.0.5 ([#2364](https://github.com/Unique-AG/connectors/issues/2364)) ([f70b549](https://github.com/Unique-AG/connectors/commit/f70b549c5dfa82508ea09677eaf26edf6fc31e2e))
+
 ## [0.2.1](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.2.0...referrals-mcp@0.2.1) (2026-12-22)
 
 
