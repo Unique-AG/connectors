@@ -101,8 +101,8 @@ catalogs:
       specifier: 2.19.5
       version: 2.19.5
     cache-manager:
-      specifier: 7.2.9
-      version: 7.2.9
+      specifier: 7.2.12
+      version: 7.2.12
     cron:
       specifier: 4.4.0
       version: 4.4.0
@@ -805,7 +805,7 @@ importers:
         version: 1.32.3(zod@4.6.7)
       '@nestjs/cache-manager':
         specifier: 'catalog:'
-        version: 12.0.5(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(cache-manager@7.2.9)(keyv@6.2.0)(rxjs@7.8.2)
+        version: 12.0.5(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(cache-manager@7.2.12)(keyv@6.2.0)(rxjs@7.8.2)
       '@nestjs/common':
         specifier: 'catalog:'
         version: 12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -868,7 +868,7 @@ importers:
         version: 2.19.5
       cache-manager:
         specifier: 'catalog:'
-        version: 7.2.9
+        version: 7.2.12
       cron:
         specifier: 'catalog:'
         version: 4.4.0
@@ -1179,7 +1179,7 @@ importers:
         version: 1.32.3(zod@4.6.7)
       '@nestjs/cache-manager':
         specifier: 'catalog:'
-        version: 12.0.5(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(cache-manager@7.2.9)(keyv@6.2.0)(rxjs@7.8.2)
+        version: 12.0.5(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(cache-manager@7.2.12)(keyv@6.2.0)(rxjs@7.8.2)
       '@nestjs/common':
         specifier: 'catalog:'
         version: 12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2)
@@ -1230,7 +1230,7 @@ importers:
         version: link:../../packages/probe
       cache-manager:
         specifier: 'catalog:'
-        version: 7.2.9
+        version: 7.2.12
       drizzle-kit:
         specifier: 'catalog:'
         version: 0.31.11
@@ -1606,8 +1606,8 @@ packages:
   '@borewit/text-codec@0.2.3':
     resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
 
-  '@cacheable/utils@2.5.0':
-    resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
+  '@cacheable/utils@2.5.2':
+    resolution: {integrity: sha512-tg+/fHidqcD3cDa1n3CzrGjCVL9UzxP4UORvMgNtR1qSa3k95v8qkD3JfigHJwkoyec3ewI4pDlSIvWbs709pQ==}
 
   '@colors/colors@1.5.0':
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
@@ -3967,8 +3967,8 @@ packages:
       magicast:
         optional: true
 
-  cache-manager@7.2.9:
-    resolution: {integrity: sha512-d4vceEyYe95gPxEyQchlEOH9vJlkNRW8G6gzFzzMTxJK9PahYMhC9chrEqgZN0HulROjgw3IzmWVNk7Q7ytiGw==}
+  cache-manager@7.2.12:
+    resolution: {integrity: sha512-glz4pNLt93aUmwcxknVym30tFNYwje1uHr0C1dFvUKRzUxcBDQfBpQ0mn1M9ZWAWbPxNFp4cJr8kXIxomaubOw==}
 
   cacheable-lookup@7.0.0:
     resolution: {integrity: sha512-+qJyx4xiKra8mZrcwhjMRMUhD5NR1R8esPkzIYxX96JiecFoxAXFuz/GpR3+ev4PE1WamHip78wV0vcmPQtp8w==}
@@ -4752,9 +4752,9 @@ packages:
     resolution: {integrity: sha512-NqADB8VjPFLM2V0VvHUewwwsw0ZWBaIdgo+ieHtK3hasLz4qeCRjYcqfB6AQrBggRKppKF8L52/VqdVsO47Dlw==}
     engines: {node: '>= 0.4'}
 
-  hashery@1.5.1:
-    resolution: {integrity: sha512-iZyKG96/JwPz1N55vj2Ie2vXbhu440zfUfJvSwEqEbeLluk7NnapfGqa7LH0mOsnDxTF85Mx8/dyR6HfqcbmbQ==}
-    engines: {node: '>=20'}
+  hashery@3.0.6:
+    resolution: {integrity: sha512-o5cIFPKDvcNbz8gjVfiguXhjnByXuEPLT3c39hsxD59sLA/6odMTRQNT2DFskAo/i8URfwLZfnqJG1xjVCBi+Q==}
+    engines: {node: '>=22.18'}
 
   hasown@2.0.4:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
@@ -4766,9 +4766,6 @@ packages:
   hono@4.13.27:
     resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
-
-  hookified@1.15.1:
-    resolution: {integrity: sha512-MvG/clsADq1GPM2KGo2nyfaWVyn9naPiXrqIe4jYjXNZQt238kWyOGrsyc/DmRAQ+Re6yeo6yX/yoNCG5KAEVg==}
 
   hookified@3.3.0:
     resolution: {integrity: sha512-7itCHBx6OrPuJRWo+0DpqQUg5D065a+njwbfZnjg6+Hkhvrsgbo5B9ZLRVn6EaAIzy94pqPp9YuOPPtfQsBg0Q==}
@@ -6547,9 +6544,9 @@ snapshots:
 
   '@borewit/text-codec@0.2.3': {}
 
-  '@cacheable/utils@2.5.0':
+  '@cacheable/utils@2.5.2':
     dependencies:
-      hashery: 1.5.1
+      hashery: 3.0.6
       keyv: 5.6.0
 
   '@colors/colors@1.5.0':
@@ -6977,11 +6974,11 @@ snapshots:
       '@napi-rs/nice-win32-x64-msvc': 1.1.1
     optional: true
 
-  '@nestjs/cache-manager@12.0.5(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(cache-manager@7.2.9)(keyv@6.2.0)(rxjs@7.8.2)':
+  '@nestjs/cache-manager@12.0.5(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.2)(cache-manager@7.2.12)(keyv@6.2.0)(rxjs@7.8.2)':
     dependencies:
       '@nestjs/common': 12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@nestjs/core': 12.7.2(@nestjs/common@12.7.2(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/platform-express@12.7.2)(reflect-metadata@0.2.2)(rxjs@7.8.2)
-      cache-manager: 7.2.9
+      cache-manager: 7.2.12
       keyv: 6.2.0
       rxjs: 7.8.2
 
@@ -8951,9 +8948,9 @@ snapshots:
       magicast: 0.3.5
     optional: true
 
-  cache-manager@7.2.9:
+  cache-manager@7.2.12:
     dependencies:
-      '@cacheable/utils': 2.5.0
+      '@cacheable/utils': 2.5.2
       keyv: 5.6.0
 
   cacheable-lookup@7.0.0: {}
@@ -9716,9 +9713,9 @@ snapshots:
     dependencies:
       has-symbols: 1.1.0
 
-  hashery@1.5.1:
+  hashery@3.0.6:
     dependencies:
-      hookified: 1.15.1
+      hookified: 3.3.0
 
   hasown@2.0.4:
     dependencies:
@@ -9727,8 +9724,6 @@ snapshots:
   help-me@5.0.0: {}
 
   hono@4.13.27: {}
-
-  hookified@1.15.1: {}
 
   hookified@3.3.0: {}
 
