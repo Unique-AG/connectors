@@ -51,12 +51,28 @@ describe(obfuscateEmailsInText.name, () => {
     );
   });
 
-  it('handles a long input without an address in linear time', () => {
+  it('handles a long hostile input in linear time', () => {
     const started = performance.now();
-    const input = '!'.repeat(200_000);
+    const input = `${"'".repeat(100_000)}@${'!'.repeat(100_000)}`;
 
-    expect(obfuscateEmailsInText(input)).toBe(input);
+    obfuscateEmailsInText(input);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it('keeps an apostrophe in the local part of a slash-separated path', () => {
+    expect(obfuscateEmailsInText("Users/o'connor@example.com/Messages/AAMk=")).toBe(
+      'Users/4f2ef4a6a43f@example.com/Messages/AAMk=',
+    );
+  });
+
+  it('unescapes a doubled apostrophe in an OData key before hashing', () => {
+    expect(obfuscateEmailsInText("Users('o''connor@example.com')/Messages('AAMk')")).toBe(
+      "Users('4f2ef4a6a43f@example.com')/Messages('AAMk')",
+    );
+  });
+
+  it('hashes an address with an apostrophe the same as obfuscateEmail does', () => {
+    expect(obfuscateEmail("o'connor@example.com")).toBe('4f2ef4a6a43f@example.com');
   });
 
   it('leaves a path without an address unchanged', () => {
