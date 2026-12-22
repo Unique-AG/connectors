@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { Config } from '../../config';
 import { isModerationStatusApproved } from '../../constants/moderation-status.constants';
 import { MimeTypeResolverService } from '../../shared/services/mime-type-resolver.service';
+import { isMimeTypeAllowed } from '../../utils/mime-type.util';
 import type { Smeared } from '../../utils/smeared';
 import { DriveItem, ListItem } from './types/sharepoint.types';
 
@@ -25,7 +26,9 @@ export class FileFilterService {
       infer: true,
     });
     const mimeType = this.mimeTypeResolverService.resolve(fileName.value, undefined);
-    return size > 0 && size <= maxFileSizeToIngestBytes && allowedMimeTypes.includes(mimeType);
+    return (
+      size > 0 && size <= maxFileSizeToIngestBytes && isMimeTypeAllowed(allowedMimeTypes, mimeType)
+    );
   }
 
   public isGenericListItemInScope(fields: ListItem['fields'], syncColumnName: string): boolean {
@@ -69,7 +72,7 @@ export class FileFilterService {
 
     const isAspxFile = item.name?.toLowerCase().endsWith('.aspx');
     const resolvedMimeType = this.mimeTypeResolverService.resolve(item.name, item.file.mimeType);
-    const isAllowedMimeType = allowedMimeTypes.includes(resolvedMimeType);
+    const isAllowedMimeType = isMimeTypeAllowed(allowedMimeTypes, resolvedMimeType);
     const hasSyncFlag = fields[syncColumnName] === true;
 
     return Boolean(hasSyncFlag && (isAllowedMimeType || isAspxFile));
