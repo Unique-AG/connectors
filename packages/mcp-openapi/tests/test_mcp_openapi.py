@@ -1,4 +1,5 @@
 import asyncio
+import gzip
 import json
 import re
 import subprocess
@@ -8,7 +9,7 @@ from contextlib import asynccontextmanager
 from importlib import import_module
 from pathlib import Path
 from types import ModuleType
-from typing import cast
+from typing import cast, override
 
 import httpx2
 import pytest
@@ -28,7 +29,13 @@ from mcp_openapi.headers import only_headers
 from mcp_openapi.lock import LockConfig, RequestLock
 from mcp_openapi.openapi import load_spec, mcp_name, route_map, set_tool_hints
 from mcp_openapi.retry import RetryAfterPolicy, RetryPolicy
-from mcp_openapi.upstream import LockTimeoutError, Operation, OperationClient, UpstreamError
+from mcp_openapi.upstream import (
+    LockTimeoutError,
+    Operation,
+    OperationClient,
+    ResponseTooLargeError,
+    UpstreamError,
+)
 from mcp_openapi.vendoring import refresh_spec
 
 
@@ -507,6 +514,291 @@ def test_no_policy_sends_a_request_once() -> None:
     result, sent = replay([rate_limited("0"), ok()], retry_policy=None)
     assert sent == 1
     assert isinstance(result, UpstreamError)
+
+
+ENDLESS_CHUNK = b"[" + b'{"value": 1},' * 100
+
+
+class EndlessBody(httpx2.AsyncByteStream):
+    """A body that never ends, as an upstream that keeps sending could send."""
+
+    @override
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
+        while True:
+            await asyncio.sleep(0)
+            yield ENDLESS_CHUNK
+
+
+def run_within_a_deadline[T](call: Coroutine[object, object, T]) -> T:
+    """Runs a call that reads an `EndlessBody`, so a cap that regresses fails instead of hanging."""
+    return asyncio.run(asyncio.wait_for(call, timeout=5))
+
+
+CAP = 64
+
+
+def capped(
+    responses: list[httpx2.Response], retry_policy: RetryPolicy | None = None
+) -> tuple[list[Row] | UpstreamError, int]:
+    """`replay` through a client that reads at most `CAP` bytes of a body."""
+    remaining = iter(responses)
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(lambda _: next(remaining)),
+    )
+    client = OperationClient(
+        load_spec(SPEC), http, retry_policy=retry_policy, max_response_bytes=CAP
+    )
+    try:
+        result: list[Row] | UpstreamError = run_within_a_deadline(
+            client.call_untyped(Operation("getThings", ROWS))
+        )
+    except UpstreamError as error:
+        result = error
+    return result, len(responses) - len(list(remaining))
+
+
+TOO_LARGE = f"The response to GET https://upstream.example/things is longer than {CAP} bytes."
+
+
+def test_a_body_that_passes_the_cap_is_refused_while_it_is_read() -> None:
+    result, _ = capped([httpx2.Response(200, stream=EndlessBody())])
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert str(result) == TOO_LARGE
+    assert result.status_code is None
+
+
+def test_a_body_declared_longer_than_the_cap_is_refused_before_it_is_read() -> None:
+    result, _ = capped(
+        [httpx2.Response(200, headers={"Content-Length": "1000000"}, stream=EndlessBody())]
+    )
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert str(result) == TOO_LARGE
+
+
+def test_a_head_response_declaring_a_length_past_the_cap_is_not_refused() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(
+            lambda _: httpx2.Response(200, headers={"Content-Length": "1000000"})
+        ),
+    )
+    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+
+    result = asyncio.run(client.call_raw("HEAD", "/things", TypeAdapter(None)))
+
+    assert result is None
+
+
+def test_the_cap_counts_a_compressed_body_as_decoded() -> None:
+    body = gzip.compress(json.dumps([{"value": 1}] * 100).encode())
+    assert len(body) < CAP
+
+    result, _ = capped([httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=body)])
+
+    assert isinstance(result, ResponseTooLargeError)
+
+
+def test_a_body_within_the_cap_is_parsed() -> None:
+    body = gzip.compress(json.dumps([{"value": 1}]).encode())
+
+    result, _ = capped([httpx2.Response(200, headers={"Content-Encoding": "gzip"}, content=body)])
+
+    assert result == [Row(value=1)]
+
+
+def test_an_error_response_within_the_cap_keeps_its_status_and_the_start_of_its_body() -> None:
+    result, _ = capped([httpx2.Response(404, text="no such thing")])
+
+    assert isinstance(result, UpstreamError)
+    assert result.status_code == 404
+    assert str(result) == "404 Not Found for GET https://upstream.example/things: no such thing"
+
+
+def test_a_capped_client_still_waits_as_retry_after_asks() -> None:
+    result, sent = capped([rate_limited("0"), ok()], retry_policy=NO_BACKOFF)
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+def test_an_error_response_past_the_cap_keeps_its_status_and_the_start_of_its_body() -> None:
+    result, _ = capped([httpx2.Response(404, stream=EndlessBody())])
+
+    assert isinstance(result, UpstreamError)
+    assert not isinstance(result, ResponseTooLargeError)
+    assert result.status_code == 404
+    start = ENDLESS_CHUNK[:CAP].decode()
+    assert str(result) == f"404 Not Found for GET https://upstream.example/things: {start}"
+
+
+def test_a_redirect_past_the_cap_keeps_its_status() -> None:
+    response = httpx2.Response(
+        302, headers={"Location": "https://elsewhere.example/"}, stream=EndlessBody()
+    )
+
+    result, _ = capped([response])
+
+    assert isinstance(result, UpstreamError)
+    assert not isinstance(result, ResponseTooLargeError)
+    assert result.status_code == 302
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{"Retry-After": "0"}, {"Retry-After": "0", "Content-Length": "1000000"}],
+    ids=["endless", "declared-past-the-cap"],
+)
+def test_an_error_response_past_the_cap_is_still_sent_again_as_retry_after_asks(
+    headers: dict[str, str],
+) -> None:
+    result, sent = capped(
+        [httpx2.Response(503, headers=headers, stream=EndlessBody()), ok()],
+        retry_policy=NO_BACKOFF,
+    )
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+class CapThenStall(httpx2.AsyncByteStream):
+    """Exactly `CAP` bytes, then a read that would stall, as an upstream that stops sending."""
+
+    @override
+    async def __aiter__(self) -> AsyncGenerator[bytes]:
+        yield b"x" * CAP
+        raise AssertionError("read past the cap")
+
+
+def test_an_error_response_that_reaches_the_cap_is_not_read_further() -> None:
+    result, sent = capped(
+        [httpx2.Response(503, headers={"Retry-After": "0"}, stream=CapThenStall()), ok()],
+        retry_policy=NO_BACKOFF,
+    )
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+class RetryAnything:
+    """A `RetryPolicy` that sends again after any failure, as a service could write one."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        return tenacity.AsyncRetrying(
+            stop=tenacity.stop_after_attempt(3), wait=tenacity.wait_none(), reraise=True
+        )
+
+
+def test_a_response_that_passes_the_cap_is_not_sent_again_by_any_policy() -> None:
+    result, sent = capped(
+        [httpx2.Response(200, stream=EndlessBody()), ok(), ok()], retry_policy=RetryAnything()
+    )
+
+    assert isinstance(result, ResponseTooLargeError)
+    assert sent == 1
+
+
+def test_a_capped_client_keeps_a_policy_that_sends_again_after_other_failures() -> None:
+    result, sent = capped([httpx2.Response(500), ok()], retry_policy=RetryAnything())
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+def empty(body: bytes) -> bool:
+    return body == b"[]"
+
+
+class RetryEmpty:
+    """A `RetryPolicy` that sends again while the upstream answers an empty list."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        return tenacity.AsyncRetrying(
+            retry=tenacity.retry_if_result(empty),
+            stop=tenacity.stop_after_attempt(3),
+            wait=tenacity.wait_none(),
+        )
+
+
+def test_a_policy_that_sends_again_on_a_result_still_sees_the_result() -> None:
+    result, sent = capped([httpx2.Response(200, json=[]), ok()], retry_policy=RetryEmpty())
+
+    assert result == [Row(value=1)]
+    assert sent == 2
+
+
+class RetryNever:
+    """A `RetryPolicy` whose predicate is a coroutine that never sends again."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        async def never(_: tenacity.RetryCallState) -> bool:
+            return False
+
+        return tenacity.AsyncRetrying(
+            retry=never, stop=tenacity.stop_after_attempt(3), wait=tenacity.wait_none()
+        )
+
+
+def test_a_policy_with_an_asynchronous_predicate_is_awaited() -> None:
+    result, sent = capped([httpx2.Response(500), ok()], retry_policy=RetryNever())
+
+    assert isinstance(result, UpstreamError)
+    assert result.status_code == 500
+    assert sent == 1
+
+
+def test_a_refusal_names_the_url_without_its_credentials() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://user:secret@upstream.example",
+        transport=httpx2.MockTransport(lambda _: httpx2.Response(200, stream=EndlessBody())),
+    )
+    client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+
+    with pytest.raises(ResponseTooLargeError) as raised:
+        run_within_a_deadline(client.call_untyped(Operation("getThings", ROWS)))
+
+    assert str(raised.value) == TOO_LARGE
+
+
+def test_a_capped_client_that_follows_redirects_is_refused() -> None:
+    http = httpx2.AsyncClient(base_url="https://upstream.example", follow_redirects=True)
+
+    with pytest.raises(ValueError, match="not follow redirects"):
+        _ = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
+
+
+def test_a_cap_below_one_byte_is_refused() -> None:
+    http = httpx2.AsyncClient(base_url="https://upstream.example")
+
+    with pytest.raises(ValueError, match="at least 1"):
+        _ = OperationClient(load_spec(SPEC), http, max_response_bytes=0)
+
+
+def test_an_uncapped_client_calls_its_policy_as_given() -> None:
+    http = httpx2.AsyncClient(
+        base_url="https://upstream.example",
+        transport=httpx2.MockTransport(lambda _: ok()),
+    )
+    client = OperationClient(load_spec(SPEC), http, retry_policy=Uncopyable())
+
+    result = asyncio.run(client.call_untyped(Operation("getThings", ROWS)))
+
+    assert result == [Row(value=1)]
+
+
+class Uncopyable:
+    """A `RetryPolicy` whose `AsyncRetrying` cannot be copied."""
+
+    def retrying(self) -> tenacity.AsyncRetrying:
+        return NoCopy(stop=tenacity.stop_after_attempt(1))
+
+
+class NoCopy(tenacity.AsyncRetrying):
+    @override
+    def copy(self, *args: object, **kwargs: object) -> NoCopy:
+        raise AssertionError("copied")
 
 
 class SemaphoreLock:
