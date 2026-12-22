@@ -6,25 +6,26 @@
   "types": "src/index.ts",
   "scripts": {
     "build": "tsc",
-    "test": "echo 'No test specified'",
+    "test": "vitest run",
+    "test:watch": "vitest watch",
     "style": "biome check .",
     "style:fix": "biome check . --write",
     "check-types": "tsc --noEmit"
   },
   "dependencies": {
     "@opentelemetry/api": "catalog:",
-    "@opentelemetry/auto-instrumentations-node": "0.83.1",
-    "@opentelemetry/context-async-hooks": "3.1.1",
-    "@opentelemetry/core": "3.1.1",
-    "@opentelemetry/exporter-metrics-otlp-proto": "0.301.2",
-    "@opentelemetry/exporter-prometheus": "0.301.2",
-    "@opentelemetry/exporter-trace-otlp-http": "0.301.2",
-    "@opentelemetry/instrumentation": "0.301.2",
-    "@opentelemetry/propagator-b3": "3.1.1",
-    "@opentelemetry/resources": "3.1.1",
-    "@opentelemetry/sdk-metrics": "3.1.1",
-    "@opentelemetry/sdk-node": "0.301.2",
-    "@opentelemetry/sdk-trace": "3.1.1",
+    "@opentelemetry/auto-instrumentations-node": "0.85.0",
+    "@opentelemetry/context-async-hooks": "3.2.0",
+    "@opentelemetry/core": "3.2.0",
+    "@opentelemetry/exporter-metrics-otlp-proto": "0.303.0",
+    "@opentelemetry/exporter-prometheus": "0.303.0",
+    "@opentelemetry/exporter-trace-otlp-http": "0.303.0",
+    "@opentelemetry/instrumentation": "0.303.0",
+    "@opentelemetry/propagator-b3": "3.2.0",
+    "@opentelemetry/resources": "3.2.0",
+    "@opentelemetry/sdk-metrics": "3.2.0",
+    "@opentelemetry/sdk-node": "0.303.0",
+    "@opentelemetry/sdk-trace": "3.2.0",
     "@opentelemetry/semantic-conventions": "1.45.0",
     "async-cleanup": "1.0.0",
     "zod": "catalog:"
@@ -33,7 +34,8 @@
     "@opentelemetry/instrumentation-pg": "catalog:",
     "@types/node": "catalog:",
     "dotenv": "18.0.10",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "@opentelemetry/instrumentation-pg": "^0.77.0"

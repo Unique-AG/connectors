@@ -113,7 +113,7 @@ Feature: Working with notes in OneNote
       Examples:
         | problem                                                    | told                                                                                             |
         | says that Mia's sign-in has expired                        | to sign in again                                                                                 |
-        | refuses because the assistant may not read notes for Mia   | that an administrator of Microsoft 365 must give the assistant the permission to read notes      |
+        | refuses because Mia has no access to the page              | that Microsoft refused, most likely because Mia has no access to the page                        |
         | answers that the page is gone                              | that the page was probably deleted or moved, and that the assistant looks for it in the page list |
 
     @unhappy @uc-08-14
@@ -201,7 +201,7 @@ Feature: Working with notes in OneNote
       Examples:
         | problem                                                       | told                                                                                                  |
         | says that Mia's sign-in has expired                           | to sign in again                                                                                      |
-        | refuses because the assistant may not create notes for Mia    | that an administrator of Microsoft 365 must give the assistant the permission to create notes         |
+        | refuses because Mia has no access to the section              | that Microsoft refused, most likely because Mia has no access to the section                          |
         | answers that the section is gone                              | that the section was probably deleted or moved, and that the assistant takes the section from the notebook list again |
 
     @unhappy @uc-08-22

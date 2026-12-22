@@ -22,13 +22,11 @@ def test_env_file_reaches_process_env_for_non_settings_consumers(tmp_path, monke
     monkeypatch.setattr("kb_mcp.main.ENV_FILE", env_file)
 
     with (
-        patch("kb_mcp.main.configure_tracing"),
-        patch("kb_mcp.main.configure_logging"),
+        patch("kb_mcp.main.configure_observability"),
         patch("kb_mcp.main.start_memory_trimmer"),
         patch("kb_mcp.main.install_pooled_http_client"),
         patch("kb_mcp.main.build_auth", return_value=MagicMock()),
         patch("kb_mcp.main.FastMCP") as mock_fastmcp,
-        patch("kb_mcp.main.setup_ops", return_value=MagicMock()),
     ):
         mock_fastmcp.return_value.run = MagicMock()
         main()
@@ -46,13 +44,11 @@ def test_no_env_file_resolved_skips_load_dotenv_entirely(monkeypatch):
 
     with (
         patch("kb_mcp.main.load_dotenv") as mock_load_dotenv,
-        patch("kb_mcp.main.configure_tracing"),
-        patch("kb_mcp.main.configure_logging"),
+        patch("kb_mcp.main.configure_observability"),
         patch("kb_mcp.main.start_memory_trimmer"),
         patch("kb_mcp.main.install_pooled_http_client"),
         patch("kb_mcp.main.build_auth", return_value=MagicMock()),
         patch("kb_mcp.main.FastMCP") as mock_fastmcp,
-        patch("kb_mcp.main.setup_ops", return_value=MagicMock()),
     ):
         mock_fastmcp.return_value.run = MagicMock()
         main()

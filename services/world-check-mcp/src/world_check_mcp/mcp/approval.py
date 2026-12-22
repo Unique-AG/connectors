@@ -11,6 +11,7 @@ from fastmcp.server.elicitation import AcceptedElicitation
 from key_value.aio.protocols import AsyncKeyValue
 from mcp.server.request_state import RequestStateSecurity
 from mcp_configs import ElicitationSettings
+from mcp_observability import identifiable_value
 from mcp_types import ElicitRequest
 from mcp_types import ElicitRequestFormParams
 from mcp_types import ElicitResult
@@ -254,7 +255,7 @@ def _log_outcome(
     outcome: Literal["approved", "declined", "expired", "invalid"], *, case: str
 ) -> None:
     # The tool-call middleware adds the caller's subject, so who decided stays on record.
-    _logger.info("Approval answered", extra={"outcome": outcome, "case": case})
+    _logger.info("Approval answered", extra={"outcome": outcome, "case": identifiable_value(case)})
 
 
 def passport_message(plan: contexts.PassportVerificationPlan) -> str:

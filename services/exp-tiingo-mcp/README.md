@@ -7,14 +7,14 @@ Experimental: a demo, not a released or supported service. It is an MCP server f
 Copy `.env.example` to `.env` and set `TIINGO_API_KEY` (the file is gitignored), then:
 
 ```sh
-uv run tiingo-mcp   # http://localhost:8741/mcp, plus /probe, /health and /metrics
+uv run tiingo-mcp   # http://localhost:9549/mcp, plus /probe, /health and /metrics
 ```
 
 - `MCP_AUTH_MODE=none` (the example's default) only works for non-production servers bound to loopback. Behind a tunnel with an https `MCP_BASE_URL`, anyone with the URL can spend your Tiingo quota.
 - Otherwise the server needs `ZITADEL_ISSUER_URL`, `ZITADEL_CLIENT_ID` (a public client, no secret) and `MCP_JWT_SIGNING_KEY`, and fails at startup if one is missing. OAuth state lives in memory, so sessions end when the process stops.
 - `MCP_BASE_URL` defaults to `http://HOST:PORT`. Both `localhost` and `127.0.0.1` work locally.
 - Browser clients must be listed in `MCP_ALLOWED_ORIGINS` (default: the MCP Inspector on port 6274 in development, none in production).
-- `LOG_LEVEL` sets the log level. Logs are JSON on stderr, like the other services.
+- `LOG_LEVEL` sets the log level. Logs are JSON on stderr, like the other services. `LOG_FORMAT=pretty`, which `.env.example` sets, makes them readable on a terminal; piped or captured output stays JSON.
 
 Try the chart app with `npx @modelcontextprotocol/inspector`: connect with Streamable HTTP to the URL above, open the Apps tab and run `plot_cumulative_returns`.
 
@@ -34,8 +34,8 @@ Not covered: durable OAuth storage (it is in memory, and the auth is expected to
 
 ## Layout
 
-- `settings.py`: pydantic settings with a security validator. `auth.py`: Zitadel OIDC proxy from `unique_mcp`. `params.py`: argument and date types shared by the tools and models.
-- `server.py` builds the server (instructions, the HTTP client and the lifespan). It fails at startup if an operationId it uses is not in the spec or a tool file cannot be loaded. `main.py` runs it and mounts `/probe`, `/health` and `/metrics` with `unique_mcp.monitoring.setup_ops` (per-tool call counts and durations included).
+- `settings.py`: pydantic settings with a security validator. `auth.py`: Zitadel OIDC proxy from `mcp_auth`. `params.py`: argument and date types shared by the tools and models.
+- `server.py` builds the server (instructions, the HTTP client and the lifespan). It fails at startup if an operationId it uses is not in the spec or a tool file cannot be loaded. `main.py` runs it. Logging, tracing, the middleware and the `/probe`, `/health` and `/metrics` routes (per-tool call counts and durations included) come from `mcp_observability`, set up as in every other MCP.
 - `openapi/`: the spec (loaded as `SPEC` in `server.py`) and `EXPOSED`, the allow-list of operationIds served as generated tools. Anything not listed is hidden. `CLIENT_BACKED` lists the operations the tools call through `OperationClient`.
 - `deps.py`: the dependencies tools declare with `Depends`: `get_api` (the `OperationClient`, which `create_server` builds and the server lifespan hands out and closes with the HTTP client). `tools/`: the tools and the widget resource. `FileSystemProvider` imports every `.py` file there and registers each `@tool` and `@resource` it finds, so there is no list to update. `fundamentals.py` holds two tools, and `returns.py` holds the chart tool and its widget.
 - `models/`: pydantic output models. `vendor_responses.py` is generated from the spec, with one model per response of every operation in `EXPOSED` and `CLIENT_BACKED` (all fields optional) and the spec's field descriptions. A response the spec writes in place gets a model named after its operation (`TestConnectionResponse`). `vendor_requests.py` is generated too, with a request model per `CLIENT_BACKED` operation (`GetDailyPricesRequest`), built with snake_case fields and sent with the spec's names. So is `operations.py`: one `Operation` constant per `CLIENT_BACKED` operation (`GET_DAILY_PRICES`), typed with its response and request models. The `[tool.mcp-openapi]` table in `pyproject.toml` holds the codegen settings, and `RESPONSE_FIELDS` in `openapi/fields.py` limits a model to the fields a tool returns (undeclared vendor fields are dropped). Regenerate with `uv run mcp-openapi-codegen` after changing the spec, `EXPOSED` or `CLIENT_BACKED`. The table reads `CLIENT_BACKED` and `RESPONSE_MODELS` from `openapi/routes.py`. The generated pass-through tools get their output schema from FastMCP, which reads the spec.

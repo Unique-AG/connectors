@@ -1,6 +1,6 @@
-# mcp-scaffold-version: 0.0.1, timestamp: 2026-10-22T06:27:45+00:00
+"""The MCP's own metrics, such as upstream calls by route, each a
+`mcp_observability.MetricNamespace` metric exported here. Logging and tracing are set up in
+`main`, and the shared middleware and routes in `mcp/`, all from `mcp_observability`.
+"""
 
-from world_check_mcp.telemetry.setup import init_telemetry
-from world_check_mcp.telemetry.setup import instrument
-
-__all__ = ["init_telemetry", "instrument"]
+__all__: list[str] = []

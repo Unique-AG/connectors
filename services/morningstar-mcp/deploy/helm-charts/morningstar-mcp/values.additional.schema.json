@@ -1,0 +1,224 @@
+{
+  "$comment": "mcp-scaffold-commit: f85551d102fc, timestamp: 2026-12-02T09:36:28+00:00",
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Morningstar MCP Values",
+  "description": "Values for the Morningstar MCP Helm chart. A Python FastMCP server on the base chart. Exposure uses base chart Gateway API routes (no custom Ingress).",
+  "type": "object",
+  "properties": {
+    "mcpConfig": {
+      "type": "object",
+      "description": "Per-deployment settings mapped to environment variables on the app container. A field renders only when set, so an empty or null one keeps the app default. Takes precedence over the same variable under env. The encryption key is read from a Secret.",
+      "properties": {
+        "server": {
+          "type": "object",
+          "description": "Where clients reach this server.",
+          "properties": {
+            "stateful": {
+              "type": "boolean",
+              "description": "MCP_STATEFUL_HTTP. Keeps a session per client, so Morningstar's MCP server can ask the user for input during a tool call. Needs replicaCount 1 and autoscaling, keda and eventBasedAutoscaling off, which the chart enforces. App default: false."
+            },
+            "baseUrl": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^https://[^/?#@\\s]+/?$",
+              "description": "MCP_BASE_URL. The public https origin users sign in at, without the MCP path. Mandatory: the overlay sets it. Must match routes.hostname."
+            }
+          },
+          "required": ["baseUrl"],
+          "additionalProperties": false
+        },
+        "auth": {
+          "type": "object",
+          "description": "How users sign in with their Morningstar account, and what is kept for them.",
+          "properties": {
+            "encryptionKey": {
+              "type": "object",
+              "description": "MCP_AUTH_ENCRYPTION_KEY, the Fernet key that encrypts what is kept, read from a Secret. A new key signs every user out.",
+              "properties": {
+                "secretName": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The Secret holding the key."
+                },
+                "secretKey": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "The key in the Secret."
+                }
+              },
+              "required": ["secretName", "secretKey"],
+              "additionalProperties": false
+            },
+            "storePassword": {
+              "type": "boolean",
+              "default": false,
+              "description": "MCP_AUTH_STORE_PASSWORD. true keeps each password, encrypted, to fetch the next hourly Morningstar token; false makes users sign in again every hour."
+            },
+            "extraRedirectHosts": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.?$"
+              },
+              "description": "MCP_AUTH_EXTRA_REDIRECT_HOSTS. Callback hosts added to whichever allowedRedirectHosts is in effect, such as the deployment's chat host."
+            },
+            "allowedRedirectHosts": {
+              "type": ["array", "null"],
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*\\.?$"
+              },
+              "description": "MCP_AUTH_ALLOWED_REDIRECT_HOSTS. A list replaces the hosted clients' callback hosts; null keeps them. It cannot be emptied: the app reads an empty value as unset. Loopback is always accepted."
+            },
+            "allowedRedirectSchemes": {
+              "type": ["array", "null"],
+              "minItems": 1,
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-z][a-z0-9+.-]*$",
+                "not": {
+                  "enum": [
+                    "http",
+                    "https",
+                    "javascript",
+                    "data",
+                    "file",
+                    "vbscript",
+                    "blob",
+                    "about"
+                  ]
+                }
+              },
+              "description": "MCP_AUTH_ALLOWED_REDIRECT_SCHEMES. Private-use callback schemes that open a desktop app, in lower case. App default: [cursor]. Web schemes and schemes a browser runs itself are refused: list https hosts in allowedRedirectHosts instead. It cannot be emptied: the app reads an empty value as unset."
+            },
+            "maxFailedSignIns": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "MCP_AUTH_MAX_FAILED_SIGN_INS. Failed sign-ins after which a username is refused for the rest of the window. App default: 10."
+            },
+            "failedSignInWindowMinutes": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "MCP_AUTH_FAILED_SIGN_IN_WINDOW_MINUTES. App default: 15."
+            },
+            "accessTokenMinutes": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "MCP_AUTH_ACCESS_TOKEN_MINUTES. Read only with storePassword. App default: 15."
+            },
+            "refreshTokenDays": {
+              "type": ["integer", "null"],
+              "minimum": 1,
+              "description": "MCP_AUTH_REFRESH_TOKEN_DAYS. Read only with storePassword. App default: 30."
+            }
+          },
+          "required": ["encryptionKey"],
+          "additionalProperties": false
+        },
+        "morningstar": {
+          "type": "object",
+          "description": "How the server calls Morningstar.",
+          "properties": {
+            "apiUrl": {
+              "type": "string",
+              "pattern": "^(https://.+)?$",
+              "description": "UPSTREAM_API_URL. Morningstar's API host for the region, which issues the tokens. App default: https://www.emea-api.morningstar.com. Americas: https://www.us-api.morningstar.com, APAC: https://www.apac-api.morningstar.com."
+            },
+            "mcpUrl": {
+              "type": "string",
+              "pattern": "^(https://.+)?$",
+              "description": "UPSTREAM_MCP_URL. Morningstar's MCP server. App default: https://mcp.morningstar.com/mcp."
+            },
+            "timeoutSeconds": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0,
+              "maximum": 120,
+              "description": "UPSTREAM_TIMEOUT_SECONDS. App default: 30."
+            },
+            "retry": {
+              "type": "object",
+              "description": "Retries of a throttled (429) or unavailable (503) answer.",
+              "properties": {
+                "maxAttempts": {
+                  "type": ["integer", "null"],
+                  "minimum": 1,
+                  "description": "UPSTREAM_RETRY_MAX_ATTEMPTS, the first attempt included. App default: 5."
+                },
+                "maxWaitSeconds": {
+                  "type": ["number", "null"],
+                  "minimum": 0,
+                  "description": "UPSTREAM_RETRY_MAX_WAIT_SECONDS. The longest wait before a retry. App default: 30."
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "logging": {
+          "type": "object",
+          "description": "Logging and error-detail settings. An empty value leaves its variable unset, which keeps the app default.",
+          "properties": {
+            "level": {
+              "type": "string",
+              "enum": [
+                "DEBUG",
+                "INFO",
+                "WARNING",
+                "ERROR",
+                "CRITICAL",
+                "debug",
+                "info",
+                "warning",
+                "error",
+                "critical",
+                ""
+              ],
+              "description": "LOG_LEVEL. The level of morningstar-mcp's own loggers. Chart default: info.",
+              "default": "info"
+            },
+            "libraryLevels": {
+              "type": "object",
+              "description": "LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, merged over the app's defaults. A library not named logs at INFO. Empty keeps the defaults.",
+              "additionalProperties": {
+                "type": "string",
+                "enum": [
+                  "DEBUG",
+                  "INFO",
+                  "WARNING",
+                  "ERROR",
+                  "CRITICAL",
+                  "debug",
+                  "info",
+                  "warning",
+                  "error",
+                  "critical"
+                ]
+              },
+              "default": {}
+            },
+            "diagnosticsDataPolicy": {
+              "type": "string",
+              "enum": ["conceal", "disclose", ""],
+              "description": "LOGS_DIAGNOSTICS_DATA_POLICY. conceal writes identifying values such as Morningstar usernames as hmac-sha256:<hex>; disclose writes the original, for debugging. Chart default: conceal.",
+              "default": "conceal"
+            },
+            "errorDetailsPolicy": {
+              "type": "string",
+              "enum": ["redact", "disclose", ""],
+              "description": "ERROR_DETAILS_POLICY. redact keeps exception messages and stack text out of logs and spans; disclose keeps them, for debugging. Chart default: redact.",
+              "default": "redact"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "required": ["server", "auth"],
+      "additionalProperties": false
+    }
+  }
+}

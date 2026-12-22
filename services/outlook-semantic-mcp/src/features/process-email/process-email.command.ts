@@ -31,10 +31,7 @@ import { getMetadataFromMessage, MessageMetadata } from './utils/get-metadata-fr
 import { shouldSkipEmail } from './utils/should-skip-email';
 
 export type MessageIngestionResult =
-  | 'ingested'
-  | 'skipped'
-  | 'skipped-content-unchanged-already-ingested'
-  | 'content-updated';
+  'ingested' | 'skipped' | 'skipped-content-unchanged-already-ingested' | 'content-updated';
 
 interface UserContext {
   email: Smeared;

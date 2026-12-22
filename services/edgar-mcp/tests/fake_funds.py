@@ -154,6 +154,16 @@ TOTAL_MARKET_NEXT_FEED = _feed(
     [(TOTAL_MARKET_NEXT, "2026-12-01", "NPORT-P"), *_TOTAL_MARKET_FILINGS],
 )
 
+# The quarter's original is older than the feed: only its amendment, filed in the window, is in it.
+TOTAL_MARKET_AMENDMENT_ONLY_FEED = _feed(
+    VANGUARD_CIK,
+    "VANGUARD INDEX FUNDS",
+    [
+        (TOTAL_MARKET_Q3, "2026-11-27", "NPORT-P"),
+        (TOTAL_MARKET_Q2_AMENDED, "2026-08-29", "NPORT-P/A"),
+    ],
+)
+
 FUND_PAGES: dict[str, bytes] = {
     feed_url(TOTAL_MARKET): _feed(VANGUARD_CIK, "VANGUARD INDEX FUNDS", _TOTAL_MARKET_FILINGS),
     feed_url(INTERNATIONAL): _feed(

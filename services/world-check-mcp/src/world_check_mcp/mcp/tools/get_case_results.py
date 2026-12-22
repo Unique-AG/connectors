@@ -9,8 +9,10 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import CaseArgument
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 PageSize = Annotated[int, Field(ge=1, le=100, description="Matches per page.")]
 PageReference = Annotated[
@@ -36,7 +38,7 @@ Expression = Annotated[
     ),
     annotations=ToolAnnotations(read_only_hint=True, idempotent_hint=True, open_world_hint=True),
 )
-@trace_arguments("case", "limit", "page_reference")
+@trace_arguments("limit", "page_reference", identifying=("case",))
 async def get_case_results(
     case: CaseArgument,
     limit: PageSize = 50,
@@ -46,10 +48,12 @@ async def get_case_results(
         Expression | None, Field(description="Optional FIQL filter, such as matchStrength==EXACT.")
     ] = None,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.CaseResults:
     try:
         return await contexts.get_case_results(
             upstream=upstream,
+            web_app=web_app,
             case=case,
             limit=limit,
             page_reference=page_reference,

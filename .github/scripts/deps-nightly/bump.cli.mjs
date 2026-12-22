@@ -4,7 +4,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { applyActions } from './actions.mjs';
 import { reportUncaughtFailure } from './annotate.mjs';
-import { pnpmCommands, pnpmInstallArgs, uvLockArgs, withOverrides } from './bump.mjs';
+import {
+  needsRelock,
+  pnpmCommands,
+  pnpmInstallArgs,
+  uvLockArgs,
+  withOverrides,
+} from './bump.mjs';
 import { applyDocker } from './docker.mjs';
 import {
   findDowngrades,
@@ -99,7 +105,9 @@ function bumpUv() {
     const behind = entry.members.filter(
       ({ name, to }) => held.has(name) && compareVersions(newestVersion(held.get(name)), to) < 0,
     );
-    if (behind.length === 0) {
+    const lockIsCurrent = () =>
+      run('uv', ['lock', '--check'], { cwd: folder, env: sandboxEnv() }).status === 0;
+    if (!needsRelock(behind, lockIsCurrent)) {
       continue;
     }
     runOrThrow('uv', uvLockArgs(behind, cooldownFlag(folder)), { cwd: folder, env: sandboxEnv() });

@@ -27,13 +27,13 @@ def run_server(mcp: FastMCP, settings: ServerSettings) -> None:
         port=settings.port,
         # `None`, not `{}`: uvicorn's default config puts its lines on plain-text handlers.
         uvicorn_config={"access_log": False, "log_config": None},
-        **_http_options(mcp, settings),
+        **_http_options(settings),
     )
 
 
 def http_app(mcp: FastMCP, settings: ServerSettings) -> StarletteWithLifespan:
     """The app `run_server` serves, for tests."""
-    return mcp.http_app(transport="streamable-http", **_http_options(mcp, settings))
+    return mcp.http_app(transport="streamable-http", **_http_options(settings))
 
 
 class _HttpOptions(TypedDict):
@@ -43,7 +43,7 @@ class _HttpOptions(TypedDict):
     middleware: list[Middleware]
 
 
-def _http_options(mcp: FastMCP, settings: ServerSettings) -> _HttpOptions:
+def _http_options(settings: ServerSettings) -> _HttpOptions:
     return {
         "path": "/mcp",
         # `ctx.elicit()` for 2025-06-18 and 2025-11-25 clients sends its form on the session's GET
@@ -51,5 +51,5 @@ def _http_options(mcp: FastMCP, settings: ServerSettings) -> _HttpOptions:
         "stateless_http": False,
         # The guard in http_middleware replaces it, so the ops routes can skip it.
         "host_origin_protection": False,
-        "middleware": http_middleware(mcp, settings),
+        "middleware": http_middleware(settings),
     }

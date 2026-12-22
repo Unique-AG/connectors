@@ -72,11 +72,11 @@ sequenceDiagram
             EntraID->>Middleware: New access token (+ possibly new refresh token)
             Middleware->>DB: Store tokens, clear backoff
             Middleware->>MSGraph: Retry original request with new access token
-        else Grant permanently invalid (invalid_grant, consent_required, invalid_client…)
+        else Grant permanently invalid (invalid_grant, interaction_required, consent_required, unauthorized_client)
             EntraID->>Middleware: OAuth error
             Middleware->>DB: Clear tokens, revoke MCP session
             Middleware->>OutlookMCP: Error, user must reconnect
-        else Network error, 429 or 5xx
+        else Network error, 429, 5xx or any other OAuth error (invalid_client…)
             EntraID->>Middleware: Error or no answer
             Middleware->>DB: Record failure code, count and token_refresh_retry_at
             Middleware->>OutlookMCP: Original 401
@@ -92,7 +92,7 @@ sequenceDiagram
 - Writes after a refresh only apply while the user's row still holds the refresh token that was refreshed. A reconnect that stored new tokens in the meantime keeps them, even if Microsoft then rejects the old ones.
 - The server stores the new refresh token if Microsoft rotates it; otherwise the existing refresh token is kept.
 - Requests that hit a `401` for the same user at the same time share one refresh. A request whose token another request has already replaced retries with the stored token without calling Entra ID.
-- If Entra ID cannot be reached or answers with a rate limit or a server error, the server waits before it tries again for that user: as long as the `Retry-After` header asks, or otherwise 1, 2, 4 and so on minutes after each consecutive failure, up to 30 minutes. Requests in between keep the original `401` and do not call Entra ID. The next successful refresh or a reconnect ends the wait.
+- If Entra ID cannot be reached, answers with a rate limit or a server error, or rejects the server's own credential (`invalid_client`), the server keeps the tokens and waits before it tries again for that user: as long as the `Retry-After` header asks, or otherwise 1, 2, 4 and so on minutes after each consecutive failure, up to 30 minutes. Requests in between keep the original `401` and do not call Entra ID. The next successful refresh or a reconnect ends the wait. A rejected credential, such as a wrong client secret or an expired certificate, therefore signs no one out: refreshes work again once the operator fixes it, after at most 30 minutes or as long as Entra's `Retry-After` asked.
 
 ## Subscription Creation and Renewal Lifecycle
 
@@ -328,7 +328,7 @@ sequenceDiagram
 - The agent opens a draft with `openEmailParams`. That reads the live HTML from Graph. When the object includes `uniqueContentId` and `chunkIds`, the response also carries those matched ingested passages in `chunks`.
 - `update_draft_email` sends only the fields that were passed. `content` is HTML stored unchanged. Body and recipient lists replace the existing ones.
 - Inline attachments are not removed unless `includeInline` is set.
-- Attachment removal waits for the user's confirmation. If the user declines or the client cannot show the prompt, nothing is deleted.
+- Attachment removal waits for the user's confirmation, unless the client already had the user approve the call and sent `skip-confirmation` (see [Confirmation](./tools.md#Confirmation)). If the user declines or the client cannot show the prompt, nothing is deleted.
 - In a shared or delegated mailbox the same calls go to `/users/{mailbox}/messages/...`.
 
 ## Related Documentation

@@ -555,6 +555,8 @@ class OrgPeopleResolvedResponse(OmitNoneModel):
 class SearchOrganizationRowResponse(OmitNoneModel):
     """One organization from a firm-wide search, limited to the fields the caller asked for."""
 
+    null_kept_fields: ClassVar[frozenset[str]] = frozenset({"url"})
+
     id: str = Field(
         description=(
             "Backstop organization id. Always present. Pass it to get_organization as "
@@ -564,9 +566,8 @@ class SearchOrganizationRowResponse(OmitNoneModel):
     url: str | None = Field(
         default=None,
         description=(
-            "CRM link for this organization. In the default fields; omitted when a custom "
-            "`fields` list leaves `url` out. "
-            "Absent when this deployment has no UI origin."
+            "CRM link for this organization. In the default fields; null when a custom "
+            "`fields` list leaves `url` out or this deployment has no UI origin."
         ),
     )
     name: str | None = Field(default=None, description="Organization name.")
@@ -665,6 +666,8 @@ class SearchOrganizationsResolvedResponse(OmitNoneModel):
 class SearchPersonRowResponse(OmitNoneModel):
     """One person from a firm-wide search, limited to the fields the caller asked for."""
 
+    null_kept_fields: ClassVar[frozenset[str]] = frozenset({"url"})
+
     id: str = Field(
         description=(
             "Backstop people id. Always present. Pass it to get_person as `party_id` with "
@@ -675,8 +678,8 @@ class SearchPersonRowResponse(OmitNoneModel):
     url: str | None = Field(
         default=None,
         description=(
-            "CRM link for this person. In the default fields; omitted when a custom "
-            "`fields` list leaves `url` out. Absent when this deployment has no UI origin."
+            "CRM link for this person. In the default fields; null when a custom "
+            "`fields` list leaves `url` out or this deployment has no UI origin."
         ),
     )
     name: str | None = Field(

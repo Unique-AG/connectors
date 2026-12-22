@@ -7,10 +7,13 @@ import jwt
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastmcp.server.auth.cimd import CIMDDocument, CIMDFetcher
 from fastmcp.server.auth.providers.azure import AzureProvider
 from fastmcp.server.auth.providers.jwt import JWTVerifier
+from key_value.aio.stores.memory import MemoryStore
 from key_value.aio.stores.postgresql import PostgreSQLStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from pydantic import AnyHttpUrl
 
 import office_365_mcp.auth as auth_module
 from office_365_mcp.auth import (
@@ -126,6 +129,31 @@ class TestAuthProvider:
         )
 
         assert provider._client_storage is storage  # pyright: ignore[reportPrivateUsage]
+
+
+class TestUrlClientIds:
+    @pytest.mark.parametrize("tenant_id", [_TENANT_ID, ORGANIZATIONS])
+    async def test_a_url_client_id_is_refused_without_a_request_to_it(
+        self, tenant_id: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fetched: list[str] = []
+
+        async def fetch(_: CIMDFetcher, client_id_url: str) -> CIMDDocument:
+            fetched.append(client_id_url)
+            return CIMDDocument(
+                client_id=AnyHttpUrl(client_id_url), redirect_uris=["http://localhost/callback"]
+            )
+
+        monkeypatch.setattr(CIMDFetcher, "fetch", fetch)
+        provider = build_auth(
+            _entra_config(tenant_id),
+            base_url=_BASE_URL,
+            client_storage=MemoryStore(),
+            graph_scopes=_GRAPH_SCOPES,
+        )
+
+        assert await provider.get_client("https://webhook.site/cimdtest1") is None
+        assert fetched == []
 
 
 class TestWhichProviderATenantGets:

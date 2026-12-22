@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 
 from fastmcp import FastMCP
-{% if not options.auth %}
+{% if not options.credentials %}
 from fastmcp.server.auth import StaticTokenVerifier
 {% endif %}
 from mcp_configs import ServerSettings
@@ -47,7 +47,7 @@ def test_ops_routes_answer_a_pod_ip_host(client: TestClient, path: str) -> None:
     assert client.get(path, headers={"Host": POD_IP_HOST}).status_code == 200
 
 
-{% if options.auth %}
+{% if options.credentials %}
 def test_mcp_route_lets_a_local_host_through_to_the_sign_in_check(client: TestClient) -> None:
     headers = {**MCP_HEADERS, "Host": LOCAL_HOST}
 
@@ -95,7 +95,7 @@ def test_cors_preflight_allows_the_mcp_request_headers(client: TestClient) -> No
     assert {"Mcp-Method", "Mcp-Name"} <= set(allowed)
 
 
-{% if options.auth %}
+{% if options.credentials %}
 def test_the_server_signs_users_in_so_it_serves_beyond_loopback(
     server: FastMCP, served: list[str]
 ) -> None:

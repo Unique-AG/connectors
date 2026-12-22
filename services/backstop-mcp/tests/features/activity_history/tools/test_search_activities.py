@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopAuthError, BackstopClient
 from backstop_mcp.config import SearchConfig
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.activity_history import (
     EntityActivitiesFetchDto,
     EntityActivityDto,
@@ -105,6 +106,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -158,6 +160,7 @@ class TestSearchActivities:
                     build_entity_link_util=BuildEntityLinkUtil(
                         ui_base_url="https://tenant.example.test"
                     ),
+                    elicitation=get_elicitation(),
                 ),
                 SearchActivitiesResolvedResponse,
             )
@@ -190,6 +193,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -213,6 +217,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesUnavailableResponse,
         )
@@ -241,6 +246,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesUnavailableResponse,
         )
@@ -262,6 +268,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -296,6 +303,7 @@ class TestSearchActivities:
                     search_activities_query=make_search_activities_query(client),
                     search_config=_SEARCH_CONFIG,
                     build_entity_link_util=_NO_UI_LINKS,
+                    elicitation=get_elicitation(),
                 ),
                 SearchActivitiesUnavailableResponse,
             )
@@ -319,6 +327,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -339,6 +348,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -369,6 +379,7 @@ class TestSearchActivities:
             search_activities_query=make_search_activities_query(client),
             search_config=_SEARCH_CONFIG,
             build_entity_link_util=_NO_UI_LINKS,
+            elicitation=get_elicitation(),
         )
 
         attributes = object_dict(object_dict(recorded_json_bodies(route)[0]["data"])["attributes"])
@@ -411,6 +422,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -438,6 +450,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -454,6 +467,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -480,6 +494,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -512,6 +527,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -552,6 +568,7 @@ class TestSearchActivities:
                     search_activities_query=make_search_activities_query(client),
                     search_config=SearchConfig(result_size=2),
                     build_entity_link_util=_NO_UI_LINKS,
+                    elicitation=get_elicitation(),
                 ),
                 SearchActivitiesResolvedResponse,
             )
@@ -588,6 +605,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=SearchConfig(result_size=2),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -612,6 +630,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=SearchConfig(result_size=2),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -627,6 +646,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=SearchConfig(result_size=2),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -644,6 +664,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -669,6 +690,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=SearchConfig(result_size=2),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             SearchActivitiesResolvedResponse,
         )
@@ -693,6 +715,7 @@ class TestSearchActivities:
             search_activities_query=make_search_activities_query(client),
             search_config=_SEARCH_CONFIG,
             build_entity_link_util=_NO_UI_LINKS,
+            elicitation=get_elicitation(),
         )
 
         filters = object_dict(object_dict(recorded_json_bodies(route)[0]["data"])["attributes"])
@@ -711,6 +734,7 @@ class TestSearchActivities:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
     def test_from_fetch_marks_a_mid_scan_failure_as_partial(self) -> None:
@@ -760,6 +784,7 @@ class TestObservability:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
         [record] = _tool_records(caplog)
@@ -784,6 +809,7 @@ class TestObservability:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
         [record] = _tool_records(caplog)
@@ -810,6 +836,7 @@ class TestObservability:
                 search_activities_query=make_search_activities_query(client),
                 search_config=_SEARCH_CONFIG,
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
 
         assert declared == {

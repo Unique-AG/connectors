@@ -9,6 +9,7 @@ from fastmcp.decorators import get_fastmcp_meta
 from fastmcp.tools.function_tool import ToolMeta
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.opportunities import OpportunitiesResolvedResponse
 from backstop_mcp.features.opportunities.tools.get_opportunities import (
     GetOpportunitiesResponse,
@@ -136,6 +137,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -172,6 +174,7 @@ class TestGetOpportunities:
                 search="Contoso",
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -197,6 +200,7 @@ class TestGetOpportunities:
                 party_id="p9",
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -222,6 +226,7 @@ class TestGetOpportunities:
                 party_id="c7",
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -250,6 +255,7 @@ class TestGetOpportunities:
                 status="open",
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -286,6 +292,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             )
         )
 
@@ -314,6 +321,7 @@ class TestGetOpportunities:
                 search="NoSuchOrg",
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             GetOpportunitiesResponse,
         )
@@ -342,6 +350,7 @@ class TestGetOpportunities:
                 search="Contoso",
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             GetOpportunitiesResponse,
         )
@@ -366,6 +375,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -384,6 +394,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             )
 
     def test_docstring_says_there_is_no_cursor_and_names_previous_stage(self) -> None:
@@ -452,6 +463,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -486,6 +498,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -511,6 +524,7 @@ class TestGetOpportunities:
                 party_id=_ORG_ID,
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -573,6 +587,7 @@ class TestGetOpportunities:
                 custom_field_names=["Probability"],
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )
@@ -632,6 +647,7 @@ class TestGetOpportunities:
                 custom_field_definition_ids=["8648265"],
                 resolve_party_query=make_resolve_party_query(client),
                 get_opportunities_query=make_get_opportunities_query(client),
+                elicitation=get_elicitation(),
             ),
             OpportunitiesResolvedResponse,
         )

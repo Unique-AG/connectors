@@ -9,6 +9,7 @@ from fastmcp.decorators import get_fastmcp_meta
 from fastmcp.tools.function_tool import FunctionTool, ToolMeta
 
 from backstop_mcp.backstop_client import BackstopApiError, BackstopAuthError, BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.accounts import (
     AccountRowResponse,
     ProductAmbiguousResponse,
@@ -18,7 +19,7 @@ from backstop_mcp.features.accounts.tools.get_product_investors import get_produ
 from backstop_mcp.features.resolution import NotFoundResponse
 from backstop_mcp.server.tools import TOOLS
 from tests.features.accounts.conftest import make_get_product_investors_query
-from tests.features.party_resolver.helpers import ctx_accept, ctx_decline, ctx_never_elicit
+from tests.features.party_resolver.helpers import ctx_decline, ctx_never_elicit, ctx_pick
 from tests.helpers import BASE_URL, recorded_params, resource
 from tests.server.tools.helpers import object_dict, object_list, tool_model, tool_payload
 
@@ -171,6 +172,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -235,6 +237,7 @@ class TestGetProductInvestors:
                     max_valued_accounts=_MAX_VALUED_ACCOUNTS,
                     ui_base_url="https://tenant.example.test",
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -259,6 +262,40 @@ class TestGetProductInvestors:
             ),
             ("Fabrikam Trust", "contacts", None),
         ]
+
+    @pytest.mark.asyncio
+    @respx.mock
+    async def test_each_account_links_its_crm_page(self, client: BackstopClient) -> None:
+        respx.get(_PRODUCT_URL).mock(return_value=_product_document(_ngup()))
+        respx.get(_ACCOUNTS_URL).mock(
+            return_value=_accounts_page(
+                _account("1", owner_id="o1", name="Tailspin NGUP"),
+                included=[_owner("o1", name="Tailspin Investments")],
+            )
+        )
+
+        result = tool_model(
+            await get_product_investors(
+                ctx_never_elicit(),
+                products=[_PRODUCT_ID],
+                client=client,
+                get_product_investors_query=make_get_product_investors_query(
+                    client,
+                    max_valued_accounts=_MAX_VALUED_ACCOUNTS,
+                    ui_base_url="https://tenant.example.test",
+                ),
+                elicitation=get_elicitation(),
+            ),
+            ProductInvestorsResolvedResponse,
+        )
+
+        (product,) = object_list(tool_payload(result)["products"])
+        (account,) = object_list(object_dict(product)["accounts"])
+        assert object_dict(account)["name"] == "Tailspin NGUP"
+        assert object_dict(account)["url"] == (
+            "https://tenant.example.test/backstop/fundaccounting/ManageAccount.action"
+            "?display=&entityId=1"
+        )
 
     @pytest.mark.asyncio
     @respx.mock
@@ -287,6 +324,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -324,6 +362,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -362,6 +401,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -392,6 +432,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -415,6 +456,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -436,6 +478,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -461,6 +504,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -492,6 +536,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -517,6 +562,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             NotFoundResponse,
         )
@@ -556,6 +602,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductAmbiguousResponse,
         )
@@ -580,6 +627,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             )
 
         assert caught.value.status_code == 500
@@ -677,6 +725,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -752,6 +801,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -823,6 +873,7 @@ class TestGetProductInvestors:
                     get_product_investors_query=make_get_product_investors_query(
                         client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                     ),
+                    elicitation=get_elicitation(),
                 ),
                 ProductInvestorsResolvedResponse,
             )
@@ -910,6 +961,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -949,6 +1001,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             )
         )
 
@@ -999,6 +1052,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1053,6 +1107,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1088,6 +1143,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1126,6 +1182,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=limit
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1166,6 +1223,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=1
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1212,6 +1270,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=1
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1239,6 +1298,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1276,6 +1336,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=3
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1317,6 +1378,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             )
 
     @pytest.mark.asyncio
@@ -1344,6 +1406,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1384,12 +1447,13 @@ class TestGetProductInvestors:
 
         result = tool_model(
             await get_product_investors(
-                ctx_accept("Blue Two (BLUC)"),
+                ctx_pick("Blue Two (BLUC)"),
                 products=["BLUC"],
                 client=client,
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )
@@ -1426,6 +1490,7 @@ class TestGetProductInvestors:
                 get_product_investors_query=make_get_product_investors_query(
                     client, max_valued_accounts=_MAX_VALUED_ACCOUNTS
                 ),
+                elicitation=get_elicitation(),
             ),
             ProductInvestorsResolvedResponse,
         )

@@ -1,11 +1,13 @@
 import { createZodDto } from 'nestjs-zod';
 import * as z from 'zod';
 
+export const SUPPORTED_GRANT_TYPES: readonly string[] = ['authorization_code', 'refresh_token'];
+
 export const TokenRequestSchema = z
   .object({
     grant_type: z
       .string()
-      .refine((val) => ['authorization_code', 'refresh_token'].includes(val), {
+      .refine((val) => SUPPORTED_GRANT_TYPES.includes(val), {
         error: 'Invalid grant type. Only authorization_code and refresh_token are supported.',
       })
       .describe('The grant type for the token request'),

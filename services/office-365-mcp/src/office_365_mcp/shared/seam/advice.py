@@ -1,13 +1,16 @@
-from collections.abc import Generator, Mapping
+import logging
+from collections.abc import Collection, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import cast, override
 
 from fastmcp import Context
 from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import ValidationError as ArgumentsRejected
 from fastmcp.server.middleware import CallNext, Middleware, MiddlewareContext
-from fastmcp.tools.base import ToolResult
+from fastmcp.tools.base import Tool, ToolResult
 from mcp.types import CallToolRequestParams
+from pydantic import ValidationError
 
 from office_365_mcp.graph_client import (
     GraphFailure,
@@ -74,8 +77,14 @@ class GraphAdviceMiddleware(Middleware):
         try:
             return await call_next(context)
         except Exception as error:
-            narrowed = await _narrowed_permissions(context.fastmcp_context)
-            repeatable = await _repeatable(context.fastmcp_context, context.message.name)
+            ctx = context.fastmcp_context
+            tool = None if ctx is None else await ctx.fastmcp.get_tool(context.message.name)
+            rejection = error.__cause__ if isinstance(error, ArgumentsRejected) else None
+            if tool and isinstance(rejection, ValidationError):
+                advice = _argument_advice(rejection, tool, context.message.arguments or {})
+                raise ArgumentsRejected(advice, log_level=logging.WARNING) from rejection
+            narrowed = await _narrowed_permissions(ctx)
+            repeatable = _repeatable(tool)
             advised = self._advised(error, context.message.name, narrowed, repeatable=repeatable)
             if advised is None:
                 raise
@@ -110,10 +119,31 @@ class GraphAdviceMiddleware(Middleware):
         return None
 
 
-async def _repeatable(ctx: Context | None, tool: str) -> bool:
-    found = None if ctx is None else await ctx.fastmcp.get_tool(tool)
-    hints = None if found is None else found.annotations
+def _repeatable(tool: Tool | None) -> bool:
+    hints = None if tool is None else tool.annotations
     return hints is not None and bool(hints.read_only_hint or hints.idempotent_hint)
+
+
+def _argument_advice(rejection: ValidationError, tool: Tool, sent: Mapping[str, object]) -> str:
+    taken = cast("Mapping[str, Mapping[str, str]]", tool.parameters["properties"])
+    required = cast("Collection[str]", tool.parameters.get("required", ()))
+    lines = ["This tool did not run, because the arguments are wrong:"]
+    for error in rejection.errors(include_url=False, include_context=False, include_input=False):
+        name = str(error["loc"][0])
+        if name not in taken:
+            lines.append(
+                f"- `{name}` is not an argument of this tool. If a saved prompt, a scheduled task "
+                + "or a skill used it, tell the user that it is out of date."
+            )
+        elif name not in sent:
+            description = taken[name].get("description", "")
+            lines.append(f"- `{name}` is required and is missing. {description}")
+        else:
+            lines.append(f"- `{'.'.join(map(str, error['loc']))}`: {error['msg']}")
+    if not set(required) <= sent.keys() <= taken.keys():
+        names = [f"`{name}` ({'required' if name in required else 'optional'})" for name in taken]
+        lines.append(f"This tool takes these arguments: {', '.join(names) or 'none'}.")
+    return "\n".join([*lines, "Correct the arguments and call this tool again."])
 
 
 def _token_advice(failure: BaseException, permissions: tuple[str, ...]) -> str:
@@ -250,10 +280,10 @@ def _remedy(
         named = named_permissions(permissions)
         noun = "permissions" if len(permissions) > 1 else "permission"
         return (
-            f"Microsoft 365 refused this request: the connector may not use {named} on behalf of "
-            + f"this user. Ask a Microsoft 365 administrator to grant the delegated {noun} "
-            + f"{named} to this connector's app registration, and to consent for the "
-            + "organization. Retrying will not help, and no other arguments will succeed either."
+            "Microsoft 365 refused this request: this user most likely has no access, or an "
+            + "organization policy blocks it. The same arguments fail the same way, so tell the "
+            + f"user. Ask a Microsoft 365 administrator to grant the delegated {noun} {named} to "
+            + "this connector only if every call of this tool is refused."
         )
     if isinstance(failure, GraphNotFound):
         if not_found is not None:

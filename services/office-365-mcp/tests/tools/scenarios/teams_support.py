@@ -14,6 +14,12 @@ from tests.e2e.test_scenarios import Person, build_server, items, mapping, patch
 __all__ = ["Says", "call_on_the_newer_protocol", "refused_on_the_newer_protocol"]
 
 
+def _do_not_validate_form_content(
+    _content: Mapping[str, object], _schema: Mapping[str, object]
+) -> None:
+    return None
+
+
 @dataclass
 class Says:
     choice: int | str
@@ -34,6 +40,14 @@ async def call_on_the_newer_protocol(
 ) -> Mapping[str, object]:
     with pytest.MonkeyPatch.context() as patch:
         patch_obo(patch)
+        if isinstance(person, Says) and isinstance(person.choice, str):
+            # FastMCP 4.2's client rejects accepted form content that fails the
+            # schema. This case sends a word outside the enum so the server still
+            # handles an unusable answer.
+            patch.setattr(
+                "fastmcp.client.elicitation._validate_form_content",
+                _do_not_validate_form_content,
+            )
         async with Client(FastMCPTransport(build_server()), elicitation_handler=person) as client:
             assert client.protocol_version == LATEST_MODERN_VERSION, (
                 "this call no longer reaches the era where the question travels in the answer"

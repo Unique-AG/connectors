@@ -210,7 +210,7 @@ already exists.
 cp .env.example .env    # fill in the UPSTREAM_ credentials
 uv sync
 uv run alembic upgrade head
-uv run polixis-mcp      # http://127.0.0.1:8000/mcp, without sign-in
+uv run polixis-mcp      # http://127.0.0.1:9552/mcp, without sign-in
 ```
 
 It opens Postgres at `DATABASE_URL` even without sign-in, so start one first, for example

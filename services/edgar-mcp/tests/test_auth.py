@@ -4,6 +4,9 @@ from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import StaticTokenVerifier
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 import httpx2
+from key_value.aio.stores.memory import MemoryStore
+from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp_auth.zitadel import IdTokenVerifier
 from mcp_configs import ServerSettings
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
@@ -14,6 +17,7 @@ from starlette.applications import Starlette
 from edgar_mcp.mcp import create_auth
 from edgar_mcp.mcp import create_server
 from edgar_mcp.mcp import http_app
+from edgar_mcp.mcp.auth import zitadel as zitadel_auth
 from edgar_mcp.persistence import Persistence
 from edgar_mcp.persistence import StoreSettings
 from edgar_mcp.upstream import UpstreamSettings
@@ -21,6 +25,8 @@ from tests.offline_server import COMPANY_FACTS_OFF
 from tests.offline_server import tools_settings
 
 ISSUER = "https://zitadel.example.com"
+IDENTITY_SCOPES = ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
+ORG_SCOPE = "urn:zitadel:iam:org:id:123456789"
 OIDC_CONFIGURATION = {
     "issuer": ISSUER,
     "authorization_endpoint": f"{ISSUER}/oauth/v2/authorize",
@@ -105,23 +111,27 @@ def test_create_auth_signs_in_through_the_zitadel_it_is_given(
 
     assert isinstance(auth, OIDCProxy)
     assert zitadel_discovery == [f"{ISSUER}/.well-known/openid-configuration"]
-    assert auth.required_scopes == zitadel.required_scopes
+    assert auth.required_scopes == IDENTITY_SCOPES
 
 
 @pytest.mark.usefixtures("zitadel_discovery")
-def test_create_auth_lets_a_client_register_with_the_organisation_scope(
+def test_create_auth_asks_for_the_organisation_scope_and_checks_the_org_on_the_id_token(
     server_settings: ServerSettings,
 ) -> None:
-    zitadel = zitadel_settings(org_id="123456789")
-
-    auth = create_auth(zitadel=zitadel, server=server_settings, store=STORE)
+    auth = create_auth(
+        zitadel=zitadel_settings(org_id="123456789"), server=server_settings, store=STORE
+    )
 
     assert isinstance(auth, OIDCProxy)
     registration = auth.client_registration_options
     assert registration is not None
     assert registration.valid_scopes is not None
-    assert set(zitadel.required_scopes) <= set(registration.valid_scopes)
-    assert "urn:zitadel:iam:org:id:123456789" in registration.valid_scopes
+    assert set(IDENTITY_SCOPES) <= set(registration.valid_scopes)
+    assert ORG_SCOPE not in registration.valid_scopes
+    assert ORG_SCOPE not in auth.required_scopes
+    assert ORG_SCOPE in auth._extra_authorize_params["scope"].split()
+    assert isinstance(auth._token_validator, IdTokenVerifier)
+    assert auth._token_validator._org_id == "123456789"
 
 
 @pytest.mark.usefixtures("zitadel_discovery")
@@ -190,3 +200,37 @@ async def test_a_signed_in_caller_reaches_a_tool(
         result = await client.call_tool("echo", {})
 
     assert result.content[0].model_dump()["text"] == "echo"
+
+
+@pytest.mark.usefixtures("zitadel_discovery")
+async def test_the_sign_in_state_stays_readable_under_the_salt_it_was_written_with(
+    server_settings: ServerSettings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    signing_key = "k" * 32
+    at_rest = MemoryStore()
+
+    def postgres_store(_: StoreSettings) -> MemoryStore:
+        return at_rest
+
+    monkeypatch.setattr(zitadel_auth, "postgres_store", postgres_store)
+    written_before = FernetEncryptionWrapper(
+        key_value=at_rest,
+        source_material=signing_key,
+        salt="edgar-mcp-sign-in",
+        raise_on_decryption_error=False,
+    )
+    await written_before.put("client-1", {"token": "plain-token"}, collection="clients")
+    zitadel = ZitadelSettings(
+        base_url=AnyHttpUrl(ISSUER),
+        client_id="edgar",
+        jwt_signing_key=SecretStr(signing_key),
+        _env_file=None,  # pyright: ignore[reportCallIssue]
+    )
+
+    auth = create_auth(zitadel=zitadel, server=server_settings, store=STORE)
+
+    assert isinstance(auth, OIDCProxy)
+    assert "plain-token" not in str(await at_rest.get("client-1", collection="clients"))
+    assert await auth._client_storage.get("client-1", collection="clients") == {
+        "token": "plain-token"
+    }

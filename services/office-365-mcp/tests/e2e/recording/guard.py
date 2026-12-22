@@ -292,9 +292,13 @@ class Guard:
             else set[str]()
         )
         for target in targets:
-            known = (
-                target
-                in self.seen_seed | self.created | self.well_known | self.case_chats | defaults
+            known = target in (
+                self.seen_seed
+                | self.created
+                | self.well_known
+                | self.case_chats
+                | FAMILIES.own_items.get(tool, frozenset())
+                | defaults
             )
             if target.casefold() not in WELL_KNOWN_FOLDERS and not known:
                 return f"{shown} targets an item that this run did not read as seed data"

@@ -17,10 +17,7 @@ import {
 // ==========================================
 
 export type PermissionsInheritanceMode =
-  | 'inherit_scopes_and_files'
-  | 'inherit_scopes'
-  | 'inherit_files'
-  | 'none';
+  'inherit_scopes_and_files' | 'inherit_scopes' | 'inherit_files' | 'none';
 
 export interface InheritanceSettings {
   inheritScopes: boolean;
@@ -88,8 +85,7 @@ const DEFAULT_SYNC_COLUMN_NAME = 'FinanceGPTKnowledge';
 const DEFAULT_ITEM_NAME_COLUMN_NAME = 'Title';
 
 export type ScopeIdConfig =
-  | { type: 'fixed'; scopeId: string }
-  | { type: 'auto'; parentScopeId: string };
+  { type: 'fixed'; scopeId: string } | { type: 'auto'; parentScopeId: string };
 
 export function isFixedScope(
   scopeId: ScopeIdConfig,

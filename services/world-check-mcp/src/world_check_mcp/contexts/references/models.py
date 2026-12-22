@@ -3,16 +3,20 @@ from typing import Literal
 from pydantic import BaseModel
 from pydantic import Field
 
+from world_check_mcp.contexts.links import RECORD_PAGE
+
 
 class Profile(BaseModel):
     name: str | None = Field(description="Primary name of the record.")
-    url: str | None = Field(
-        description="First public source page LSEG cites for the record, or null when it has none."
-    )
+    url: str = Field(description=RECORD_PAGE)
     reference_id: str = Field(description="World-Check record reference ID.")
     entity_type: str = Field(description="Entity type, INDIVIDUAL or ORGANISATION.")
     names: list[str] = Field(description="Names on the record, primary first.")
     categories: list[str] = Field(description="Record categories, e.g. Sanctions or PEP.")
+    source_pages: list[str] = Field(
+        description="Public source pages LSEG cites for the record, such as a register or an "
+        "article. They back the record up but are not the record."
+    )
 
 
 class ProviderSummary(BaseModel):

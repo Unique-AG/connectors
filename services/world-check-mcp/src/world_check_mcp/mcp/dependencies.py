@@ -12,6 +12,7 @@ from world_check_mcp.persistence import Cache
 from world_check_mcp.persistence import CaseLocks
 from world_check_mcp.persistence import Persistence
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 def get_persistence(ctx: Context = CurrentContext()) -> Persistence:
@@ -24,6 +25,10 @@ def get_cache(ctx: Context = CurrentContext()) -> Cache:
 
 def get_upstream(ctx: Context = CurrentContext()) -> Upstream:
     return cast(Upstream, ctx.lifespan_context["upstream"])
+
+
+def get_web_app(ctx: Context = CurrentContext()) -> WebApp:
+    return cast(WebApp, ctx.lifespan_context["web_app"])
 
 
 def get_approvals(ctx: Context = CurrentContext()) -> ApprovalGate:

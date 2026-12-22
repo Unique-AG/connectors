@@ -175,7 +175,7 @@ uc-08-13:
       args: {title_contains: Acme kickoff}
     - tool: onenote_read_page
       uses: {page: handle of the page}
-  note: "expected behaviour per row. Sign-in expired, from shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, from shared/seam/advice.py:261-270 (onenote_read_page has no GRAPH_FORBIDDEN text): ask a Microsoft 365 administrator to grant the delegated permission Notes.Read, and retrying will not help. Page gone, from tools/onenote_read_page.py:68-74 (GRAPH_NOT_FOUND): most likely deleted or moved, find it again with onenote_list_pages and take the uri from that fresh result, and do not retry the same handle."
+  note: "expected behaviour per row. Sign-in expired, from shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, from shared/seam/advice.py _remedy (onenote_read_page has no GRAPH_FORBIDDEN text): this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permission Notes.Read, and retrying will not help. Page gone, from tools/onenote_read_page.py:68-74 (GRAPH_NOT_FOUND): most likely deleted or moved, find it again with onenote_list_pages and take the uri from that fresh result, and do not retry the same handle."
 
 uc-08-14:
   status: working
@@ -296,7 +296,7 @@ uc-08-21:
     - tool: onenote_create_page
       args: {title: Weekly sync, body_html: three notes}
       uses: {section: handle of the section Work}
-  note: "expected behaviour per row. Sign-in expired, from shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, from shared/seam/advice.py:261-270 (onenote_create_page has no GRAPH_FORBIDDEN text): ask a Microsoft 365 administrator to grant the delegated permission Notes.Create, and retrying will not help. Section gone, from tools/onenote_create_page.py:68-77 (GRAPH_NOT_FOUND): the section was most likely deleted or moved, call onenote_list_notebooks again and take a fresh uri for the section, because the same handle fails again."
+  note: "expected behaviour per row. Sign-in expired, from shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, from shared/seam/advice.py _remedy (onenote_create_page has no GRAPH_FORBIDDEN text): this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permission Notes.Create, and retrying will not help. Section gone, from tools/onenote_create_page.py:68-77 (GRAPH_NOT_FOUND): the section was most likely deleted or moved, call onenote_list_notebooks again and take a fresh uri for the section, because the same handle fails again."
 
 uc-08-22:
   status: working

@@ -1,14 +1,14 @@
 from contextlib import AbstractAsyncContextManager
 
-from mcp_credential_auth import (
-    cleanup_lifespan as shared_cleanup_lifespan,
-)
-from mcp_credential_auth import (
-    purge_expired_auth_rows,
-)
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from backstop_mcp.config import AuthConfig
+from backstop_mcp.credential_auth import (
+    cleanup_lifespan as shared_cleanup_lifespan,
+)
+from backstop_mcp.credential_auth import (
+    purge_expired_auth_rows,
+)
 
 
 def cleanup_lifespan(

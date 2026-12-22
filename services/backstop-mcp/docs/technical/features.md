@@ -34,13 +34,15 @@ between them.
 ### Behaviour
 
 - Name or email lookups that match several records ask the user to pick, or return the candidates.
+  A write tool always returns the candidates, so the assistant asks in chat.
   See [Architecture: Party resolution](./architecture.md#Party-resolution).
 - Firm-wide searches return one page at a time with a cursor, and can filter on location, title,
   company, and custom fields.
 - Current versus former employment is derived from Backstop's relationship records, including firms
   that record a departure as its own relationship type
   ([configurable](../operator/configuration.md#Departed-Contact-Detection)).
-- Deletes are permanent and ask the user to confirm when the client supports it.
+- Deletes are permanent and ask the user to confirm. A client that cannot ask cannot delete, unless
+  it already asked the user and sends `skip-confirmation`.
 
 Code: [`org_people`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/features/org_people),
 [`org_people_writes`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/features/org_people_writes),
@@ -169,13 +171,15 @@ Link answers back to the Backstop web app, and understand links users paste in.
 
 - Most records carry a `url` to their Backstop page when the deployment has a UI address
   [configured](../operator/configuration.md#CRM-links); without one, no link is guessed. Search
-  rows include it unless a custom `fields` list leaves it out, and emails in
-  `get_activity_history` have none.
+  rows always carry the key, null without a UI address or when a custom `fields` list leaves
+  it out, so the record's website is not cited in its place. Emails in `get_activity_history`
+  have none.
 - A pasted link is turned into the record id and the tool to call next.
-- The read tools that return people, organizations, deals, activities, tasks, products or
-  investors name each record by its name or title and link it to its CRM page, so Conduct
-  cites it as a source. An investor that Backstop names only as a contact has no page, so it
-  is not cited.
+- The read tools that return people, organizations, deals, activities, tasks, products,
+  investors or accounts name each record by its name or title and link it to its CRM page, so
+  Conduct cites it as a source. An investor that Backstop names only as a contact has no page,
+  so it is not cited. A capital flow has no page of its own and links its account's page. A
+  party's last activity links that activity's page.
 - A create tool's result confirms the write and is not a source. Its description tells the
   agent to cite the record it reads with the matching read tool instead.
 
@@ -185,8 +189,8 @@ Code: [`ui_links`](https://github.com/Unique-AG/connectors/tree/main/services/ba
 
 - **Every call runs as the user.** Two users can get different answers to the same question, and
   records they create are authored by them.
-- **Deletes are permanent** and take one record id per call. When the client supports it, the user
-  sees the record and confirms first. The tools tell the assistant to refuse bulk or
+- **Deletes are permanent** and take one record id per call. The user sees the record and confirms
+  first; a client that cannot ask the user cannot delete. The tools tell the assistant to refuse bulk or
   search-then-delete sweeps.
 - **Creates are not idempotent.** Repeating a create makes a second record.
 - Write tools are annotated as destructive, so MCP clients that honour the hint ask before running

@@ -1,0 +1,30 @@
+{# mcp-scaffold-commit: f85551d102fc, timestamp: 2026-12-02T09:36:28+00:00 #}
+{% extends "base.html" %}
+
+{% block page_title %}Sign in to {{ title }}{% endblock %}
+
+{% block subtitle %}
+          <p class="subtitle">Connect your Morningstar account.</p>
+{% endblock %}
+
+{% block content %}
+      <div class="destination">
+        <p>An app that calls itself “<bdi>{{ client_name }}</bdi>” asks to use your Morningstar account.</p>
+        <p>Your access goes to:</p>
+        <p class="callback"><strong><bdi>{{ callback }}</bdi></strong></p>
+        <p>Not the app you started this from? Close this page without signing in.</p>
+      </div>
+      {% if error %}
+      <p class="error" role="alert">{{ error }}</p>
+      {% endif %}
+      <form method="post">
+        <input type="hidden" name="request_id" value="{{ request_id }}" />
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <label for="username">Morningstar username</label>
+        <input type="text" id="username" name="username" value="{{ username }}" autocomplete="username" required />
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+        <button type="submit">Sign in</button>
+      </form>
+      <p class="note">{{ note }}</p>
+{% endblock %}

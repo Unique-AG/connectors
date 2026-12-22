@@ -18,7 +18,7 @@ from backstop_mcp.features.org_people_writes import (
 from backstop_mcp.features.org_people_writes.tools.end_employment import end_employment
 from backstop_mcp.server.tools import TOOLS
 from tests.features.data_hygiene.helpers import EMPLOYEE_TYPE, person_org, relationship_types
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import (
     BASE_URL,
     FIXED_TODAY,
@@ -92,7 +92,6 @@ class TestEndEmployment:
 
         result = tool_model(
             await end_employment(
-                ctx_never_elicit(),
                 employment=_EMPLOYMENT.validate_python(
                     {
                         "party_id": _PERSON_ID,

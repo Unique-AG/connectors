@@ -3,7 +3,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OAUTH_ENDPOINTS } from '../src';
-import { createMockModuleConfig, MockOAuthStore } from '../src/__mocks__';
+import { createMockModuleConfig, createMockOAuthProvider, MockOAuthStore } from '../src/__mocks__';
 import { McpOAuthThrottlerGuard } from '../src/guards/mcp-oauth-throttler.guard';
 import { McpOAuthModule } from '../src/mcp-oauth.module';
 import {
@@ -12,6 +12,9 @@ import {
   openConsentPage,
   submitConsent,
 } from './consent.helpers';
+
+// The app whose provider cannot be reached retries discovery at boot; skip the backoff.
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => undefined }));
 
 const REDIRECT_URI = 'https://attacker.example/oauth/callback';
 const CODE_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
@@ -114,9 +117,7 @@ describe('OAuth consent (E2E)', () => {
       const response = await submitConsent(app, page, 'approve');
 
       expect(response.status).toBe(302);
-      expect(response.headers.location).toMatch(
-        /^http:\/\/mock-idp-server\.example\/auth\/callback/,
-      );
+      expect(response.headers.location).toMatch(/^https:\/\/idp\.example\/authorize\?/);
     });
 
     it('rejects an approval without the flow cookie', async () => {
@@ -243,6 +244,32 @@ describe('OAuth consent (E2E)', () => {
       );
     });
 
+    it('passes an error the provider sent back on to the MCP client', async () => {
+      const page = await openPage();
+      const approval = await submitConsent(app, page, 'approve');
+      // biome-ignore lint/style/noNonNullAssertion: approval redirects
+      const providerState = new URL(approval.headers.location!).searchParams.get('state');
+
+      const response = await request(app.getHttpServer())
+        .get(OAUTH_ENDPOINTS.callback)
+        .set('Cookie', page.cookie)
+        .query({
+          error: 'access_denied',
+          error_description: 'The user declined',
+          state: providerState,
+        });
+
+      expect(response.status).toBe(302);
+      // biome-ignore lint/style/noNonNullAssertion: asserted by the 302
+      const location = new URL(response.headers.location!);
+      expect(`${location.origin}${location.pathname}`).toBe(REDIRECT_URI);
+      expect(Object.fromEntries(location.searchParams)).toEqual({
+        error: 'access_denied',
+        error_description: 'The user declined',
+        state: CLIENT_STATE,
+      });
+    });
+
     it('rejects a provider redirect followed in a browser without the flow cookie', async () => {
       const attackerPage = await openPage();
       const approval = await submitConsent(app, attackerPage, 'approve');
@@ -274,6 +301,60 @@ describe('OAuth consent (E2E)', () => {
       const location = new URL(response.headers.location!);
       expect(location.searchParams.get('error')).toBe('access_denied');
       expect(location.searchParams.has('code')).toBe(false);
+    });
+  });
+
+  describe('when the provider cannot be discovered', () => {
+    let unreachableApp: INestApplication;
+
+    beforeAll(async () => {
+      const config = createMockModuleConfig();
+      const moduleFixture = await Test.createTestingModule({
+        imports: [
+          McpOAuthModule.forRootAsync({
+            useFactory: () => ({
+              ...config,
+              provider: createMockOAuthProvider({
+                fetch: async () => {
+                  throw new TypeError('fetch failed');
+                },
+              }),
+            }),
+          }),
+        ],
+      })
+        .overrideGuard(McpOAuthThrottlerGuard)
+        .useValue({ canActivate: () => true })
+        .compile();
+      unreachableApp = moduleFixture.createNestApplication();
+      await unreachableApp.init();
+    });
+
+    afterAll(async () => {
+      await unreachableApp.close();
+    });
+
+    it('answers an approval with 503 instead of redirecting', async () => {
+      const registration = await request(unreachableApp.getHttpServer())
+        .post(OAUTH_ENDPOINTS.register)
+        .send({
+          client_name: 'Test MCP Client',
+          redirect_uris: [REDIRECT_URI],
+          grant_types: ['authorization_code'],
+          response_types: ['code'],
+          token_endpoint_auth_method: 'none',
+        });
+      const page = await openConsentPage(unreachableApp, {
+        client_id: registration.body.client_id,
+        redirect_uri: REDIRECT_URI,
+        code_challenge: CODE_CHALLENGE,
+        state: CLIENT_STATE,
+      });
+
+      const response = await submitConsent(unreachableApp, page, 'approve');
+
+      expect(response.status).toBe(503);
+      expect(response.headers.location).toBeUndefined();
     });
   });
 });

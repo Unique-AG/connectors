@@ -48,17 +48,12 @@ export function initOpenTelemetry(options: InstrumentationOptions = {}) {
   const config = { ...parseOtelConfig(), ...configOverrides };
 
   console.log('OpenTelemetry Configuration:');
-  console.log(
-    `  Service: ${config.OTEL_SERVICE_NAME || defaultServiceName} v${config.OTEL_SERVICE_VERSION || defaultServiceVersion}`,
-  );
-  console.log(`  Traces Exporter: ${config.OTEL_TRACES_EXPORTER}`);
-  console.log(`  Metrics Exporter: ${config.OTEL_METRICS_EXPORTER}`);
 
   // Create exporters based on configuration
   const metricReader = createMetricReader(config);
   const spanProcessor = createSpanProcessor(config);
 
-  const redaction = sensitiveValues.length > 0 ? createRedaction(sensitiveValues) : undefined;
+  const redaction = createRedaction(sensitiveValues);
 
   // Build instrumentations array
   const instrumentations = [
@@ -112,12 +107,10 @@ export function initOpenTelemetry(options: InstrumentationOptions = {}) {
   // An unset `spanProcessors` makes NodeSDK build an unredacted exporter from the environment.
   if (!spanProcessor) {
     sdkConfig.spanProcessors = [];
-  } else if (redaction) {
-    sdkConfig.spanProcessors = [redaction.spanProcessor, spanProcessor];
   } else {
-    sdkConfig.spanProcessors = [spanProcessor];
+    sdkConfig.spanProcessors = [redaction.spanProcessor, spanProcessor];
   }
-  const allViews = redaction ? [...views, redaction.httpMetricsView] : views;
+  const allViews = sensitiveValues.length > 0 ? [...views, redaction.httpMetricsView] : views;
   if (allViews.length) {
     sdkConfig.views = allViews;
   }

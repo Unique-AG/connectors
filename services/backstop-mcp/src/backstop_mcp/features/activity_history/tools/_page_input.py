@@ -7,6 +7,7 @@ from typing import Annotated, ClassVar, Literal, Self
 
 from fastmcp import Context
 from mcp.types import InputRequiredResult
+from mcp_elicitation import Elicitation, needs_answer
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from backstop_mcp.features.activity_history import (
@@ -31,7 +32,6 @@ from backstop_mcp.features.resolution import (
     NotFoundResponse,
     Resolved,
     elicit_if_ambiguous,
-    input_required,
 )
 from backstop_mcp.models import NonEmptyStr
 
@@ -231,6 +231,7 @@ def effective_activity_types(
 
 async def extract_fetch_activity_history_args(
     ctx: Context,
+    elicitation: Elicitation,
     resolve_party_query: ResolvePartyQuery,
     request: ActivityHistoryFirstPageInput | ActivityHistoryNextPageInput,
     *,
@@ -276,8 +277,8 @@ async def extract_fetch_activity_history_args(
                 party_id=party_id,
                 search=search,
             )
-            result = await elicit_if_ambiguous(ctx, result)
-            if input_required(result):
+            result = await elicit_if_ambiguous(ctx, elicitation, result)
+            if needs_answer(result):
                 return result
             if not isinstance(result, Resolved):
                 logger.info(

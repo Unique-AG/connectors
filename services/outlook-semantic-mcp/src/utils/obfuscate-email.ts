@@ -27,3 +27,24 @@ export function obfuscateEmail(email: string | null | undefined): string | undef
   const digest = createHash('sha256').update(local.toLowerCase()).digest('hex').slice(0, 12);
   return at === -1 ? digest : `${digest}@${trimmed.slice(at + 1)}`;
 }
+
+// Splits a Graph resource path (`Users/jane@contoso.com/...` or `Users('jane@contoso.com')`) into
+// segments and hashes each one that holds an address. A split keeps this linear on untrusted input.
+// `'` is not a delimiter because a local part may contain one (`o'connor`); OData quotes a key and
+// doubles an apostrophe inside it (`'o''connor@x.com'`), so a segment quoted on both ends loses one
+// quote per end and is unescaped first.
+const pathDelimiters = /([\s/"()]+)/;
+
+const obfuscateSegment = (segment: string): string => {
+  if (!segment.includes('@')) {
+    return segment;
+  }
+  const isODataKey = segment.length > 1 && segment.startsWith("'") && segment.endsWith("'");
+  if (!isODataKey) {
+    return obfuscateEmail(segment);
+  }
+  return `'${obfuscateEmail(segment.slice(1, -1).replaceAll("''", "'"))}'`;
+};
+
+export const obfuscateEmailsInText = (text: string): string =>
+  text.split(pathDelimiters).map(obfuscateSegment).join('');

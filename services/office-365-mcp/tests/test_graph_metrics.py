@@ -23,13 +23,11 @@ from mcp.types import (
     ElicitRequestFormParams,
     InputRequiredResult,
 )
+from mcp_observability import REGISTRY, UNRESOLVED_NAME
 from msgraph.generated.models.message import Message
 from msgraph.graph_service_client import GraphServiceClient
 from prometheus_client import generate_latest
-from unique_toolkit.monitoring import REGISTRY
 
-from office_365_mcp.cardinality import UNRESOLVED_NAME, BoundedNameMiddleware
-from office_365_mcp.config import AppConfig
 from office_365_mcp.graph_client import (
     GRAPH_OPERATION_DURATION_SECONDS,
     GRAPH_OPERATIONS_TOTAL,
@@ -59,7 +57,6 @@ from office_365_mcp.graph_operations import (
     is_refusal,
     start_tool_outcomes,
 )
-from office_365_mcp.metrics import configure_metrics
 from office_365_mcp.shared.handles import TranscriptHandle
 from office_365_mcp.shared.seam import Confirmed, GraphToken, TokenExchangeFailed, caller
 from office_365_mcp.shared.teams import transcripts
@@ -109,13 +106,6 @@ async def transport() -> AsyncGenerator[httpx.AsyncClient]:
 @pytest.fixture
 def client(transport: httpx.AsyncClient) -> GraphServiceClient:
     return graph_client_for(transport, CALLER_TOKEN)
-
-
-@pytest.fixture(autouse=True)
-def metrics_provider() -> None:
-    _ = configure_metrics(
-        AppConfig.model_validate({"public_base_url": "https://office-365-mcp.example"})
-    )
 
 
 @pytest.fixture
@@ -856,6 +846,7 @@ class TestEverySeriesAnAlertCountsStartsAtZero:
             "asked": 0.0,
             "cancelled": 0.0,
             "refused": 0.0,
+            "arguments": 0.0,
             "graph": 0.0,
             "token": 0.0,
             "error": 0.0,
@@ -868,9 +859,7 @@ class TestEverySeriesAnAlertCountsStartsAtZero:
 
 
 def _probe_server(client: GraphServiceClient) -> FastMCP[None]:
-    server: FastMCP[None] = FastMCP(
-        "probe", middleware=[BoundedNameMiddleware(), GraphOperationMiddleware()]
-    )
+    server: FastMCP[None] = FastMCP("probe", middleware=[GraphOperationMiddleware()])
 
     @server.tool(name="zz_reads_me")
     async def reads_me() -> str:
@@ -1081,7 +1070,7 @@ class TestEachToolCallIsCountedUnderHowItEnded:
             ("zz_recovers_then_crashes", 403, "error"),
             ("zz_reads_then_crashes", 200, "error"),
             ("zz_asserts_inside_graph", 200, "error"),
-            ("zz_needs_an_argument", None, "refused"),
+            ("zz_needs_an_argument", None, "arguments"),
             ("zz_asks", None, "asked"),
             ("zz_fails_from_graph", 403, "graph"),
             ("zz_refuses_with_another_cause", 403, "graph"),
@@ -1146,9 +1135,7 @@ class TestEachToolCallIsCountedUnderHowItEnded:
 
         monkeypatch.setattr(caller, "EntraOBOToken", exchange_for)
         me = graph.get("/me")
-        server: FastMCP[None] = FastMCP(
-            "probe", middleware=[BoundedNameMiddleware(), GraphOperationMiddleware()]
-        )
+        server: FastMCP[None] = FastMCP("probe", middleware=[GraphOperationMiddleware()])
         get_me.register(server, transport)
         refused = _value(GRAPH_TOKEN_ACQUISITIONS_TOTAL, operation="get_me", result="refused")
         before = _samples(TOOL_OUTCOMES_TOTAL)
@@ -1169,9 +1156,16 @@ class TestACancelledCallIsCounted:
         async def cancelled(context: MiddlewareContext[CallToolRequestParams]) -> ToolResult:
             raise asyncio.CancelledError(context.method)
 
+        server: FastMCP[None] = FastMCP("probe")
+
+        @server.tool
+        def zz_cancelled_tool() -> str:
+            return "never reached"
+
         context = MiddlewareContext(
             message=CallToolRequestParams(name="zz_cancelled_tool", arguments={}),
             method="tools/call",
+            fastmcp_context=Context(server),
         )
         before = _samples(TOOL_OUTCOMES_TOTAL)
 

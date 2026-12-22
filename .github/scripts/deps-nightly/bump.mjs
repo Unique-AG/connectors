@@ -52,6 +52,8 @@ export function withOverrides(packageJson, members, locked) {
   return `${JSON.stringify(parsed, null, 2)}\n`;
 }
 
+export const needsRelock = (behind, lockIsCurrent) => behind.length > 0 || !lockIsCurrent();
+
 export function uvLockArgs(members, cooldownFlag) {
   return [
     'lock',

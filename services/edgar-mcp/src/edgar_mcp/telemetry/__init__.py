@@ -6,8 +6,6 @@ from edgar_mcp.telemetry.metrics import SEC_PACER_WAIT
 from edgar_mcp.telemetry.metrics import SEC_REQUESTS
 from edgar_mcp.telemetry.metrics import SEC_SEARCH_FAILURES
 from edgar_mcp.telemetry.metrics import SEC_THROTTLED
-from edgar_mcp.telemetry.setup import init_telemetry
-from edgar_mcp.telemetry.setup import instrument
 
 __all__ = [
     "COMPANY_FACTS_LOADED",
@@ -16,6 +14,4 @@ __all__ = [
     "SEC_REQUESTS",
     "SEC_SEARCH_FAILURES",
     "SEC_THROTTLED",
-    "init_telemetry",
-    "instrument",
 ]

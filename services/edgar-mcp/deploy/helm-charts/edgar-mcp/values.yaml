@@ -30,11 +30,14 @@ mcpConfig:
       baseUrl: ""
       # ZITADEL_CLIENT_ID, the MCP's OIDC application. Not a secret.
       clientId: ""
-      # ZITADEL_ORG_ID. Restricts sign-in to one organisation.
+      # ZITADEL_ORG_ID. Restricts sign-in to one organisation. The id token must carry
+      # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
       orgId: ""
   sec:
     # SEC_USER_AGENT, required: "Company Name admin@company.com", as the SEC's fair-access
-    # policy asks. The SEC refuses requests without it.
+    # policy asks. The SEC refuses requests without it. Name the deployment too, such as
+    # "Company Name edgar-mcp-prod admin@company.com", so each deployment's requests can be told
+    # apart, and for a deployment run for another company, name that company and its contact.
     userAgent: ""
     # SEC_REQUESTS_PER_SECOND, this deployment's share of the SEC's 10 a second, which counts
     # every machine of a company together. App default: 2.
@@ -68,8 +71,9 @@ mcpConfig:
   logging:
     # LOG_LEVEL, the level of edgar-mcp's own loggers.
     level: info
-    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, over the app's defaults, e.g.
-    # {httpx: INFO}. A library not named logs at INFO.
+    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, e.g. {fastmcp: WARNING}. A library
+    # not named logs at INFO. Loggers that write payloads or URLs, such as httpx and sse_starlette,
+    # stay at WARNING or higher.
     libraryLevels: {}
     # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become hmac-sha256:<hex>.
     # disclose: the original, for debugging.
@@ -79,6 +83,8 @@ mcpConfig:
     errorDetailsPolicy: redact
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   HOST: "0.0.0.0"
   PORT: "8000"
   # The data volume below, where the nightly companyfacts.zip is downloaded and loaded.
@@ -100,7 +106,7 @@ replicaCount: 1
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/edgar-mcp
-  tag: 0.1.0 # x-release-please-version
+  tag: 0.1.3 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:

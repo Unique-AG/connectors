@@ -1,9 +1,14 @@
 import { type McpAuthenticatedRequest } from '@unique-ag/mcp-oauth';
-import { type Context, Tool } from '@unique-ag/mcp-server-module';
+import {
+  ConfirmSchema,
+  type Context,
+  confirmationSkipped,
+  confirmWrite,
+  Tool,
+} from '@unique-ag/mcp-server-module';
 import { Injectable, Logger } from '@nestjs/common';
 import { Span } from 'nestjs-otel';
 import * as z from 'zod';
-import { ConfirmSchema, confirmWrite } from '~/utils/confirm-write';
 import { extractUserProfileId } from '~/utils/extract-user-profile-id';
 import { oneLine } from '~/utils/one-line';
 import { CancelEventCommand } from './cancel-event.command';
@@ -11,7 +16,7 @@ import { META } from './cancel-event-tool.meta';
 import { type CalendarSummary, GetCalendarQuery } from './get-calendar.query';
 import type { CalendarEventSnapshot } from './get-calendar-event.query';
 import { GetCalendarEventQuery } from './get-calendar-event.query';
-import { describeCalendar, formatDisplayWhen } from './utils/calendar-display';
+import { describeCalendar, describeSeriesScope, formatDisplayWhen } from './utils/calendar-display';
 import { ConsentRequiredSchema } from './utils/calendar-output.schema';
 import { EventRefSchema } from './utils/event-ref.schema';
 import {
@@ -19,6 +24,7 @@ import {
   parseSeriesScope,
   resolveWriteEventId,
   SERIES_SCOPES,
+  type SeriesScope,
 } from './utils/resolve-write-event-id';
 
 const SeriesConfirmSchema = ConfirmSchema.extend({
@@ -37,6 +43,12 @@ export const CancelEventInputSchema = z.object({
     .string()
     .optional()
     .describe('Optional note included on the cancellation sent to attendees.'),
+  applyTo: z
+    .enum(SERIES_SCOPES)
+    .optional()
+    .describe(
+      'For one date of a recurring meeting, and only when the user said which: thisOccurrence cancels this date, entireSeries cancels every date. Omit it otherwise, and the user chooses in the confirmation.',
+    ),
 });
 
 export const CancelEventOutputSchema = z.object({
@@ -63,7 +75,7 @@ export class CancelEventTool {
     name: 'cancel_event',
     title: 'Cancel Event',
     description:
-      'Cancel an Outlook calendar event. This notifies attendees and is not a silent delete. Pass eventRef from search_calendar_events unchanged. Only the organizer can cancel. For a recurring meeting the user chooses this occurrence or the whole series in the confirmation. If consentRequired is true, ask the user to reconnect Outlook.',
+      'Cancel an Outlook calendar event. This notifies attendees and is not a silent delete. Pass eventRef from search_calendar_events unchanged. Only the organizer can cancel. For one date of a recurring meeting, pass applyTo when the user said which dates to cancel; otherwise the user chooses in the confirmation. If consentRequired is true, ask the user to reconnect Outlook.',
     parameters: CancelEventInputSchema,
     outputSchema: CancelEventOutputSchema,
     annotations: {
@@ -102,10 +114,20 @@ export class CancelEventTool {
         consentRequired: loadedCalendar.consentRequired,
       };
     }
+    const isOccurrence = isSeriesOccurrence(snapshot.type);
+    const chosenScope = isOccurrence ? input.applyTo : undefined;
+    const asksScope = isOccurrence && chosenScope === undefined;
+    if (asksScope && confirmationSkipped(context)) {
+      return {
+        success: false,
+        message:
+          'This is one date in a recurring series. Nothing was cancelled. Ask the user whether to cancel only this occurrence or the entire series, then call cancel_event again with applyTo set to thisOccurrence or entireSeries.',
+      };
+    }
     const confirmation = await confirmWrite({
       context,
-      schema: isSeriesOccurrence(snapshot.type) ? SeriesConfirmSchema : ConfirmSchema,
-      message: elicitMessage(input, snapshot, loadedCalendar.calendar),
+      schema: asksScope ? SeriesConfirmSchema : ConfirmSchema,
+      message: elicitMessage(input, snapshot, loadedCalendar.calendar, chosenScope),
       logger: this.logger,
       operation: 'cancel_event',
       userProfileId: userProfileId.toString(),
@@ -113,7 +135,7 @@ export class CancelEventTool {
     if (confirmation.status === 'unavailable') {
       return { success: false, message: confirmation.message };
     }
-    if (confirmation.status !== 'accepted') {
+    if (confirmation.status === 'declined') {
       this.logger.debug({
         userProfileId: userProfileId.toString(),
         calendarId: input.eventRef.calendarId,
@@ -121,7 +143,9 @@ export class CancelEventTool {
       });
       return { success: false, message: 'Cancellation was declined. The event was left in place.' };
     }
-    const applyTo = parseSeriesScope(confirmation.content);
+    const applyTo =
+      chosenScope ??
+      parseSeriesScope(confirmation.status === 'accepted' ? confirmation.content : undefined);
     this.logger.debug({
       userProfileId: userProfileId.toString(),
       calendarId: input.eventRef.calendarId,
@@ -151,13 +175,9 @@ function elicitMessage(
   input: z.infer<typeof CancelEventInputSchema>,
   snapshot: CalendarEventSnapshot,
   calendar: CalendarSummary,
+  chosenScope: SeriesScope | undefined,
 ): string {
-  const series =
-    snapshot.type === 'seriesMaster'
-      ? 'This is the series master — cancellation applies to every date.'
-      : isSeriesOccurrence(snapshot.type)
-        ? 'This is one date in a series. Choose this occurrence or the entire series.'
-        : 'This is a single event.';
+  const series = describeSeriesScope(snapshot.type, chosenScope, 'cancellation');
   const comment =
     input.comment !== undefined && oneLine(input.comment) !== ''
       ? `Comment: ${oneLine(input.comment)}.`

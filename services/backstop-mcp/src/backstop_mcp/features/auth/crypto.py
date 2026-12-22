@@ -1,9 +1,9 @@
 from cryptography.fernet import Fernet, InvalidToken
-from mcp_credential_auth import load_fernet_key
 from pydantic import BaseModel, SecretStr, ValidationError
 
 from backstop_mcp.backstop_client import BackstopCredentialSecret
 from backstop_mcp.config import EncryptionConfig
+from backstop_mcp.credential_auth import load_fernet_key
 
 
 class InvalidCredentialEnvelopeError(ValueError):

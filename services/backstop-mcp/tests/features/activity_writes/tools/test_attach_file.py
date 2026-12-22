@@ -22,7 +22,7 @@ from backstop_mcp.features.resolution import NotFoundResponse
 from backstop_mcp.features.system_users import SystemUserDto
 from backstop_mcp.features.ui_links import BuildEntityLinkUtil
 from backstop_mcp.server.tools import TOOLS
-from tests.features.party_resolver.helpers import ctx_never_elicit, make_resolve_party_query
+from tests.features.party_resolver.helpers import make_resolve_party_query
 from tests.helpers import BASE_URL, client_factory, collection, credential
 from tests.server.tools.helpers import tool_model, tool_model_union
 
@@ -68,7 +68,6 @@ class TestAttachFile:
 
         result = tool_model(
             await attach_file(
-                ctx_never_elicit(),
                 activity=_ACTIVITY.validate_python(
                     {
                         "kind": "document",
@@ -101,7 +100,6 @@ class TestAttachFile:
 
         result = tool_model_union(
             await attach_file(
-                ctx_never_elicit(),
                 activity=_ACTIVITY.validate_python(
                     {
                         "kind": "document",

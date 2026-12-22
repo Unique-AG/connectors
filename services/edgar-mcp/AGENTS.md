@@ -16,6 +16,6 @@ Answers questions about US public companies from SEC EDGAR: who a company is, wh
 
 - Upstream: the SEC's EDGAR APIs and archives (`www.sec.gov`, `data.sec.gov`, `efts.sec.gov`), through a client of our own in `upstream/client.py`. No API key; every request names the company and a contact in `SEC_USER_AGENT`. The SEC allows 10 requests a second for all of a company's machines together, so keep `SEC_REQUESTS_PER_SECOND` at 2 or less locally, and never let a test reach the network.
 - Persistence: Postgres through SQLAlchemy. Models subclass `persistence.Base`; `uv run alembic revision --autogenerate -m '...'` writes a migration, which the chart's migration hook applies. `tests/test_postgres.py` runs the migrations against a real Postgres and checks they match the models.
-- Auth: Zitadel, through `unique_mcp`'s OIDC proxy, its state Fernet-encrypted in Postgres (`kv_store`).
+- Auth: Zitadel, through `mcp_auth.zitadel.create_zitadel_oidc_proxy`, its state Fernet-encrypted in Postgres (`kv_store`).
 - Tools: `MCP_TOOLS` lists the tools a deployment registers. A tool it leaves out is never listed, so each environment enables a tool once its checks pass there.
 - Logs: never log a tool's arguments or a search query. A user may type a client's name into them.

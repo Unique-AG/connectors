@@ -562,6 +562,26 @@ describe('SharedMailboxSyncService', () => {
       expect(persistentCacheService.set).toHaveBeenCalledOnce();
     });
 
+    it('logs the configured mailboxes hashed when none of them is found in Graph', async () => {
+      const mockClient = makeGraphClient([
+        { value: [{ id: 'aad-1', mail: 'other@example.com', displayName: 'Other' }] },
+      ]);
+      const { service } = createService({
+        config: { sharedMailboxEmails: ['shared@example.com'] },
+        factoryResults: [{ client: mockClient, userId: 'user1' }],
+      });
+      const warn = vi.spyOn((service as any).logger, 'warn');
+
+      await (service as any).runSyncWithRetries();
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          domainEmails: ['a4d26868017c@example.com'],
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('shared@example.com');
+    });
+
     it('matchedUsers non-empty → insert called with correct mapped profile shape', async () => {
       const graphUser = { id: 'aad-id', mail: 'shared@example.com', displayName: 'Shared Mailbox' };
       const mockClient = makeGraphClient([{ value: [graphUser] }]);

@@ -8,8 +8,10 @@ from pydantic import Field
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import GroupId
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 PageSize = Annotated[int, Field(ge=1, le=100, description="Cases per page. LSEG allows 1 to 100.")]
 PageReference = Annotated[
@@ -34,7 +36,12 @@ async def list_cases(
     page_reference: PageReference = None,
     *,
     upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.CasePage:
     return await contexts.search_cases(
-        upstream=upstream, group_id=group_id, limit=limit, page_reference=page_reference
+        upstream=upstream,
+        web_app=web_app,
+        group_id=group_id,
+        limit=limit,
+        page_reference=page_reference,
     )

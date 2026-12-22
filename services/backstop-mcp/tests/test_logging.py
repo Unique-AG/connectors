@@ -8,7 +8,7 @@ import pytest
 from mcp_configs import LoggingSettings, LogLevel
 from mcp_observability import identifiable_value
 
-from backstop_mcp.logging import configure_logging
+from backstop_mcp.logging import configure_telemetry
 
 _ENCRYPTION_KEY = b"encryption-key-material"
 _LOGIN = "jdoe"
@@ -25,8 +25,9 @@ class TestPseudonymSecret:
             _ENCRYPTION_KEY, b"backstop-mcp/log-pseudonyms/v1", hashlib.sha256
         ).digest()
 
-        configure_logging(
+        configure_telemetry(
             LoggingSettings(log_level=LogLevel.INFO),
+            version="0.0.0-test",
             encryption_key=_ENCRYPTION_KEY,
             database_url=_DATABASE_URL,
         )
@@ -34,8 +35,9 @@ class TestPseudonymSecret:
         assert str(identifiable_value(_LOGIN)) == _keyed(_LOGIN, derived)
 
     def test_never_keys_pseudonyms_with_the_encryption_key_itself(self) -> None:
-        configure_logging(
+        configure_telemetry(
             LoggingSettings(log_level=LogLevel.INFO),
+            version="0.0.0-test",
             encryption_key=_ENCRYPTION_KEY,
             database_url=_DATABASE_URL,
         )
@@ -55,8 +57,9 @@ class TestRedaction:
     def test_redacts_the_encryption_key_and_the_decoded_database_password(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        configure_logging(
+        configure_telemetry(
             LoggingSettings(log_level=LogLevel.INFO),
+            version="0.0.0-test",
             encryption_key=_ENCRYPTION_KEY,
             database_url="postgresql+asyncpg://app:db%2Fpassword-1@db:5432/backstop",
         )
@@ -71,8 +74,9 @@ class TestRedaction:
     def test_accepts_a_database_url_without_a_password(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        configure_logging(
+        configure_telemetry(
             LoggingSettings(log_level=LogLevel.INFO),
+            version="0.0.0-test",
             encryption_key=_ENCRYPTION_KEY,
             database_url="postgresql+asyncpg://app@db:5432/backstop",
         )

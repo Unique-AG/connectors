@@ -1,19 +1,13 @@
 import asyncio
 import logging
-from typing import cast
 
 import httpx
 import pytest
 import respx
-from fastmcp.server.elicitation import AcceptedElicitation
-from mcp.shared.exceptions import MCPError
-from mcp.types import METHOD_NOT_FOUND, ClientCapabilities
-from mcp_observability import identifiable_value
-from pydantic import ValidationError
+from mcp.types import ElicitResult
 
 from backstop_mcp.backstop_client import BackstopClient, BackstopResponseSchemaError
-from backstop_mcp.config import ResolutionConfig
-from backstop_mcp.dependencies import get_resolution_config
+from backstop_mcp.dependencies import get_elicitation, get_elicitation_settings
 from backstop_mcp.features.party_resolver import (
     PartyResolveItemDto,
     QuickSearchOptionsDto,
@@ -29,7 +23,6 @@ from backstop_mcp.features.resolution import (
     NotFound,
     NotFoundResponse,
     Resolved,
-    elicit_choice,
     elicit_if_ambiguous,
 )
 from tests.features.party_resolver.helpers import (
@@ -37,10 +30,12 @@ from tests.features.party_resolver.helpers import (
     FakeContext,
     as_context,
     collection,
-    ctx_accept,
     ctx_cancel,
     ctx_decline,
+    ctx_never_elicit,
     ctx_no_elicitation_capability,
+    ctx_pick,
+    ctx_skip_confirmation,
     ctx_stalls,
     ctx_unsupported,
     make_resolve_party_query,
@@ -1151,11 +1146,11 @@ def _ambiguous(*candidates: Candidate[ResolvedPartyDto]) -> Ambiguous[ResolvedPa
 
 
 class TestElicitChoice:
-    """Both resolvers share one ambiguity policy, so it is tested once, on `elicit_choice`."""
+    """Both resolvers share one ambiguity policy, so it is tested once, on `elicit_if_ambiguous`."""
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_elicit_accept_resolves_selected_candidate(self, client: BackstopClient) -> None:
+    async def test_a_pick_resolves_the_selected_candidate(self, client: BackstopClient) -> None:
         respx.get(f"{BASE_URL}/quick-search").mock(
             return_value=httpx.Response(200, json=_two_org_hits())
         )
@@ -1164,7 +1159,9 @@ class TestElicitChoice:
             search_type="organizations",
             search="Northwind",
         )
-        result = await elicit_if_ambiguous(ctx_accept("Northwind B (organization)"), result)
+        result = await elicit_if_ambiguous(
+            ctx_pick("Northwind B (organization)"), get_elicitation(), result
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "o2"
@@ -1172,7 +1169,7 @@ class TestElicitChoice:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_elicit_decline_returns_ambiguous(self, client: BackstopClient) -> None:
+    async def test_a_decline_returns_ambiguous(self, client: BackstopClient) -> None:
         respx.get(f"{BASE_URL}/quick-search").mock(
             return_value=httpx.Response(200, json=_two_org_hits())
         )
@@ -1181,328 +1178,170 @@ class TestElicitChoice:
             search_type="organizations",
             search="Northwind",
         )
-        result = await elicit_if_ambiguous(ctx_decline(), result)
+        result = await elicit_if_ambiguous(ctx_decline(), get_elicitation(), result)
 
         assert isinstance(result, Ambiguous)
         assert [c.value.id for c in result.candidates] == ["o1", "o2"]
 
     @pytest.mark.asyncio
-    @respx.mock
-    async def test_elicit_cancel_returns_ambiguous(self, client: BackstopClient) -> None:
-        respx.get(f"{BASE_URL}/quick-search").mock(
-            return_value=httpx.Response(200, json=_two_org_hits())
-        )
+    async def test_a_cancel_returns_ambiguous(self) -> None:
+        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
 
-        result = await make_resolve_party_query(client).run(
-            search_type="organizations",
-            search="Northwind",
-        )
-        result = await elicit_if_ambiguous(ctx_cancel(), result)
-
-        assert isinstance(result, Ambiguous)
-        assert len(result.candidates) == 2
+        assert await elicit_if_ambiguous(ctx_cancel(), get_elicitation(), ambiguous) is ambiguous
 
     @pytest.mark.asyncio
-    @respx.mock
-    async def test_elicit_raising_returns_ambiguous(self, client: BackstopClient) -> None:
-        respx.get(f"{BASE_URL}/quick-search").mock(
-            return_value=httpx.Response(200, json=_two_org_hits())
+    async def test_a_client_that_refuses_to_elicit_returns_ambiguous(self) -> None:
+        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
+
+        assert (
+            await elicit_if_ambiguous(ctx_unsupported(), get_elicitation(), ambiguous) is ambiguous
         )
 
-        result = await make_resolve_party_query(client).run(
-            search_type="organizations",
-            search="Northwind",
-        )
-        result = await elicit_if_ambiguous(ctx_unsupported(), result)
+    @pytest.mark.asyncio
+    async def test_a_client_without_the_capability_returns_ambiguous_without_asking(
+        self,
+    ) -> None:
+        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
 
-        assert isinstance(result, Ambiguous)
-        assert result.query == "Northwind"
-        assert result.scope == "organizations"
+        result = await elicit_if_ambiguous(
+            ctx_no_elicitation_capability(), get_elicitation(), ambiguous
+        )
+
+        assert result is ambiguous
+
+    @pytest.mark.asyncio
+    async def test_skip_confirmation_returns_ambiguous_without_asking(self) -> None:
+        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
+
+        result = await elicit_if_ambiguous(ctx_skip_confirmation(), get_elicitation(), ambiguous)
+
+        assert result is ambiguous
 
     @pytest.mark.asyncio
     async def test_elicit_if_ambiguous_leaves_resolved(self) -> None:
         resolved = Resolved(
             value=ResolvedPartyDto(id="o1", search_type="organizations", name="Solo")
         )
-        assert await elicit_if_ambiguous(ctx_unsupported(), resolved) is resolved
+        assert (
+            await elicit_if_ambiguous(ctx_never_elicit(), get_elicitation(), resolved) is resolved
+        )
 
     @pytest.mark.asyncio
     async def test_elicit_if_ambiguous_leaves_not_found(self) -> None:
         missing = NotFound(query="Nope", scope="organizations")
-        assert await elicit_if_ambiguous(ctx_unsupported(), missing) is missing
+        assert await elicit_if_ambiguous(ctx_never_elicit(), get_elicitation(), missing) is missing
 
     @pytest.mark.asyncio
-    async def test_elicit_method_not_found_returns_ambiguous(self) -> None:
-        elicit_calls = 0
+    async def test_the_options_are_the_candidate_keys_and_labels(self) -> None:
+        shown: list[tuple[str, dict[str, object]]] = []
 
-        async def elicit(*, message: str, response_type: object) -> object:
-            nonlocal elicit_calls
-            elicit_calls += 1
-            _ = message, response_type
-            raise MCPError(code=METHOD_NOT_FOUND, message="Method not found")
+        async def elicit(message: str, schema: dict[str, object]) -> ElicitResult:
+            shown.append((message, schema))
+            return ElicitResult(action="accept", content={"choice": "o2"})
 
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-        result = await elicit_choice(
-            as_context(FakeContext(elicit)), ambiguous, prompt="Which one?"
-        )
-
-        assert result is ambiguous
-        assert elicit_calls == 1
-
-    @pytest.mark.asyncio
-    async def test_missing_elicitation_capability_skips_elicit(self) -> None:
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-
-        result = await elicit_choice(
-            ctx_no_elicitation_capability(), ambiguous, prompt="Which one?"
-        )
-
-        assert result is ambiguous
-
-    @pytest.mark.asyncio
-    async def test_capability_check_error_degrades_rather_than_guessing(self) -> None:
-        async def elicit(*, message: str, response_type: object) -> AcceptedElicitation[str]:
-            _ = message, response_type
-            raise AssertionError("elicit must not be attempted")
-
-        class _BrokenSession:
-            def check_client_capability(self, capability: ClientCapabilities) -> bool:
-                _ = capability
-                raise RuntimeError("client session is in a weird state")
-
-        fake = FakeContext(elicit)
-        object.__setattr__(fake.request_context, "session", _BrokenSession())
-
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-        result = await elicit_choice(as_context(fake), ambiguous, prompt="Which one?")
-
-        assert result is ambiguous
-
-    @pytest.mark.asyncio
-    async def test_no_request_context_degrades(self) -> None:
-        class _ContextlessContext:
-            request_context: None = None
-
-            async def elicit(self, *, message: str, response_type: object) -> object:
-                _ = message, response_type
-                raise AssertionError("elicit must not be attempted")
-
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-        result = await elicit_choice(
-            as_context(_ContextlessContext()),  # pyright: ignore[reportArgumentType]
-            ambiguous,
-            prompt="Which one?",
-        )
-
-        assert result is ambiguous
-
-    @pytest.mark.skip(
-        reason="Manual spike: Unique MCP client elicit interop (UN-23676); not runnable in CI"
-    )
-    def test_unique_client_elicit_interop_spike(self) -> None:
-        """Manual: against Unique chat client, ambiguous get_organization search should either
-        elicit an enum or degrade to `ambiguous` candidates — never crash the tool.
-        """
-
-    @pytest.mark.asyncio
-    async def test_duplicate_labels_are_made_unique_for_elicit(self) -> None:
-        captured: dict[str, object] = {}
-
-        async def elicit(*, message: str, response_type: object) -> AcceptedElicitation[str]:
-            captured["message"] = message
-            captured["response_type"] = response_type
-            return AcceptedElicitation(data="Acme [o2]")
-
-        ambiguous = _ambiguous(_candidate("o1", "Acme"), _candidate("o2", "Acme"))
-        result = await elicit_choice(
-            as_context(FakeContext(elicit)), ambiguous, prompt="Which Acme?"
+        ambiguous = _ambiguous(_candidate("o1", "Acme"), _candidate("o2", "Acme Two"))
+        result = await elicit_if_ambiguous(
+            as_context(FakeContext(elicit)), get_elicitation(), ambiguous
         )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "o2"
-        assert captured["response_type"] == ["Acme [o1]", "Acme [o2]"]
-        assert captured["message"] == "Which Acme?"
+        [(message, schema)] = shown
+        assert message == 'Multiple organizations matched "Northwind". Which one did you mean?'
+        assert schema["properties"] == {
+            "choice": {
+                "type": "string",
+                "title": "Choice",
+                "oneOf": [
+                    {"const": "o1", "title": "Acme"},
+                    {"const": "o2", "title": "Acme Two"},
+                ],
+            }
+        }
 
     @pytest.mark.asyncio
-    async def test_unrecognized_choice_degrades(self) -> None:
-        async def elicit(*, message: str, response_type: object) -> AcceptedElicitation[str]:
-            _ = message, response_type
-            return AcceptedElicitation(data="Something Else Entirely")
+    async def test_a_candidate_listed_twice_is_offered_once(self) -> None:
+        shown: list[dict[str, object]] = []
 
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-        result = await elicit_choice(
-            as_context(FakeContext(elicit)), ambiguous, prompt="Which one?"
+        async def elicit(message: str, schema: dict[str, object]) -> ElicitResult:
+            _ = message
+            shown.append(schema)
+            return ElicitResult(action="accept", content={"choice": "o2"})
+
+        ambiguous = _ambiguous(
+            _candidate("o1", "Acme"), _candidate("o1", "Acme"), _candidate("o2", "Beta")
+        )
+        result = await elicit_if_ambiguous(
+            as_context(FakeContext(elicit)), get_elicitation(), ambiguous
         )
 
-        assert result is ambiguous
-
-
-def _log_record(caplog: pytest.LogCaptureFixture, event: str) -> logging.LogRecord:
-    """The single record logged for `event`.
-
-    Fields passed as `extra=` are merged into the record's `__dict__`, which is where the
-    assertions below read them from — `LogRecord` has no static attribute for them.
-    """
-    return next(r for r in caplog.records if r.getMessage() == event)
-
-
-class TestElicitFailureLogs:
-    """A degraded elicitation logs a fixed sentence and the exception type, never its text."""
+        assert isinstance(result, Resolved)
+        assert result.value.id == "o2"
+        [schema] = shown
+        assert schema["properties"] == {
+            "choice": {
+                "type": "string",
+                "title": "Choice",
+                "oneOf": [{"const": "o1", "title": "Acme"}, {"const": "o2", "title": "Beta"}],
+            }
+        }
 
     @pytest.mark.asyncio
-    async def test_a_client_protocol_error_is_a_warning_without_its_text(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        async def elicit(*, message: str, response_type: object) -> object:
-            _ = message, response_type
-            raise MCPError(code=METHOD_NOT_FOUND, message="Northwind is not a method")
+    async def test_duplicate_labels_are_made_unique(self) -> None:
+        ambiguous = _ambiguous(_candidate("o1", "Acme"), _candidate("o2", "Acme"))
 
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-        with caplog.at_level(logging.WARNING, logger="backstop_mcp.features.resolution"):
-            await elicit_choice(as_context(FakeContext(elicit)), ambiguous, prompt="Which one?")
+        result = await elicit_if_ambiguous(ctx_pick("Acme [o2]"), get_elicitation(), ambiguous)
 
-        record = _log_record(caplog, "Elicitation degraded")
-        assert record.levelno == logging.WARNING
-        assert "error" not in record.__dict__
-        assert isinstance(record.exc_info and record.exc_info[1], MCPError)
+        assert isinstance(result, Resolved)
+        assert result.value.id == "o2"
 
     @pytest.mark.asyncio
-    async def test_an_unexpected_elicit_failure_is_an_error(
+    async def test_returning_the_candidates_is_logged_with_the_reason(
         self, caplog: pytest.LogCaptureFixture
     ) -> None:
-        async def elicit(*, message: str, response_type: object) -> object:
-            _ = message, response_type
-            raise RuntimeError("client session is in a weird state")
-
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-        with caplog.at_level(logging.WARNING, logger="backstop_mcp.features.resolution"):
-            await elicit_choice(as_context(FakeContext(elicit)), ambiguous, prompt="Which one?")
-
-        record = _log_record(caplog, "Elicitation degraded")
-        assert record.levelno == logging.ERROR
-        assert "error" not in record.__dict__
-
-    @pytest.mark.asyncio
-    async def test_a_capability_check_failure_is_logged_as_a_sentence(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        class _BrokenSession:
-            def check_client_capability(self, capability: ClientCapabilities) -> bool:
-                _ = capability
-                raise RuntimeError("client session is in a weird state")
-
-        async def elicit(*, message: str, response_type: object) -> object:
-            _ = message, response_type
-            raise AssertionError("elicit must not be attempted")
-
-        fake = FakeContext(elicit)
-        object.__setattr__(fake.request_context, "session", _BrokenSession())
         ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
 
-        with caplog.at_level(logging.WARNING, logger="backstop_mcp.features.resolution"):
-            await elicit_choice(as_context(fake), ambiguous, prompt="Which one?")
+        with caplog.at_level(logging.INFO, logger="backstop_mcp.features.resolution"):
+            await elicit_if_ambiguous(ctx_decline(), get_elicitation(), ambiguous)
 
-        record = _log_record(caplog, "Failed to check client elicitation capability")
-        assert "error" not in record.__dict__
-        assert isinstance(record.exc_info and record.exc_info[1], RuntimeError)
+        record = next(
+            r for r in caplog.records if r.getMessage() == "Candidates returned to the model"
+        )
+        assert record.__dict__["reason"] == "declined"
+        assert record.__dict__["scope"] == "organizations"
+        assert record.__dict__["candidates"] == 2
+        assert "Northwind" not in str(record.__dict__)
 
 
 class TestElicitTimeout:
     """An unanswered prompt has to end in a payload, not in the client cancelling the call."""
 
-    @pytest.mark.asyncio
-    async def test_unanswered_prompt_degrades_to_ambiguous(self) -> None:
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-
-        result = await elicit_choice(
-            ctx_stalls(), ambiguous, prompt="Which one?", timeout_seconds=0.01
-        )
-
-        assert result is ambiguous
+    @pytest.fixture
+    def short_timeout(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("ELICITATION_TIMEOUT_BEFORE_CANCEL_SECONDS", "0.01")
+        get_elicitation_settings.cache_clear()
+        get_elicitation.cache_clear()
 
     @pytest.mark.asyncio
-    async def test_unanswered_prompt_returns_within_the_timeout(self) -> None:
+    @pytest.mark.usefixtures("short_timeout")
+    async def test_an_unanswered_prompt_degrades_to_ambiguous_within_the_timeout(self) -> None:
         ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
 
         started = asyncio.get_running_loop().time()
-        await elicit_choice(ctx_stalls(), ambiguous, prompt="Which one?", timeout_seconds=0.05)
+        result = await elicit_if_ambiguous(ctx_stalls(), get_elicitation(), ambiguous)
         elapsed = asyncio.get_running_loop().time() - started
 
+        assert result is ambiguous
         assert elapsed < 1.0
-
-    @pytest.mark.asyncio
-    async def test_unanswered_prompt_is_logged_with_the_query(
-        self, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-
-        with caplog.at_level(logging.WARNING, logger="backstop_mcp.features.resolution"):
-            await elicit_choice(ctx_stalls(), ambiguous, prompt="Which one?", timeout_seconds=0.01)
-
-        record = _log_record(caplog, "Elicitation timed out")
-        assert record.levelno == logging.WARNING
-        logged_query = str(cast("object", record.__dict__["query"]))
-        assert logged_query == str(identifiable_value("Northwind"))
-        assert "Northwind" not in logged_query
-        assert record.__dict__["scope"] == "organizations"
-        assert record.__dict__["candidates"] == 2
-        assert record.__dict__["timeout_seconds"] == 0.01
 
     @pytest.mark.asyncio
     async def test_caller_cancellation_still_propagates(self) -> None:
         """The deadline is swallowed; the client giving up on the whole call is not."""
         ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
 
-        task = asyncio.create_task(
-            elicit_choice(ctx_stalls(), ambiguous, prompt="Which one?", timeout_seconds=30)
-        )
+        task = asyncio.create_task(elicit_if_ambiguous(ctx_stalls(), get_elicitation(), ambiguous))
         await asyncio.sleep(0)
         task.cancel()
 
         with pytest.raises(asyncio.CancelledError):
             await task
-
-    def test_default_timeout_is_two_minutes(self) -> None:
-        assert ResolutionConfig().elicit_timeout_seconds == 120
-
-    @pytest.mark.asyncio
-    async def test_timeout_comes_from_the_environment(
-        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        monkeypatch.setenv("RESOLUTION_ELICIT_TIMEOUT_SECONDS", "0.01")
-        get_resolution_config.cache_clear()
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-
-        with caplog.at_level(logging.WARNING, logger="backstop_mcp.features.resolution"):
-            result = await elicit_choice(ctx_stalls(), ambiguous, prompt="Which one?")
-
-        assert result is ambiguous
-        assert _log_record(caplog, "Elicitation timed out").__dict__[
-            "timeout_seconds"
-        ] == pytest.approx(0.01)
-
-    def test_a_non_positive_timeout_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        """A zero deadline would degrade every ambiguity without ever asking."""
-        monkeypatch.setenv("RESOLUTION_ELICIT_TIMEOUT_SECONDS", "0")
-
-        with pytest.raises(ValidationError):
-            ResolutionConfig()
-
-    @pytest.mark.asyncio
-    async def test_declined_prompt_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-
-        with caplog.at_level(logging.INFO, logger="backstop_mcp.features.resolution"):
-            await elicit_choice(ctx_decline(), ambiguous, prompt="Which one?")
-
-        assert _log_record(caplog, "Elicitation dismissed").__dict__["action"] == "declined"
-
-    @pytest.mark.asyncio
-    async def test_cancelled_prompt_is_logged(self, caplog: pytest.LogCaptureFixture) -> None:
-        ambiguous = _ambiguous(_candidate("o1", "A"), _candidate("o2", "B"))
-
-        with caplog.at_level(logging.INFO, logger="backstop_mcp.features.resolution"):
-            await elicit_choice(ctx_cancel(), ambiguous, prompt="Which one?")
-
-        record = _log_record(caplog, "Elicitation dismissed")
-        assert record.__dict__["action"] == "cancelled"

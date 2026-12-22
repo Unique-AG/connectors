@@ -21,6 +21,12 @@ require_sha() {
   [[ $1 =~ ^[0-9a-f]{40}$ ]] || { echo "error: $1 is not a full commit SHA" >&2; exit 1; }
 }
 
+require_on_main() {
+  local status
+  status=$(gh api "repos/Unique-AG/connectors/compare/main...$1" --jq .status) || { echo "error: cannot compare $1 with main of Unique-AG/connectors" >&2; exit 1; }
+  [[ $status == behind || $status == identical ]] || { echo "error: $1 is not on main of Unique-AG/connectors (compare status: $status). The next dev build can remove it." >&2; exit 1; }
+}
+
 require_version() {
   [[ $1 =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "error: $1 is not a version" >&2; exit 1; }
 }
@@ -74,6 +80,7 @@ case "$mode" in
     [ $# -eq 5 ] || usage
     require_sha "$4"
     require_version "$5"
+    require_on_main "$4"
     rewrite '^(.*\?ref=)[0-9a-f]{40}"\s*# '"$marker"'.*$' "${4}\" # ${marker} ${service}@${5}"
     ;;
   *)

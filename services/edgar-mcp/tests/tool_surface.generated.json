@@ -5,12 +5,12 @@
       "openWorldHint": true,
       "readOnlyHint": true
     },
-    "description": "Find companies, funds and managers by name, ticker or CIK, for the CIK; do not cite it.",
+    "description": "Find a filer's CIK by name, ticker or CIK; a fund by ticker or trust name. Do not cite it.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "query": {
-          "description": "A company, fund or other filer's name, ticker or CIK, e.g. `Alphabet`, `NVDA`, `Bridgewater Associates`.",
+          "description": "A filer's name, ticker or CIK, e.g. `Alphabet`, `NVDA`, `Bridgewater Associates`. A fund is found by its ticker, e.g. `VFIAX`, or by its trust's name, not by the fund's own name.",
           "maxLength": 100,
           "minLength": 1,
           "type": "string"
@@ -2809,6 +2809,21 @@
                 "description": "The XBRL concept that answered, e.g. `us-gaap:Revenues`.",
                 "type": "string"
               },
+              "derivation": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "How a derived figure was computed, e.g. `9 months to 2026-06-27 \u2212 6 months to 2026-03-28 from 0000320193-26-000010`; null for a reported one."
+              },
+              "derived": {
+                "description": "Computed here from reported figures, as `derivation` says: no filing reports it as such, and `accession` is the filing of the longer period.",
+                "type": "boolean"
+              },
               "period_end": {
                 "description": "The company's own period's last day, or its date.",
                 "format": "date",
@@ -2853,7 +2868,9 @@
               "period_end",
               "accession",
               "url",
-              "checked"
+              "checked",
+              "derived",
+              "derivation"
             ],
             "type": "object"
           },

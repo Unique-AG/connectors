@@ -23,7 +23,7 @@ describe('DiscoveryController', () => {
       serverUrl: 'https://auth.example.com',
       resource: 'https://mcp.example.com',
       clientId: 'test-client',
-      clientSecret: 'test-secret',
+      clientAuthentication: { method: 'client_secret_post', clientSecret: 'test-secret' },
       protectedResourceMetadata: {
         scopesSupported: ['offline_access', 'mcp:read', 'mcp:write'],
         bearerMethodsSupported: ['header', 'body'],

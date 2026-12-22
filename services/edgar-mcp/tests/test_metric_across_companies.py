@@ -103,6 +103,28 @@ async def test_ranks_companies_by_an_alias_answered_per_company(
     assert has_note(result, "For 1 company, a later concept's revenue at least 3 times")
 
 
+async def test_marks_a_quarter_it_derived_from_year_to_date_figures(
+    call_tool: CallTool, sec: FakeSec
+) -> None:
+    quarter = {"start": "2025-12-28", "end": "2026-03-28", "accn": "0000320193-26-000013"}
+    sec.answers[
+        f"{FRAMES}/us-gaap/NetCashProvidedByUsedInOperatingActivities/USD/CY2026Q1.json"
+    ] = lambda: frame(APPLE | quarter | {"val": 28_702_000_000})
+
+    result = ranked(
+        await call_tool(
+            "get_metric_across_companies", {"metric": "operating_cash_flow", "period": "CY2026Q1"}
+        )
+    )
+
+    apple = result.values[0]
+    assert (apple.value, apple.checked, apple.derived) == (28_702_000_000, True, True)
+    assert apple.derivation == (
+        "6 months to 2026-03-28 − 3 months to 2025-12-27 from 0000320193-26-000006"
+    )
+    assert apple.title == "Apple Inc. operating_cash_flow, 2025-12-28 to 2026-03-28 (derived)"
+
+
 async def test_takes_the_10_k_figure_in_place_of_a_proxys_and_ranks_by_it(
     call_tool: CallTool, sec: FakeSec
 ) -> None:

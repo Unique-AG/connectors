@@ -18,20 +18,32 @@ from fastmcp.tools import ToolResult
 from mcp.server.auth.middleware.auth_context import auth_context_var
 from mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from mcp_configs import LoggingSettings
+from mcp_configs import RateLimitSettings
 from opentelemetry import trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from starlette.middleware import Middleware
 
+from mcp_observability import McpCallMetricsMiddleware
 from mcp_observability import PinoJsonFormatter
+from mcp_observability import RateLimitMiddleware
 from mcp_observability import RedactToolCallSecretsMiddleware
 from mcp_observability import ToolCallObservabilityMiddleware
 from mcp_observability import configure_logging
+from mcp_observability import http_metrics_middleware
 from mcp_observability import metrics_text
-from mcp_observability import setup_ops
+from mcp_observability import mount_ops_routes
 from mcp_observability import trace_arguments
 
 _CANARY = "zq-canary-value"
+
+
+def instrument(server: FastMCP) -> Middleware:
+    """The routes, the call metrics innermost, and the HTTP metrics middleware for the app."""
+    mount_ops_routes(server)
+    server.add_middleware(McpCallMetricsMiddleware())
+    return http_metrics_middleware()
 
 
 @pytest.fixture
@@ -55,7 +67,7 @@ def pino() -> Iterator[io.StringIO]:
 @pytest.fixture
 async def client() -> AsyncIterator[Client[FastMCPTransport]]:
     server = FastMCP("kiosk", middleware=[ToolCallObservabilityMiddleware()])
-    setup_ops(server)
+    instrument(server)
 
     @server.tool
     @trace_arguments("till", result=lambda sold: {"sold": sold})
@@ -111,6 +123,30 @@ async def test_a_tool_error_is_a_warning_naming_the_error_without_its_text(
     assert failed["log_level"] == "warn"
     assert failed["error_type"] == "ToolError"
     assert "err" not in failed
+
+
+async def test_a_rate_limited_call_is_named_in_the_log_line(pino: io.StringIO) -> None:
+    limit = RateLimitSettings(tool_calls_per_window=1, window_seconds=60)
+    server = FastMCP(
+        "kiosk",
+        middleware=[
+            ToolCallObservabilityMiddleware(),
+            RateLimitMiddleware(limit, get_request_key=lambda _: "one caller"),
+        ],
+    )
+
+    @server.tool
+    async def sell() -> str:
+        return "sold"
+
+    async with Client(server) as client:
+        await client.call_tool("sell", {})
+        await client.call_tool("sell", {}, raise_on_error=False)
+
+    failed = _tool_lines(pino)[-1]
+    assert failed["msg"] == "Tool call failed"
+    assert failed["log_level"] == "warn"
+    assert failed["error_type"] == "RateLimitExceeded"
 
 
 async def test_a_bug_is_an_error_with_frames_and_types_but_no_message(

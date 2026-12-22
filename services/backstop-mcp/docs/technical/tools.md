@@ -15,13 +15,16 @@ says what each tool is for and what it returns. For behaviour and limits, see
 `log_activity` and `attach_file` is annotated `destructiveHint: true`, so MCP hosts that honour the
 hint ask before running them. No tool is open-world.
 
-**Delete confirmation:** when the client supports elicitation, a delete tool shows the record and
-asks the user to confirm. A declined, cancelled, or timed-out prompt is a tool error and deletes
-nothing. A client without elicitation support gets an immediate delete.
+**Delete confirmation:** a delete tool shows the record and asks the user to confirm. Only an
+explicit confirm deletes: a declined, cancelled, or timed-out prompt, or a client that cannot ask,
+is a tool error and deletes nothing. Delete tools publish
+`_meta["unique.app/mcp-server/asks-confirmation"] = true`. A client that has already asked the user
+sends `_meta["unique.app/mcp-server/skip-confirmation"] = true` on the call, and the tool deletes
+without asking again.
 
 **Party-scoped tools** take `search` (a name or email) or a trusted `party_id` with its
-`search_type`. When several records match, they ask the user to pick or return `candidates`; when
-none match, they return `not_found`. Delete tools take only a trusted `party_id`. See
+`search_type`. When several records match, a read asks the user to pick or returns `candidates`,
+and a write always returns `candidates` without asking; when none match, they return `not_found`. Delete tools take only a trusted `party_id`. See
 [Architecture: Party resolution](./architecture.md#Party-resolution).
 
 ## Contacts

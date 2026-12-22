@@ -1,5 +1,5 @@
 import { AesGcmEncryptionService } from '@unique-ag/aes-gcm-encryption';
-import { OpaqueTokenService } from '@unique-ag/mcp-oauth';
+import { OpaqueTokenService, UpstreamOAuthService } from '@unique-ag/mcp-oauth';
 import { ProxyService } from '@unique-ag/proxy';
 import {
   AuthenticationHandler,
@@ -18,7 +18,6 @@ import { ConfigService } from '@nestjs/config';
 import { and, desc, ilike, inArray, isNotNull, notInArray } from 'drizzle-orm';
 import { MetricService } from 'nestjs-otel';
 import type { AppConfigNamespaced, MicrosoftConfigNamespaced } from '~/config';
-import { getScopes } from '../auth/microsoft.provider';
 import { DRIZZLE, DrizzleDatabase } from '../db/drizzle.module';
 import { SOURCES_WITH_OWN_CREDENTIALS, userProfiles } from '../db/schema';
 import { MetricsMiddleware } from './metrics.middleware';
@@ -27,11 +26,7 @@ import { TokenRefreshMiddleware } from './token-refresh.middleware';
 
 @Injectable()
 export class GraphClientFactory {
-  private readonly clientId: string;
-  private readonly clientSecret: string;
-  private readonly signInTenantId: string;
   private readonly allowedTenantIds: string[];
-  private readonly scopes: string[];
 
   public constructor(
     private readonly configService: ConfigService<
@@ -43,16 +38,9 @@ export class GraphClientFactory {
     private readonly metricService: MetricService,
     private readonly proxyService: ProxyService,
     private readonly opaqueTokenService: OpaqueTokenService,
+    private readonly upstreamOAuthService: UpstreamOAuthService,
   ) {
-    this.clientId = this.configService.get('microsoft.clientId', {
-      infer: true,
-    });
-    this.clientSecret = this.configService.get('microsoft.clientSecret', {
-      infer: true,
-    }).value;
-    this.signInTenantId = this.configService.get('microsoft.signInTenantId', { infer: true });
     this.allowedTenantIds = this.configService.get('microsoft.allowedTenantIds', { infer: true });
-    this.scopes = getScopes();
   }
 
   // Use this when reading a MS Graph resource that any authenticated user can access (e.g. listing
@@ -83,18 +71,11 @@ export class GraphClientFactory {
   public createClientForUser(userProfileId: string): Client {
     const dispatcher = this.proxyService.getDispatcher({ mode: 'always' });
     const tokenProvider = new TokenProvider(
-      {
-        userProfileId,
-        clientId: this.clientId,
-        clientSecret: this.clientSecret,
-        signInTenantId: this.signInTenantId,
-        allowedTenantIds: this.allowedTenantIds,
-        scopes: this.scopes,
-      },
+      { userProfileId, allowedTenantIds: this.allowedTenantIds },
       {
         drizzle: this.drizzle,
         encryptionService: this.encryptionService,
-        dispatcher,
+        upstreamOAuth: this.upstreamOAuthService,
         onPermanentAuthFailure: (profileId) =>
           this.opaqueTokenService.revokeAllTokensForUserProfile(profileId),
       },

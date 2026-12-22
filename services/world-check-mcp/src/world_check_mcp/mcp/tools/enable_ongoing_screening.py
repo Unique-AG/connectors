@@ -6,8 +6,10 @@ from mcp_types import ToolAnnotations
 
 from world_check_mcp import contexts
 from world_check_mcp.mcp.dependencies import get_upstream
+from world_check_mcp.mcp.dependencies import get_web_app
 from world_check_mcp.mcp.inputs.identifiers import CaseArgument
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @tool(
@@ -23,11 +25,15 @@ from world_check_mcp.upstream import Upstream
         read_only_hint=False, idempotent_hint=True, destructive_hint=False, open_world_hint=True
     ),
 )
-@trace_arguments("case")
+@trace_arguments(identifying=("case",))
 async def enable_ongoing_screening(
-    case: CaseArgument, upstream: Upstream = Depends(get_upstream)
+    case: CaseArgument,
+    upstream: Upstream = Depends(get_upstream),
+    web_app: WebApp = Depends(get_web_app),
 ) -> contexts.OngoingScreening:
     try:
-        return await contexts.enable_ongoing_screening(upstream=upstream, case=case)
+        return await contexts.enable_ongoing_screening(
+            upstream=upstream, web_app=web_app, case=case
+        )
     except contexts.CaseNotFoundError as error:
         raise ToolError(str(error)) from error

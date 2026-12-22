@@ -40,16 +40,16 @@ class Settings(BaseSettings):
         default=None, validation_alias="UNIQUE_MCP_PUBLIC_BASE_URL"
     )
     local_base_url: HttpUrl = Field(
-        default=HttpUrl("http://localhost:8003"),
+        default=HttpUrl("http://localhost:9548"),
         validation_alias="UNIQUE_MCP_LOCAL_BASE_URL",
     )
     frontend_base_url: HttpUrl | None = Field(
         default=None,
         description=(
-            "Unique web app origin used to build clickable knowledge-upload "
-            "deep links, e.g. https://<tenant>.unique.app. When unset, a file "
-            "with an external page cites that page's URL, any other file "
-            "unique://content/{id}."
+            "Unique web app origin used to build knowledge-upload deep links "
+            "for clients other than Unique AI, e.g. https://<tenant>.unique.app. "
+            "When unset, a file with an external page cites that page's URL, "
+            "any other file unique://content/{id}."
         ),
         validation_alias="UNIQUE_MCP_FRONTEND_BASE_URL",
     )
@@ -60,7 +60,7 @@ class Settings(BaseSettings):
     # Local secret for FastMCP's own downstream JWTs (never sent to Zitadel).
     # Generate with: openssl rand -hex 32
     zitadel_jwt_signing_key: SecretStr = Field(
-        validation_alias="ZITADEL_JWT_SIGNING_KEY"
+        validation_alias="ZITADEL_JWT_SIGNING_KEY", min_length=32
     )
 
     # ── Unique API ──

@@ -12,6 +12,8 @@ podLabels:
   logging.unique.app/format: pino-json
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   HOST: "0.0.0.0"
   LOG_LEVEL: info
   LOGS_DIAGNOSTICS_DATA_POLICY: conceal
@@ -42,8 +44,8 @@ mcpConfig:
     baseUrl: '{{ fail "mcpConfig.zitadel.baseUrl is mandatory. Override in your deployment values." }}'
     # ZITADEL_CLIENT_ID, the public client id of the Zitadel application. Not a secret.
     clientId: ""
-    # ZITADEL_ORG_ID, optional. Verify in Zitadel that the id token carries the resourceowner
-    # claim, or every sign-in is refused.
+    # ZITADEL_ORG_ID, optional. Restricts sign-in to one organisation. The id token must carry
+    # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
     orgId: ""
   kyckr:
     # UPSTREAM_API_URL. No default, so no deployment calls the Kyckr test API by accident:
@@ -64,7 +66,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/kyckr-mcp
-  tag: 0.1.1 # x-release-please-version
+  tag: 0.1.2 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:

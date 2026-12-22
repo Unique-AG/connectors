@@ -43,7 +43,10 @@ Copy `.env.example` to `.env` and configure the following:
 | `MICROSOFT_CLIENT_ID` | Azure AD application client ID |
 | `MICROSOFT_SIGN_IN_TENANT_ID` | Optional. Sign-in tenant ID the OAuth login should open (`common` by default; set a GUID to pin a foreign tenant's service principal) |
 | `MICROSOFT_ADMIN_CONSENT_REDIRECT_URI` | Optional. Where Entra sends a tenant admin after admin consent through `/admin/consent` (`https://www.unique.ai/setup/consent-completed/entra-id` by default; must be registered on the app registration) |
-| `MICROSOFT_CLIENT_SECRET` | Azure AD application client secret |
+| `MICROSOFT_AUTH_MODE` | Optional. `client_secret` (default) or `certificate` — see [Certificate instead of a client secret](./docs/operator/authentication.md#Certificate-instead-of-a-client-secret) |
+| `MICROSOFT_CLIENT_SECRET` | Azure AD application client secret (`client_secret` mode) |
+| `MICROSOFT_CERTIFICATE_PRIVATE_KEY_PATH` | PEM private key of the app registration's certificate (`certificate` mode) |
+| `MICROSOFT_CERTIFICATE_THUMBPRINT` | SHA-1 or SHA-256 thumbprint of that certificate (`certificate` mode) |
 | `MICROSOFT_WEBHOOK_SECRET` | 128-char hex secret used as `clientState` for webhook validation |
 | `MICROSOFT_PUBLIC_WEBHOOK_URL` | Publicly reachable URL for Microsoft webhooks |
 | `AUTH_HMAC_SECRET` | 64-char hex secret for JWT signing |

@@ -186,6 +186,8 @@ class _Live(BaseModel):
     response: CachedResponse | None
     # The SEC answered without a figure from one of `filings`, or with no facts at all.
     without_filing: bool
+    # The SEC has no company facts for it at all, not even from earlier filings.
+    no_facts: bool = False
 
 
 async def _read_live(
@@ -205,8 +207,14 @@ async def _read_live(
     live: dict[int, _Live] = {}
     for (cik, filings), answer in zip(lacking.items(), answers, strict=True):
         if isinstance(answer, UpstreamError):
-            without = isinstance(answer, FilingNotInFactsError) or answer.status == _NOT_FOUND
-            live[cik] = _Live(filings=filings, response=None, without_filing=without)
+            lacks_filing = isinstance(answer, FilingNotInFactsError)
+            no_facts = not lacks_filing and answer.status == _NOT_FOUND
+            live[cik] = _Live(
+                filings=filings,
+                response=None,
+                without_filing=lacks_filing or no_facts,
+                no_facts=no_facts,
+            )
             continue
         if isinstance(answer, BaseException):
             raise answer
@@ -365,7 +373,8 @@ def _parse_live(body: bytes) -> CompanyFactsJson | None:
         facts = parse_company_facts_json(body)
     except ValidationError:
         return None
-    return facts if facts.facts else None
+    # Taxonomies without a concept, as in `{"facts": {"us-gaap": {}}}`, hold no facts either.
+    return facts if any(facts.facts.values()) else None
 
 
 def _live_notes(name: str, *, live: _Live, nightly: datetime) -> list[str]:
@@ -394,16 +403,23 @@ def _live_notes(name: str, *, live: _Live, nightly: datetime) -> list[str]:
 
 def _not_in_company_facts(cik: int, *, name: str, live: _Live) -> Missing:
     filed = _filed(live.filings)
-    return Missing(
-        cik=cik,
-        metric=None,
-        reason="not_in_company_facts",
-        message=f"{name} filed {filed}, and the SEC's company facts hold none of its figures, "
-        "from that filing or before. get_filing reads the filing itself."
-        if live.response is not None or live.without_filing
-        else f"{name} filed {filed}, the nightly file has none of its figures, and the SEC's live "
-        "figures couldn't be read. Try again shortly, or get_filing reads the filing itself.",
-    )
+    if live.response is not None or live.no_facts:
+        message = (
+            f"{name} filed {filed}, and the SEC's company facts hold none of its figures, from "
+            "that filing or before. get_filing reads the filing itself."
+        )
+    elif live.without_filing:
+        message = (
+            f"{name} filed {filed}, which the SEC's company facts don't include yet, and the "
+            "nightly file has none of its figures. Try again later, or get_filing reads the "
+            "filing itself."
+        )
+    else:
+        message = (
+            f"{name} filed {filed}, the nightly file has none of its figures, and the SEC's live "
+            "figures couldn't be read. Try again shortly, or get_filing reads the filing itself."
+        )
+    return Missing(cik=cik, metric=None, reason="not_in_company_facts", message=message)
 
 
 def _filed(filings: list[CurrentFiling]) -> str:

@@ -126,6 +126,7 @@ class _Registration(TypedDict):
     redirect_path: str
     base_url: str
     client_storage: AsyncKeyValue
+    enable_cimd: bool
 
 
 @final
@@ -186,6 +187,7 @@ def build_auth(
         redirect_path=_CALLBACK_PATH,
         base_url=base_url,
         client_storage=client_storage,
+        enable_cimd=False,
     )
     if entra.multi_tenant:
         return OrganizationsAzureProvider(

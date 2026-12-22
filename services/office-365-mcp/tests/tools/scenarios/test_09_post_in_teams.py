@@ -1138,3 +1138,35 @@ class TestAFileInAReplyAndAMentionInAPost:
         assert _uncalled(routes) == []
         assert "It mentions" in mia.asked[0] and TOM_ID in mia.asked[0]
         assert [one["user_id"] for one in _rows(sent["mentions"])] == [TOM_ID]
+
+
+SELF_CHAT_PATH = f"/chats/{quote('48:notes', safe='')}/messages"
+NOTE_TO_SELF = {
+    "body_html": "<p>seed-v1 case-teams_send_to_self-note send the board pack on Friday</p>"
+}
+
+
+class TestANoteToHerselfNeedsNoApproval:
+    async def test_it_sends_a_note_to_her_own_chat_without_asking_her(
+        self, graph: respx.MockRouter
+    ) -> None:
+        routes = serve(graph, "rec-tool-teams_send_to_self-note")
+        mia = Person()
+
+        sent = await call("teams_send_to_self", person=mia, **NOTE_TO_SELF)
+
+        assert _uncalled(routes) == []
+        assert mia.asked == []
+        assert sent["chat_id"] == "48:notes"
+        assert sent["body"] == NOTE_TO_SELF["body_html"]
+
+    async def test_it_does_not_send_a_failed_note_again_before_the_chat_is_checked(
+        self, graph: respx.MockRouter
+    ) -> None:
+        post = graph.post(SELF_CHAT_PATH).mock(return_value=httpx.Response(503))
+
+        message = await _refused("teams_send_to_self", **NOTE_TO_SELF)
+
+        assert "Do not call this tool again first." in message
+        assert "use teams_list_chat_messages" in message
+        assert post.call_count == 1

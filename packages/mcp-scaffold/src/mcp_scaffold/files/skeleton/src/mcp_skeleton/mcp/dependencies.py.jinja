@@ -9,10 +9,10 @@ from fastmcp.server.context import Context
 {% if options.opens_persistence %}
 from mcp_skeleton.persistence import Persistence
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.mcp.auth import caller_credentials
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
 from mcp_skeleton.shared import CredentialsProvider
 {% endif %}
 {% if options.opens_upstream %}
@@ -30,7 +30,7 @@ def get_persistence(ctx: Context = CurrentContext()) -> Persistence:
 def get_upstream(ctx: Context = CurrentContext()) -> Upstream:
     return cast(Upstream, ctx.lifespan_context["upstream"])
 {% endif %}
-{% if options.auth %}
+{% if options.credentials %}
 
 
 def get_credentials(ctx: Context = CurrentContext()) -> CredentialsProvider:

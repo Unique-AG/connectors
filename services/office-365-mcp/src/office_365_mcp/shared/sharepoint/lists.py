@@ -9,7 +9,7 @@ from msgraph.graph_service_client import GraphServiceClient
 from pydantic import BaseModel, Field
 
 from office_365_mcp.graph_client import MAX_SCANNED_ITEMS, collect_pages
-from office_365_mcp.shared.files import BrowserUrl
+from office_365_mcp.shared.files import VIEWER_QUERY, BrowserUrl, file_path_url
 from office_365_mcp.shared.handles import ListHandle, ListItemHandle
 from office_365_mcp.shared.prose import cut_for_a_question
 
@@ -167,8 +167,9 @@ class ListItemSummary(BaseModel):
     )
     web_url: BrowserUrl | None = Field(
         description=(
-            "The address that opens the item in a browser. Give it to the user when you answer "
-            + "about this item. Null when Graph recorded none."
+            "The address that opens the item in a browser: the file viewer for a file in a "
+            + "library, else the item's page. Give it to the user when you answer about this "
+            + "item. Null when Graph recorded none."
         )
     )
     last_modified_at: datetime | None = Field(
@@ -187,7 +188,7 @@ class ListItemSummary(BaseModel):
             uri=ListItemHandle(handle.site_id, handle.list_id, item.id).uri,
             title=_item_title(values),
             fields=values,
-            web_url=_display_form_url(item),
+            web_url=_web_url(item),
             last_modified_at=item.last_modified_date_time,
         )
 
@@ -201,6 +202,19 @@ def _item_title(values: Mapping[str, object]) -> str | None:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return None
+
+
+# Every file content type (document, picture, form, site page) derives from Document, 0x0101.
+_FILE_CONTENT_TYPE = "0x0101"
+
+
+def _web_url(item: ListItem) -> str | None:
+    content_type = item.content_type.id if item.content_type is not None else None
+    if item.web_url is not None and (content_type or "").startswith(_FILE_CONTENT_TYPE):
+        file_path = file_path_url(item.web_url)
+        if file_path is not None:
+            return file_path + VIEWER_QUERY
+    return _display_form_url(item)
 
 
 def _display_form_url(item: ListItem) -> str | None:

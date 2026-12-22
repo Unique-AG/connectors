@@ -30,7 +30,8 @@ mcpConfig:
       baseUrl: ""
       # ZITADEL_CLIENT_ID, the MCP's OIDC application. Not a secret.
       clientId: ""
-      # ZITADEL_ORG_ID. Restricts sign-in to one organisation.
+      # ZITADEL_ORG_ID. Restricts sign-in to one organisation. The id token must carry
+      # urn:zitadel:iam:user:resourceowner:id, or every sign-in is refused.
       orgId: ""
   polixis:
     # UPSTREAM_API_URL. App default: https://api-polixis.polixis.com
@@ -75,8 +76,9 @@ mcpConfig:
   logging:
     # LOG_LEVEL, the level of polixis-mcp's own loggers.
     level: info
-    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, over the app's defaults, e.g.
-    # {httpx: INFO}. A library not named logs at INFO.
+    # LIBRARY_LOG_LEVELS, rendered as JSON. Logger name to level, e.g. {fastmcp: WARNING}. A library
+    # not named logs at INFO. Loggers that write payloads or URLs, such as httpx and sse_starlette,
+    # stay at WARNING or higher.
     libraryLevels: {}
     # LOGS_DIAGNOSTICS_DATA_POLICY. conceal: identifying strings in logs become hmac-sha256:<hex>.
     # disclose: the original, for debugging.
@@ -86,8 +88,16 @@ mcpConfig:
     errorDetailsPolicy: redact
 
 env:
+  # FastMCP otherwise asks pypi.org for a newer release at startup, which hangs without egress.
+  FASTMCP_CHECK_FOR_UPDATES: "off"
   HOST: "0.0.0.0"
   PORT: "8000"
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
 
@@ -101,7 +111,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/polixis-mcp
-  tag: 0.0.1 # x-release-please-version
+  tag: 0.0.3 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
@@ -175,8 +185,13 @@ rabbitmq:
 service:
   port: 80
 
-# Who may call this service (used by base NetworkPolicy generators).
 internalServices:
+  dependencies:
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
+  # Who may call this service (used by base NetworkPolicy generators).
   dependents:
     ingressGateway:
       name: gateway

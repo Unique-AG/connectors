@@ -25,6 +25,7 @@ _MAX_FILINGS = 25
 # can be read last.
 _LISTED = 1000
 _UNDER_THRESHOLD = 5
+_UNKNOWN = "Unknown"
 # What a class title says after its name, such as `, $0.0001 par value per share`.
 _CLASS_DETAIL = re.compile(r"[,(;$]|\bpar value\b", re.IGNORECASE)
 # `Common Stock (Class A)`: a class or series named in the detail cut off above.
@@ -91,7 +92,14 @@ def _latest(owners: Iterable[BeneficialOwner], *, company: str) -> list[Benefici
     classes: dict[str, set[str | None]] = {}
     latest: list[tuple[str, BeneficialOwner]] = []
     for owner in newest_first:
-        holder = str(owner.holder_cik) if owner.holder_cik else _name_key(owner.holder)
+        holder = (
+            str(owner.holder_cik)
+            if owner.holder_cik
+            # Filings that name no holder are not one holder's: each stands alone.
+            else owner.accession
+            if owner.holder == _UNKNOWN
+            else _name_key(owner.holder)
+        )
         seen = classes.setdefault(holder, set())
         stock = _class_key(owner.security)
         # A filing that names no class, such as a free-text one, is older than one that does.
@@ -163,7 +171,7 @@ def _structured(
         if largest
         else (None, None)
     )
-    holder = largest.name if largest else "Unknown"
+    holder = largest.name if largest else _UNKNOWN
     return _Read(
         status="holder",
         owner=BeneficialOwner(
@@ -187,6 +195,12 @@ def _structured(
 
 def _basis(report: BeneficialOwnershipReport, persons: list[ReportingPerson]) -> StakeBasis:
     if len(persons) <= 1:
+        # A cover page that says "See Item 4" leaves the amounts to Item 4's total.
+        unreadable = not persons or (
+            persons[0].shares is None and persons[0].percent_of_class is None
+        )
+        if unreadable and (report.total_shares is not None or report.total_percent is not None):
+            return "filing_total"
         return "one_person"
     positions = {(person.shares, person.percent_of_class) for person in persons}
     if len(positions) == 1 and None not in next(iter(positions)):
@@ -207,7 +221,7 @@ def _free_text(index: FilingIndex, *, cik: int, company: str, filing: FilingRef)
     holder = next(
         (filer for filer in index.filers if filer.role != "Subject" and filer.cik != cik), None
     )
-    name = holder.name if holder else "Unknown"
+    name = holder.name if holder else _UNKNOWN
     return _Read(
         status="holder",
         owner=BeneficialOwner(

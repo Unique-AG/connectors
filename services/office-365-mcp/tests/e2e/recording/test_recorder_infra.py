@@ -279,6 +279,24 @@ class TestChatsAndCalendars:
             )
             assert (refused is None) is ok
 
+    def test_the_self_chat_takes_a_note_only_from_the_tool_that_owns_it(self) -> None:
+        made = guard()
+        note = {"body": {"content": "seed-v1 case-teams_send_to_self-note hi"}}
+
+        own = made.refuses_request(
+            request("POST", "/chats/48%3Anotes/messages", note), "teams_send_to_self"
+        )
+        other_tool = made.refuses_request(
+            request("POST", "/chats/48%3Anotes/messages", note), "teams_send_chat_message"
+        )
+        other_chat = made.refuses_request(
+            request("POST", "/chats/chat-other/messages", note), "teams_send_to_self"
+        )
+
+        assert own is None
+        assert "did not create" in str(other_tool)
+        assert "did not read as seed data" in str(other_chat)
+
     def test_a_calendar_that_a_test_user_owns_may_take_an_event_and_no_other_may(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

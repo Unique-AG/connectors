@@ -122,10 +122,10 @@ class TestKnownSecrets:
     ) -> None:
         _configure(("pa ss/word!*~(1)",))
 
-        _log.info("GET /token?secret=%s&x=1", encoded)
+        _log.info("GET /token/%s/x", encoded)
 
         (line,) = logged(capsys)
-        assert line["msg"] == "GET /token?secret=[Redacted]&x=1"
+        assert line["msg"] == "GET /token/[Redacted]/x"
 
     def test_the_longest_secret_wins_when_one_contains_another(self) -> None:
         redactor = SecretRedactor(("shared-prefix", "shared-prefix-and-more"))
@@ -240,7 +240,10 @@ class TestDefaultPatterns:
                 "token [Redacted]",
             ),
             ("x-api-key: 0123456789abcdef", "x-api-key: [Redacted]"),
-            ("GET /items?api_key=0123456789&page=2", "GET /items?api_key=[Redacted]&page=2"),
+            (
+                "GET /items?api_key=0123456789&page=2",
+                "GET /items?api_key=[Redacted]&page=[Redacted]",
+            ),
             ("GET /items?x_api_key=0123456789", "GET /items?x_api_key=[Redacted]"),
             ("login with password=hunter2 failed", "login with password=[Redacted] failed"),
             ("client_secret=abc123&grant_type=x", "client_secret=[Redacted]&grant_type=x"),
@@ -283,24 +286,80 @@ class TestDefaultPatterns:
         assert line["msg"] == "tenant-key:[Redacted] and password=[Redacted]"
 
 
+class TestKnownSecretsAndPatternsTogether:
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            (
+                'upstream said {"password":"external-credential"}',
+                'upstream said {"[Redacted]":"[Redacted]"}',
+            ),
+            ("login with password=external-credential", "login with [Redacted]=[Redacted]"),
+        ],
+    )
+    def test_a_known_secret_equal_to_a_credential_name_keeps_the_credential_redacted(
+        self, message: str, expected: str
+    ) -> None:
+        redactor = SecretRedactor(("password",), DEFAULT_SECRET_PATTERNS)
+
+        line = redactor.redact_line(json.dumps({"msg": message}))
+
+        assert json.loads(line) == {"msg": expected}
+
+    @pytest.mark.parametrize(
+        ("message", "expected"),
+        [
+            ("Kn0wnSecretValuepassword=hunter2", "[Redacted]password=[Redacted]"),
+            ("xKn0wnSecretValuesk-ABCDEFGHIJKLMNOPQRSTUV", "x[Redacted]"),
+        ],
+    )
+    def test_a_credential_right_after_a_known_secret_stays_redacted(
+        self, message: str, expected: str
+    ) -> None:
+        redactor = SecretRedactor(("Kn0wnSecretValue",), DEFAULT_SECRET_PATTERNS)
+
+        line = redactor.redact_line(json.dumps({"msg": message}))
+
+        assert json.loads(line) == {"msg": expected}
+
+    def test_a_short_secret_next_to_a_long_secret_stays_redacted(self) -> None:
+        redactor = SecretRedactor(("LongKnownValue", "s3cr3t"))
+
+        line = redactor.redact_line(json.dumps({"msg": "LongKnownValues3cr3t"}))
+
+        assert json.loads(line) == {"msg": "[Redacted]"}
+
+    def test_overlapping_matches_become_one_replacement(self) -> None:
+        redactor = SecretRedactor(("dXNlcjpwYXNz",), DEFAULT_SECRET_PATTERNS)
+
+        line = redactor.redact_line(json.dumps({"msg": "Basic dXNlcjpwYXNz sent"}))
+
+        assert json.loads(line) == {"msg": "Basic [Redacted] sent"}
+
+    def test_text_redaction_also_keeps_the_credential_redacted(self) -> None:
+        redactor = SecretRedactor(("password",), DEFAULT_SECRET_PATTERNS)
+
+        assert redactor.redact_text("password=external-credential") == "[Redacted]=[Redacted]"
+
+
 class TestWithoutPatterns:
     def test_secret_shaped_text_stays_and_the_known_secrets_are_redacted(
         self, capsys: pytest.CaptureFixture[str]
     ) -> None:
         _configure((_API_KEY,))
 
-        _log.info("password=hunter2 Bearer abc.def-ghi9 %s", _API_KEY)
+        _log.info("sk-abcdefghijklmnopqrstuv Bearer abc.def-ghi9 %s", _API_KEY)
 
         (line,) = logged(capsys)
-        assert line["msg"] == "password=hunter2 Bearer abc.def-ghi9 [Redacted]"
+        assert line["msg"] == "sk-abcdefghijklmnopqrstuv Bearer abc.def-ghi9 [Redacted]"
 
     def test_only_the_consumer_patterns_apply(self, capsys: pytest.CaptureFixture[str]) -> None:
         _configure(patterns=(re.compile(r"tenant-key:(?P<secret>\w+)"),))
 
-        _log.info("password=hunter2 tenant-key:abc123")
+        _log.info("sk-abcdefghijklmnopqrstuv tenant-key:abc123")
 
         (line,) = logged(capsys)
-        assert line["msg"] == "password=hunter2 tenant-key:[Redacted]"
+        assert line["msg"] == "sk-abcdefghijklmnopqrstuv tenant-key:[Redacted]"
 
 
 class TestJsonStructure:

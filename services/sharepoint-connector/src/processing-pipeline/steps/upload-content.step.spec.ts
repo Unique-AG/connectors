@@ -291,6 +291,23 @@ describe('UploadContentStep', () => {
         );
       });
 
+      it('accepts a resolved MIME type that differs from the allowed one only in case', async () => {
+        const contextWithUppercaseMimeType = {
+          ...baseDriveItemContext,
+          mimeType: 'TEXT/CSV',
+        } as ProcessingContext;
+
+        const result = await step.execute(contextWithUppercaseMimeType);
+
+        expect(result.uploadSucceeded).toBe(true);
+        expect(mockHttpClientService.request).toHaveBeenCalledWith(
+          expect.any(String),
+          expect.objectContaining({
+            headers: expect.objectContaining({ 'Content-Type': 'TEXT/CSV' }),
+          }),
+        );
+      });
+
       it('throws when resolved MIME type is missing', async () => {
         const contextWithNoMimeType = {
           ...baseDriveItemContext,

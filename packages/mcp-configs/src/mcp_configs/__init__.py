@@ -1,8 +1,9 @@
 from mcp_configs.config import from_environment, shared_config
-from mcp_configs.elicitation import ElicitationSettings, Toggle
+from mcp_configs.elicitation import ElicitationSettings
 from mcp_configs.logging import (
     DiagnosticsDataPolicy,
     ErrorDetailsPolicy,
+    LogFormat,
     LoggingSettings,
     LogLevel,
 )
@@ -19,6 +20,7 @@ __all__ = [
     "DiagnosticsDataPolicy",
     "ElicitationSettings",
     "ErrorDetailsPolicy",
+    "LogFormat",
     "LogLevel",
     "LoggingSettings",
     "PostgresSettings",
@@ -27,7 +29,6 @@ __all__ = [
     "RetrySettings",
     "ServerSettings",
     "SslMode",
-    "Toggle",
     "TraceExporter",
     "TracingSettings",
     "ZitadelSettings",

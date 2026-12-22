@@ -27,6 +27,8 @@ fixture in the runner's format. Raw answers stay in memory. Only the scrubbed fi
 - An id keeps its length, its punctuation and its known prefix (`AAMkAG`, `b!`, `01`). Its letters
   and digits come from a keyed hash, so a second record gives the same ids. A GUID becomes
   `00000000-xxxx-4xxx-8xxx-xxxxxxxxxxxx`.
+- An id in `WELL_KNOWN_IDS` of `scrub.py` stays as it is. `48:notes`, the Teams chat of a user with
+  themselves, is the same for every user and names nobody.
 - The id mapper never makes an id that holds `eyJ`. The lint reads that text as the start of a
   token, so the mapper makes the id again with a new seed until the text is not there.
 - A request value that is the id of a OneNote page element (`p:{GUID}{N}`) goes through the same
@@ -79,6 +81,8 @@ The recorder prints the counts of each replacement. It refuses to write when the
   value under a `DESTINATIONS` key follows the same rule. The key is the full path in the JSON body,
   so `id` names the top-level `id` only, and the `id` of an attachment is no destination. A value under a `FORBIDDEN` key is
   refused. A write glob with no `*` outside `/v1.0/me/` needs a `seed-v1 case-` name in the body.
+- `OWN_ITEMS` of a family gives a write tool the items of the recording user that it can always
+  change. Only that tool can change them. `teams_send_to_self` posts to `48:notes` this way.
   An event of the default calendar passes when the run read the event as seed data or created it.
   After a request of a step gets a 429 or 5xx answer, or its send raises, no later write is sent.
   A preflight request that fails refuses the case, as the cap item below says.

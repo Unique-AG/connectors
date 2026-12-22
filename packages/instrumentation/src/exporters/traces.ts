@@ -18,7 +18,7 @@ export function createSpanProcessor(config: OtelConfig): SpanProcessor | undefin
         return undefined;
       }
 
-      console.log(`  Traces Endpoint: ${tracesEndpoint}`);
+      console.log('  Using OTLP traces exporter');
       return new BatchSpanProcessor({
         exporter: new OTLPTraceExporter({
           url: tracesEndpoint,
@@ -38,7 +38,7 @@ export function createSpanProcessor(config: OtelConfig): SpanProcessor | undefin
       return undefined;
 
     default:
-      console.warn(`Unknown traces exporter: ${exporterType}. Falling back to OTLP.`);
+      console.warn('Unknown traces exporter. Falling back to OTLP.');
       return createSpanProcessor({ ...config, OTEL_TRACES_EXPORTER: 'otlp' });
   }
 }

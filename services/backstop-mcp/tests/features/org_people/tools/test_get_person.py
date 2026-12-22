@@ -5,6 +5,7 @@ import pytest
 import respx
 
 from backstop_mcp.backstop_client import BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.custom_fields import CustomFieldsService
 from backstop_mcp.features.data_hygiene import (
     AsOfResponse,
@@ -141,6 +142,7 @@ class TestGetPerson:
                 build_entity_link_util=BuildEntityLinkUtil(
                     ui_base_url="https://tenant.example.test"
                 ),
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -179,6 +181,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -235,6 +238,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -272,6 +276,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -320,6 +325,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -364,6 +370,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -400,6 +407,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PartyAmbiguousResponse,
         )
@@ -454,6 +462,7 @@ class TestGetPerson:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -498,6 +507,7 @@ class TestGetPersonIncludes:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -556,6 +566,7 @@ class TestGetPersonIncludes:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -590,6 +601,7 @@ class TestGetPersonIncludes:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -656,6 +668,7 @@ class TestGetPersonIncludes:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             ),
             PersonResolvedResponse,
         )
@@ -709,6 +722,7 @@ class TestGetPersonOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -752,6 +766,7 @@ class TestGetPersonOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -799,6 +814,7 @@ class TestGetPersonOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -828,6 +844,7 @@ class TestGetPersonOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -861,6 +878,7 @@ class TestGetPersonOmitsNullsFromTheWire:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -922,6 +940,7 @@ class TestGetPersonCustomFields:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
 
@@ -951,6 +970,7 @@ class TestGetPersonCustomFields:
                     client, custom_fields=_catalog(client), employment_index_factory=_INDEX
                 ),
                 build_entity_link_util=_NO_UI_LINKS,
+                elicitation=get_elicitation(),
             )
         )
         assert [

@@ -8,18 +8,15 @@ and per meeting, and an unbounded label set takes a Prometheus down rather than 
 bad dashboard. `tests/test_graph_metrics.py` enforces this over every module in `src/` and pins
 the step vocabulary to an exact set.
 
-The instruments are created on the OpenTelemetry *API* under the meter name
-`office_365_mcp/metrics.py` uses, so both halves land in one instrumentation scope, and the API
-buffers instrument creation until `configure_metrics` installs a provider, so nothing depends on
-import order. `metrics.py` still owns the aggregation: the histogram buckets are views there,
-matched by instrument name.
+The instruments are `mcp_observability` metrics in the registry `/metrics` serves, each with its
+buckets beside it.
 """
 
 from collections.abc import Generator, Iterable
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from opentelemetry import metrics
+from mcp_observability import DURATION_BUCKETS, MetricNamespace
 
 __all__ = [
     "GRAPH_OPERATIONS_TOTAL",
@@ -54,81 +51,88 @@ GRAPH_STEPS_TOTAL = "graph_steps_total"
 GRAPH_STEP_DURATION_SECONDS = "graph_step_duration_seconds"
 GRAPH_TOKEN_ACQUISITIONS_TOTAL = "graph_token_acquisitions_total"
 
-# Deliberately the whole service's name, not this package's own. The Prometheus exporter puts the
-# meter name on every sample as `otel_scope_name`, so any instrument this service adds later under
-# a scope of its own splits its metrics into two families of labels, for no reader's benefit.
-_METER_NAME = "office_365_mcp"
+_graph = MetricNamespace("graph")
+# Nearly every walk reads one page. A walk that gives up lands just past 10 (`MAX_EMPTY_PAGES`),
+# and only the item scan cap bounds anything above that.
+_PAGE_BUCKETS = (1, 2, 3, 5, 10, 25, 50, 100, 250, 1000)
 
-_meter = metrics.get_meter(_METER_NAME)
-
-_operations = _meter.create_counter(
-    GRAPH_OPERATIONS_TOTAL,
-    description=(
+_operations = _graph.counter(
+    GRAPH_OPERATIONS_TOTAL.removeprefix("graph_"),
+    (
         "Microsoft Graph operations served on a caller's behalf, by operation and by outcome. One "
         "observation per tool call, not per HTTP request — a tool that makes three Graph calls "
         "counts once here and three times in graph_steps_total. `status` is the remedy class from "
         "graph_client/errors.py, not the HTTP code: the codes Graph can answer with are open-ended "
         "and sorting them into remedies is what that module is for."
     ),
+    ["operation", "status"],
 )
-_operation_duration = _meter.create_histogram(
-    GRAPH_OPERATION_DURATION_SECONDS,
-    unit="s",
-    description=(
+_operation_duration = _graph.histogram(
+    GRAPH_OPERATION_DURATION_SECONDS.removeprefix("graph_"),
+    (
         "Wall-clock time of one tool call that attempted Graph. This includes the SDK's "
         "Retry-After waits and every page a paged walk read. It leaves out any wait a tool marked "
         "as not Microsoft's, such as `outlook_send_draft` asking a person to confirm. For the "
         "whole wait an MCP client saw, person included, read `mcp_call_duration_seconds`."
     ),
+    ["operation"],
+    buckets=DURATION_BUCKETS,
 )
-_steps = _meter.create_counter(
-    GRAPH_STEPS_TOTAL,
-    description=(
+_steps = _graph.counter(
+    GRAPH_STEPS_TOTAL.removeprefix("graph_"),
+    (
         "One Graph call inside an operation, by outcome. `step` is a name chosen in code for the "
         "call rather than for the tool, so a tool that reads three different Graph surfaces can be "
         "told apart by which of them answered badly."
     ),
+    ["operation", "step", "status"],
 )
-_step_duration = _meter.create_histogram(
-    GRAPH_STEP_DURATION_SECONDS,
-    unit="s",
-    description=(
+_step_duration = _graph.histogram(
+    GRAPH_STEP_DURATION_SECONDS.removeprefix("graph_"),
+    (
         "Wall-clock time one Graph call inside an operation took. This is the axis that says which "
         "call in a slow tool was the slow one. The operation histogram says only that the tool was "
         "slow."
     ),
+    ["operation", "step"],
+    buckets=DURATION_BUCKETS,
 )
-_slow_operations = _meter.create_counter(
-    GRAPH_SLOW_OPERATIONS_TOTAL,
-    description=(
+_slow_operations = _graph.counter(
+    GRAPH_SLOW_OPERATIONS_TOTAL.removeprefix("graph_"),
+    (
         "Tool calls that attempted Graph and took more than 60 seconds, the time after which Kong "
         "and the chat close the request. Measured like graph_operation_duration_seconds."
     ),
+    ["operation"],
 )
-_throttled = _meter.create_counter(
-    GRAPH_THROTTLED_TOTAL,
-    description=(
+_throttled = _graph.counter(
+    GRAPH_THROTTLED_TOTAL.removeprefix("graph_"),
+    (
         "Throttling answers that outlived the SDK's retrying. `retried` is true when the SDK "
         "retried the request, and false when it did not: Graph asked for a wait past the SDK's "
         "ceiling, or the call allows no retry."
     ),
+    ["operation", "retried"],
 )
-_token_acquisitions = _meter.create_counter(
-    GRAPH_TOKEN_ACQUISITIONS_TOTAL,
-    description=(
+_token_acquisitions = _graph.counter(
+    GRAPH_TOKEN_ACQUISITIONS_TOTAL.removeprefix("graph_"),
+    (
         "Graph tokens a tool call asked for on the caller's behalf, by tool and by result. A token "
         "the SDK serves from its cache counts as ok. `refused` is an answer from Entra with an "
         "AADSTS code, and is never cached. `failed` is any other failure, such as a network "
         "error. A tool call without a token never reaches Graph."
     ),
+    ["operation", "result"],
 )
-_pages_scanned = _meter.create_histogram(
-    GRAPH_PAGES_SCANNED,
-    description=(
+_pages_scanned = _graph.histogram(
+    GRAPH_PAGES_SCANNED.removeprefix("graph_"),
+    (
         "Pages one paged walk read to answer one call, the first request included. A walk is "
         "bounded by the item scan cap rather than by a page count, so this is where the cost of "
         "that cap shows up."
     ),
+    ["operation"],
+    buckets=_PAGE_BUCKETS,
 )
 
 # How `collect_pages` learns which operation it is walking for, set by `measured_graph_operation`
@@ -167,10 +171,10 @@ def record_graph_call(operation: str | None, *, status: str, seconds: float) -> 
     """
     if operation is None:
         return
-    _operations.add(1, {"operation": operation, "status": status})
-    _operation_duration.record(seconds, {"operation": operation})
+    _operations.labels(operation=operation, status=status).inc()
+    _operation_duration.labels(operation=operation).observe(seconds)
     if seconds > SLOW_OPERATION_SECONDS:
-        _slow_operations.add(1, {"operation": operation})
+        _slow_operations.labels(operation=operation).inc()
 
 
 def record_graph_step(
@@ -182,20 +186,20 @@ def record_graph_step(
     """
     if operation is None or step is None:
         return
-    _steps.add(1, {"operation": operation, "step": step, "status": status})
-    _step_duration.record(seconds, {"operation": operation, "step": step})
+    _steps.labels(operation=operation, step=step, status=status).inc()
+    _step_duration.labels(operation=operation, step=step).observe(seconds)
 
 
 def record_graph_throttled(operation: str | None, *, retried: bool) -> None:
     if operation is None:
         return
-    _throttled.add(1, {"operation": operation, "retried": str(retried).lower()})
+    _throttled.labels(operation=operation, retried=str(retried).lower()).inc()
 
 
 def record_pages_scanned(operation: str | None, pages: int) -> None:
     if operation is None:
         return
-    _pages_scanned.record(pages, {"operation": operation})
+    _pages_scanned.labels(operation=operation).observe(pages)
 
 
 TOKEN_RESULTS: tuple[str, ...] = ("ok", "refused", "failed")
@@ -205,16 +209,16 @@ def record_token_acquisition(operation: str | None, *, result: str) -> None:
     assert result in TOKEN_RESULTS, f"unknown token result {result!r}"
     if operation is None:
         return
-    _token_acquisitions.add(1, {"operation": operation, "result": result})
+    _token_acquisitions.labels(operation=operation, result=result).inc()
 
 
 def start_operation_series(operations: Iterable[str], *, statuses: Iterable[str]) -> None:
     status_values = tuple(statuses)
     for operation in operations:
         for status in status_values:
-            _operations.add(0, {"operation": operation, "status": status})
-        _slow_operations.add(0, {"operation": operation})
+            _ = _operations.labels(operation=operation, status=status)
+        _ = _slow_operations.labels(operation=operation)
         for retried in ("true", "false"):
-            _throttled.add(0, {"operation": operation, "retried": retried})
+            _ = _throttled.labels(operation=operation, retried=retried)
         for result in TOKEN_RESULTS:
-            _token_acquisitions.add(0, {"operation": operation, "result": result})
+            _ = _token_acquisitions.labels(operation=operation, result=result)

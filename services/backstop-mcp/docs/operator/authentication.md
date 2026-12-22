@@ -20,9 +20,9 @@ the encryption key (see [Encryption key](#Encryption-Key)) and a `mcpConfig.app.
 clients and browsers can reach (see [Configuration: Required](./configuration.md#Required)).
 
 Code: [`features/auth/provider.py`](https://github.com/Unique-AG/connectors/blob/main/services/backstop-mcp/src/backstop_mcp/features/auth/provider.py)
-(login form) and the shared
-[`mcp-credential-auth`](https://github.com/Unique-AG/connectors/blob/main/packages/mcp-credential-auth/src/mcp_credential_auth/provider.py)
-package (OAuth endpoints, token storage, throttling, cleanup).
+(login form) and
+[`credential_auth/`](https://github.com/Unique-AG/connectors/tree/main/services/backstop-mcp/src/backstop_mcp/credential_auth)
+(OAuth endpoints, token storage, throttling, cleanup).
 
 ## What a User Needs
 
@@ -114,37 +114,24 @@ and only loopback keeps any port.
 
 Unique chat and admin are the clients that sign in on this server today. They register
 `https://<chat-host>/chat/mcp/oauth/callback` and `https://<chat-host>/admin/mcp/oauth/callback`.
-`<chat-host>` is the Unique app the user is signed into, not this server's host:
-`with-intelligence.mcp.unique.app` is the server users reach from `next.unique.app`, so the host
-cannot be taken from `PUBLIC_BASE_URL`.
+`<chat-host>` is the Unique app the user is signed into, not this server's host, so it cannot be
+taken from `PUBLIC_BASE_URL`.
 
 That host is not in the default list. Add it without copying the list:
-`AUTH_EXTRA_REDIRECT_HOSTS` (Helm: `mcpConfig.auth.extraRedirectHosts` on backstop,
-`env.AUTH_EXTRA_REDIRECT_HOSTS` on with-intelligence). Those hosts are appended to the allowlist in
-effect. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
+`AUTH_EXTRA_REDIRECT_HOSTS` (Helm: `mcpConfig.auth.extraRedirectHosts`). Those hosts
+are appended to the allowlist in effect. `AUTH_ALLOWED_REDIRECT_HOSTS`, when set, replaces the default as the whole list. A value
 that names only the chat host in `AUTH_ALLOWED_REDIRECT_HOSTS` drops every client below.
 
-The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `mcp-credential-auth`), and the
-backstop and with-intelligence charts ship the same list in their `values.yaml`, which a test keeps
-equal. A client that every deployment needs belongs in all three. An overlay changes the list for
+The default is in the code (`DEFAULT_ALLOWED_REDIRECT_HOSTS` in `credential_auth/redirect_policy.py`), and the
+backstop chart ships the same list in its `values.yaml`, which a test keeps equal. A client that
+every deployment needs belongs in both. An overlay changes the list for
 one deployment. Helm replaces a list instead of merging it, so the overlay names every host. Setting
-`mcpConfig.auth.allowedRedirectHosts` (backstop) or `env.AUTH_ALLOWED_REDIRECT_HOSTS`
-(with-intelligence) to `null` returns to the default in the code. The server reads the list at
+`mcpConfig.auth.allowedRedirectHosts` to `null` returns to the default in the code. The server reads the list at
 startup, so a change takes a rollout.
 
-Hosts seen on `/authorize` in the 30 days before this restriction:
-
-| Deployment | Chat host |
-|---|---|
-| backstop-mcp, burger prod | `capstone.unique.app` |
-| with-intelligence-mcp, unique prod | `next.unique.app` |
-| with-intelligence-mcp, qa | `next.qa.unique.app` |
-| both, uat01 | `uat1.unique.app` |
-
-A tenant that is not in that window, including one that registered and has not signed in since,
-needs its own host added the same way. Set this before upgrading. A client whose only redirect
-URI is dropped cannot start a new login. Tokens already issued stay valid until they expire or
-are revoked.
+Every deployment adds its own chat host to `AUTH_EXTRA_REDIRECT_HOSTS`. Without it, Unique chat and
+admin cannot start a new login on this server. Tokens already issued stay valid until they expire
+or are revoked.
 
 ### Default hosts
 

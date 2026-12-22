@@ -151,11 +151,17 @@ class TestSearchPeople:
 
     @pytest.mark.asyncio
     @respx.mock
-    async def test_url_is_on_by_default_and_drops_out_of_a_custom_list(self) -> None:
+    async def test_url_is_on_by_default_and_null_in_a_custom_list(self) -> None:
         base_url = f"{BASE_URL}/people-search-url"
         respx.get(f"{base_url}/people").mock(
             return_value=_page(
-                resource("42", "people", name="West, Ann", city="Wichita"),
+                resource(
+                    "42",
+                    "people",
+                    name="West, Ann",
+                    city="Wichita",
+                    website="https://www.contoso.example",
+                ),
                 total=1,
             )
         )
@@ -171,7 +177,7 @@ class TestSearchPeople:
             plain = tool_model(
                 await search_people(
                     last_name="West",
-                    fields=["name"],
+                    fields=["name", "website"],
                     search_people_query=query,
                     search_config=_CONFIG,
                 ),
@@ -180,7 +186,8 @@ class TestSearchPeople:
 
         plain_row = object_dict(object_list(tool_payload(plain)["rows"])[0])
         linked_row = object_dict(object_list(tool_payload(linked)["rows"])[0])
-        assert "url" not in plain_row
+        assert plain_row["url"] is None
+        assert plain_row["website"] == "https://www.contoso.example"
         assert plain_row["id"] == "42"
         assert linked_row["name"] == "West, Ann"
         assert linked_row["url"] == (

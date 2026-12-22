@@ -6,6 +6,8 @@ from pathlib import Path
 from fastmcp import FastMCP
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from fastmcp.server.providers import FileSystemProvider
+from mcp_observability import mount_ops_routes
+from mcp_observability import observability_mcp_middleware
 
 from space_config_mcp.mcp.auth import build_auth
 from space_config_mcp.mcp.auth.settings import AuthSettings
@@ -39,8 +41,12 @@ def create_server(
         auth=oidc_proxy,
         mask_error_details=True,
         lifespan=lifespan,
+        # Outermost: the caller's access token redacted from every line, one line per tool call,
+        # which replaces FastMCP's per-call lines that can quote the input, and the call metrics.
+        middleware=observability_mcp_middleware(),
     )
     tools = FileSystemProvider(Path(__file__).parent / "tools")
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
+    mount_ops_routes(mcp)
     return mcp

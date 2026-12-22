@@ -64,19 +64,15 @@ class TestStarlette:
         )
 
 
-class TestUniqueToolkit:
-    def test_metrics_imports_the_toolkit_registry_directly(self) -> None:
-        assert "unique_toolkit.monitoring" in _imported_modules(_SRC / "metrics.py")
+class TestMcpObservability:
+    def test_the_app_sets_up_logging_tracing_and_metrics_with_it(self) -> None:
+        """Guards the guard: without this import the declaration below has no justification."""
+        assert "mcp_observability" in _imported_modules(_SRC / "app.py")
 
-    def test_unique_toolkit_is_declared_with_the_monitoring_extra(self) -> None:
-        declared = _declared_dependencies()
-        assert "unique-toolkit" in declared, (
-            "metrics.py imports unique_toolkit.monitoring directly, so it must be declared — it "
-            + "arrives via unique-mcp today, and that edge is not ours to depend on."
-        )
-        assert "monitoring" in declared["unique-toolkit"], (
-            "the monitoring extra is what installs prometheus-client, which is the package "
-            + "unique_toolkit.monitoring.REGISTRY is a registry of."
+    def test_mcp_observability_is_a_declared_dependency(self) -> None:
+        assert "mcp-observability" in _declared_dependencies(), (
+            "app.py imports mcp_observability directly, so it must be declared rather than arrive "
+            + "through another package."
         )
 
 

@@ -5,6 +5,7 @@ from fastmcp.decorators import get_fastmcp_meta
 from fastmcp.tools.function_tool import ToolMeta
 
 from backstop_mcp.backstop_client import BackstopClient
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.org_people import OrgPeopleResolvedResponse
 from backstop_mcp.features.org_people.tools.get_people_for_party import get_people_for_party
 from backstop_mcp.features.resolution import NotFoundResponse
@@ -75,6 +76,7 @@ class TestGetPeopleForParty:
                 get_people_for_organization_query=make_get_people_for_organization_query(
                     client, employment_index_factory=_INDEX
                 ),
+                elicitation=get_elicitation(),
             ),
             OrgPeopleResolvedResponse,
         )
@@ -109,6 +111,7 @@ class TestGetPeopleForParty:
                 get_people_for_organization_query=make_get_people_for_organization_query(
                     client, employment_index_factory=_INDEX
                 ),
+                elicitation=get_elicitation(),
             ),
             OrgPeopleResolvedResponse,
         )
@@ -148,6 +151,7 @@ class TestGetPeopleForParty:
                 get_people_for_organization_query=make_get_people_for_organization_query(
                     client, employment_index_factory=_INDEX
                 ),
+                elicitation=get_elicitation(),
             ),
             OrgPeopleResolvedResponse,
         )
@@ -175,6 +179,7 @@ class TestGetPeopleForParty:
                 get_people_for_organization_query=make_get_people_for_organization_query(
                     client, employment_index_factory=_INDEX
                 ),
+                elicitation=get_elicitation(),
             ),
             NotFoundResponse,
         )
@@ -207,6 +212,7 @@ class TestGetPeopleForParty:
                 get_people_for_organization_query=make_get_people_for_organization_query(
                     client, employment_index_factory=_INDEX
                 ),
+                elicitation=get_elicitation(),
             ),
             NotFoundResponse,
         )

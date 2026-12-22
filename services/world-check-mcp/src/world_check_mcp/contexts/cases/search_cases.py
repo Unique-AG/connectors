@@ -13,6 +13,7 @@ from world_check_mcp.upstream import SEARCH_CASES
 from world_check_mcp.upstream import SearchCasesRequest
 from world_check_mcp.upstream import SortCriterionInput
 from world_check_mcp.upstream import Upstream
+from world_check_mcp.upstream import WebApp
 
 
 @traced(
@@ -22,6 +23,7 @@ from world_check_mcp.upstream import Upstream
 async def search_cases(
     *,
     upstream: Upstream,
+    web_app: WebApp,
     group_id: str,
     query: str | None = None,
     expression: str | None = None,
@@ -54,6 +56,7 @@ async def search_cases(
                 entity_type=hit.entity_type,
                 group_id=hit.group_id,
                 lifecycle_state=hit.lifecycle_state,
+                url=web_app.case_page(hit.case_system_id),
             )
             for hit in found.results or []
             if hit.case_system_id

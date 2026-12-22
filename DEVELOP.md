@@ -47,7 +47,7 @@ The re-run builds from the release tag. It reuses an image that exists only if t
 
 To publish docs before a release, run `[Docs] Publish to Confluence` from `main` and choose the docs directory. Use it also when the docs job of a release failed.
 
-To put `main` in QA before the next release, run `[Release] Dev Build`. Start it from `main` and choose the service. The run builds and signs the image `<release>-dev.<n>` from the latest commit of `main`. It builds no branch, no tag, and no pull request. It pushes no chart, starts no image scan, publishes no docs, and writes no build cache. It creates no tag and no release, and release-please does not see it. A release of a service also starts a dev build.
+To put `main` in QA before the next release, run `[Release] Dev Build`. Start it from `main` and choose the service. The run builds and signs the image `<release>-dev.<n>` from the latest commit of `main`. It builds no branch, no tag, and no pull request. It pushes no chart, starts no image scan, publishes no docs, and writes no build cache. It creates no release, and release-please does not see it. It tags the commit of `main` that it built as `dev-<service>@<release>-dev.<n>`, so that a Terraform pin can use that commit. A release of a service also starts a dev build.
 
 The run moves the branch `dev/<service>/main`. ArgoCD in QA can follow this branch, so each dev build reaches the cluster without a new pin. The file `docs/ROLLING-DEV.md` explains the flow, the number `n`, the setup, and the edge cases. Use the `bump-service` skill to set the pin and to return to a release.
 
@@ -146,14 +146,17 @@ run shows all there is to fix. Each failure names the command that fixes it, suc
 is an error annotation on the run, and a lint or type error is an annotation on its line. Each step
 is a plain `uv run` command, so you can also run one alone from the service's folder.
 
-Changes under `packages/mcp-credential-auth` run the same uv formatting, linting, type-checking,
+Changes under `packages/mcp-openapi` run the same uv formatting, linting, type-checking,
 and test sequence in that package. They also add its consuming services to the service matrix.
 Directly changed Python services are included in the same matrix rather than being replaced by
-the shared-package consumers. `packages/mcp-openapi`, `packages/mcp-configs`,
-`packages/mcp-observability` and `packages/mcp-architecture` work the same way.
+the shared-package consumers. `packages/mcp-configs`, `packages/mcp-elicitation`,
+`packages/mcp-observability`, `packages/mcp-architecture` and `packages/mcp-auth` work the same
+way. `packages/mcp-elicitation` and `packages/mcp-auth` also run
+for a change to `packages/mcp-configs`, which they depend on.
 `packages/mcp-scaffold` also runs for a change to `packages/mcp-configs`,
-`packages/mcp-observability`, `packages/mcp-architecture` or `packages/mcp-openapi`, because the
-MCPs its tests generate use all four: the last for an OpenAPI upstream. It runs as well for a change to a
+`packages/mcp-observability`, `packages/mcp-architecture`, `packages/mcp-openapi` or
+`packages/mcp-auth`, because the MCPs its tests generate use all five: `mcp-openapi` for an
+OpenAPI upstream and `mcp-auth` for Zitadel sign-in. It runs as well for a change to a
 file it registers a new MCP in by matching its text: `.gitcommitizen`,
 `release-please-config.json`, `.github/workflows/release-rerun.yaml` and `pnpm-workspace.yaml`,
 and for a change to the workflow files that list every service.

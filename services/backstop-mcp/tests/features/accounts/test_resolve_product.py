@@ -9,12 +9,13 @@ from backstop_mcp.backstop_client import (
     BackstopClient,
     BackstopResponseSchemaError,
 )
+from backstop_mcp.dependencies import get_elicitation
 from backstop_mcp.features.accounts import (
     resolve_product,
     resolve_product_family,
 )
 from backstop_mcp.features.resolution import Ambiguous, NotFound, Resolved
-from tests.features.party_resolver.helpers import ctx_accept, ctx_decline, ctx_never_elicit
+from tests.features.party_resolver.helpers import ctx_decline, ctx_never_elicit, ctx_pick
 from tests.helpers import BASE_URL, collection, resource
 
 _PRODUCTS_URL = f"{BASE_URL}/products"
@@ -84,7 +85,9 @@ class TestTheRequest:
     ) -> None:
         route = respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="NGUP")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="NGUP"
+        )
 
         assert isinstance(result, Resolved)
         params = route.calls.last.request.url.params
@@ -101,7 +104,7 @@ class TestTheRequest:
             return_value=httpx.Response(200, json=collection())
         )
 
-        await resolve_product(ctx_never_elicit(), client, product="NGUP")
+        await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="NGUP")
 
         assert quick.call_count == 0
 
@@ -117,7 +120,7 @@ class TestTheRequest:
             ]
         )
 
-        result = await resolve_product(ctx_never_elicit(), client, product="P2F")
+        result = await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="P2F")
 
         assert route.call_count == 2
         assert isinstance(result, Resolved)
@@ -140,7 +143,9 @@ class TestTheRequest:
             )
         )
 
-        result = await resolve_product(ctx_never_elicit(), client, product_id="1292283")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product_id="1292283"
+        )
 
         assert isinstance(result, Resolved)
         assert catalog.call_count == 0
@@ -155,7 +160,7 @@ class TestTheRequest:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
         with caplog.at_level(logging.WARNING):
-            await resolve_product(ctx_never_elicit(), client, product="NGUP")
+            await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="NGUP")
 
         assert caplog.records == []
 
@@ -174,7 +179,7 @@ class TestTheRequest:
         respx.get(_PRODUCTS_URL).mock(return_value=oversized)
 
         with caplog.at_level(logging.WARNING):
-            await resolve_product(ctx_never_elicit(), client, product="F1")
+            await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="F1")
 
         assert [record.message for record in caplog.records] == ["Product catalog is large"]
 
@@ -189,7 +194,9 @@ class TestTheRequest:
             )
         )
 
-        result = await resolve_product(ctx_never_elicit(), client, product="Dispersion")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="Dispersion"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1653647"
@@ -203,7 +210,9 @@ class TestResolveSearch:
     async def test_search_by_short_name_resolves(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="NGUP")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="NGUP"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -215,7 +224,9 @@ class TestResolveSearch:
     async def test_search_by_id_resolves(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="1292283")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="1292283"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -225,7 +236,9 @@ class TestResolveSearch:
     async def test_no_match_is_not_found(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="Unknown Fund")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="Unknown Fund"
+        )
 
         assert isinstance(result, NotFound)
         assert result.query == "Unknown Fund"
@@ -239,7 +252,9 @@ class TestResolveSearch:
             return_value=httpx.Response(200, json=collection())
         )
 
-        result = await resolve_product(ctx_never_elicit(), client, product="Unconstrained")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="Unconstrained"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -251,7 +266,7 @@ class TestResolveSearch:
     async def test_blank_product_is_not_found(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="")
+        result = await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="")
 
         assert isinstance(result, NotFound)
         assert result.query == ""
@@ -262,7 +277,7 @@ class TestResolveSearch:
     async def test_whitespace_only_product_is_not_found(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="   ")
+        result = await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="   ")
 
         assert isinstance(result, NotFound)
         assert result.query == ""
@@ -285,7 +300,9 @@ class TestResolveProductId:
             )
         )
 
-        result = await resolve_product(ctx_never_elicit(), client, product_id="1292283")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product_id="1292283"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -299,7 +316,9 @@ class TestResolveProductId:
     ) -> None:
         route = respx.get(url__startswith=_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        outcome = await resolve_product(ctx_never_elicit(), client, product_id="   ")
+        outcome = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product_id="   "
+        )
 
         assert isinstance(outcome, NotFound)
         assert route.call_count == 0
@@ -309,7 +328,9 @@ class TestResolveProductId:
     async def test_a_404_is_not_found(self, client: BackstopClient) -> None:
         respx.get(f"{BASE_URL}/products/999").mock(return_value=_not_found("999"))
 
-        result = await resolve_product(ctx_never_elicit(), client, product_id="999")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product_id="999"
+        )
 
         assert isinstance(result, NotFound)
         assert result.query == "999"
@@ -324,7 +345,9 @@ class TestResolveProductId:
         )
 
         with pytest.raises(BackstopApiError) as exc_info:
-            await resolve_product(ctx_never_elicit(), client, product_id="1292283")
+            await resolve_product(
+                ctx_never_elicit(), get_elicitation(), client, product_id="1292283"
+            )
 
         assert exc_info.value.status_code == 403
 
@@ -335,7 +358,9 @@ class TestResolveProductId:
         respx.get(_PRODUCT_URL).mock(return_value=httpx.Response(200, json={"data": None}))
 
         with pytest.raises(BackstopResponseSchemaError):
-            await resolve_product(ctx_never_elicit(), client, product_id="1292283")
+            await resolve_product(
+                ctx_never_elicit(), get_elicitation(), client, product_id="1292283"
+            )
 
 
 class TestElicit:
@@ -345,7 +370,8 @@ class TestElicit:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
         result = await resolve_product(
-            ctx_accept("Blue Capital II (BLUC)"),
+            ctx_pick("Blue Capital II (BLUC)"),
+            get_elicitation(),
             client,
             product="BLUC",
         )
@@ -360,7 +386,7 @@ class TestElicit:
     async def test_elicit_decline_returns_ambiguous(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_decline(), client, product="BLUC")
+        result = await resolve_product(ctx_decline(), get_elicitation(), client, product="BLUC")
 
         assert isinstance(result, Ambiguous)
         assert [candidate.value.id for candidate in result.candidates] == ["100", "101"]
@@ -374,6 +400,7 @@ class TestInvalidArgs:
         with pytest.raises(AssertionError, match="Exactly one of product_id or product"):
             await resolve_product(
                 ctx_never_elicit(),
+                get_elicitation(),
                 client,
                 product_id="1292283",
                 product="NGUP",
@@ -382,7 +409,7 @@ class TestInvalidArgs:
     @pytest.mark.asyncio
     async def test_rejects_neither_product_id_nor_product(self, client: BackstopClient) -> None:
         with pytest.raises(AssertionError, match="Exactly one of product_id or product"):
-            await resolve_product(ctx_never_elicit(), client)
+            await resolve_product(ctx_never_elicit(), get_elicitation(), client)
 
 
 def _match_catalog() -> httpx.Response:
@@ -412,7 +439,9 @@ class TestExactId:
     async def test_exact_id_resolves(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="1292283")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="1292283"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -423,7 +452,7 @@ class TestExactId:
     async def test_id_match_is_case_sensitive(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="abc")
+        result = await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="abc")
 
         assert isinstance(result, NotFound)
 
@@ -432,7 +461,9 @@ class TestExactId:
     async def test_id_is_matched_before_short_name(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="NGUP")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="NGUP"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "NGUP"
@@ -445,7 +476,9 @@ class TestExactShortName:
     async def test_short_name_match_is_case_insensitive(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="ngup")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="ngup"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -455,7 +488,9 @@ class TestExactShortName:
     async def test_nameless_product_resolves_by_short_name(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="NONM")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="NONM"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "700"
@@ -478,7 +513,7 @@ class TestShortNameInsideAnotherName:
     async def test_resolve_product_picks_the_short_name(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=self._catalog())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="arb")
+        result = await resolve_product(ctx_never_elicit(), get_elicitation(), client, product="arb")
 
         assert isinstance(result, Resolved)
         assert result.value.id == "301"
@@ -490,7 +525,9 @@ class TestShortNameInsideAnotherName:
     ) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=self._catalog())
 
-        result = await resolve_product_family(ctx_never_elicit(), client, product="ARB")
+        result = await resolve_product_family(
+            ctx_never_elicit(), get_elicitation(), client, product="ARB"
+        )
 
         assert isinstance(result, tuple)
         assert [product.id for product in result] == ["301"]
@@ -504,6 +541,7 @@ class TestExactName:
 
         result = await resolve_product(
             ctx_never_elicit(),
+            get_elicitation(),
             client,
             product="Northwind Global Unconstrained Portfolio",
         )
@@ -518,6 +556,7 @@ class TestExactName:
 
         result = await resolve_product(
             ctx_never_elicit(),
+            get_elicitation(),
             client,
             product="northwind global unconstrained portfolio",
         )
@@ -530,7 +569,9 @@ class TestExactName:
     async def test_exact_name_is_matched_before_substring(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="Blue Capital I")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="Blue Capital I"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "100"
@@ -542,7 +583,7 @@ class TestSubstringName:
     async def test_shared_substring_is_ambiguous(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_decline(), client, product="Alpha")
+        result = await resolve_product(ctx_decline(), get_elicitation(), client, product="Alpha")
 
         assert isinstance(result, Ambiguous)
         assert [candidate.value.id for candidate in result.candidates] == ["200", "201"]
@@ -552,7 +593,9 @@ class TestSubstringName:
     async def test_substring_is_case_insensitive(self, client: BackstopClient) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_never_elicit(), client, product="unconstrained")
+        result = await resolve_product(
+            ctx_never_elicit(), get_elicitation(), client, product="unconstrained"
+        )
 
         assert isinstance(result, Resolved)
         assert result.value.id == "1292283"
@@ -566,7 +609,7 @@ class TestProductLabel:
     ) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_sample_index())
 
-        result = await resolve_product(ctx_decline(), client, product="BLUC")
+        result = await resolve_product(ctx_decline(), get_elicitation(), client, product="BLUC")
 
         assert isinstance(result, Ambiguous)
         assert [candidate.key for candidate in result.candidates] == ["100", "101"]
@@ -582,7 +625,7 @@ class TestProductLabel:
     ) -> None:
         respx.get(_PRODUCTS_URL).mock(return_value=_match_catalog())
 
-        result = await resolve_product(ctx_decline(), client, product="Quiet")
+        result = await resolve_product(ctx_decline(), get_elicitation(), client, product="Quiet")
 
         assert isinstance(result, Ambiguous)
         assert [candidate.label for candidate in result.candidates] == [
@@ -605,7 +648,9 @@ class TestProductFamily:
             )
         )
 
-        result = await resolve_product_family(ctx_never_elicit(), client, product="Dispersion")
+        result = await resolve_product_family(
+            ctx_never_elicit(), get_elicitation(), client, product="Dispersion"
+        )
 
         assert isinstance(result, tuple)
         assert [product.short_name for product in result] == ["NWON", "NWOF"]
@@ -620,7 +665,9 @@ class TestProductFamily:
             )
         )
 
-        result = await resolve_product_family(ctx_decline(), client, product="BLUC")
+        result = await resolve_product_family(
+            ctx_decline(), get_elicitation(), client, product="BLUC"
+        )
 
         assert isinstance(result, Ambiguous)
         assert [candidate.key for candidate in result.candidates] == ["1", "2"]
@@ -639,7 +686,9 @@ class TestProductFamily:
             )
         )
 
-        result = await resolve_product_family(ctx_decline(), client, product="Northwind")
+        result = await resolve_product_family(
+            ctx_decline(), get_elicitation(), client, product="Northwind"
+        )
 
         assert isinstance(result, Ambiguous)
         assert len(result.candidates) == 7
@@ -654,7 +703,9 @@ class TestResolveProductFamily:
             return_value=_document(_product("1292283", name="Northwind", short_name="NGUP"))
         )
 
-        result = await resolve_product_family(ctx_never_elicit(), client, product=" 1292283 ")
+        result = await resolve_product_family(
+            ctx_never_elicit(), get_elicitation(), client, product=" 1292283 "
+        )
 
         assert isinstance(result, tuple)
         assert [product.id for product in result] == ["1292283"]
@@ -671,7 +722,9 @@ class TestResolveProductFamily:
             return_value=_index(_product("7", name="Vintage 2026 Fund", short_name="V26"))
         )
 
-        result = await resolve_product_family(ctx_never_elicit(), client, product="2026")
+        result = await resolve_product_family(
+            ctx_never_elicit(), get_elicitation(), client, product="2026"
+        )
 
         assert isinstance(result, tuple)
         assert [product.id for product in result] == ["7"]

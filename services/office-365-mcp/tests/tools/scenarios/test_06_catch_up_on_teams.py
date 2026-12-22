@@ -272,6 +272,37 @@ class TestFindingAMessage:
         assert (in_chat["chat_id"], in_channel["chat_id"]) == ("19:tom-and-mia@thread.v2", None)
         assert "pricing change" in _query_sent(route)
 
+    async def test_it_names_each_hit_by_who_sent_it_and_its_snippet_without_graph_markup(
+        self, graph: respx.MockRouter
+    ) -> None:
+        in_channel = channel_hit(message_id="2")
+        with_subject = chat_hit(message_id="3", summary="<c0>release</c0> plan")
+        hits = [
+            chat_hit(message_id="1", summary="...cut the <c0>release</c0> on Friday<ddd/>"),
+            {**in_channel, "summary": "the <c0>release</c0> <c1>notes</c1> are up"},
+            {
+                **with_subject,
+                "resource": {**cast("Row", with_subject["resource"]), "subject": "Q3"},
+            },
+        ]
+        _ = graph.post("/search/query").mock(
+            return_value=httpx.Response(200, json=search_response(hits))
+        )
+
+        in_chat, in_a_channel, titled = _rows(
+            await call("teams_search_messages", query="release notes"), "messages"
+        )
+
+        assert (in_chat["title"], in_chat["summary"]) == (
+            "Ada Lovelace: ...cut the release on Friday…",
+            "...cut the release on Friday…",
+        )
+        assert (in_a_channel["title"], in_a_channel["summary"]) == (
+            "Ada Lovelace: the release notes are up",
+            "the release notes are up",
+        )
+        assert (titled["title"], titled["summary"]) == ("Q3", "release plan")
+
     async def test_it_reads_a_hit_in_full(self, graph: respx.MockRouter) -> None:
         _ = graph.post("/search/query").mock(
             return_value=httpx.Response(
