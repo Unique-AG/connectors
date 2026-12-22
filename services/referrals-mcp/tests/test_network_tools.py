@@ -259,6 +259,24 @@ async def test_gives_a_lead_no_network_id_once_a_later_research_drew_its_file_ag
     assert again.network_id is None
 
 
+async def test_gives_a_lead_no_network_id_when_its_file_cannot_be_read(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {}
+
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+
+    assert lead.status == "done"
+    assert lead.network_id is None
+
+
 async def test_reads_a_time_without_an_offset_in_a_lead_s_file_as_utc(
     client: McpClient, space: FakeSpace
 ) -> None:

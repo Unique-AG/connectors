@@ -600,6 +600,8 @@ class Jobs:
                 user_id=state.user_id,
                 client_key=state.client_key,
             )
+            if await self._timed_out(state.chat_id):
+                await self._fail(state, chat, _TIMED_OUT)
             if source is not None and isinstance(state.request, ResearchLead):
                 source = await pin_drawing(
                     upstream,
@@ -610,8 +612,6 @@ class Jobs:
                     if finished is None
                     else finished,
                 )
-            if await self._timed_out(state.chat_id):
-                await self._fail(state, chat, _TIMED_OUT)
             chat.result = _Result(
                 network=network,
                 source=source,

@@ -46,14 +46,15 @@ async def read_people(
 async def pin_drawing(
     upstream: Upstream, source: NetworkSource, *, drawn_by: float
 ) -> NetworkSource | None:
-    """`source` sealed to the drawing its file holds, which a lead's research drew again before
-    it answered at `drawn_by`, in seconds since the epoch; None once a later research drew it.
-    A file that cannot be read, or whose time cannot be, is not sealed to a drawing.
+    """`source` sealed to its file's drawing, or None when the file cannot be read or was drawn
+    after `drawn_by`. A file whose time is no ISO 8601 time is not sealed.
     """
     unsealed = source.model_copy(update={"generated_at": None})
     file = await _read(upstream, unsealed, _FILE)
-    drawn = None if file is None else _timestamp(file.generated_at)
-    if file is None or drawn is None:
+    if file is None:
+        return None
+    drawn = _timestamp(file.generated_at)
+    if drawn is None:
         return unsealed
     if drawn > drawn_by + _CLOCK_SLACK_SECONDS:
         return None

@@ -55,7 +55,8 @@ an id the job goes by, so it holds no names, for as long as a job id can live, w
 has run. A job goes by its progress id, which the server draws when the job starts, seals in every
 `job_id` it gives the job and keeps when the job restarts, and, when it runs as a task, by the
 task's id. So every card follows its own job, never another job about the same person, and two
-researches of one person in one chat each show their own progress. `show_progress` refuses a call
+researches of one person in one chat each show their own progress. The one exception is a job
+restarted twice from the same `job_id`, whose two new runs share its card. `show_progress` refuses a call
 that names neither id, and a `job_id` it did not give. A tool marks its job as starting before the
 job opens its chat. A view opened by `show_progress` never gets the research's result, so it counts
 its timer from the job's start. Once the job is done, the board holds its `network_id` too, and the
@@ -123,9 +124,9 @@ network as the earlier one. A lead's research draws its network's file again bef
 but its answer names no file, so when the lead's job ends it reads the file once and seals the
 `generated_at` it finds, as long as that is no later than the answer, with five minutes' slack for
 the space's clock, or without the answer's time the latest a run may end. A file drawn later than
-that gives the lead no `network_id`, since a later research drew it. A file whose `generated_at`
-is missing or no ISO 8601 time, or that cannot be read then, is sealed without one and opens as it
-is; a time without an offset is read as UTC. `get_network_people` and `get_lead_details` read the file
+that, or that cannot be read then, gives the lead no `network_id`. A file whose `generated_at` is
+missing or no ISO 8601 time is sealed without one and opens as it is; a time without an offset is
+read as UTC. `get_network_people` and `get_lead_details` read the file
 through `GET /content/{id}/file` with it: its people without sources, or one lead with them.
 A network holds 10 to 300 people, at about 900 characters each, and a host may drop a tool result
 over about 150,000, so `get_network_people` pages them in the file's order, best first: `limit`
