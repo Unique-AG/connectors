@@ -603,8 +603,8 @@ class Jobs:
             if await self._timed_out(state.chat_id):
                 await self._fail(state, chat, _TIMED_OUT)
             if source is not None and isinstance(state.request, ResearchLead):
-                source = await pin_drawing(
-                    upstream,
+                source = await self._pin(
+                    state,
                     source,
                     # Without its time, the latest the answer can come, the same each time it is
                     # read.
@@ -687,6 +687,33 @@ class Jobs:
                 _ = await self._store.record_chat(job_id, left_chat, at=now, delete_after=now)
         except Exception:
             _LOGGER.warning("Could not forget a job that failed to start", exc_info=True)
+
+    async def _pin(
+        self, state: JobState, source: NetworkSource, *, drawn_by: float
+    ) -> NetworkSource | None:
+        """A finished lead's network sealed to the drawing it was first sealed to, so a file a
+        later research drew again never stands in for it. A record that cannot be read or
+        changed seals the drawing the file holds now.
+        """
+        kept = await self._kept(state.chat_id, self._store.drawing(state.chat_id))
+        if kept is not None:
+            return source.model_copy(update={"generated_at": kept})
+        pinned = await pin_drawing(self._upstreams.of(state.user_id), source, drawn_by=drawn_by)
+        if pinned is None or pinned.generated_at is None:
+            return pinned
+        kept = await self._kept(
+            state.chat_id, self._store.keep_drawing(state.chat_id, pinned.generated_at)
+        )
+        return pinned if kept is None else pinned.model_copy(update={"generated_at": kept})
+
+    async def _kept(self, chat_id: str, read: Awaitable[str | None]) -> str | None:
+        try:
+            return await read
+        except Exception:
+            _LOGGER.warning(
+                "Could not read a job's record", extra={"chat_id": chat_id}, exc_info=True
+            )
+            return None
 
     async def _timed_out(self, chat_id: str) -> bool:
         """Ends the lease of the run whose answer a call read, so the chat keeps the answer for

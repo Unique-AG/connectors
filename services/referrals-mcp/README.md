@@ -123,8 +123,10 @@ an earlier network's map and tools then say that a later research replaced it, n
 network as the earlier one. A lead's research draws its network's file again before it answers,
 but its answer names no file, so when the lead's job ends it reads the file once and seals the
 `generated_at` it finds, as long as that is no later than the answer, with five minutes' slack for
-the space's clock, or without the answer's time the latest a run may end. A file drawn later than
-that, or that cannot be read then, gives the lead no `network_id`. A file whose `generated_at` is
+the space's clock, or without the answer's time the latest a run may end. The job's record in
+Postgres keeps that `generated_at`, so reading the job again seals the same drawing, never one a
+later research made within that slack. A file drawn later than that, or that cannot be read then,
+gives the lead no `network_id`. A file whose `generated_at` is
 missing or no ISO 8601 time is sealed without one and opens as it is; a time without an offset is
 read as UTC. `get_network_people` and `get_lead_details` read the file
 through `GET /content/{id}/file` with it: its people without sources, or one lead with them.

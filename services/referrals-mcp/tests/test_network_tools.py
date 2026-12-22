@@ -239,7 +239,7 @@ async def test_refuses_a_lead_s_network_once_a_later_research_drew_its_file_agai
     assert error_text(result) == REPLACED
 
 
-async def test_gives_a_lead_no_network_id_once_a_later_research_drew_its_file_again(
+async def test_keeps_a_lead_s_network_on_its_drawing_when_read_again_after_a_later_one(
     client: McpClient, space: FakeSpace
 ) -> None:
     earlier = network(status(await client.call_tool("research_network", NAMED)))
@@ -255,8 +255,34 @@ async def test_gives_a_lead_no_network_id_once_a_later_research_drew_its_file_ag
 
     # Read again from its chat, after a later research of the person drew the file again.
     again = network(await get_job(client, first.job_id))
+    assert again.network_id is not None
+    replaced = await client.call_tool(
+        "get_network_people", {"network_id": again.network_id}, raise_on_error=False
+    )
 
-    assert again.network_id is None
+    assert error_text(replaced) == REPLACED
+
+
+async def test_keeps_a_lead_s_network_on_its_drawing_after_a_redraw_soon_after_its_answer(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": REDRAWN}
+    first = status(
+        await client.call_tool(
+            "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+        )
+    )
+    # Drawn two minutes after the lead's answer, within the slack for the space's clock.
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:07:00Z"})}
+
+    again = network(await get_job(client, first.job_id))
+    assert again.network_id is not None
+    replaced = await client.call_tool(
+        "get_network_people", {"network_id": again.network_id}, raise_on_error=False
+    )
+
+    assert error_text(replaced) == REPLACED
 
 
 async def test_gives_a_lead_no_network_id_when_its_file_cannot_be_read(
