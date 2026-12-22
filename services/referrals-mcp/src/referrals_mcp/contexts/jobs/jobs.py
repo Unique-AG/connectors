@@ -74,6 +74,8 @@ _DOING: Final[dict[str, str]] = {
     "get_network": "Reading the network",
     "research_lead": "Researching the lead",
 }
+# What a lead's job keeps when its first seal found no drawing to seal its network to.
+_NO_DRAWING = ""
 _UNKNOWN_JOB = "This is not a job id this server gave, or it has expired. Make the request again."
 _REPLACED_NETWORK = (
     "A later research of this person drew this network again, so this network_id no longer "
@@ -691,20 +693,23 @@ class Jobs:
     async def _pin(
         self, state: JobState, source: NetworkSource, *, drawn_by: float
     ) -> NetworkSource | None:
-        """A finished lead's network sealed to the drawing it was first sealed to, so a file a
-        later research drew again never stands in for it. A record that cannot be read or
-        changed seals the drawing the file holds now.
+        """A finished lead's network sealed to the drawing it was first sealed to, or None once
+        its first seal found none, so a file a later research drew again never stands in for it.
+        A record that cannot be read or changed seals the drawing the file holds now.
         """
         kept = await self._kept(state.chat_id, self._store.drawing(state.chat_id))
-        if kept is not None:
-            return source.model_copy(update={"generated_at": kept})
-        pinned = await pin_drawing(self._upstreams.of(state.user_id), source, drawn_by=drawn_by)
-        if pinned is None or pinned.generated_at is None:
-            return pinned
-        kept = await self._kept(
-            state.chat_id, self._store.keep_drawing(state.chat_id, pinned.generated_at)
-        )
-        return pinned if kept is None else pinned.model_copy(update={"generated_at": kept})
+        if kept is None:
+            pinned = await pin_drawing(self._upstreams.of(state.user_id), source, drawn_by=drawn_by)
+            if pinned is None:
+                drawing = _NO_DRAWING
+            elif pinned.generated_at is None:
+                return pinned
+            else:
+                drawing = pinned.generated_at
+            kept = await self._kept(state.chat_id, self._store.keep_drawing(state.chat_id, drawing))
+            if kept is None:
+                return pinned
+        return None if kept == _NO_DRAWING else source.model_copy(update={"generated_at": kept})
 
     async def _kept(self, chat_id: str, read: Awaitable[str | None]) -> str | None:
         try:

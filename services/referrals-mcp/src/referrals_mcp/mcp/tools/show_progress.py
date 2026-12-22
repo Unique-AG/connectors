@@ -1,3 +1,4 @@
+import asyncio
 from pathlib import Path
 from typing import Annotated
 
@@ -86,7 +87,7 @@ async def show_progress(
             raise ToolError(str(error)) from None
     elif task_id is not None:
         job = task_id
-        if board.read(get_caller(ctx), job).stage == "unknown":
+        if not await _started(board, get_caller(ctx), task_id):
             raise ToolError(
                 f"No research task of yours has the id `{task_id}`. Pass the `taskId` of the "
                 f"background task {tool} started, copied exactly as that call gave it, or the "
@@ -104,6 +105,22 @@ async def show_progress(
         "task ends. With a job_id, keep calling get_job until its status is `done`.",
         structured_content=view.model_dump(mode="json"),
     )
+
+
+async def _started(board: ProgressBoard, caller: str | None, task_id: str) -> bool:
+    """Whether the task `task_id` of `caller` is on the board, waiting a moment for one the
+    server's worker has not started yet: a task is created before it runs.
+    """
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _TASK_START_SECONDS
+    while board.read(caller, task_id).stage == "unknown":
+        if loop.time() >= deadline:
+            return False
+        await asyncio.sleep(0.05)
+    return True
+
+
+_TASK_START_SECONDS = 2
 
 
 @resource(

@@ -303,6 +303,24 @@ async def test_gives_a_lead_no_network_id_when_its_file_cannot_be_read(
     assert lead.network_id is None
 
 
+async def test_gives_a_lead_no_network_id_once_its_first_seal_found_no_file(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {}
+    first = status(
+        await client.call_tool(
+            "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+        )
+    )
+    # Readable again, as another research of the person drew it a minute after the answer.
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:06:00Z"})}
+
+    again = network(await get_job(client, first.job_id))
+
+    assert again.network_id is None
+
+
 async def test_reads_a_time_without_an_offset_in_a_lead_s_file_as_utc(
     client: McpClient, space: FakeSpace
 ) -> None:
