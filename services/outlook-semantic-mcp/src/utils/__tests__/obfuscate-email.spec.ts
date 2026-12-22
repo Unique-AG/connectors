@@ -45,6 +45,20 @@ describe(obfuscateEmailsInText.name, () => {
     );
   });
 
+  it('hashes every address in a path', () => {
+    expect(obfuscateEmailsInText('Users/jane.doe@contoso.example/x/shared@example.com')).toBe(
+      'Users/d48722fc2e5e@contoso.example/x/a4d26868017c@example.com',
+    );
+  });
+
+  it('handles a long input without an address in linear time', () => {
+    const started = performance.now();
+    const input = '!'.repeat(200_000);
+
+    expect(obfuscateEmailsInText(input)).toBe(input);
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it('leaves a path without an address unchanged', () => {
     const path = 'Users/0b4f6f8e-1c2d-4e5f-9a0b-1c2d3e4f5a6b/Messages/AAMk=';
     expect(obfuscateEmailsInText(path)).toBe(path);
