@@ -20,6 +20,18 @@ import { ClientService } from './client.service';
 import { OpaqueTokenService } from './opaque-token.service';
 import { UpstreamUser } from './upstream-oauth.service';
 
+type TokenType = 'access_token' | 'refresh_token';
+
+/**
+ * The hint only decides which type is looked up first. RFC 7009 §2.1 and RFC 7662 §2.1 require a
+ * miss to fall through to the other type, so a missing or wrong hint cannot skip a live token.
+ */
+function tokenLookupOrder(hint: TokenType | undefined): TokenType[] {
+  return hint === 'refresh_token'
+    ? ['refresh_token', 'access_token']
+    : ['access_token', 'refresh_token'];
+}
+
 @Injectable()
 export class McpOAuthService {
   private readonly logger = new Logger(this.constructor.name);
@@ -370,65 +382,16 @@ export class McpOAuthService {
       return { active: false };
     }
 
-    // Access Token
-    if (!token_type_hint || token_type_hint === 'access_token') {
-      const accessTokenResult = await this.tokenService.validateAccessToken(token);
-
-      if (!accessTokenResult) {
-        return { active: false };
+    for (const tokenType of tokenLookupOrder(token_type_hint)) {
+      const response =
+        tokenType === 'access_token'
+          ? await this.introspectAccessToken(token, client_id)
+          : await this.introspectRefreshToken(token, client_id);
+      if (response) {
+        return response;
       }
-
-      if (accessTokenResult.clientId !== client_id) {
-        this.logger.warn({
-          msg: 'Client attempted to introspect token belonging to another client',
-          requesting_client: client_id,
-          token_client: accessTokenResult.clientId,
-        });
-        return { active: false };
-      }
-
-      return {
-        active: true,
-        scope: accessTokenResult.scope,
-        client_id: accessTokenResult.clientId,
-        username: accessTokenResult.userId,
-        token_type: 'Bearer',
-        // Additional metadata
-        resource: accessTokenResult.resource,
-        user_profile_id: accessTokenResult.userProfileId,
-      };
     }
 
-    // Refresh Token
-    if (!token_type_hint || token_type_hint === 'refresh_token') {
-      const refreshTokenResult = await this.tokenService.validateRefreshToken(token);
-
-      if (!refreshTokenResult) {
-        return { active: false };
-      }
-
-      if (refreshTokenResult.clientId !== client_id) {
-        this.logger.warn({
-          msg: 'Client attempted to introspect refresh token belonging to another client',
-          requesting_client: client_id,
-          token_client: refreshTokenResult.clientId,
-        });
-        return { active: false };
-      }
-
-      return {
-        active: true,
-        scope: refreshTokenResult.scope,
-        client_id: refreshTokenResult.clientId,
-        username: refreshTokenResult.userId,
-        token_type: 'refresh_token',
-        // Additional metadata
-        resource: refreshTokenResult.resource,
-        user_profile_id: refreshTokenResult.userProfileId,
-      };
-    }
-
-    // Token not found or expired
     return { active: false };
   }
 
@@ -454,58 +417,14 @@ export class McpOAuthService {
       return;
     }
 
-    // Access Token
-    if (!token_type_hint || token_type_hint === 'access_token') {
-      const accessTokenResult = await this.tokenService.validateAccessToken(token);
-
-      if (!accessTokenResult) {
+    for (const tokenType of tokenLookupOrder(token_type_hint)) {
+      const found =
+        tokenType === 'access_token'
+          ? await this.revokeAccessToken(token, client_id)
+          : await this.revokeRefreshToken(token, client_id);
+      if (found) {
         return;
       }
-
-      if (accessTokenResult.clientId !== client_id) {
-        this.logger.warn({
-          msg: 'Client attempted to revoke token belonging to another client',
-          requesting_client: client_id,
-          token_client: accessTokenResult.clientId,
-        });
-        return;
-      }
-
-      await this.store.removeAccessToken(token);
-      this.logger.log({
-        msg: 'Access token revoked',
-        clientId: client_id,
-        tokenPrefix: token.substring(0, 8),
-      });
-      return;
-    }
-
-    // Refresh Token
-    if (!token_type_hint || token_type_hint === 'refresh_token') {
-      const refreshTokenResult = await this.tokenService.findRefreshTokenForRevocation(token);
-
-      if (!refreshTokenResult) {
-        return;
-      }
-
-      if (refreshTokenResult.clientId !== client_id) {
-        this.logger.warn({
-          msg: 'Client attempted to revoke refresh token belonging to another client',
-          requesting_client: client_id,
-          token_client: refreshTokenResult.clientId,
-        });
-        return;
-      }
-
-      assert.ok(refreshTokenResult.familyId, 'Refresh token has no family');
-      await this.store.revokeTokenFamily(refreshTokenResult.familyId);
-      this.logger.log({
-        msg: 'Refresh token family revoked',
-        clientId: client_id,
-        familyId: refreshTokenResult.familyId,
-        tokenPrefix: token.substring(0, 8),
-      });
-      return;
     }
 
     // Token not found or already revoked - this is still a success per RFC 7009
@@ -513,6 +432,118 @@ export class McpOAuthService {
       msg: 'Token revocation attempted for non-existent or already revoked token',
       clientId: client_id,
     });
+  }
+
+  /** Returns null when the token is not an access token, so the caller can try the other type. */
+  private async introspectAccessToken(
+    token: string,
+    clientId: string,
+  ): Promise<IntrospectionResponse | null> {
+    const accessTokenResult = await this.tokenService.validateAccessToken(token);
+    if (!accessTokenResult) {
+      return null;
+    }
+
+    if (accessTokenResult.clientId !== clientId) {
+      this.logger.warn({
+        msg: 'Client attempted to introspect token belonging to another client',
+        requesting_client: clientId,
+        token_client: accessTokenResult.clientId,
+      });
+      return { active: false };
+    }
+
+    return {
+      active: true,
+      scope: accessTokenResult.scope,
+      client_id: accessTokenResult.clientId,
+      username: accessTokenResult.userId,
+      token_type: 'Bearer',
+      resource: accessTokenResult.resource,
+      user_profile_id: accessTokenResult.userProfileId,
+    };
+  }
+
+  /** Returns null when the token is not a refresh token, so the caller can try the other type. */
+  private async introspectRefreshToken(
+    token: string,
+    clientId: string,
+  ): Promise<IntrospectionResponse | null> {
+    const refreshTokenResult = await this.tokenService.validateRefreshToken(token);
+    if (!refreshTokenResult) {
+      return null;
+    }
+
+    if (refreshTokenResult.clientId !== clientId) {
+      this.logger.warn({
+        msg: 'Client attempted to introspect refresh token belonging to another client',
+        requesting_client: clientId,
+        token_client: refreshTokenResult.clientId,
+      });
+      return { active: false };
+    }
+
+    return {
+      active: true,
+      scope: refreshTokenResult.scope,
+      client_id: refreshTokenResult.clientId,
+      username: refreshTokenResult.userId,
+      token_type: 'refresh_token',
+      resource: refreshTokenResult.resource,
+      user_profile_id: refreshTokenResult.userProfileId,
+    };
+  }
+
+  /** Returns whether the token is an access token, whether or not this client may revoke it. */
+  private async revokeAccessToken(token: string, clientId: string): Promise<boolean> {
+    const accessTokenResult = await this.tokenService.validateAccessToken(token);
+    if (!accessTokenResult) {
+      return false;
+    }
+
+    if (accessTokenResult.clientId !== clientId) {
+      this.logger.warn({
+        msg: 'Client attempted to revoke token belonging to another client',
+        requesting_client: clientId,
+        token_client: accessTokenResult.clientId,
+      });
+      return true;
+    }
+
+    await this.store.removeAccessToken(token);
+    this.logger.log({
+      msg: 'Access token revoked',
+      clientId,
+      tokenPrefix: token.substring(0, 8),
+    });
+    return true;
+  }
+
+  /** Returns whether the token is a refresh token, whether or not this client may revoke it. */
+  private async revokeRefreshToken(token: string, clientId: string): Promise<boolean> {
+    const refreshTokenResult = await this.tokenService.findRefreshTokenForRevocation(token);
+    if (!refreshTokenResult) {
+      return false;
+    }
+
+    if (refreshTokenResult.clientId !== clientId) {
+      this.logger.warn({
+        msg: 'Client attempted to revoke refresh token belonging to another client',
+        requesting_client: clientId,
+        token_client: refreshTokenResult.clientId,
+      });
+      return true;
+    }
+
+    assert.ok(refreshTokenResult.familyId, 'Refresh token has no family');
+    await this.store.revokeTokenFamily(refreshTokenResult.familyId);
+    this.logger.log({
+      msg: 'Refresh token family revoked',
+      clientId,
+      familyId: refreshTokenResult.familyId,
+      tokenPrefix: token.substring(0, 8),
+    });
+    return true;
   }
 
   private sign(payload: string): string {
