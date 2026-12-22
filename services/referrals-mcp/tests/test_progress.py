@@ -300,16 +300,19 @@ async def test_the_progress_view_reads_a_job_that_failed_before_it_had_a_chat(
 
 
 async def test_tells_the_model_the_progress_is_shown_and_not_to_call_again(
-    client: McpClient,
+    client: McpClient, space: FakeSpace
 ) -> None:
+    space.hold = True
+    running = status(await client.call_tool("research_network", NAMED))
+
     result = await client.call_tool(
-        "show_progress", {"tool": "research_network", "arguments": NAMED, "task_id": "t-1"}
+        "show_progress",
+        {"tool": "research_network", "arguments": NAMED, "job_id": running.job_id},
     )
 
     (content,) = result.content
     assert isinstance(content, TextContent)
     assert content.text.startswith("The progress is shown to the user and updates by itself.")
-    assert ProgressView.model_validate(result.structured_content).stage == "unknown"
 
 
 @pytest.mark.parametrize(
@@ -317,8 +320,9 @@ async def test_tells_the_model_the_progress_is_shown_and_not_to_call_again(
     [
         ({}, "Say which research to show: pass the job_id research_network came back with"),
         ({"job_id": "not-a-job"}, "This is not a job id this server gave"),
+        ({"task_id": "k11hqg0b2"}, "No research task of yours has the id `k11hqg0b2`."),
     ],
-    ids=["no id", "a job id this server did not give"],
+    ids=["no id", "a job id this server did not give", "a task id of no task"],
 )
 async def test_tells_the_model_which_research_to_name(
     client: McpClient, ids: dict[str, str], error: str

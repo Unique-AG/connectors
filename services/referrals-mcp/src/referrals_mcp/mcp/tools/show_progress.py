@@ -57,8 +57,8 @@ async def show_progress(
     task_id: Annotated[
         str | None,
         Field(
-            description="The id of the background task the research runs as, when it runs as "
-            "one. Pass this or job_id."
+            description="The `taskId` of the background task the research runs as, copied "
+            "exactly as the research call gave it, when it runs as one. Pass this or job_id."
         ),
     ] = None,
     jobs: contexts.Jobs = Depends(get_jobs),
@@ -69,8 +69,9 @@ async def show_progress(
     which updates by itself until the research ends.
 
     Call it once, as soon as research_network or research_lead comes back, as a background task
-    or with a job_id, with that tool's name, the same arguments, and the task's id or the
-    job_id. Never call it after the research's result.
+    or with a job_id, with that tool's name, the same arguments, and the task's `taskId` or the
+    job_id, copied exactly as that call gave it; never make one up. Never call it after the
+    research's result.
     """
     client = get_client(ctx)
     if not takes_arguments(tool, arguments, jobs, client=client):
@@ -85,6 +86,12 @@ async def show_progress(
             raise ToolError(str(error)) from None
     elif task_id is not None:
         job = task_id
+        if board.read(get_caller(ctx), job).stage == "unknown":
+            raise ToolError(
+                f"No research task of yours has the id `{task_id}`. Pass the `taskId` of the "
+                f"background task {tool} started, copied exactly as that call gave it, or the "
+                "job_id it came back with."
+            )
     else:
         raise ToolError(
             f"Say which research to show: pass the job_id {tool} came back with, or the id of "

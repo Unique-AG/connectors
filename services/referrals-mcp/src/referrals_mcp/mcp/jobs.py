@@ -20,6 +20,9 @@ async def start_job(
     progress view reads the progress from the board either way.
     """
     board, caller = get_board(ctx), get_caller(ctx)
+    # A task is on the board from its start, so show_progress can refuse an id that is none.
+    if ctx.task_id is not None:
+        board.start(caller, [ctx.task_id])
     # The ids the job goes by on the board, set once the limits admit it, when it has a progress
     # id. A task the limits refused still ends on the board under its own id.
     ids: list[str] = []

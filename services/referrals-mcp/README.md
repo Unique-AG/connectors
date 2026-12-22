@@ -57,7 +57,9 @@ has run. A job goes by its progress id, which the server draws when the job star
 task's id. So every card follows its own job, never another job about the same person, and two
 researches of one person in one chat each show their own progress. The one exception is a job
 restarted twice from the same `job_id`, whose two new runs share its card. `show_progress` refuses a call
-that names neither id, and a `job_id` it did not give. A tool marks its job as starting before the
+that names neither id, a `job_id` it did not give, and a task id that is not one of the caller's
+research tasks, which is on the board from the moment it starts, so a model that makes an id up
+is told to pass the real one. A tool marks its job as starting before the
 job opens its chat, and a task the limits refuse ends its card as stopped. A view opened by `show_progress` never gets the research's result, so it counts
 its timer from the job's start. Once the job is done, the board holds its `network_id` too, and the
 card ends with "If the network map isn't shown, show it here", a link that opens the map in place,

@@ -107,10 +107,19 @@ async def test_another_sign_in_learns_nothing_of_a_research_by_its_task_id(
         own = await progress(client, task_id=task.task_id)
 
     async with calling_as(served, str(other["access_token"])) as guesser:
-        guessed = await progress(guesser, task_id=task.task_id)
+        guessed = await guesser.call_tool(
+            "show_progress",
+            {"tool": "research_network", "arguments": GUESSED, "task_id": task.task_id},
+            raise_on_error=False,
+        )
 
     assert own.stage == "done"
-    assert guessed == ProgressView(stage="unknown", message="")
+    # The same refusal as for an id that names no task at all.
+    assert error_text(guessed) == (
+        f"No research task of yours has the id `{task.task_id}`. Pass the `taskId` of the "
+        "background task research_network started, copied exactly as that call gave it, or the "
+        "job_id it came back with."
+    )
 
 
 async def test_another_sign_in_of_the_client_learns_nothing_of_a_research_by_its_job_id(
