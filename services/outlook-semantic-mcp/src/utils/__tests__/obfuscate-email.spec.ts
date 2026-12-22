@@ -35,13 +35,13 @@ describe(obfuscateEmail.name, () => {
 describe(obfuscateEmailsInText.name, () => {
   it('hashes an address in a slash-separated Graph resource path', () => {
     expect(obfuscateEmailsInText('Users/jane.doe@contoso.example/Messages/AAMk=')).toBe(
-      `Users/${obfuscateEmail('jane.doe@contoso.example')}/Messages/AAMk=`,
+      'Users/d48722fc2e5e@contoso.example/Messages/AAMk=',
     );
   });
 
   it('hashes an address in an OData key segment', () => {
     expect(obfuscateEmailsInText("Users('jane.doe@contoso.example')/Messages('AAMk')")).toBe(
-      `Users('${obfuscateEmail('jane.doe@contoso.example')}')/Messages('AAMk')`,
+      "Users('d48722fc2e5e@contoso.example')/Messages('AAMk')",
     );
   });
 
