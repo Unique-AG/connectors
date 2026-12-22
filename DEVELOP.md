@@ -37,7 +37,7 @@ Charts keep [helm-unittest](https://github.com/helm-unittest/helm-unittest) suit
 
 To run the same commands on your machine, use Helm v3.19.0. This is the version that CI uses, and a newer version can report more problems. Install the plugin once with `helm plugin install https://github.com/helm-unittest/helm-unittest`. Then run the commands in the chart directory, as CI does.
 
-CI validates the Helm chart and the Terraform modules of a service only when a file in `services/<service>/deploy` changes. It also validates them when a CI workflow file changes. A change to a shared package or to `pnpm-lock.yaml` does not start this validation.
+CI validates the Helm chart and the Terraform modules of a service only when a file in `services/<service>/deploy` changes. It also validates them when a file in the `workflow` filter of `ci-services.yaml` or `ci-python.yaml` changes. A manual run validates them for all the services that you select. A change to a shared package or to `pnpm-lock.yaml` does not start this validation.
 
 ## Release Workflows
 
