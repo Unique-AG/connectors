@@ -49,6 +49,15 @@ while every key is text. An operation becomes a tool in one of two ways:
   wrong, with a comment saying what it gets wrong, and `upstream.call_raw(...)` for an endpoint
   the spec does not have.
 
+  A write that needs headers of its own, such as a `Request-ID` that makes a retry safe or an
+  `If-Match` with the `ETag` of a read, lists them under `header-parameters`, so its request
+  model types them as `headers`. `upstream.call_response(...)` returns the status and
+  headers of the response with its body, for the `ETag` of a read or the `Location` of a
+  create. An operation whose success response may have no body, such as a 204, is typed
+  `Model | None`, or `None` when it never has one. When only some of its success statuses have
+  no body, the generated `Operation` names them in `empty_statuses`, and an empty or `null` body
+  under another status, such as a 200 that lost its body, is an `UpstreamError`.
+
 Generate before you write. Before writing an `Operation` or a response model by hand, list the
 operationId under `operation-ids` and run `uv run poe codegen`. `codegen --check` sees only what
 the codegen writes, so a hand-written operation drifts from the spec unnoticed when the vendor

@@ -17,6 +17,10 @@ from world_check_mcp.upstream import GetResolutionToolkitsForGroupPath
 from world_check_mcp.upstream import GetResolutionToolkitsForGroupRequest
 from world_check_mcp.upstream import ResolutionField
 from world_check_mcp.upstream import RESOLVE_RESULTS
+from world_check_mcp.upstream import ResolveResultsPath
+from world_check_mcp.upstream import ResolveResultsRequest
+from world_check_mcp.upstream import ResultId
+from world_check_mcp.upstream import ResultsResolutionRequestInput
 from world_check_mcp.upstream import ResultWire
 from world_check_mcp.upstream import StatusResolutionField
 from world_check_mcp.upstream import Upstream
@@ -133,17 +137,21 @@ async def _apply_resolution(
         raise ResolutionError(
             "Case, match, or toolkit changed during approval. Review and request fresh approval."
         )
-    arguments: dict[str, object] = {
-        "caseSystemId": plan.case_system_id,
-        "resultIds": [request.result_id],
-        "statusId": plan.status.id,
-        "riskId": plan.risk.id,
-        "resolutionRemark": plan.note,
-    }
+    body = ResultsResolutionRequestInput(
+        result_ids=[ResultId(request.result_id)],
+        status_id=plan.status.id,
+        risk_id=plan.risk.id,
+        resolution_remark=plan.note,
+    )
     if plan.reason is not None:
-        arguments["reasonId"] = plan.reason.id
+        body = body.model_copy(update={"reason_id": plan.reason.id})
     await lease.ensure_held()
-    await upstream.call_untyped(RESOLVE_RESULTS, **arguments)
+    await upstream.call(
+        RESOLVE_RESULTS,
+        ResolveResultsRequest(
+            path=ResolveResultsPath(case_system_id=plan.case_system_id), body=body
+        ),
+    )
     return ResolutionOutcome(
         resolved=True,
         case_system_id=plan.case_system_id,

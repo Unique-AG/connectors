@@ -12,8 +12,11 @@ from world_check_mcp.contexts.passport.models import PassportVerificationPlan
 from world_check_mcp.contexts.passport.models import PassportVerificationRequest
 from world_check_mcp.persistence import CaseLease
 from world_check_mcp.persistence import CaseLocks
+from world_check_mcp.upstream import MRZ_DATA_VALIDATION
+from world_check_mcp.upstream import MrzDataValidationPath
+from world_check_mcp.upstream import MrzDataValidationRequest
+from world_check_mcp.upstream import MRZResolutionRequestInput
 from world_check_mcp.upstream import Upstream
-from world_check_mcp.upstream import VERIFY_PASSPORT
 from world_check_mcp.upstream import WebApp
 
 _GUIDANCE = (
@@ -108,11 +111,12 @@ async def _apply_passport_verification(
             "Case or passport results changed during approval. Review and request fresh approval."
         )
     await lease.ensure_held()
-    await upstream.call_untyped(
-        VERIFY_PASSPORT,
-        caseSystemId=plan.case_system_id,
-        mrzMatched=plan.mrz_matched,
-        note=plan.note,
+    await upstream.call(
+        MRZ_DATA_VALIDATION,
+        MrzDataValidationRequest(
+            path=MrzDataValidationPath(case_system_id=plan.case_system_id),
+            body=MRZResolutionRequestInput(mrz_matched=plan.mrz_matched, note=plan.note),
+        ),
     )
     return PassportVerification(
         recorded=True,

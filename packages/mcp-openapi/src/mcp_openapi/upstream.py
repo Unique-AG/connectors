@@ -13,6 +13,7 @@ from fastmcp.utilities.openapi.director import RequestDirector
 from jsonschema_path import SchemaPath
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
+from mcp_openapi.headers import OWN_HEADERS
 from mcp_openapi.lock import LockConfig
 from mcp_openapi.openapi import DELIMITERS
 from mcp_openapi.retry import RetryPolicy
@@ -55,10 +56,23 @@ _R = TypeVar("_R", default=None)
 class Operation(Generic[_T, _R]):
     """An operationId and the type its response is parsed into. The second type argument is the
     `<Operation>Request` model the typed `call` takes. It is None for an operation written by
-    hand, which only `call_untyped` calls."""
+    hand, which only `call_untyped` calls. `empty_statuses` are the only statuses whose body may be
+    empty or null; None checks nothing.
+    """
 
     operation_id: str
     adapter: TypeAdapter[_T]
+    empty_statuses: frozenset[int] | None = None
+
+
+@dataclass(frozen=True)
+class OperationResponse[T]:
+    """The parsed body of a success response, with its status and headers, such as the `ETag`
+    of a read or the `Location` of a create. `headers` matches names without case."""
+
+    body: T
+    status_code: int
+    headers: httpx2.Headers
 
 
 class OperationClient:
@@ -109,8 +123,18 @@ class OperationClient:
         A query parameter left as None is not sent. The body sends the fields that were set, so
         one set to None is sent as null. `headers` carries what the client does not set itself.
         UpstreamError on HTTP or body problems, ValueError on a path value that is empty, `.` or
-        `..`, which would send the request to another endpoint.
+        `..`, which would send the request to another endpoint. The request's typed `headers` win.
         """
+        return (await self.call_response(operation, request, headers=headers)).body
+
+    async def call_response[T, R: BaseModel](
+        self,
+        operation: Operation[T, R],
+        request: R,
+        *,
+        headers: Mapping[str, str] | None = None,
+    ) -> OperationResponse[T]:
+        """`call`, returning the status and headers of the response with its parsed body."""
         route = self._route(operation)
         parameters = cast(
             dict[str, dict[str, object]],
@@ -125,14 +149,22 @@ class OperationClient:
         path = _PATH_PARAMETER.sub(lambda name: _path_segment(values[name[1]]), route.path)
         body = request.model_dump(mode="json", by_alias=True, exclude_unset=True, include={"body"})
         query = cast(dict[str, _QueryValue], parameters.get("query", {}))
+        typed_headers = cast(dict[str, _Scalar], parameters.get("headers", {}))
+        merged = _merged_headers(headers, typed_headers)
         built = self._http.build_request(
             route.method,
             path,
             params=_joined(query, route) or None,
             json=cast(dict[str, object], body).get("body"),
-            headers=headers,
+            headers=merged,
+            extensions=_own(merged),
         )
-        return self._checked(self._parse(operation.adapter, await self._send(built)))
+        response = await self._send(built)
+        return OperationResponse(
+            body=self._checked(self._parse_response(operation, response)),
+            status_code=response.status_code,
+            headers=response.headers,
+        )
 
     async def call_untyped[T, R](self, operation: Operation[T, R], **arguments: object) -> T:
         """Call an operation with its arguments as the spec names them, checked against the spec
@@ -167,8 +199,10 @@ class OperationClient:
             params=built.url.params,
             headers=headers,
             content=content,
+            extensions=_own(headers),
         )
-        return self._checked(self._parse(operation.adapter, await self._send(request)))
+        response = await self._send(request)
+        return self._checked(self._parse_response(operation, response))
 
     async def call_raw[T](
         self,
@@ -189,8 +223,11 @@ class OperationClient:
         """
         if not path.startswith("/") or path.startswith("//"):
             raise ValueError(f"{path} is not a path")
-        request = self._http.build_request(method, path, params=params, json=json, headers=headers)
-        return self._checked(self._parse(adapter, await self._send(request)))
+        request = self._http.build_request(
+            method, path, params=params, json=json, headers=headers, extensions=_own(headers)
+        )
+        response = await self._send(request)
+        return self._checked(self._parse(adapter, response.content))
 
     def _checked[T](self, response: T) -> T:
         if self._response_check is not None:
@@ -202,7 +239,7 @@ class OperationClient:
         assert route is not None, f"operationId {operation.operation_id} is not in the spec"
         return route
 
-    async def _send(self, request: httpx2.Request) -> bytes:
+    async def _send(self, request: httpx2.Request) -> httpx2.Response:
         try:
             if self._retry_policy is None:
                 return await self._attempt(request)
@@ -226,13 +263,12 @@ class OperationClient:
         except httpx2.HTTPError as exc:
             raise UpstreamError(str(exc) or type(exc).__name__) from exc
 
-    async def _attempt(self, request: httpx2.Request) -> bytes:
+    async def _attempt(self, request: httpx2.Request) -> httpx2.Response:
         async with AsyncExitStack() as held:
             if self._lock_config is not None:
                 await self._acquire(request, held)
             response = await self._http.send(request)
-        response.raise_for_status()
-        return response.content
+        return response.raise_for_status()
 
     async def _acquire(self, request: httpx2.Request, held: AsyncExitStack) -> None:
         """Only entering the lock is timed, so a slow response does not count against it."""
@@ -250,6 +286,27 @@ class OperationClient:
             url = request.url.copy_with(query=None)
             message = f"No lock acquired within {timeout}s for {request.method} {url}"
             raise LockTimeoutError(message) from None
+
+    def _parse_response[T, R](self, operation: Operation[T, R], response: httpx2.Response) -> T:
+        empty_statuses = operation.empty_statuses
+        if (
+            empty_statuses is not None
+            and not response.content.strip()
+            and response.status_code not in empty_statuses
+        ):
+            raise UpstreamError(
+                f"Unexpected response: empty body with status {response.status_code}"
+            )
+        parsed = self._parse(operation.adapter, response.content)
+        if (
+            empty_statuses is not None
+            and parsed is None
+            and response.status_code not in empty_statuses
+        ):
+            raise UpstreamError(
+                f"Unexpected response: null body with status {response.status_code}"
+            )
+        return parsed
 
     def _parse[T](self, adapter: TypeAdapter[T], content: bytes) -> T:
         if not content.strip():
@@ -274,7 +331,7 @@ def _path_segment(value: object) -> str:
     return quote(text, safe="")
 
 
-# What a query parameter dumps to in JSON mode: a value, or a list of them sent repeated.
+# What a parameter dumps to in JSON mode: a value or, for a query, a list of them sent repeated.
 type _Scalar = str | int | float | bool | None
 type _QueryValue = _Scalar | list[_Scalar]
 
@@ -289,12 +346,26 @@ def _joined(query: dict[str, _QueryValue], route: HTTPRoute) -> dict[str, _Query
         and parameter.explode is not True
     }
     return {
-        name: delimiters[name].join(_query_text(item) for item in value)
+        name: delimiters[name].join(_text(item) for item in value)
         if name in delimiters and isinstance(value, list)
         else value
         for name, value in query.items()
     }
 
 
-def _query_text(value: _Scalar) -> str:
+def _merged_headers(
+    given: Mapping[str, str] | None, typed: Mapping[str, _Scalar]
+) -> httpx2.Headers:
+    """`given` with the typed headers of a request set over it, names matched without case."""
+    merged = httpx2.Headers(given)
+    merged.update({name: _text(value) for name, value in typed.items()})
+    return merged
+
+
+def _own(headers: Mapping[str, str] | None) -> dict[str, object]:
+    """The extension that lets the headers a call was given through `only_headers`."""
+    return {OWN_HEADERS: frozenset(name.lower() for name in headers or {})}
+
+
+def _text(value: _Scalar) -> str:
     return str(value).lower() if isinstance(value, bool) else str(value)
