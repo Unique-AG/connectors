@@ -4,6 +4,7 @@ import { GraphError } from '@microsoft/microsoft-graph-client';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { McpBackendType } from '~/config';
 import { sourceOnListedMailboxConflict } from '~/db';
+import { obfuscateEmail } from '~/utils/obfuscate-email';
 import {
   SHARED_MAILBOX_SYNC_CACHE_KEY,
   SharedMailboxSyncService,
@@ -560,6 +561,26 @@ describe('SharedMailboxSyncService', () => {
       expect(db.insert).not.toHaveBeenCalled();
       // Cache is still updated even when no users matched
       expect(persistentCacheService.set).toHaveBeenCalledOnce();
+    });
+
+    it('logs the configured mailboxes hashed when none of them is found in Graph', async () => {
+      const mockClient = makeGraphClient([
+        { value: [{ id: 'aad-1', mail: 'other@example.com', displayName: 'Other' }] },
+      ]);
+      const { service } = createService({
+        config: { sharedMailboxEmails: ['shared@example.com'] },
+        factoryResults: [{ client: mockClient, userId: 'user1' }],
+      });
+      const warn = vi.spyOn((service as any).logger, 'warn');
+
+      await (service as any).runSyncWithRetries();
+
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          domainEmails: [obfuscateEmail('shared@example.com')],
+        }),
+      );
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('shared@example.com');
     });
 
     it('matchedUsers non-empty → insert called with correct mapped profile shape', async () => {
