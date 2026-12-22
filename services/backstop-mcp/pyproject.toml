@@ -21,7 +21,7 @@ dependencies = [
     "tenacity==9.2.1",
     "markdownify==1.2.4",
     "beautifulsoup4==4.15.0",
-    "starlette==1.10.0",
+    "starlette==1.11.1",
     "mcp==2.3.0",
     "mcp-configs==0.1.0",
     "mcp-elicitation==0.1.0",

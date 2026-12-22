@@ -21,7 +21,7 @@ dependencies = [
     "pydantic==2.14.4",
     "pypdf==7.4.1",
     "sqlalchemy[asyncio]==2.1.10",
-    "starlette==1.10.0",
+    "starlette==1.11.1",
     "tenacity==9.2.1",
     "uvicorn[standard]==0.58.0",
 ]
