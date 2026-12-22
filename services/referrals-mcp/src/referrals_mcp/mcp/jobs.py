@@ -20,13 +20,21 @@ async def start_job(
     progress view reads the progress from the board either way.
     """
     board, caller = get_board(ctx), get_caller(ctx)
-    # The board is marked as the limits admit the job, so a refused call leaves it as it was.
-    admitted = False
+    # A task is on the board from its start, so show_progress can refuse an id that is none.
+    if ctx.task_id is not None:
+        board.start(caller, [ctx.task_id])
+    # The ids the job goes by on the board, set once the limits admit it, when it has a progress
+    # id. A task the limits refused still ends on the board under its own id.
+    ids: list[str] = []
 
-    def mark_started() -> None:
-        nonlocal admitted
-        admitted = True
-        board.start(caller, request)
+    def mark_started(progress_id: str) -> None:
+        ids.extend(_ids(progress_id, ctx))
+        board.start(caller, ids)
+
+    def mark_stopped() -> None:
+        stopped = ids or ([] if ctx.task_id is None else [ctx.task_id])
+        if stopped:
+            board.record(caller, stopped, ProgressView(stage="failed", message=STOPPED))
 
     try:
         return await jobs.start(
@@ -37,14 +45,12 @@ async def start_job(
             on_admitted=mark_started,
         )
     except contexts.JobFailedError as error:
-        if admitted:
-            # Also when the job failed before it had a chat to report from.
-            board.record(caller, request, ProgressView(stage="failed", message=STOPPED))
+        # Also when the job failed before it had a chat to report from, or was refused.
+        mark_stopped()
         # `from None`: the space caused it, and the job has logged a failure.
         raise ToolError(str(error)) from None
     except asyncio.CancelledError:
-        if admitted:
-            board.record(caller, request, ProgressView(stage="failed", message=STOPPED))
+        mark_stopped()
         raise
 
 
@@ -65,7 +71,12 @@ def _reporter(ctx: Context) -> contexts.OnProgress:
             steps=progress.steps,
             network_id=progress.network_id,
         )
-        board.record(caller, progress.request, view)
+        board.record(caller, _ids(progress.progress_id, ctx), view)
         await ctx.report_progress(progress.waited_seconds, message=progress.message)
 
     return report
+
+
+def _ids(progress_id: str, ctx: Context) -> tuple[str, ...]:
+    """The ids a job goes by for show_progress: its progress id and its task id, if any."""
+    return (progress_id,) if ctx.task_id is None else (progress_id, ctx.task_id)

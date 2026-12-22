@@ -1,3 +1,5 @@
+from datetime import datetime
+from datetime import UTC
 import logging
 
 from pydantic import BaseModel
@@ -15,6 +17,9 @@ from referrals_mcp.upstream import Upstream
 from referrals_mcp.upstream import UpstreamError
 
 _LOGGER = logging.getLogger(__name__)
+# How much later than a lead's answer the space may stamp the file it drew: the space's clock and
+# Unique's are not the same one.
+_CLOCK_SLACK_SECONDS = 300
 
 
 async def read_people(
@@ -22,7 +27,7 @@ async def read_people(
 ) -> NetworkPeople | None:
     """`limit` people of the network's result file from `offset` on, in its order, without
     their sources, or None when the file cannot be read or is not about the client `source`
-    names.
+    names. Raises NetworkReplacedError once a later research drew the file again.
     """
     file = await _read(upstream, source, _PEOPLE)
     if file is None:
@@ -38,9 +43,39 @@ async def read_people(
     )
 
 
+async def pin_drawing(
+    upstream: Upstream, source: NetworkSource, *, drawn_by: float
+) -> NetworkSource | None:
+    """`source` sealed to its file's drawing, or None when the file cannot be read or was drawn
+    after `drawn_by`. A file whose time is no ISO 8601 time is not sealed.
+    """
+    unsealed = source.model_copy(update={"generated_at": None})
+    file = await _read(upstream, unsealed, _FILE)
+    if file is None:
+        return None
+    drawn = _timestamp(file.generated_at)
+    if drawn is None:
+        return unsealed
+    if drawn > drawn_by + _CLOCK_SLACK_SECONDS:
+        return None
+    return source.model_copy(update={"generated_at": file.generated_at})
+
+
+def _timestamp(text: str) -> float | None:
+    """`text` in seconds since the epoch, a time without an offset read as UTC; None when it is
+    no ISO 8601 time.
+    """
+    try:
+        moment = datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return (moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)).timestamp()
+
+
 async def read_lead(upstream: Upstream, source: NetworkSource, lead_id: str) -> Lead | None:
     """The lead `lead_id` in the network's result file, with their sources, or None when the
-    file cannot be read, is not about the client `source` names, or has no such lead.
+    file cannot be read, is not about the client `source` names, or has no such lead. Raises
+    NetworkReplacedError once a later research drew the file again.
     """
     file = await _read(upstream, source, _LEADS)
     if file is None:
@@ -65,7 +100,13 @@ async def _read[T: _File](
             extra={"content_id": source.content_id},
         )
         return None
+    if source.generated_at is not None and file.generated_at != source.generated_at:
+        raise NetworkReplacedError
     return file
+
+
+class NetworkReplacedError(Exception):
+    """A later research drew the network's result file again, so it holds another network."""
 
 
 class _File(BaseModel):
@@ -83,6 +124,7 @@ class _LeadsFile(_File):
     people: list[Lead] = []
 
 
+_FILE = TypeAdapter(_File)
 _PEOPLE = TypeAdapter(_PeopleFile)
 _LEADS = TypeAdapter(_LeadsFile)
 

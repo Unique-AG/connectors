@@ -8,17 +8,18 @@ from referrals_mcp.contexts.space_chat import SpaceAnswerError
 
 
 def read_network(
-    request: NetworkRequest, text: str, *, issued_at: float, user_id: str, client_key: str
+    request: NetworkRequest,
+    text: str,
+    *,
+    issued_at: float,
+    user_id: str,
+    client_key: str,
 ) -> tuple[NetworkResult, NetworkSource | None]:
     """The network research space's answer `text` to `request`, which `follow_up` has accepted,
     and the result file of the network it is about, when there is one, issued with the request
-    at `issued_at` to read as `user_id` for the OAuth client `client_key`.
-
-    The answer is the space's final message, which holds the best ranked leads without their
-    sources, so a caller gets it as it is: the whole network, about 230 KB for 90 people, is
-    read from the result file only when asked for, through the network's id. A lead's answer
-    names no file, so it keeps the network the request named, whose file the space draws
-    again under the same id.
+    at `issued_at` to read as `user_id` for the OAuth client `client_key`. A lead's answer names
+    no file, so it keeps the network the request named, which `pin_drawing` seals to the drawing
+    the lead's research made.
     """
     block = read_answer(text)
     assert block is not None, "follow_up accepts only an answer with a readable block"
@@ -43,6 +44,7 @@ def read_network(
             user_id=user_id,
             client_key=client_key,
             issued_at=issued_at,
+            generated_at=block.generated_at or None,
         )
         if result is not None and block.client is not None
         else None

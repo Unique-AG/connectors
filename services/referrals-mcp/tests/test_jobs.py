@@ -283,7 +283,7 @@ async def test_passes_the_progress_on_after_each_poll_while_it_runs(
         ("running", "Researching the network: no steps yet, 1 min so far."),
         ("done", "Done in 1 min."),
     ]
-    assert all(p.request == ADA for p in passed)
+    assert len({p.progress_id for p in passed}) == 1
     waited = [p.waited_seconds for p in passed]
     assert waited == sorted(set(waited))
 
@@ -451,6 +451,19 @@ async def test_keeps_saying_a_job_was_restarted_until_it_ends(jobs: Jobs, space:
     assert restarted.restarted is True
     assert done.status == "done"
     assert done.restarted is True
+
+
+async def test_keeps_a_job_s_progress_id_through_a_restart(jobs: Jobs, space: FakeSpace) -> None:
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
+    space.hold = True
+
+    restarted = await jobs.get(finished.job_id, client=CLIENT)
+
+    assert restarted.restarted is True
+    assert jobs.progress_id_of(restarted.job_id, client=CLIENT) == jobs.progress_id_of(
+        finished.job_id, client=CLIENT
+    )
 
 
 async def test_makes_the_request_again_for_a_restarted_job_once_its_chat_is_gone_too(
@@ -727,6 +740,7 @@ async def test_refuses_a_job_id_past_the_end_of_the_business_day_after_its_reque
         started_at=clock.now,
         # Thursday: kept until Monday's end.
         issued_at=clock.now - 5 * DAY,
+        progress_id="progress-1",
     )
 
     with pytest.raises(UnknownJobError):

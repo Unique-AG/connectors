@@ -45,36 +45,36 @@ A client that shows MCP Apps also gets a progress card, in the view `mcp/apps/re
 whose `tools/list` entry names a view only as an ordinary call, never as a task, so a research tool
 with a view would wait in one call and then fall back to `get_job` for hours. The tools instead tell
 the model to call `show_progress` once, as soon as the research comes back as a task or with a
-`job_id`, with that tool's name and the same arguments: an ordinary call, whose view opens at once.
-The view takes the host's colours and fonts (`hostContext.styles`; the fonts come from the host's
-font domain, which its CSP lets in) and draws no border of its own. It shows a timer at once, and
-every 2 seconds calls `show_progress` with the tool and arguments to ask where the job stands, since
-a task's result only comes at its end. The server keeps each job's latest progress on a board in
-memory (`mcp/progress.py`), under a hash of the caller's grant and what the job is about (the kind
-of request and the person, or the client and lead), so it holds no names, for as long as a job id
-can live, with how long the job has run. A lead's progress is found by its network id even after
-that id has expired. A tool marks
-its job as starting before the job opens its chat, and the view ignores a finished entry until it
-has seen the job running or has its own result, so it never shows the end of an earlier job for the
-same person. A view opened by `show_progress` never gets the research's result, so it also takes the
-end of a job that started at most two minutes before it opened, which may have ended before its
-first look, and counts its timer from the job's start. Once the job is done, the board holds its
-`network_id` too, and the card ends with "If the network map isn't shown, show it here", a link that
-opens the map in place, for when the model forgets `show_network`. `show_progress` refuses arguments
-the research tool would refuse, so the model learns it passed the wrong ones, and an error leaves
-the view polling. The view polls every 2 seconds, then every 10 after 5 minutes or after three
-failed polls in a row, and never stops on failures. A view whose polls are answered but that has not
-seen its job running after a minute follows none, as when a chat is opened again after the board
-forgot the job or the server restarted: it shows the end of the latest job about the same request if
-the board has one, else "No live progress here". A failure is kept as "The research stopped.", since
-its reason may quote the space. Two calls about the same person at once share one entry, so each
-view shows the latest of the two, and when one of them is cancelled or fails, the other view shows
-"The research stopped." The board keeps each sign-in's jobs apart: its keys start with the grant the
-caller's token carries, so a caller that signed in on its own, or a token of another sign-in, reads
-"No live progress here" about a person another sign-in researched, never whether or when that ran
-nor its `network_id`. A token renewed with its refresh token keeps its grant and so its board. A
-view that has seen its job running and then reads nothing of it for a minute, since the server
-restarted or forgot it, ends with "No live progress here" too. A host that does not pass the view's
+`job_id`, with that tool's name, the same arguments, and the task's id or the `job_id`: an ordinary
+call, whose view opens at once. The view takes the host's colours and fonts (`hostContext.styles`;
+the fonts come from the host's font domain, which its CSP lets in) and draws no border of its own.
+It shows a timer at once, and every 2 seconds calls `show_progress` with what it was opened with to
+ask where the job stands, since a task's result only comes at its end. The server keeps each job's
+latest progress on a board in memory (`mcp/progress.py`), under a hash of the caller's grant and
+an id the job goes by, so it holds no names, for as long as a job id can live, with how long the job
+has run. A job goes by its progress id, which the server draws when the job starts, seals in every
+`job_id` it gives the job and keeps when the job restarts, and, when it runs as a task, by the
+task's id. So every card follows its own job, never another job about the same person, and two
+researches of one person in one chat each show their own progress. The one exception is a job
+restarted twice from the same `job_id`, whose two new runs share its card. `show_progress` refuses a call
+that names neither id, a `job_id` it did not give, and a task id that is not one of the caller's
+research tasks, which is on the board from the moment it starts, so a model that makes an id up
+is told to pass the real one. A tool marks its job as starting before the
+job opens its chat, and a task the limits refuse ends its card as stopped. A view opened by `show_progress` never gets the research's result, so it counts
+its timer from the job's start. Once the job is done, the board holds its `network_id` too, and the
+card ends with "If the network map isn't shown, show it here", a link that opens the map in place,
+for when the model forgets `show_network`. `show_progress` refuses arguments the research tool would
+refuse, so the model learns it passed the wrong ones. The view polls every 2 seconds, then every 10
+after 5 minutes or after three polls in a row that did not reach the server, and never stops on
+those. Until one gets through again, as for a card the host shows again in an old chat, it shows
+neither spinner nor clock, and says the answer in the chat tells how the research went. A research is on the board from its start, so a view shows "No live progress here" as soon as
+the server refuses its call or answers that the board does not know its id: an id that names no
+research of the caller's, or a server that restarted since. A view that names no job shows it
+without polling. A failure is kept as "The research stopped.", since its reason may quote the space. The
+board keeps each sign-in's jobs apart: its keys start with the grant the caller's token carries, so
+a token of another sign-in that passes a job's id reads "No live progress here", never whether or
+when that job ran nor its `network_id`. A token renewed with its refresh token keeps its grant and
+so its board. A host that does not pass the view's
 tool calls on leaves the card's timer running, with a note that its steps cannot be read here.
 
 Each job runs in a new chat of its space, hidden from the run user's chat list (`visible: false`;
@@ -119,7 +119,19 @@ base. The answer must be about the `cw-…` id the request gave, if it gave one;
 another client fails the job.
 
 A network result that names its file comes with a `network_id`, which seals the file's
-`content_id` and the client's `cw-…` id. `get_network_people` and `get_lead_details` read the file
+`content_id`, the client's `cw-…` id and the `generated_at` the answer gave. The space keeps one
+file per person and pool user and draws it again under the same `content_id` when it researches
+that person again, so a `network_id` opens the file only while its `generated_at` is the one sealed:
+an earlier network's map and tools then say that a later research replaced it, never show the later
+network as the earlier one. A lead's research draws its network's file again before it answers,
+but its answer names no file, so when the lead's job ends it reads the file once and seals the
+`generated_at` it finds, as long as that is no later than the answer, with five minutes' slack for
+the space's clock, or without the answer's time the latest a run may end. The job's record in
+Postgres keeps that `generated_at`, so reading the job again seals the same drawing, never one a
+later research made within that slack. A file drawn later than that, or that cannot be read then,
+gives the lead no `network_id`. A file whose `generated_at` is
+missing or no ISO 8601 time is sealed without one and opens as it is; a time without an offset is
+read as UTC. `get_network_people` and `get_lead_details` read the file
 through `GET /content/{id}/file` with it: its people without sources, or one lead with them.
 A network holds 10 to 300 people, at about 900 characters each, and a host may drop a tool result
 over about 150,000, so `get_network_people` pages them in the file's order, best first: `limit`
@@ -188,7 +200,7 @@ the other way round.
 
 A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, the pool user
 it runs as, the key of the OAuth client it runs for, when it started, when its request was first
-made and whether it was restarted. A `network_id` carries the pool user and the client key too.
+made, whether it was restarted, and the progress id it goes by. A `network_id` carries the pool user and the client key too.
 The client key is an HMAC of the client id, so neither the id nor the key names the client, and
 neither is logged. An id sealed for another client gets the same "not found" as an unknown one.
 Postgres holds the leases and chat records below; the pod holds in memory only the progress

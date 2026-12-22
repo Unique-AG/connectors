@@ -12,7 +12,11 @@ import pytest
 from referrals_mcp.contexts import Lead
 from referrals_mcp.contexts import NetworkPeople
 from tests.calls import error_text
+from tests.calls import get_job
+from tests.calls import network
 from tests.calls import status
+from tests.network_data import answer
+from tests.network_data import LEAD_BLOCK
 from tests.network_data import NAMED
 from tests.network_data import network_id
 from tests.network_data import OTHER_CLIENT
@@ -27,6 +31,16 @@ UNKNOWN = (
     "the person again to get a new one."
 )
 UNREADABLE = "The network could not be read. Try again later."
+REPLACED = (
+    "A later research of this person drew this network again, so this network_id no longer "
+    "opens it. Use the network_id of the latest research."
+)
+# The result file as a later research of the same person drew it again under the same id.
+REDRAWN = json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:00:00+00:00"})
+# A lead's research that answered just after it drew the file as REDRAWN.
+LEAD_ANSWER = answer(LEAD_BLOCK) | {"completedAt": "2026-12-16T09:05:00.000Z"}
+# The file as a research of the person drew it again a day after the lead's.
+LATER = json.dumps({**RESULT_FILE, "generated_at": "2026-12-17T08:00:00+00:00"})
 
 
 def text_of(content: Sequence[object]) -> str:
@@ -145,6 +159,205 @@ async def test_refuses_a_file_about_another_client(
     assert result.is_error
     assert "A network's result file is about another client" in server_log.getvalue()
     assert "Zed Other" not in server_log.getvalue()
+
+
+@pytest.mark.parametrize(
+    ("tool", "extra"),
+    [
+        pytest.param("get_network_people", {}, id="get_network_people"),
+        pytest.param("get_lead_details", {"lead_id": "cn-0123456789ab"}, id="get_lead_details"),
+    ],
+)
+async def test_refuses_a_network_a_later_research_drew_again(
+    client: McpClient, space: FakeSpace, *, tool: str, extra: dict[str, object]
+) -> None:
+    earlier = network(status(await client.call_tool("research_network", NAMED)))
+    assert earlier.network_id is not None
+    space.files = {"cont_1": REDRAWN}
+
+    result = await client.call_tool(
+        tool, {"network_id": earlier.network_id, **extra}, raise_on_error=False
+    )
+
+    assert error_text(result) == REPLACED
+
+
+async def test_reads_the_file_through_a_network_id_that_holds_no_drawing_time(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.files = {"cont_1": REDRAWN}
+
+    result = await client.call_tool("get_network_people", {"network_id": network_id(HANDLE_KEY)})
+
+    assert NetworkPeople.model_validate_json(text_of(result.content)).total == 2
+
+
+async def test_opens_the_network_a_lead_s_research_drew_again_and_not_the_earlier_one(
+    client: McpClient, space: FakeSpace
+) -> None:
+    earlier = network(status(await client.call_tool("research_network", NAMED)))
+    assert earlier.network_id is not None
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": REDRAWN}
+
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": earlier.network_id, "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+    assert lead.network_id is not None
+    people = await client.call_tool("get_network_people", {"network_id": lead.network_id})
+    replaced = await client.call_tool(
+        "get_network_people", {"network_id": earlier.network_id}, raise_on_error=False
+    )
+
+    assert NetworkPeople.model_validate_json(text_of(people.content)).total == 2
+    assert error_text(replaced) == REPLACED
+
+
+async def test_refuses_a_lead_s_network_once_a_later_research_drew_its_file_again(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": REDRAWN}
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+    assert lead.network_id is not None
+    space.files = {"cont_1": LATER}
+
+    result = await client.call_tool(
+        "get_network_people", {"network_id": lead.network_id}, raise_on_error=False
+    )
+
+    assert error_text(result) == REPLACED
+
+
+async def test_keeps_a_lead_s_network_on_its_drawing_when_read_again_after_a_later_one(
+    client: McpClient, space: FakeSpace
+) -> None:
+    earlier = network(status(await client.call_tool("research_network", NAMED)))
+    assert earlier.network_id is not None
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": REDRAWN}
+    first = status(
+        await client.call_tool(
+            "research_lead", {"network_id": earlier.network_id, "lead": "cn-0123456789ab"}
+        )
+    )
+    space.files = {"cont_1": LATER}
+
+    # Read again from its chat, after a later research of the person drew the file again.
+    again = network(await get_job(client, first.job_id))
+    assert again.network_id is not None
+    replaced = await client.call_tool(
+        "get_network_people", {"network_id": again.network_id}, raise_on_error=False
+    )
+
+    assert error_text(replaced) == REPLACED
+
+
+async def test_keeps_a_lead_s_network_on_its_drawing_after_a_redraw_soon_after_its_answer(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": REDRAWN}
+    first = status(
+        await client.call_tool(
+            "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+        )
+    )
+    # Drawn two minutes after the lead's answer, within the slack for the space's clock.
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:07:00Z"})}
+
+    again = network(await get_job(client, first.job_id))
+    assert again.network_id is not None
+    replaced = await client.call_tool(
+        "get_network_people", {"network_id": again.network_id}, raise_on_error=False
+    )
+
+    assert error_text(replaced) == REPLACED
+
+
+async def test_gives_a_lead_no_network_id_when_its_file_cannot_be_read(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {}
+
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+
+    assert lead.status == "done"
+    assert lead.network_id is None
+
+
+async def test_gives_a_lead_no_network_id_once_its_first_seal_found_no_file(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {}
+    first = status(
+        await client.call_tool(
+            "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+        )
+    )
+    # Readable again, as another research of the person drew it a minute after the answer.
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:06:00Z"})}
+
+    again = network(await get_job(client, first.job_id))
+
+    assert again.network_id is None
+
+
+async def test_reads_a_time_without_an_offset_in_a_lead_s_file_as_utc(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": "2026-12-16T09:00:00"})}
+
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+    assert lead.network_id is not None
+    people = await client.call_tool("get_network_people", {"network_id": lead.network_id})
+
+    assert NetworkPeople.model_validate_json(text_of(people.content)).total == 2
+
+
+async def test_opens_a_lead_s_file_as_it_is_when_its_time_is_not_a_time(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.answer = LEAD_ANSWER
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "generated_at": ""})}
+    lead = network(
+        status(
+            await client.call_tool(
+                "research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"}
+            )
+        )
+    )
+    assert lead.network_id is not None
+    space.files = {"cont_1": LATER}
+
+    people = await client.call_tool("get_network_people", {"network_id": lead.network_id})
+
+    assert NetworkPeople.model_validate_json(text_of(people.content)).total == 2
 
 
 async def test_fails_when_the_result_file_cannot_be_read(

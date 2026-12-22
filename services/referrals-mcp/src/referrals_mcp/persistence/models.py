@@ -15,7 +15,9 @@ class JobRow(Base):
     """The server's record of a job: its lease, the pool user its Unique calls go as, reserved
     at `started_at` for the opaque key of the OAuth client that started it and ended at
     `ended_at`, and its chat record, the chat it opened and when, and when that chat is deleted.
-    A job whose lease has ended counts toward no cap.
+    A job whose lease has ended counts toward no cap. A lead's job keeps the `generated_at` of the
+    drawing its network was first sealed to, or "" when that first seal found none, so every
+    later read seals the same one.
     """
 
     __tablename__: str = "jobs"
@@ -28,3 +30,4 @@ class JobRow(Base):
     chat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delete_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    drawing: Mapped[str | None] = mapped_column(Text)

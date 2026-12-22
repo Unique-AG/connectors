@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastmcp import Client
 from fastmcp import FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
+from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]  # its signature takes dict[str, Any]
 import httpx2
 from mcp_configs import ServerSettings
 import pytest
@@ -89,40 +90,64 @@ async def calling_as(
         yield client
 
 
-async def progress(client: Client[StreamableHttpTransport]) -> ProgressView:
+async def progress(client: Client[StreamableHttpTransport], **ids: str) -> ProgressView:
     result = await client.call_tool(
-        "show_progress", {"tool": "research_network", "arguments": GUESSED}
+        "show_progress", {"tool": "research_network", "arguments": GUESSED, **ids}
     )
     return ProgressView.model_validate(result.structured_content)
 
 
-async def test_another_sign_in_learns_nothing_of_a_research_by_naming_its_person(
+async def test_another_sign_in_learns_nothing_of_a_research_by_its_task_id(
     served: TestClient,
 ) -> None:
     first, other = sign_in(served), sign_in(served)
     async with calling_as(served, str(first["access_token"])) as client:
-        done = status(await client.call_tool("research_network", NAMED))
-        own = await progress(client)
+        task = await call_tool_task(client, "research_network", NAMED)
+        _ = await task.result()
+        own = await progress(client, task_id=task.task_id)
 
     async with calling_as(served, str(other["access_token"])) as guesser:
-        guessed = await progress(guesser)
+        guessed = await guesser.call_tool(
+            "show_progress",
+            {"tool": "research_network", "arguments": GUESSED, "task_id": task.task_id},
+            raise_on_error=False,
+        )
 
-    assert done.status == "done"
     assert own.stage == "done"
-    assert own.network_id is not None
+    # The same refusal as for an id that names no task at all.
+    assert error_text(guessed) == (
+        f"No research task of yours has the id `{task.task_id}`. Pass the `taskId` of the "
+        "background task research_network started, copied exactly as that call gave it, or the "
+        "job_id it came back with."
+    )
+
+
+async def test_another_sign_in_of_the_client_learns_nothing_of_a_research_by_its_job_id(
+    served: TestClient,
+) -> None:
+    first, other = sign_in(served), sign_in(served)
+    async with calling_as(served, str(first["access_token"]), polling=True) as client:
+        done = status(await client.call_tool("research_network", NAMED))
+        own = await progress(client, job_id=done.job_id)
+
+    async with calling_as(served, str(other["access_token"]), polling=True) as guesser:
+        guessed = await progress(guesser, job_id=done.job_id)
+
+    assert own.stage == "done"
     assert guessed == ProgressView(stage="unknown", message="")
 
 
 async def test_a_refreshed_sign_in_still_reads_its_own_research(served: TestClient) -> None:
     first = sign_in(served)
     async with calling_as(served, str(first["access_token"])) as client:
-        _ = await client.call_tool("research_network", NAMED)
+        task = await call_tool_task(client, "research_network", NAMED)
+        _ = await task.result()
     refreshed = token(
         served, {"grant_type": "refresh_token", "refresh_token": str(first["refresh_token"])}
     )
 
     async with calling_as(served, str(refreshed["access_token"])) as client:
-        own = await progress(client)
+        own = await progress(client, task_id=task.task_id)
 
     assert own.stage == "done"
     assert own.network_id is not None

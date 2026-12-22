@@ -285,3 +285,20 @@ async def test_tells_a_call_ending_a_lease_whether_the_sweep_timed_it_out_first(
     ]
 
     assert outcomes == ["ended", "ended before", "timed out", "gone"]
+
+
+async def test_keeps_the_first_drawing_of_a_lead_s_job(persistence: Persistence) -> None:
+    store = persistence.job_store
+    now = time.time()
+    job = await store.reserve_lease(
+        users=USERS, per_user=4, client_key="client-a", client_cap=None, now=now
+    )
+    assert isinstance(job, JobRecord)
+    await store.record_chat(job.id, "chat_lead", at=now, delete_after=now + 3600)
+
+    first = await store.keep_drawing("chat_lead", "2026-12-16T09:00:00+00:00")
+    second = await store.keep_drawing("chat_lead", "2026-12-16T09:07:00+00:00")
+
+    assert first == second == "2026-12-16T09:00:00+00:00"
+    assert await store.drawing("chat_lead") == "2026-12-16T09:00:00+00:00"
+    assert await store.keep_drawing("chat_forgotten", "2026-12-16T09:00:00+00:00") is None

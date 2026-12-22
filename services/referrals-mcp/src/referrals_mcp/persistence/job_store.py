@@ -193,6 +193,27 @@ class JobStore:
                 .values(delete_after=at_time)
             )
 
+    async def drawing(self, chat_id: str) -> str | None:
+        """The drawing the lead's job in `chat_id` keeps, if it keeps one."""
+        async with self._database() as session:
+            return (
+                await session.execute(select(JobRow.drawing).where(JobRow.chat_id == chat_id))
+            ).scalar_one_or_none()
+
+    async def keep_drawing(self, chat_id: str, generated_at: str) -> str | None:
+        """Keeps `generated_at` as the drawing of the lead's job in `chat_id` unless it keeps one
+        already, and returns the one it keeps; None when the job is forgotten.
+        """
+        async with self._database.begin() as session:
+            _ = await session.execute(
+                update(JobRow)
+                .where(JobRow.chat_id == chat_id, JobRow.drawing.is_(None))
+                .values(drawing=generated_at)
+            )
+            return (
+                await session.execute(select(JobRow.drawing).where(JobRow.chat_id == chat_id))
+            ).scalar_one_or_none()
+
     async def forget(self, job_id: str) -> None:
         """Forgets the job: its lease, if it still holds one, and its chat record."""
         async with self._database.begin() as session:
