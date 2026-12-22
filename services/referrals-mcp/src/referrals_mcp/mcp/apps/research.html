@@ -196,7 +196,7 @@
   .p-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
   .p-icon { position: relative; display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; border-radius: 50%; background: color-mix(in srgb, var(--primary-variant) 14%, transparent); color: var(--primary-variant); }
   .p-icon .spin { position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: var(--primary-variant); animation: spin 1s linear infinite; }
-  .done .p-icon .spin, .failed .p-icon .spin, .ended .p-icon .spin { display: none; }
+  .done .p-icon .spin, .failed .p-icon .spin, .ended .p-icon .spin, .stale .p-icon .spin { display: none; }
   .failed .p-icon { background: color-mix(in srgb, var(--destructive) 12%, transparent); color: var(--destructive); }
   .p-text { min-width: 0; flex: 1; }
   .p-text h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -360,7 +360,7 @@
       steps: "{{count}} steps so far", oneStep: "1 step so far",
       done: "Done in {{time}}.",
       missedMap: "If the network map isn't shown, ", showMap: "show it here",
-      noLive: "The card cannot read the research's status right now, so only the time is shown. It keeps trying.",
+      noLive: "The card cannot reach the server here, so it cannot tell how the research stands. The answer in the chat says how it went.",
       unclaimedTitle: "No live progress here",
       unclaimed: "This card was opened for a research the server does not know, or the server has restarted since. The answer in the chat says how the research went.",
       states: { running: "Running", finishing: "Finishing", done: "Done", ended: "Ended", failed: "Stopped", stale: "Not updating", unclaimed: "No status" },
@@ -1481,24 +1481,36 @@
     $("p-message").textContent = PROGRESS.unclaimed;
   }
 
+  // A card whose polls do not reach the server, as one the host shows again in an old chat,
+  // cannot tell whether its research runs, so it stops its spinner and clock until one does.
+  function setStale(stale) {
+    $("progress").classList.toggle("stale", stale);
+    clearInterval(progress.clockTimer);
+    if (stale) {
+      setState("stale");
+      $("p-clock").textContent = "";
+      $("p-message").textContent = PROGRESS.noLive;
+      return;
+    }
+    tick();
+    progress.clockTimer = setInterval(tick, 1000);
+  }
+
   async function poll() {
     if (progress.ended) { return; }
     try {
       const result = await request("tools/call", { name: "show_progress", arguments: { tool: progress.tool, arguments: progress.args, ...progress.ids } });
       // A refusal is the server's answer for this card's id: it follows no research.
       if (result?.isError) { endUnclaimed(); return; }
+      if (progress.failures >= 3) { setStale(false); }
       progress.failures = 0;
       applyView(result?.structuredContent);
     } catch {
       progress.failures += 1;
-      if (progress.failures >= 3) {
-        setState("stale");
-        $("p-message").textContent = PROGRESS.noLive;
-      }
+      if (progress.failures === 3) { setStale(true); }
     }
     if (progress.ended) { return; }
     const waited = Date.now() - progress.openedAt;
-    // A card whose polls never get through keeps its clock: it cannot tell whether its job runs.
     const slow = progress.failures >= 3 || waited > SLOW_AFTER_MS;
     progress.pollTimer = setTimeout(poll, slow ? SLOW_POLL_MS : POLL_MS);
   }

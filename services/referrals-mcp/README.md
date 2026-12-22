@@ -66,7 +66,8 @@ card ends with "If the network map isn't shown, show it here", a link that opens
 for when the model forgets `show_network`. `show_progress` refuses arguments the research tool would
 refuse, so the model learns it passed the wrong ones. The view polls every 2 seconds, then every 10
 after 5 minutes or after three polls in a row that did not reach the server, and never stops on
-those. A research is on the board from its start, so a view shows "No live progress here" as soon as
+those. Until one gets through again, as for a card the host shows again in an old chat, it shows
+neither spinner nor clock, and says the answer in the chat tells how the research went. A research is on the board from its start, so a view shows "No live progress here" as soon as
 the server refuses its call or answers that the board does not know its id: an id that names no
 research of the caller's, or a server that restarted since. A view that names no job shows it
 without polling. A failure is kept as "The research stopped.", since its reason may quote the space. The
