@@ -47,9 +47,10 @@ sequenceDiagram
 
 1. Open `$PUBLIC_BASE_URL/ready`. The answer must be `{"status":"healthy","checks":{"database":true}}`.
 2. Run `curl $PUBLIC_BASE_URL/manifest`. Note the number after `tools (` and the number after `permissions (`.
-3. Tell the customer in writing that the server is in beta. It can change between versions, and it has no formal SLA.
-4. Agree with the customer which data the test can use.
-5. Send these values to the customer:
+3. Compare this answer with the Terraform output `tool_surface`. The permissions must be the same. The [overview](README.md) gives the steps in the section Deployment.
+4. Tell the customer in writing that the server is in beta. It can change between versions, and it has no formal SLA.
+5. Agree with the customer which data the test can use.
+6. Send these values to the customer:
 
 | Value | Address or number | Who needs it |
 |---|---|---|
