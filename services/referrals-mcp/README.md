@@ -12,6 +12,7 @@ and returns the space's answer as structured output:
 | `get_job` | Waits for a job either of the two started, and returns its result |
 | `get_network_people` | The people of a finished network, best first and 40 at a time by default, without their sources |
 | `get_lead_details` | One person of a finished network, with their sources |
+| `get_research_records` | The research behind a finished network, unranked and unscored, for a program that judges it itself, such as Remy at a bank |
 | `show_progress` | Shows the user a research's progress while it runs, in an MCP App |
 | `show_network` | Shows the user a finished network as a map, in the same MCP App |
 
@@ -137,7 +138,10 @@ A network holds 10 to 300 people, at about 900 characters each, and a host may d
 over about 150,000, so `get_network_people` pages them in the file's order, best first: `limit`
 people (40 by default, at most 100) from `offset`, with `total` and a `next_offset` while more
 follow. It sends them once, as compact JSON text with no structured content, which the model and
-the map both read: sent both ways, a page would be twice as long. The
+the map both read: sent both ways, a page would be twice as long. `get_research_records` pages the
+file's `records` the same way, 20 by default and at most 50: the space's runs as it wrote them,
+in the format of the monorepo's `agents/remy/referrals/exchange.py`, which this server passes on
+without reading. A file written before the space kept them has none, and the tool says so. The
 space names the file and the run user may read the files of other clients, so the file is used
 only while its `client_id` is the one the `network_id` seals; otherwise, or when it cannot be read,
 they log a warning with the content id alone and fail. A lead's sources are returned as the space

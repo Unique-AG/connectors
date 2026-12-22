@@ -11,6 +11,7 @@ import pytest
 
 from referrals_mcp.contexts import Lead
 from referrals_mcp.contexts import NetworkPeople
+from referrals_mcp.contexts import ResearchRecords
 from tests.calls import error_text
 from tests.calls import get_job
 from tests.calls import network
@@ -20,6 +21,7 @@ from tests.network_data import LEAD_BLOCK
 from tests.network_data import NAMED
 from tests.network_data import network_id
 from tests.network_data import OTHER_CLIENT
+from tests.network_data import RECORDS
 from tests.network_data import RESULT_FILE
 from tests.offline_server import FakeSpace
 from tests.offline_server import HANDLE_KEY
@@ -102,6 +104,53 @@ async def test_refuses_a_page_out_of_bounds(client: McpClient, page: dict[str, i
     assert result.is_error
 
 
+async def test_gives_the_research_records_as_the_space_wrote_them(client: McpClient) -> None:
+    result = await client.call_tool("get_research_records", {"network_id": network_id(HANDLE_KEY)})
+
+    assert result.structured_content is None
+    records = ResearchRecords.model_validate_json(text_of(result.content))
+    assert records.records == RECORDS
+    assert records.total == 3
+    assert records.next_offset is None
+
+
+@pytest.mark.parametrize(
+    ("page", "expected", "next_offset"),
+    [
+        ({"limit": 2}, RECORDS[:2], 2),
+        ({"offset": 2, "limit": 2}, RECORDS[2:], None),
+        ({"offset": 5}, [], None),
+    ],
+    ids=["first", "last", "past_the_end"],
+)
+async def test_gives_the_research_records_a_page_at_a_time(
+    client: McpClient,
+    page: dict[str, int],
+    *,
+    expected: list[JsonValue],
+    next_offset: int | None,
+) -> None:
+    result = await client.call_tool(
+        "get_research_records", {"network_id": network_id(HANDLE_KEY), **page}
+    )
+
+    records = ResearchRecords.model_validate_json(text_of(result.content))
+    assert records.records == expected
+    assert records.next_offset == next_offset
+
+
+async def test_says_when_a_network_was_researched_before_the_space_kept_its_records(
+    client: McpClient, space: FakeSpace
+) -> None:
+    space.files = {"cont_1": json.dumps({**RESULT_FILE, "records": []})}
+
+    result = await client.call_tool(
+        "get_research_records", {"network_id": network_id(HANDLE_KEY)}, raise_on_error=False
+    )
+
+    assert error_text(result).startswith("The research records could not be read: the network was")
+
+
 async def test_gives_one_lead_with_their_sources(client: McpClient) -> None:
     result = await client.call_tool(
         "get_lead_details",
@@ -139,6 +188,7 @@ async def test_says_when_the_network_has_no_such_lead(client: McpClient) -> None
     ("tool", "extra"),
     [
         pytest.param("get_network_people", {}, id="get_network_people"),
+        pytest.param("get_research_records", {}, id="get_research_records"),
         pytest.param("get_lead_details", {"lead_id": "cn-0123456789ab"}, id="get_lead_details"),
     ],
 )
@@ -165,6 +215,7 @@ async def test_refuses_a_file_about_another_client(
     ("tool", "extra"),
     [
         pytest.param("get_network_people", {}, id="get_network_people"),
+        pytest.param("get_research_records", {}, id="get_research_records"),
         pytest.param("get_lead_details", {"lead_id": "cn-0123456789ab"}, id="get_lead_details"),
     ],
 )
@@ -377,6 +428,7 @@ async def test_fails_when_the_result_file_cannot_be_read(
     ("tool", "extra"),
     [
         pytest.param("get_network_people", {}, id="get_network_people"),
+        pytest.param("get_research_records", {}, id="get_research_records"),
         pytest.param("get_lead_details", {"lead_id": "cn-0123456789ab"}, id="get_lead_details"),
         pytest.param("show_network", {}, id="show_network"),
     ],
@@ -443,6 +495,7 @@ async def test_opens_the_view_only_from_show_progress_and_show_network(client: M
         "get_job": None,
         "get_lead_details": None,
         "get_network_people": None,
+        "get_research_records": None,
         "research_lead": None,
         "research_network": None,
         "show_network": VIEW_URI,

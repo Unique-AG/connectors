@@ -4,6 +4,7 @@ import logging
 
 from pydantic import BaseModel
 from pydantic import Field
+from pydantic import JsonValue
 from pydantic import TypeAdapter
 from pydantic import ValidationError
 
@@ -83,6 +84,25 @@ async def read_lead(upstream: Upstream, source: NetworkSource, lead_id: str) -> 
     return next((lead for lead in file.people if lead.id == lead_id), None)
 
 
+async def read_records(
+    upstream: Upstream, source: NetworkSource, *, offset: int, limit: int
+) -> ResearchRecords | None:
+    """`limit` of the research records in the network's result file from `offset` on, as the
+    space wrote them, or None when the file cannot be read, is not about the client `source`
+    names, or has no records. Raises NetworkReplacedError once a later research drew the file
+    again.
+    """
+    file = await _read(upstream, source, _RECORDS)
+    if file is None or not file.records:
+        return None
+    end = offset + limit
+    return ResearchRecords(
+        total=len(file.records),
+        records=file.records[offset:end],
+        next_offset=end if end < len(file.records) else None,
+    )
+
+
 async def _read[T: _File](
     upstream: Upstream, source: NetworkSource, adapter: TypeAdapter[T]
 ) -> T | None:
@@ -124,9 +144,15 @@ class _LeadsFile(_File):
     people: list[Lead] = []
 
 
+class _RecordsFile(_File):
+    # Remy's own format, which its readers check: this server only passes the records on.
+    records: list[dict[str, JsonValue]] = []
+
+
 _FILE = TypeAdapter(_File)
 _PEOPLE = TypeAdapter(_PeopleFile)
 _LEADS = TypeAdapter(_LeadsFile)
+_RECORDS = TypeAdapter(_RecordsFile)
 
 
 class NetworkPeople(BaseModel):
@@ -143,4 +169,18 @@ class NetworkPeople(BaseModel):
     next_offset: int | None = Field(
         default=None,
         description="The offset of the people after these; absent when these are the last.",
+    )
+
+
+class ResearchRecords(BaseModel):
+    """A page of the research records behind a network."""
+
+    total: int = Field(description="How many records the research holds.")
+    records: list[dict[str, JsonValue]] = Field(
+        description="The records from `offset` on, as the research wrote them: per strategy its "
+        "run and the people it found, then the research on each lead."
+    )
+    next_offset: int | None = Field(
+        default=None,
+        description="The offset of the records after these; absent when these are the last.",
     )

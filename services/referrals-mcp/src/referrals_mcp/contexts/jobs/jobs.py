@@ -32,8 +32,10 @@ from referrals_mcp.contexts.networks import pin_drawing
 from referrals_mcp.contexts.networks import read_lead
 from referrals_mcp.contexts.networks import read_network
 from referrals_mcp.contexts.networks import read_people
+from referrals_mcp.contexts.networks import read_records
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
+from referrals_mcp.contexts.networks import ResearchRecords
 from referrals_mcp.contexts.space_chat import ChatGoneError
 from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.contexts.space_chat import delete_chat
@@ -215,6 +217,26 @@ class Jobs:
         if people is None:
             raise JobFailedError("The network could not be read. Try again later.")
         return people
+
+    async def research_records(
+        self, network_id: str, *, client: ClientScope, offset: int, limit: int
+    ) -> ResearchRecords:
+        """`limit` research records from `offset` on of the network `network_id` points to, read
+        from its result file as the pool user the network was found as.
+        """
+        source = self.network(network_id, client=client)
+        try:
+            records = await read_records(
+                self._upstreams.of(source.user_id), source, offset=offset, limit=limit
+            )
+        except NetworkReplacedError:
+            raise JobFailedError(_REPLACED_NETWORK) from None
+        if records is None:
+            raise JobFailedError(
+                "The research records could not be read: the network was researched before the "
+                "space kept them, or its file could not be read. Try again later."
+            )
+        return records
 
     async def lead_details(self, network_id: str, lead_id: str, *, client: ClientScope) -> Lead:
         """The lead `lead_id` of the network `network_id` points to, with their sources."""

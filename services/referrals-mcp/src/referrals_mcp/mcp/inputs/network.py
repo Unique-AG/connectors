@@ -23,6 +23,19 @@ type PeopleLimit = Annotated[
         "on a tool result.",
     ),
 ]
+type RecordsOffset = Annotated[
+    int,
+    Field(ge=0, description="How many records to skip: 0, or a result's next_offset."),
+]
+type RecordsLimit = Annotated[
+    int,
+    Field(
+        ge=1,
+        le=50,
+        description="How many records to return, at most 50: more could pass a client's limit "
+        "on a tool result.",
+    ),
+]
 type LeadId = Annotated[
     str,
     Field(
