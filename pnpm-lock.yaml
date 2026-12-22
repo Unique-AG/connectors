@@ -103,9 +103,6 @@ catalogs:
     cache-manager:
       specifier: 7.2.12
       version: 7.2.12
-    cron:
-      specifier: 4.4.0
-      version: 4.4.0
     drizzle-kit:
       specifier: 0.31.11
       version: 0.31.11
@@ -4149,15 +4146,6 @@ packages:
   cpu-features@0.0.10:
     resolution: {integrity: sha512-9IkYqtX3YHPCzoVg1Py+o9057a3i0fp7S530UWokCSaFVTc7CwXPRiOjRjBQQ18ZCNafx78YfnG+HALxtVmOGA==}
     engines: {node: '>=10.0.0'}
-
-  crc-32@1.2.2:
-    resolution: {integrity: sha512-ROmzCKrTnOwybPcJApAA6WBWij23HVfGVNKqqrZpuyZOHqK2CwHSvpGuyt/UNNvaIjEd8X5IFGp4Mh+Ie1IHJQ==}
-    engines: {node: '>=0.8'}
-    hasBin: true
-
-  crc32-stream@6.0.0:
-    resolution: {integrity: sha512-piICUB6ei4IlTv1+653yq5+KoqfBYmj9bw6LqXoOneTMDXk5nM1qt12mFW1caG3LlJXEKW1Bp0WggEmIfQB34g==}
-    engines: {node: '>= 14'}
 
   cron@5.0.0:
     resolution: {integrity: sha512-Jpg6T2kOff2VbEWuK23gqYT443RSVJobWyk8yWyR4eVQqiYHA8X8EZjQWLqrM0qXFzs+Na2bgqdJmKlM3fnjAA==}
@@ -9123,13 +9111,6 @@ snapshots:
       buildcheck: 0.0.7
       nan: 2.30.0
     optional: true
-
-  crc-32@1.2.2: {}
-
-  crc32-stream@6.0.0:
-    dependencies:
-      crc-32: 1.2.2
-      readable-stream: 4.8.0
 
   cron@5.0.0:
     dependencies:
