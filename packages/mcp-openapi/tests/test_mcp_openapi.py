@@ -525,7 +525,13 @@ class EndlessBody(httpx2.AsyncByteStream):
     @override
     async def __aiter__(self) -> AsyncGenerator[bytes]:
         while True:
+            await asyncio.sleep(0)
             yield ENDLESS_CHUNK
+
+
+def run_within_a_deadline[T](call: Coroutine[object, object, T]) -> T:
+    """Runs a call that reads an `EndlessBody`, so a cap that regresses fails instead of hanging."""
+    return asyncio.run(asyncio.wait_for(call, timeout=5))
 
 
 CAP = 64
@@ -544,7 +550,7 @@ def capped(
         load_spec(SPEC), http, retry_policy=retry_policy, max_response_bytes=CAP
     )
     try:
-        result: list[Row] | UpstreamError = asyncio.run(
+        result: list[Row] | UpstreamError = run_within_a_deadline(
             client.call_untyped(Operation("getThings", ROWS))
         )
     except UpstreamError as error:
@@ -751,7 +757,7 @@ def test_a_refusal_names_the_url_without_its_credentials() -> None:
     client = OperationClient(load_spec(SPEC), http, max_response_bytes=CAP)
 
     with pytest.raises(ResponseTooLargeError) as raised:
-        asyncio.run(client.call_untyped(Operation("getThings", ROWS)))
+        run_within_a_deadline(client.call_untyped(Operation("getThings", ROWS)))
 
     assert str(raised.value) == TOO_LARGE
 
