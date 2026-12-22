@@ -24,9 +24,9 @@ def check_network_prompt(template: str) -> str:
     return check_template(template, frozenset({"request"}))
 
 
-def _fields(request: NetworkRequest) -> dict[str, str | int | list[str]]:
+def _fields(request: NetworkRequest) -> dict[str, str | int]:
     """The request as the skill reads it, optional fields left out."""
-    fields: dict[str, str | int | list[str]] = {"request": request.kind}
+    fields: dict[str, str | int] = {"request": request.kind}
     if isinstance(request.client, Subject):
         fields |= {
             "first_name": request.client.first_name,
@@ -36,16 +36,12 @@ def _fields(request: NetworkRequest) -> dict[str, str | int | list[str]]:
     else:
         fields["client"] = request.client
     if isinstance(request, ResearchNetwork):
-        if request.coverage:
-            fields["coverage"] = list(request.coverage)
         if request.leads is not None:
             fields["leads"] = request.leads
         if request.minutes is not None:
             fields["minutes"] = request.minutes
     if isinstance(request, ResearchLead):
         fields["lead"] = request.lead
-        if request.focus:
-            fields["focus"] = request.focus
     return fields
 
 
@@ -56,9 +52,11 @@ class _Request(BaseModel):
 class ResearchNetwork(_Request):
     """Find out who is meant, then research the network around them."""
 
+    # A job id given before `coverage` was removed still opens, without it.
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
+
     kind: Literal["research_network"] = "research_network"
     client: Subject | str = Field(description="The person by name and place, or an id.")
-    coverage: tuple[str, ...] = ()
     leads: int | None = None
     minutes: int | None = None
 
@@ -88,12 +86,16 @@ class NetworkSource(_Request):
 
 
 class ResearchLead(_Request):
-    """Research one lead of a client's network further."""
+    """Research one lead of a client's network further. Only ids say which: a caller's own words
+    never reach the space.
+    """
+
+    # A job id given before `focus` was removed still opens, without it.
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
 
     kind: Literal["research_lead"] = "research_lead"
     network: NetworkSource
-    lead: str = Field(min_length=1, description="The lead's id or name.")
-    focus: str | None = None
+    lead: str = Field(min_length=1, description="The lead's id.")
 
     @property
     def client(self) -> str:

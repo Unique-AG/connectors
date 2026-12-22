@@ -34,9 +34,9 @@ PERSON: dict[str, JsonValue] = {
     "last_name": "Quixotesque",
     "location": "Timbuktuville",
 }
-ARGUMENTS: dict[str, JsonValue] = {"person": PERSON, "coverage": ["Canaryland"]}
+ARGUMENTS: dict[str, JsonValue] = {"person": PERSON}
+LEAD = "cn-linnetcanary"
 FOCUS = "Fieldfarecanary"
-LEAD = "Linnetcanary"
 WHY = "Whinchatcanary"
 ERROR_BODY = "Errbodycanary"
 NARRATIVE = "Nightingalecanary"
@@ -44,9 +44,8 @@ PRIVATE = [
     "Zebediah",
     "Quixotesque",
     "Timbuktuville",
-    "Canaryland",
-    FOCUS,
     LEAD,
+    FOCUS,
     WHY,
     ERROR_BODY,
     NARRATIVE,
@@ -127,8 +126,12 @@ async def research_by_polling(client: PollingClient) -> None:
         _ = await client.call_tool("get_research_records", {"network_id": network_id})
         _ = await client.call_tool(
             "research_lead",
-            {"network_id": network_id, "lead": LEAD, "focus": FOCUS},
+            {"network_id": network_id, "lead": LEAD},
             raise_on_error=False,
+        )
+        # A lead is an id: words in its place are refused, and logged no more than an answer is.
+        _ = await client.call_tool(
+            "research_lead", {"network_id": network_id, "lead": FOCUS}, raise_on_error=False
         )
 
 
@@ -141,7 +144,7 @@ async def research_as_a_task(client: McpClient) -> None:
         lead = await call_tool_task(
             client,
             "research_lead",
-            {"network_id": network_id, "lead": LEAD, "focus": FOCUS},
+            {"network_id": network_id, "lead": LEAD},
             raise_on_error=False,
         )
         async with asyncio.timeout(10):

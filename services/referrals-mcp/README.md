@@ -99,7 +99,7 @@ chat it opens until the chat is deleted.
 The network space runs the `remy-referral-network-research` skill. The MCP sends it the request
 as the skill reads it, one JSON object on the line after the one that names the skill
 (`{"request": "research_network", "first_name": …, "last_name": …, "location": …}` or
-`"client": "cw-…"`, then `coverage`, `leads`, `minutes`, `lead` and `focus` when the request
+`"client": "cw-…"`, then `leads`, `minutes` and `lead` when the request
 has them), and the skill ends with a final message that is the JSON of its `network-answer` shape,
 alone or as the last ```` ```json ```` block of a longer answer. `tests/skill_schemas/` holds a copy of the skill's `network-request` and
 `network-answer` schemas, and the tests check every request the MCP sends and every answer they
@@ -281,7 +281,7 @@ carries on with the job.
   the file on record rather than researched again. A finished network's job id asks for the `cw-…`
   id the space resolved rather than the name, so a restart cannot land on another person of
   that name, and an answer about another client fails the job. When nothing is on file, that runs the research
-  with the defaults, without the first request's `coverage`, `leads` and `minutes`. A lead's
+  with the defaults, without the first request's `leads` and `minutes`. A lead's
   research runs again. Calls of one process that poll a job at the same time share
   what becomes of it: its result, its failure or its new chat.
 - A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when

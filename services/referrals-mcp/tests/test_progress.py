@@ -69,13 +69,13 @@ async def jobs(
         ("research_network", {"person": {"type": "id", "client_id": "cw-ab12cd"}, "leads": 5}),
         (
             "research_lead",
-            {"network_id": network_id(HANDLE_KEY), "lead": "Ben Example", "focus": "his company"},
+            {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"},
         ),
         (
             "research_lead",
             {
                 "network_id": network_id(HANDLE_KEY, issued_at=time.time() - 86_401),
-                "lead": "Ben Example",
+                "lead": "cn-0123456789ab",
             },
         ),
     ],
@@ -92,9 +92,18 @@ def test_takes_the_arguments_of_the_call_that_started_the_job(
     [
         ("research_network", {"unexpected": True}),
         ("research_lead", NAMED),
-        ("research_lead", {"network_id": network_id(b"A" * 43 + b"="), "lead": "Ben Example"}),
+        (
+            "research_lead",
+            {"network_id": network_id(b"A" * 43 + b"="), "lead": "cn-0123456789ab"},
+        ),
+        ("research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "Ben Example"}),
     ],
-    ids=["not a research call", "a network's arguments", "a network id another server gave"],
+    ids=[
+        "not a research call",
+        "a network's arguments",
+        "a network id another server gave",
+        "a lead's name",
+    ],
 )
 def test_refuses_arguments_the_research_tool_would_refuse(
     jobs: contexts.Jobs, tool: ResearchTool, arguments: dict[str, JsonValue]
@@ -364,7 +373,10 @@ async def test_the_progress_view_gets_no_network_for_a_lead_the_space_could_not_
     client: McpClient, space: FakeSpace, block: dict[str, object]
 ) -> None:
     space.answer = answer({"schema": "network-answer", "schema_version": 1, **block})
-    arguments: dict[str, JsonValue] = {"network_id": network_id(HANDLE_KEY), "lead": "Bea"}
+    arguments: dict[str, JsonValue] = {
+        "network_id": network_id(HANDLE_KEY),
+        "lead": "cn-0123456789ab",
+    }
     done = status(await client.call_tool("research_lead", arguments))
 
     view = await read_progress(client, "research_lead", arguments, job_id=done.job_id)

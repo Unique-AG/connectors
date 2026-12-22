@@ -12,22 +12,26 @@ from referrals_mcp import contexts
 # a request line that ends early cannot add one of its own.
 _ONE_LINE = r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+$"
 
-type OneLine = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=_ONE_LINE)
-]
-type LongLine = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=_ONE_LINE)
-]
+# Room for a long name or place, and little for anything else about the person.
+_NAME = StringConstraints(strip_whitespace=True, min_length=1, max_length=50, pattern=_ONE_LINE)
+_PLACE = StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=_ONE_LINE)
 
 type FirstName = Annotated[
-    OneLine, Field(description="The person's first name, with any middle names, e.g. `Jane`.")
-]
-type LastName = Annotated[OneLine, Field(description="The person's last name, e.g. `Smith`.")]
-type Location = Annotated[
-    OneLine,
+    str,
+    _NAME,
     Field(
-        description="Where the person lives or works, as the user gave it: a city, a region or "
-        "a country, e.g. `Zurich, Switzerland`."
+        description="The person's first name, with any middle names, e.g. `Jane`. Only the name."
+    ),
+]
+type LastName = Annotated[
+    str, _NAME, Field(description="The person's last name, e.g. `Smith`. Only the name.")
+]
+type Location = Annotated[
+    str,
+    _PLACE,
+    Field(
+        description="The town and country the person lives or works in, e.g. `Zurich, "
+        "Switzerland`; one of the two will do. Nothing else about the person."
     ),
 ]
 

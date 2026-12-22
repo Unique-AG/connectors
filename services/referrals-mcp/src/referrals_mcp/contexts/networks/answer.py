@@ -104,7 +104,9 @@ class NetworkClient(_Read):
     name: str = Field(description="Their full name.")
     location: str = Field(default="", description="Where they are based.")
     coverage_countries: list[str] = Field(
-        default=[], description="The countries a lead must live in to pass the domicile check."
+        default=[],
+        description="The countries the domicile check kept leads to; empty when it ruled no "
+        "country out.",
     )
     headline: str = Field(default="", description="Role and organisation, one line.")
     summary: str = Field(default="", description="Who this is, career first.")

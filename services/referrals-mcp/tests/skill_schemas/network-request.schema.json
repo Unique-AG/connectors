@@ -29,25 +29,11 @@
       "title": "Location",
       "type": "string"
     },
-    "coverage": {
-      "default": [],
-      "description": "The countries a lead must live in, in English. Kept with the client when the research around them starts.",
-      "items": {
-        "type": "string"
-      },
-      "title": "Coverage",
-      "type": "array"
-    },
     "lead": {
       "default": "",
-      "description": "For the two lead requests: the lead's id `cn-…` or their name.",
+      "description": "For the two lead requests: the lead's id `cn-…`.",
+      "pattern": "^(cn-[A-Za-z0-9_-]{1,64})?$",
       "title": "Lead",
-      "type": "string"
-    },
-    "focus": {
-      "default": "",
-      "description": "For `research_lead`: what to look into, free text.",
-      "title": "Focus",
       "type": "string"
     },
     "leads": {

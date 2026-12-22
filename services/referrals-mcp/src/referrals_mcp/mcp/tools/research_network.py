@@ -12,7 +12,6 @@ from pydantic import Field
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.person import client_of
-from referrals_mcp.mcp.inputs.person import OneLine
 from referrals_mcp.mcp.inputs.person import Person
 from referrals_mcp.mcp.jobs import start_job
 
@@ -30,14 +29,6 @@ from referrals_mcp.mcp.jobs import start_job
 async def research_network(
     *,
     person: Person,
-    coverage: Annotated[
-        tuple[OneLine, ...],
-        Field(
-            max_length=20,
-            description='The countries a lead must live in, e.g. `["Switzerland"]`. Leave it '
-            "empty to keep every country.",
-        ),
-    ] = (),
     leads: Annotated[
         int | None,
         Field(ge=1, le=100, description="How many leads to research. 30 when left out."),
@@ -85,7 +76,6 @@ async def research_network(
     """
     request = contexts.ResearchNetwork(
         client=client_of(person),
-        coverage=coverage,
         leads=leads,
         minutes=minutes,
     )
