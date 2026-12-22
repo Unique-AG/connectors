@@ -29,7 +29,7 @@
           <fieldset>
             <legend>How many credits?</legend>
             {% for pack in packs %}
-            <label class="pack"><input type="radio" name="pack" value="{{ pack.credits }}" required{% if loop.first %} checked{% endif %} /> {{ "{:,}".format(pack.credits) }} credits <span class="price">{{ price(pack.amount) }}</span></label>
+            <label class="pack">{% if loop.first %}<input type="radio" name="pack" value="{{ pack.credits }}" required checked />{% else %}<input type="radio" name="pack" value="{{ pack.credits }}" required />{% endif %} {{ "{:,}".format(pack.credits) }} credits <span class="price">{{ price(pack.amount) }}</span></label>
             {% endfor %}
           </fieldset>
           <label class="check"><input type="checkbox" name="recharge" /> <span>Save my card and buy the same again automatically when credits run low, at most {{ max_recharges }} times in 24 hours</span></label>
