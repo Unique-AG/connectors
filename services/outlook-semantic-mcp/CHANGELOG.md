@@ -32,6 +32,7 @@
 * **deps:** bump lru-cache from 11.5.4 to 11.6.0 ([#2287](https://github.com/Unique-AG/connectors/issues/2287)) ([a58c724](https://github.com/Unique-AG/connectors/commit/a58c72418e9c67e677571a23b99efe85f9a42444))
 * **deps:** bump lru-cache from 11.6.0 to 11.6.2 ([#2454](https://github.com/Unique-AG/connectors/issues/2454)) ([8936a8d](https://github.com/Unique-AG/connectors/commit/8936a8de1b0678ac2e2440837668482ff685ba87))
 * **deps:** bump markdown-it from 15.0.3 to 15.1.0 ([#2359](https://github.com/Unique-AG/connectors/issues/2359)) ([20062e9](https://github.com/Unique-AG/connectors/commit/20062e91fe665dab28be443f6dcefaebe18ba844))
+* **deps:** bump markdown-it from 15.1.0 to 15.1.1 ([#2455](https://github.com/Unique-AG/connectors/issues/2455)) ([ec15862](https://github.com/Unique-AG/connectors/commit/ec15862cbb6ce494833ea33ba0b2a52889262e6c))
 * **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
 * **main:** bump @biomejs/biome from 2.6.10 to 2.6.11 ([#2329](https://github.com/Unique-AG/connectors/issues/2329)) ([6dfeb92](https://github.com/Unique-AG/connectors/commit/6dfeb92f2c2cb7dc8a6dc80189453036ea7b02ac))
 
