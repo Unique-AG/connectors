@@ -23,9 +23,11 @@ import { wrapErrorHandlerOTEL } from '~/amqp/amqp.utils';
 import { DRIZZLE, DrizzleDatabase, subscriptions } from '~/db';
 import { NewTrace, traceAttrs, traceError, traceEvent } from '~/features/tracing.utils';
 import { LogSecretsScope } from '~/utils/log-secrets';
+import { obfuscateEmailsInText } from '~/utils/obfuscate-email';
 import { ValidationCallInterceptor } from '~/utils/validation-call.interceptor';
 import {
   ChangeNotificationCollectionDto,
+  type ChangeNotificationResourceData,
   LifecycleChangeNotificationCollectionDto,
   LifecycleEventDto,
 } from './subscriptions/subscription.dtos';
@@ -66,7 +68,7 @@ export class MailSubscriptionController {
           traceEvent('lifecycle notification invalid');
           this.logger.warn({
             msg: 'Discarding lifecycle notification due to invalid authentication state',
-            lifecycleNotification: notification,
+            lifecycleNotification: this.withObfuscatedEmails(notification),
           });
         }
         return isTrusted;
@@ -95,7 +97,7 @@ export class MailSubscriptionController {
             });
             this.logger.warn({
               msg: 'Discarding lifecycle notification with unsupported event type',
-              lifecycleNotification: notification,
+              lifecycleNotification: this.withObfuscatedEmails(notification),
               eventType: notification.lifecycleEvent,
             });
             return null;
@@ -172,7 +174,7 @@ export class MailSubscriptionController {
         traceEvent('change notification invalid');
         this.logger.warn({
           msg: 'Discarding change notification due to invalid authentication state',
-          changeNotification: notification,
+          changeNotification: this.withObfuscatedEmails(notification),
         });
         continue;
       }
@@ -272,5 +274,23 @@ export class MailSubscriptionController {
         });
         break;
     }
+  }
+
+  // Graph addresses a mailbox by id or by address, and an untrusted caller can send anything.
+  private withObfuscatedEmails<
+    T extends { resource?: string; resourceData?: ChangeNotificationResourceData | null },
+  >(notification: T): T {
+    return {
+      ...notification,
+      ...(notification.resource !== undefined && {
+        resource: obfuscateEmailsInText(notification.resource),
+      }),
+      ...(notification.resourceData && {
+        resourceData: {
+          ...notification.resourceData,
+          '@odata.id': obfuscateEmailsInText(notification.resourceData['@odata.id']),
+        },
+      }),
+    };
   }
 }

@@ -27,6 +27,7 @@ import {
 import { serializeMailFilters } from '~/db/schema/inbox/inbox-configuration-mail-filters.dto';
 import { GraphClientFactory } from '~/msgraph/graph-client.factory';
 import { NonNullishProps } from '~/utils/non-nullish-props';
+import { obfuscateEmail } from '~/utils/obfuscate-email';
 import { sleep } from '~/utils/sleep';
 import { DeleteInboxDataCommand } from '../delete-inbox/delete-inbox-data.command';
 import { PersistentCacheService } from '../persistent-cache/persistent-cache.service';
@@ -224,7 +225,7 @@ export class SharedMailboxSyncService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn({
           msg: 'SharedMailboxSync: no Graph users found for the configured shared mailbox emails',
           domain,
-          domainEmails,
+          domainEmails: domainEmails.map((email) => obfuscateEmail(email)),
         });
       }
 

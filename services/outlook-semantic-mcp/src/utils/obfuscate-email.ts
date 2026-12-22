@@ -27,3 +27,9 @@ export function obfuscateEmail(email: string | null | undefined): string | undef
   const digest = createHash('sha256').update(local.toLowerCase()).digest('hex').slice(0, 12);
   return at === -1 ? digest : `${digest}@${trimmed.slice(at + 1)}`;
 }
+
+// An address inside a Graph resource path: `Users/jane@contoso.com/...` or `Users('jane@contoso.com')`.
+const embeddedEmail = /[^\s/'"()@]+@[^\s/'"()@]+/g;
+
+export const obfuscateEmailsInText = (text: string): string =>
+  text.replace(embeddedEmail, (address) => obfuscateEmail(address));

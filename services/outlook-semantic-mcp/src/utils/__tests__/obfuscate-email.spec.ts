@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { obfuscateEmail } from '../obfuscate-email';
+import { obfuscateEmail, obfuscateEmailsInText } from '../obfuscate-email';
 
 describe(obfuscateEmail.name, () => {
   it('hides the local part and keeps the domain', () => {
@@ -29,5 +29,24 @@ describe(obfuscateEmail.name, () => {
     expect(obfuscateEmail(undefined)).toBeUndefined();
     expect(obfuscateEmail(null)).toBeUndefined();
     expect(obfuscateEmail('   ')).toBeUndefined();
+  });
+});
+
+describe(obfuscateEmailsInText.name, () => {
+  it('hashes an address in a slash-separated Graph resource path', () => {
+    expect(obfuscateEmailsInText('Users/jane.doe@contoso.example/Messages/AAMk=')).toBe(
+      `Users/${obfuscateEmail('jane.doe@contoso.example')}/Messages/AAMk=`,
+    );
+  });
+
+  it('hashes an address in an OData key segment', () => {
+    expect(obfuscateEmailsInText("Users('jane.doe@contoso.example')/Messages('AAMk')")).toBe(
+      `Users('${obfuscateEmail('jane.doe@contoso.example')}')/Messages('AAMk')`,
+    );
+  });
+
+  it('leaves a path without an address unchanged', () => {
+    const path = 'Users/0b4f6f8e-1c2d-4e5f-9a0b-1c2d3e4f5a6b/Messages/AAMk=';
+    expect(obfuscateEmailsInText(path)).toBe(path);
   });
 });
