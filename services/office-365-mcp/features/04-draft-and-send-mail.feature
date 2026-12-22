@@ -192,7 +192,7 @@ Feature: Drafting and sending mail
       Examples:
         | problem                                                                               | told                                                 |
         | Microsoft answers that the sign-in of Mia has expired                                 | that she must sign in again                          |
-        | Microsoft refuses because Mia has no access                                           | that an administrator must give the assistant access |
+        | Microsoft refuses because Mia has no access                                           | that Mia most likely has no access                   |
         | Microsoft stays busy at every try and asks the assistant to wait 30 seconds each time | that the assistant can try again after 30 seconds    |
 
     @unhappy @uc-04-21
@@ -227,7 +227,7 @@ Feature: Drafting and sending mail
       Examples:
         | problem                                                     | told                                                 | not_said                                                |
         | Microsoft answers that the sign-in of Mia has expired       | that she must sign in again                          | that the message was sent                               |
-        | Microsoft refuses because Mia has no access                 | that an administrator must give the assistant access | that the message was sent                               |
+        | Microsoft refuses because Mia has no access                 | that Mia most likely has no access                   | that the message was sent                               |
         | Microsoft is busy and asks the assistant to wait 30 seconds | that the assistant can try again after 30 seconds    | that the message was sent, or that the message was not sent |
 
     @unhappy @uc-04-24

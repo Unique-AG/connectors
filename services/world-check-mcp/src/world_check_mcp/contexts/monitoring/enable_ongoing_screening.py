@@ -10,7 +10,7 @@ from world_check_mcp.upstream import Upstream
 from world_check_mcp.upstream import WebApp
 
 
-@traced(arguments=("case",), result=lambda r: {"enabled": r.enabled})
+@traced(identifying=("case",), result=lambda r: {"enabled": r.enabled})
 async def enable_ongoing_screening(
     *, upstream: Upstream, web_app: WebApp, case: str
 ) -> OngoingScreening:

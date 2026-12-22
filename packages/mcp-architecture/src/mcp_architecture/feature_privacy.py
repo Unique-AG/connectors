@@ -23,7 +23,7 @@ class FeaturePrivacyContract(Contract):
     container: fields.ModuleField = fields.ModuleField()
 
     @override
-    def check(self, graph: ImportGraph, verbose: bool) -> ContractCheck:
+    def check(self, graph: ImportGraph, verbose: bool, **kwargs: object) -> ContractCheck:
         # importlinter replaces each field on the instance with its parsed value.
         container: Module = self.container  # pyright: ignore[reportAssignmentType]
         violations = [

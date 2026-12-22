@@ -19,6 +19,12 @@ env:
   LOG_LEVEL: info
   MAX_HEAP_MB: 1920
   NODE_ENV: production
+  OTEL_EXPORTER_OTLP_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}'
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:
+    if: '{{ .Values.internalServices.dependencies.otelTraces.enabled }}'
+    value: '{{ include "base.internalService.url" (dict "root" . "dep" .Values.internalServices.dependencies.otelTraces) }}/v1/traces'
   OTEL_EXPORTER_PROMETHEUS_HOST: "0.0.0.0"
   OTEL_EXPORTER_PROMETHEUS_PORT: "51346"
   OTEL_METRICS_EXPORTER: "prometheus"
@@ -163,6 +169,10 @@ internalServices:
       name: ingestion
       servicePort: 8091
       podPort: 8080
+    otelTraces:
+      enabled: false
+      name: otel-traces
+      servicePort: 4318
   dependents:
     ingressGateway:
       name: gateway

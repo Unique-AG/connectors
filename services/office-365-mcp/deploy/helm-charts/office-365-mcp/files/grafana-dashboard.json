@@ -249,7 +249,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Unexpected exceptions or returned error results (tool_outcomes_total outcome=\"error\") divided by all recorded tool outcomes in the last hour. Graph failures, refused tokens and deliberate refusals are not in the numerator, but they are in the denominator. Orange from 5%, red from 10% (Office365McpToolErrors also needs at least 5 errors).",
+      "description": "Unexpected exceptions or returned error results (tool_outcomes_total outcome=\"error\") divided by all recorded tool outcomes in the last hour. Graph failures, refused tokens, wrong arguments and deliberate refusals are not in the numerator, but they are in the denominator. Orange from 5%, red from 10% (Office365McpToolErrors also needs at least 5 errors).",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1038,7 +1038,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "Tool calls over the selected time range whose tool_outcomes_total outcome is refused, graph, token, error or cancelled: every outcome except ok and asked. The same set as \"Tool failures by tool and outcome\".",
+      "description": "Tool calls over the selected time range whose tool_outcomes_total outcome is refused, arguments, graph, token, error or cancelled: every outcome except ok and asked. The same set as \"Tool failures by tool and outcome\".",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1478,7 +1478,7 @@
         "type": "prometheus",
         "uid": "${datasource}"
       },
-      "description": "tool_outcomes_total with every outcome except ok and asked, the same set as the \"Tool failures\" total. graph: a refusal or failure with a Graph failure in its cause chain (see the Microsoft Graph row). token: Entra issued no token. refused: the tool refused the request on purpose, for example a malformed handle. error: an unexpected exception or a returned error result, which Office365McpToolErrors alerts on. cancelled: the client or the server cancelled the call. Pairs that did not fail in the selected range are hidden.",
+      "description": "tool_outcomes_total with every outcome except ok and asked, the same set as the \"Tool failures\" total. graph: a refusal or failure with a Graph failure in its cause chain (see the Microsoft Graph row). token: Entra issued no token. refused: the tool refused the request on purpose, for example a malformed handle. arguments: the arguments do not match the input schema of the tool, which Office365McpWrongArguments alerts on. error: an unexpected exception or a returned error result, which Office365McpToolErrors alerts on. cancelled: the client or the server cancelled the call. Pairs that did not fail in the selected range are hidden.",
       "fieldConfig": {
         "defaults": {
           "color": {

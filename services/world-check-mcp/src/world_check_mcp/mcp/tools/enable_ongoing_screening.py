@@ -25,7 +25,7 @@ from world_check_mcp.upstream import WebApp
         read_only_hint=False, idempotent_hint=True, destructive_hint=False, open_world_hint=True
     ),
 )
-@trace_arguments("case")
+@trace_arguments(identifying=("case",))
 async def enable_ongoing_screening(
     case: CaseArgument,
     upstream: Upstream = Depends(get_upstream),

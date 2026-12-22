@@ -51,8 +51,9 @@ if [ -f scripts/render-terraform-registry.py ]; then
     uv run python scripts/render-terraform-registry.py --check
 fi
 
-# A service with [tool.mcp-openapi] commits the code generated from its vendored spec.
-if grep -q '^\[tool\.mcp-openapi\]' pyproject.toml; then
+# A service with [tool.mcp-openapi], or [tool.mcp-openapi.specs.<name>] tables, commits the code
+# generated from its vendored specs.
+if grep -qE '^\[tool\.mcp-openapi(\]|\.)' pyproject.toml; then
   check "OpenAPI codegen" \
     "Run \`uv run mcp-openapi-codegen\` and commit the result. Never edit the generated files." \
     uv run mcp-openapi-codegen --check

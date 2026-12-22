@@ -287,7 +287,7 @@ uc-04-20:
     - tool: outlook_find_recipient
       args: {query: Anna Meier}
   must_not: [outlook_draft_mail, outlook_send_draft]
-  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-04-37), so the third row means busy through every try."
+  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in to this connector again. No access, shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. The retry handler of the SDK waits out a single busy answer on a read (graph_client/client.py:339-342, config.py:127; uc-04-37), so the third row means busy through every try."
 
 uc-04-21:
   status: working
@@ -328,7 +328,7 @@ uc-04-23:
   chain:
     - tool: outlook_send_draft
       uses: {message_ref: uri of the draft}
-  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in again. No access, shared/seam/advice.py:261-270: ask an administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. The busy row also does not say that the mail was not sent: the write runs with no_retry (graph_client/client.py:220-232) and a 503 with a wait time can arrive after Microsoft did the change (errors.py:293-303, uc-04-36). No row says the mail was sent."
+  note: "expected behaviour from shared/seam/advice.py, one text for each Examples row. Sign-in expired, shared/seam/advice.py:251-256: ask the user to sign in again. No access, shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask an administrator to grant the permissions. Busy with a wait of 30 seconds, shared/seam/advice.py:232-244: retry after 30 seconds, not sooner. The busy row also does not say that the mail was not sent: the write runs with no_retry (graph_client/client.py:220-232) and a 503 with a wait time can arrive after Microsoft did the change (errors.py:293-303, uc-04-36). No row says the mail was sent."
 
 uc-04-24:
   status: working

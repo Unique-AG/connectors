@@ -147,8 +147,8 @@ class MeetingTranscripts(BaseModel):
             + "retry does not change this.\n"
             + "- `meeting_not_found` — no meeting that this user can see matched the join "
             + "URL. Do not retry or rebuild the handle.\n"
-            + "A refusal reflects this user, not the meeting. This tool can refuse a "
-            + "participant even when the organizer succeeds."
+            + "A refusal is usually about this user and this meeting. Microsoft 365 can refuse a "
+            + "participant when the organizer succeeds."
         )
     )
     meeting_id: str | None = Field(

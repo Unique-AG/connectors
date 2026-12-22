@@ -252,6 +252,16 @@ def test_the_image_copies_every_shared_package_the_mcp_runs_with(
     assert missing == []
 
 
+def test_the_build_context_drops_a_local_env_file_after_the_services_re_include() -> None:
+    patterns = [
+        line
+        for line in (REPO / ".dockerignore").read_text().splitlines()
+        if line and not line.startswith("#")
+    ]
+
+    assert patterns.index("**/.env") > patterns.index("!services/**")
+
+
 @pytest.mark.parametrize("name", ["probe-none-none-mcp", "probe-none-redis-mcp"])
 def test_an_mcp_without_an_upstream_keeps_the_layer_empty(
     scaffolded: Scaffolded, name: str
@@ -310,6 +320,16 @@ def test_a_spec_with_extension_keys_starts_from_its_first_json_operation(
     (tmp_path / "spec.json").write_text(json.dumps({**WEATHER_SPEC, "paths": paths}))
 
     assert VendorSpec.load("spec.json", tmp_path).operation == "getForecast"
+
+
+def test_a_spec_with_unquoted_status_codes_starts_from_its_first_json_get(
+    tmp_path: Path,
+) -> None:
+    text = re.sub(r"'(\d{3})':", r"\1:", yaml.safe_dump(WEATHER_SPEC))
+    assert "      200:" in text
+    (tmp_path / "spec.yml").write_text(text)
+
+    assert VendorSpec.load("spec.yml", tmp_path).operation == "getForecast"
 
 
 def test_a_spec_vendored_from_another_mcp_loses_its_stamp(tmp_path: Path) -> None:

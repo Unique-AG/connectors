@@ -349,7 +349,7 @@ Feature: Finding and reading mail
       Examples:
         | problem                                                     | told                                                          |
         | refuses because Mia's sign-in has expired                   | that she must sign in again                                   |
-        | refuses access to Mia's mail                                | that an administrator must give the assistant access to mail  |
+        | refuses access to Mia's mail                                | that Mia most likely has no access to mail                    |
         | refuses the search words as not valid                       | that Microsoft refused the search, and why                    |
         | stays busy at every try and asks to wait 30 seconds each time | that the search can run again after 30 seconds              |
         | cannot answer at every try and asks to wait 90 seconds each time | that the search can run again after 90 seconds           |

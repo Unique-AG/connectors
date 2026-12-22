@@ -268,7 +268,7 @@ uc-06-17:
   chain:
     - tool: teams_list_chats
       args: {limit: 50}
-  note: "The failing step is teams_list_chats. Expected behaviour from src/office_365_mcp/shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the delegated permission; retrying will not help."
+  note: "The failing step is teams_list_chats. Expected behaviour from src/office_365_mcp/shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permission; retrying will not help."
 
 uc-06-18:
   status: working
@@ -355,7 +355,7 @@ uc-06-31:
     - tool: teams_browse_channel
       args: {include_window_completeness: true}
       uses: {team_id: id of the team, channel_id: id of the channel}
-  note: "The failing step is teams_browse_channel. Expected behaviour from src/office_365_mcp/shared/seam/advice.py:261-270: ask a Microsoft 365 administrator to grant the delegated permission; retrying will not help. The two listings before it work, so a refusal on the posts is not an empty channel."
+  note: "The failing step is teams_browse_channel. Expected behaviour from src/office_365_mcp/shared/seam/advice.py _remedy: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permission; retrying will not help. The two listings before it work, so a refusal on the posts is not an empty channel."
 
 uc-06-32:
   status: working
@@ -485,7 +485,7 @@ uc-06-33:
     - tool: teams_list_meeting_transcripts
       uses: {meeting_uri: uri of the meeting}
   must_not: [teams_read_transcript]
-  note: "The failing step is teams_list_meeting_transcripts. Expected behaviour from src/office_365_mcp/tools/teams_list_meeting_transcripts.py:150-151: a refusal reflects this user, not the meeting, and the tool can refuse a participant even when the organizer succeeds. This is the generic refusal and not the switch of uc-06-14, so the text of src/office_365_mcp/shared/seam/advice.py:261-270 applies: ask a Microsoft 365 administrator to grant the delegated permission; retrying will not help."
+  note: "The failing step is teams_list_meeting_transcripts. Expected behaviour from src/office_365_mcp/tools/teams_list_meeting_transcripts.py:150-151: a refusal is about this user and this meeting, and Microsoft 365 can refuse a participant when the organizer succeeds. This is the generic refusal and not the switch of uc-06-14, so the text of src/office_365_mcp/shared/seam/advice.py _remedy applies: this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permission."
 
 uc-06-27:
   status: working

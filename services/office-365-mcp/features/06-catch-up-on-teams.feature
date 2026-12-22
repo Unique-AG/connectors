@@ -150,10 +150,10 @@ Feature: Catching up on Teams
       But it lists no chat
 
     @unhappy @uc-06-17
-    Scenario: Mia is told to ask an administrator when Microsoft refuses access to her chats
-      Given Microsoft refuses to show Mia's chats because her company did not grant the access
+    Scenario: Mia is told that she most likely has no access when Microsoft refuses access to her chats
+      Given Microsoft answers that access to Mia's chats is denied
       When Mia asks her assistant which chats have unread messages
-      Then the assistant tells Mia that an administrator must grant the access
+      Then the assistant tells Mia that Microsoft refused, most likely because she has no access
       But it does not say that Mia has no chats
 
     @unhappy @uc-06-18
@@ -191,9 +191,9 @@ Feature: Catching up on Teams
 
     @unhappy @uc-06-31
     Scenario: A channel that Microsoft refuses to show is not reported as empty
-      Given Mia belongs to the team "Platform", and Microsoft refuses to show its channel "Releases" because her company did not grant the access
+      Given Mia belongs to the team "Platform", and Microsoft answers that access to its channel "Releases" is denied
       When Mia asks her assistant what happened in "Releases" this week
-      Then the assistant tells Mia that an administrator must grant the access
+      Then the assistant tells Mia that Microsoft refused, most likely because she has no access
       But it does not say that "Releases" has no posts
 
     @unhappy @uc-06-32

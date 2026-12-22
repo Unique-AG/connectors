@@ -29,6 +29,7 @@ TOOL_OUTCOMES: tuple[str, ...] = (
     "ok",
     "asked",
     "refused",
+    "arguments",
     "graph",
     "token",
     "error",
@@ -39,7 +40,8 @@ _outcomes = MetricNamespace("tool").counter(
     TOOL_OUTCOMES_TOTAL.removeprefix("tool_"),
     (
         "MCP tool calls by how they ended. `asked` returned a question for a person to confirm. "
-        "`refused` is a refusal the tool raised on purpose, such as a malformed handle. `graph` "
+        "`refused` is a refusal the tool raised on purpose, such as a malformed handle. "
+        "`arguments` is a call whose arguments do not match the tool's input schema. `graph` "
         "is a refusal or failure with a Graph failure in its cause chain. `token` is a call that "
         "got no Graph token. `error` is any other exception, or a result that the tool returned "
         "as an error. "
@@ -106,7 +108,7 @@ def _outcome(error: Exception) -> str:
     if any(isinstance(cause, GraphFailure) for cause in _causes(ending)):
         return "graph"
     if isinstance(ending, ArgumentsRejected):
-        return "refused"
+        return "arguments"
     if isinstance(ending, ToolError) and not _raised_by_fastmcp(ending):
         graph_behind = any(isinstance(cause, GraphFailure) for cause in _context_and_causes(ending))
         return "graph" if graph_behind else "refused"

@@ -1,17 +1,16 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import cast
 
 from fastmcp.server.providers.openapi import MCPType
 from fastmcp.server.providers.openapi import OpenAPIProvider
 import httpx2
+from mcp_openapi.openapi import load_spec
 from mcp_openapi.openapi import mcp_name
 from mcp_openapi.openapi import route_map
 from mcp_openapi.openapi import set_tool_hints
 from mcp_openapi.retry import RetryAfterPolicy
 from mcp_openapi.upstream import OperationClient
-import yaml
 
 {% if options.credentials %}
 from mcp_skeleton.shared import CredentialsProvider
@@ -24,10 +23,7 @@ from mcp_skeleton.upstream.settings import UpstreamSettings
 # the client is. It is an alias, not an abstraction: its API is the client's own.
 Upstream = OperationClient
 
-SPEC = cast(
-    dict[str, object],
-    yaml.safe_load((Path(__file__).parent / "openapi.yml").read_text()),
-)
+SPEC = load_spec((Path(__file__).parent / "openapi.yml").read_text())
 
 
 {% if options.credentials %}

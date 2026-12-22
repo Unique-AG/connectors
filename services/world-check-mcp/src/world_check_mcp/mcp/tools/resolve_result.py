@@ -44,7 +44,7 @@ Note = Annotated[
         read_only_hint=False, idempotent_hint=False, destructive_hint=True, open_world_hint=True
     ),
 )
-@trace_arguments("case", "result_id", "status", "risk")
+@trace_arguments("result_id", "status", "risk", identifying=("case",))
 async def resolve_result(
     case: CaseArgument,
     result_id: Annotated[str, Field(min_length=1, description="resultId of one WATCHLIST match.")],

@@ -12,8 +12,10 @@ means writing the client here, opening it in `server.py` and adding `get_upstrea
 
 ## OpenAPI
 
-The vendor's spec is vendored as `upstream/openapi.yml`. An operation becomes a tool in one of
-two ways:
+The vendor's spec is vendored as `upstream/openapi.yml`. `upstream/client.py` reads it with
+`load_spec`, so a key the spec writes as an unquoted number, such as a `200:` status code, stays
+the text it is. An MCP scaffolded before that reads it with `yaml.safe_load`, which only works
+while every key is text. An operation becomes a tool in one of two ways:
 
 - **Served from the spec.** List its operationId in `EXPOSED` in `upstream/routes.py`.
   `upstream_tools` serves it with the name, arguments and output schema the spec gives
@@ -78,6 +80,14 @@ When the vendor changes the spec:
 
 CI runs `uv run poe codegen --check`, which fails when the generated code is not what
 the spec and the table generate.
+
+A vendor that splits its API into several specs, or an MCP that calls two versions of one spec,
+names each spec in a `[tool.mcp-openapi.specs.<name>]` table with the keys above, and vendors
+and generates each into a package of its own, so operationIds and schema names that repeat
+across specs do not clash. `--refresh-spec <name>` refreshes one of them. mcp-openapi's README
+shows the table. The scaffold starts with one spec, so `upstream/client.py` adds the others
+itself: each spec gets its own `load_spec`, its own `OperationClient` over an `httpx2` client
+with that service's base URL, and its own served routes.
 
 ## Custom
 

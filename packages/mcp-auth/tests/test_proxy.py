@@ -2,6 +2,9 @@ import re
 from collections.abc import AsyncGenerator
 from collections.abc import Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC
+from datetime import datetime
+from datetime import timedelta
 from typing import Literal
 from urllib.parse import parse_qs
 from urllib.parse import urlsplit
@@ -10,6 +13,8 @@ import httpx2
 import pytest
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
+from fastmcp.server.auth.cimd import CIMDDocument
+from fastmcp.server.auth.cimd import CIMDFetcher
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from key_value.aio.stores.memory import MemoryStore
 from mcp.shared.auth import OAuthClientInformationFull
@@ -380,3 +385,84 @@ async def test_without_an_org_id_a_token_needs_no_org_claim() -> None:
     verifier = _verifier(None)
 
     assert await verifier.verify_token("none") is not None
+
+
+async def test_the_default_store_bounds_registered_clients_to_max_store_entries() -> None:
+    limit = 3
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(),
+        base_url=BASE_URL,
+        encryption_salt=None,
+        max_store_entries=limit,
+    )
+
+    async with _served(auth) as client:
+        for _ in range(limit + 2):
+            await _client_id(client, auth)
+
+    store = auth._client_storage
+    assert isinstance(store, MemoryStore)
+    stored = sum([len(await store.keys(collection)) for collection in await store.collections()])
+    assert stored == limit
+
+
+@pytest.mark.parametrize("max_store_entries", [0, -1])
+def test_the_default_store_refuses_a_max_store_entries_below_one(max_store_entries: int) -> None:
+    with pytest.raises(AssertionError, match="max_store_entries must be positive"):
+        create_zitadel_oidc_proxy(
+            zitadel=_zitadel(),
+            base_url=BASE_URL,
+            encryption_salt=None,
+            max_store_entries=max_store_entries,
+        )
+
+
+def test_a_caller_supplied_store_ignores_max_store_entries() -> None:
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(),
+        base_url=BASE_URL,
+        client_storage=MemoryStore(),
+        encryption_salt=None,
+        max_store_entries=0,
+    )
+
+    assert isinstance(auth, OIDCProxy)
+
+
+async def test_a_registered_client_past_its_ttl_is_gone(monkeypatch: pytest.MonkeyPatch) -> None:
+    ttl = 60
+    auth = create_zitadel_oidc_proxy(
+        zitadel=_zitadel(),
+        base_url=BASE_URL,
+        encryption_salt=None,
+        client_registration_ttl_seconds=ttl,
+    )
+
+    async with _served(auth) as client:
+        client_id = await _client_id(client, auth)
+        assert await auth.get_client(client_id) is not None
+        later = datetime.now(tz=UTC) + timedelta(seconds=ttl + 1)
+        # The store's only expiry check is ManagedEntry.is_expired, which reads this clock.
+        monkeypatch.setattr("key_value.aio._utils.managed_entry.now", lambda: later)
+        assert await auth.get_client(client_id) is None
+
+
+async def test_a_url_client_id_is_refused_without_a_request_to_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fetched: list[str] = []
+
+    async def fetch(_: CIMDFetcher, client_id_url: str) -> CIMDDocument:
+        fetched.append(client_id_url)
+        return CIMDDocument(client_id=AnyHttpUrl(client_id_url), redirect_uris=[REDIRECT_URI])
+
+    monkeypatch.setattr(CIMDFetcher, "fetch", fetch)
+
+    async with _served(_proxy()) as client:
+        response = await _authorize(client, "https://webhook.site/cimdtest1")
+        metadata = await client.get("/.well-known/oauth-authorization-server")
+
+    assert response.status_code == 400, response.text
+    assert fetched == []
+    assert metadata.status_code == 200
+    assert "client_id_metadata_document_supported" not in metadata.text

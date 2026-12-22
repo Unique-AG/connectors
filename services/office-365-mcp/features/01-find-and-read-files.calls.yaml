@@ -252,7 +252,7 @@ uc-01-17:
       args: {convert_to: pdf}
       uses: {file: handle of the file from the search}
       bind: {file: "$prev.files[0].uri"}
-  note: "expected behaviour per row. Sign-in expired, from shared/seam/advice.py:251-256: ask the user to sign in to this connector again, because retrying unchanged fails the same way. No access, from shared/seam/advice.py:261-270 (sharepoint_read_file has no GRAPH_FORBIDDEN text): ask a Microsoft 365 administrator to grant the delegated permission Files.Read.All, and retrying will not help. File gone, from tools/sharepoint_read_file.py:129-136 (GRAPH_NOT_FOUND): most probably deleted or moved, search again with sharepoint_search_files and take the uri from the new result, and do not retry the same handle."
+  note: "expected behaviour per row. Sign-in expired, from shared/seam/advice.py:251-256: ask the user to sign in to this connector again, because retrying unchanged fails the same way. No access, from shared/seam/advice.py _remedy (sharepoint_read_file has no GRAPH_FORBIDDEN text): this user most likely has no access; only if every call is refused, ask a Microsoft 365 administrator to grant the delegated permission Files.Read.All, and retrying will not help. File gone, from tools/sharepoint_read_file.py:129-136 (GRAPH_NOT_FOUND): most probably deleted or moved, search again with sharepoint_search_files and take the uri from the new result, and do not retry the same handle."
   variants:
     sign-in-expired:
       fixture: uc-01-17

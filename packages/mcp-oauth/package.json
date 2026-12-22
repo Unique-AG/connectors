@@ -22,6 +22,7 @@
     "@nestjs/throttler": "6.8.0",
     "bcrypt": "6.0.0",
     "nestjs-zod": "catalog:",
+    "openid-client": "6.9.1",
     "reflect-metadata": "catalog:",
     "serialize-error-cjs": "catalog:",
     "typeid-js": "catalog:",
@@ -39,12 +40,10 @@
     "@types/bcrypt": "6.0.0",
     "@types/express": "catalog:",
     "@types/node": "catalog:",
-    "@types/passport": "1.0.17",
     "@types/supertest": "catalog:",
     "@vitest/coverage-istanbul": "catalog:",
     "istanbul-badges-readme": "catalog:",
     "nestjs-otel": "catalog:",
-    "passport": "catalog:",
     "rxjs": "catalog:",
     "supertest": "catalog:",
     "typescript": "catalog:",
@@ -56,7 +55,6 @@
     "@nestjs/core": "^11",
     "@opentelemetry/api": "^1.9.0",
     "nestjs-otel": "^8",
-    "passport": "^0.7",
     "rxjs": "^7"
   }
 }

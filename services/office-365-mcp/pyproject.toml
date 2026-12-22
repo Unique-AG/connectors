@@ -8,18 +8,18 @@ dependencies = [
     # `EntraOBOToken` raises ImportError without it, and every tool goes through it. Both packages
     # also arrive transitively via `msgraph-sdk`, which is precisely why this is declared: the day
     # the Graph SDK stops depending on them, OBO must not break silently.
-    "fastmcp[azure]==4.2.7",
+    "fastmcp[azure]==4.2.10",
     # fastmcp already depends on py-key-value-aio[filetree,memory]; declared here for
     # the postgresql extra and because auth.py imports it directly (OAuth state store).
-    "py-key-value-aio[postgresql]==0.4.6",
+    "py-key-value-aio[postgresql]==0.5.0",
     # The official Microsoft Graph SDK. `msgraph-core` (the request-adapter/telemetry layer),
     # `microsoft-kiota-*` (the HTTP middleware pipeline) and `azure-core` (the credential
     # protocol the SDK authenticates with) all arrive transitively and are pinned in uv.lock.
-    "msgraph-sdk==1.67.0",
-    "uvicorn[standard]==0.55.0",
+    "msgraph-sdk==1.68.0",
+    "uvicorn[standard]==0.58.0",
     # fastmcp already depends on starlette; declared here because app.py imports Starlette,
     # Middleware, Request and JSONResponse directly to assemble the ASGI app.
-    "starlette==1.10.0",
+    "starlette==1.11.1",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "python-dotenv==1.2.4",
@@ -27,9 +27,9 @@ dependencies = [
     # SDK's own default client; the SDK pulls the same extra, but we ask for it directly because
     # we are the ones passing `http2=True`.
     "httpx[http2]==0.28.1",
-    "opentelemetry-api==1.45.3",
-    "opentelemetry-sdk==1.45.3",
-    "opentelemetry-instrumentation-asgi==0.66b3",
+    "opentelemetry-api==1.46.2",
+    "opentelemetry-sdk==1.46.2",
+    "opentelemetry-instrumentation-asgi==0.67b2",
     "asyncpg==0.32.0",
     "cryptography==50.0.2",
     "mcp==2.3.0",
@@ -58,16 +58,16 @@ dev = [
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
     "hatchling==1.33.0",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
     "basedpyright==1.40.2",
     "respx==0.23.1",
     "testcontainers==4.15.0",
     "certifi==2026.11.20",
-    "gherkin-official==43.1.0",
+    "gherkin-official==43.1.1",
     "poethepoet==0.49.0",
-    "pyyaml==6.0.4",
-    "pytest-xdist==3.8.0",
-    "unique-sdk==2026.50.0",
+    "pyyaml==6.0.5",
+    "pytest-xdist==3.9.0",
+    "unique-sdk==2026.52.0",
 ]
 
 [tool.poe.tasks]

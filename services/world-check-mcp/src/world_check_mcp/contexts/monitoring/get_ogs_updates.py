@@ -25,7 +25,8 @@ _EMPTY = "NO_OGS_CASE_UPDATES_FOUND_WITHIN_DATE_RANGE"
 
 
 @traced(
-    arguments=("group_id", "case", "limit", "page_reference"),
+    arguments=("group_id", "limit", "page_reference"),
+    identifying=("case",),
     result=lambda r: {"updates": len(r.updates)},
 )
 async def get_ogs_updates(

@@ -16,8 +16,10 @@ on:
           - office-365-mcp
           - outlook-semantic-mcp
           - polixis-mcp
+          - referrals-mcp
           - sharepoint-connector
           - space-config-mcp
+          - swiss-registry-mcp
           - teams-mcp
           - world-check-mcp
       existing-version:

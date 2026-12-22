@@ -33,14 +33,21 @@ export type {
 } from './interfaces/oauth-provider.interface';
 export * from './mcp-oauth.module';
 export {
+  type ClientAuthentication,
   ENCRYPTION_SERVICE_TOKEN,
   MCP_OAUTH_MODULE_OPTIONS_RESOLVED_TOKEN,
   MCP_OAUTH_MODULE_OPTIONS_TOKEN,
   type McpOAuthModuleOptions,
   type McpOAuthModuleOptionsInput,
   OAUTH_STORE_TOKEN,
+  type UpstreamFetch,
 } from './mcp-oauth.module-definition';
+export { loadMicrosoftGraphProfile, microsoftEntraIssuer } from './providers/microsoft-entra';
 export * from './services/client.service';
 export * from './services/mcp-oauth.service';
-export { OAuthStrategyService, type PassportUser } from './services/oauth-strategy.service';
 export * from './services/opaque-token.service';
+export {
+  UpstreamOAuthService,
+  type UpstreamTokenRefresh,
+  type UpstreamUser,
+} from './services/upstream-oauth.service';

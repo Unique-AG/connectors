@@ -1569,6 +1569,7 @@ The Helm chart ships these alerts under `prometheus.additionalAlerts`:
 |---|---|---|---|
 | `Office365McpDown` | The deployment has no available pod. All tool calls and sign-ins fail | `10m` | `critical` |
 | `Office365McpToolErrors` | Unexpected exceptions or returned error results were more than 10% of all recorded tool outcomes in the last hour, and at least 5 happened | `15m` | `warning` |
+| `Office365McpWrongArguments` | More than 30% of the calls to one tool in the last 6 hours had arguments that do not match its input schema, and at least 5 did | `15m` | `warning` |
 | `Office365McpGraphFailing` | More than 20% of the Graph operations in the last hour got status `unavailable`, `failed`, `error` or `paging_unending`, and at least 10 did | `15m` | `warning` |
 | `Office365McpGraphForbidden` | More than 20% of the Graph operations in the last hour got 401 or 403, and at least 10 did | `15m` | `warning` |
 | `Office365McpTokenRefused` | Entra refused at least 5 Graph token requests in the last hour | `15m` | `warning` |
@@ -1580,13 +1581,15 @@ The Helm chart ships these alerts under `prometheus.additionalAlerts`:
 
 `tool_outcomes_total` sorts the tool calls that `GraphOperationMiddleware` sees by what ended
 them: `ok`, `asked` (a question for a person to confirm), `refused` (a refusal the tool raised on
-purpose, such as a malformed handle), `graph` (a refusal or failure with a Graph failure in its
+purpose, such as a malformed handle), `arguments` (the arguments do not match the input schema of
+the tool), `graph` (a refusal or failure with a Graph failure in its
 cause chain), `token` (the call got no Graph token), `error` (any other exception, or a result that the tool returned
 as an error) or `cancelled`. A
 refusal counts as `refused` when neither its cause chain nor its context chain holds a Graph
 failure, for example a transcript refusal that a tool raises after it left the `except` block. The failure alerts select these labels:
 
 - `Office365McpToolErrors`: `tool_outcomes_total` with `outcome="error"`.
+- `Office365McpWrongArguments`: `tool_outcomes_total` with `outcome="arguments"`, for each tool.
 - `Office365McpGraphFailing`: `graph_operations_total` with status `unavailable`, `failed`,
   `error` or `paging_unending`.
 - `Office365McpGraphForbidden`: `graph_operations_total` with status `forbidden`.

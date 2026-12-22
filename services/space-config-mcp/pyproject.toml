@@ -7,25 +7,25 @@ classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [
     "cryptography==50.0.2",
-    "fastmcp==4.2.7",
+    "fastmcp==4.2.10",
     "httpx==0.28.1",
-    "httpx2==2.18.0",
+    "httpx2==2.18.1",
     "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",
     "mcp-observability==0.1.0",
     "mcp-openapi==0.1.0",
     "mcp-types==2.3.0",
     # fastmcp already depends on py-key-value-aio[filetree,memory];
-    "py-key-value-aio[postgresql]==0.4.6",
+    "py-key-value-aio[postgresql]==0.5.0",
     "pydantic-settings==2.16.4",
     "pydantic==2.14.4",
     "python-dotenv==1.2.4",
-    "starlette==1.10.0",
+    "starlette==1.11.1",
     "tenacity==9.2.1",
-    "unique-mcp==2026.50.0",
-    "unique-sdk==2026.50.0",
-    "unique-toolkit[monitoring,otel]==2026.50.0",
-    "uvicorn[standard]==0.55.0",
+    "unique-mcp==2026.52.0",
+    "unique-sdk==2026.52.0",
+    "unique-toolkit[monitoring,otel]==2026.52.0",
+    "uvicorn[standard]==0.58.0",
 ]
 
 [project.scripts]
@@ -42,7 +42,7 @@ dev = [
     "poethepoet==0.49.0",
     "pytest-asyncio==1.5.0",
     "pytest==9.2.0",
-    "ruff==0.17.6",
+    "ruff==0.17.8",
 ]
 
 [tool.pytest.ini_options]
