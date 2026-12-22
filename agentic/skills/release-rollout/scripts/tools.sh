@@ -49,6 +49,6 @@ while IFS=$'\t' read -r name file; do
   [ -n "$lines" ] || continue
   found=1
   printf '%s (%s): %s changed lines\n' "$name" "$file" "$(wc -l <<< "$lines" | tr -d ' ')"
-  head -6 <<< "$lines" | cut -c1-170 | sed 's/^/    /'
+  { grep -E "[\"']" <<< "$lines" || true; } | head -6 | cut -c1-170 | sed 's/^/    /'
 done <<< "$after"
 if [ "$found" = 0 ]; then echo "(none)"; fi

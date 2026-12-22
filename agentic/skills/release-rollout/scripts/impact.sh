@@ -59,7 +59,7 @@ if [ -n "$files" ]; then changed $files | none '^[+-][^+-]'; else echo "(none)";
 changed "services/$service" $shared ':!*/tests/*' ':!*.md' | none '^\+[^+].*(os\.environ|os\.getenv|process\.env|BaseSettings|validation_alias|env_prefix)'
 
 repo=$("$here/clone.sh" monorepo)
-app=$(git -C "$repo" grep -l "x-$service-version" -- "gitops-resources/argocd/clusters/$cluster/$env")
+app=$(git -C "$repo" grep -l "x-$service-version" -- "gitops-resources/argocd/clusters/$cluster/$env" || true)
 [ "$(wc -l <<< "$app")" -eq 1 ] && [ -n "$app" ] || { echo "error: expected one $service app spec in $cluster/$env" >&2; exit 1; }
 overlay="$repo/$(dirname "$app")/values.yaml"
 inline=0

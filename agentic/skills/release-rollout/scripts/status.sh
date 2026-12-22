@@ -34,6 +34,8 @@ git -C "$repo" grep -nE 'x-[a-z0-9-]+-version' -- gitops-resources/argocd/cluste
       state=unreleased
     elif [ "$shipped" = "$available" ]; then
       state=current
+    elif [ "${shipped%%-*}" = "$available" ]; then
+      state=behind
     elif [ "$(printf '%s\n%s\n' "$shipped" "$available" | sort -V | head -1)" = "$shipped" ]; then
       state=behind
     else

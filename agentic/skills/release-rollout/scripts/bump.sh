@@ -51,7 +51,8 @@ esac
 if [ "${OPEN:-0}" = 1 ]; then
   git rev-parse -q --verify "refs/heads/$branch" > /dev/null || { echo "error: run without OPEN=1 first" >&2; exit 1; }
   body=$(mktemp)
-  old=$(git show "origin/$base:$(head -1 <<< "$files")" | grep -oE "$service@[0-9][0-9A-Za-z.-]*" | head -1 | cut -d@ -f2 || true)
+  old=$(for file in $files; do git show "origin/$base:$file"; done |
+    grep -oE "(^|[^a-z0-9-])$service@[0-9][0-9A-Za-z.-]*" | cut -d@ -f2 | sort -uV | paste -sd, - | sed 's/,/, /g' || true)
   {
     echo "## Summary"
     echo "- Changes $service from ${old:-dev} to $version in $where."
