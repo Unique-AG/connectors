@@ -12,9 +12,7 @@ These must be provided via Kubernetes secrets:
 | Variable | Description | Format |
 |----------|-------------|--------|
 | `DATABASE_URL` | PostgreSQL connection string | `postgresql://user:pass@host:5432/db` |
-| `AMQP_URL` | RabbitMQ connection string — only required with transcript capture enabled | `amqp://user:pass@host:5672/vhost` |
 | `MICROSOFT_CLIENT_SECRET` | Entra app client secret | String from Azure portal |
-| `MICROSOFT_WEBHOOK_SECRET` | Webhook validation secret — only required with transcript capture enabled | 128-character random string |
 | `AUTH_HMAC_SECRET` | JWT signing key | 64-character hex string |
 | `ENCRYPTION_KEY` | Token encryption key | 64-character hex string |
 
@@ -35,27 +33,6 @@ Set via `mcpConfig.microsoft` in Helm values:
 | `MICROSOFT_CLIENT_ID` | `mcpConfig.microsoft.clientId` | (required) | Entra app client ID |
 | `MICROSOFT_SIGN_IN_TENANT_ID` | `mcpConfig.microsoft.signInTenantId` | `common` | Sign-in tenant ID the OAuth login should open. Set a GUID when sign-in must use the Enterprise Application (service principal) in a foreign tenant. Leave as `common` when users choose their directory at login. Independent of `clientId`/`clientSecret`; not the tenant that owns the app registration |
 | `MICROSOFT_ADMIN_CONSENT_REDIRECT_URI` | `mcpConfig.microsoft.adminConsentRedirectUri` | `https://www.unique.ai/setup/consent-completed/entra-id` | Where Microsoft Entra sends a tenant admin after they grant admin consent through `/admin/consent`. Must be registered as a redirect URI on the app registration |
-| `MICROSOFT_PUBLIC_WEBHOOK_URL` | `mcpConfig.microsoft.publicWebhookUrl` | `SELF_URL` | Webhook URL if different from SELF_URL. Only used by transcript capture |
-
-### Chat Integration
-
-Set via `mcpConfig.chat` in Helm values.
-
-| Variable | Helm Path | Default | Description |
-|----------|-----------|---------|-------------|
-| `CHAT_INTEGRATION` | `mcpConfig.chat.integration` | `enabled` | `enabled` or `disabled`. Toggles the Teams chat/channel messaging tools **independently** of `UNIQUE_INTEGRATION`. When `disabled`, the eight chat tools are not registered and the messaging Graph scopes are not requested |
-
-`CHAT_INTEGRATION` and `UNIQUE_INTEGRATION` are two independent capability axes. Setting `CHAT_INTEGRATION=disabled` together with `UNIQUE_INTEGRATION=enabled` gives an **ingestion-only** deployment: meeting transcript capture with a least-privilege app registration that carries no chat/messaging permissions. At least one of the two must be enabled — a deployment with both disabled fails fast at startup.
-
-### Unique API Configuration
-
-Set via `mcpConfig.unique` in Helm values.
-
-| Variable | Helm Path | Default | Description |
-|----------|-----------|---------|-------------|
-| `UNIQUE_INTEGRATION` | `mcpConfig.unique.integration` | (required) | `enabled` or `disabled`. `disabled` turns off the knowledge-base tools, the ingestion pipeline, and removes the need for any other Unique or Zitadel configuration |
-
-Setting this to `enabled` turns on meeting transcript capture and makes a further set of variables mandatory — the Unique API endpoint, a root scope, and Zitadel service account headers. Those variables, the service account roles, and the root scope setup are documented in the [Recordings & Transcripts Operator Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535522323/Recordings+Transcripts+-+Operator+Manual).
 
 ### Authentication Configuration
 
@@ -102,12 +79,10 @@ server:
       cpu: 1
       memory: 1984Mi
 
-  # Temporary storage — sized for transcript and recording downloads;
-  # a chat-only deployment needs far less
   volumes:
     - name: tmp
       emptyDir:
-        sizeLimit: 20Gi
+        sizeLimit: 64Mi
   volumeMounts:
     - name: tmp
       mountPath: /tmp
@@ -122,17 +97,6 @@ mcpConfig:
   microsoft:
     clientId: "12345678-1234-1234-1234-123456789012"
     # signInTenantId: common  # optional; set a foreign-tenant GUID to pin login to that service principal
-    # publicWebhookUrl: https://teams.mcp.example.com  # optional
-
-  chat:
-    # Teams chat/channel messaging tools. Defaults to "enabled".
-    # Set to "disabled" for an ingestion-only deployment (with unique.integration: enabled).
-    integration: enabled
-
-  unique:
-    # Chat-only. Set to "enabled" only to add meeting transcript capture,
-    # which requires additional configuration — see Recordings & Transcripts.
-    integration: disabled
 
   auth:
     accessTokenExpiresInSeconds: 60
@@ -147,19 +111,7 @@ grafana:
   dashboard:
     enabled: true
     folder: mcp-servers
-
-alerts:
-  enabled: true
-  defaultAlerts:
-    graphql:
-      enabled: true
-    uniqueApi:
-      enabled: true
 ```
-
-### Unique Service Auth Modes
-
-When transcript capture is enabled, the server talks to the Unique Public API either in `cluster_local` mode (same Kubernetes cluster) or `external` mode (API key). Both are configured under `mcpConfig.unique` and documented, with examples, in the [Recordings & Transcripts Operator Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535522323/Recordings+Transcripts+-+Operator+Manual).
 
 ## Database Configuration
 
@@ -189,28 +141,6 @@ The Helm chart can take the database as `postgresql.connection` `host`, `databas
 ### Required Extensions
 
 The PostgreSQL database requires no special extensions. Migrations create all necessary tables and indexes.
-
-## RabbitMQ Configuration
-
-RabbitMQ is only used by the transcript capture pipeline. Chat-only deployments do not need it.
-
-### Connection String Format
-
-```
-amqp://username:password@hostname:5672/vhost
-```
-
-### Alternative: Individual Fields
-
-Instead of `AMQP_URL`, you can set individual fields:
-
-| Variable | Description |
-|----------|-------------|
-| `AMQP_USERNAME` | RabbitMQ username |
-| `AMQP_PASSWORD` | RabbitMQ password |
-| `AMQP_HOST` | RabbitMQ hostname |
-| `AMQP_PORT` | RabbitMQ port (default: 5672) |
-| `AMQP_VHOST` | Virtual host |
 
 ## Security Best Practices
 

@@ -164,95 +164,9 @@
                 "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
               },
               "default": []
-            },
-            "publicWebhookUrl": {
-              "type": "string",
-              "description": "The public webhook URL reachable from external network for Microsoft Graph subscriptions. Optional - defaults to SELF_URL if not provided. Example: https://teams.mcp.unique.app/webhooks"
             }
           },
           "required": ["clientId"]
-        },
-        "chat": {
-          "type": "object",
-          "description": "Teams chat integration configuration",
-          "properties": {
-            "integration": {
-              "type": "string",
-              "enum": ["enabled", "disabled"],
-              "default": "enabled",
-              "description": "Enable Teams chat/channel messaging tools (independent of unique.integration). When disabled, chat tools are not registered and messaging Graph scopes are not requested."
-            }
-          }
-        },
-        "unique": {
-          "type": "object",
-          "description": "Unique API configuration",
-          "properties": {
-            "integration": {
-              "type": "string",
-              "enum": ["enabled", "disabled"],
-              "default": "enabled",
-              "description": "Enable Unique knowledge-base integration. When disabled, Unique/Zitadel config is not required (chat-only mode)."
-            },
-            "serviceAuthMode": {
-              "type": "string",
-              "enum": ["cluster_local", "external"],
-              "description": "Authentication mode for Unique API services: cluster_local for in-cluster, external for app key"
-            },
-            "apiBaseUrl": {
-              "type": "string",
-              "description": "The Public API URL. Example: https://api.unique.app"
-            },
-            "apiVersion": {
-              "type": "string",
-              "description": "The Public API version to use",
-              "default": "2023-12-06"
-            },
-            "rootScopeId": {
-              "type": "string",
-              "description": "The root scope ID under which to create transcript and recording folders"
-            },
-            "serviceExtraHeaders": {
-              "type": "object",
-              "description": "Extra HTTP headers for cluster_local mode (requires x-company-id, x-user-id, x-service-id)",
-              "additionalProperties": {
-                "type": "string"
-              }
-            },
-            "ingestionServiceBaseUrl": {
-              "type": "string",
-              "description": "Base URL for Unique ingestion service (cluster_local mode). Example: http://node-ingestion.namespace:8091"
-            },
-            "userFetchConcurrency": {
-              "type": "integer",
-              "description": "Concurrency limit for fetching users when resolving scope accesses",
-              "default": 5
-            },
-            "appKey": {
-              "type": "string",
-              "description": "API key of a Chat App (external mode, loaded from secret)"
-            },
-            "appId": {
-              "type": "string",
-              "description": "App ID of the Chat App (external mode)"
-            },
-            "authUserId": {
-              "type": "string",
-              "description": "User ID of a Zitadel Service User (external mode)"
-            },
-            "authCompanyId": {
-              "type": "string",
-              "description": "Organisation ID where the Zitadel Service User is created (external mode)"
-            }
-          },
-          "required": ["integration"],
-          "if": {
-            "properties": { "integration": { "const": "enabled" } },
-            "required": ["integration"]
-          },
-          "then": {
-            "required": ["serviceAuthMode", "apiBaseUrl", "rootScopeId"]
-          }
         },
         "auth": {
           "type": "object",
@@ -276,7 +190,7 @@
           }
         }
       },
-      "required": ["app", "microsoft", "unique"]
+      "required": ["app", "microsoft"]
     }
   }
 }

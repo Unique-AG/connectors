@@ -30,12 +30,6 @@ All permissions are **delegated** — they act on behalf of the signed-in user. 
 
 No meeting, transcript, or recording scope is requested. For full justifications, see [Microsoft Graph Permissions](../technical/permissions.md).
 
-!!! note "Transcript capture adds three scopes"
-    A deployment with `UNIQUE_INTEGRATION=enabled` additionally requests `OnlineMeetings.Read`, `OnlineMeetingTranscript.Read.All`, and `OnlineMeetingRecording.Read.All`, the last two of which require admin consent. Only enable that mode if you intend to store meeting content in the Unique knowledge base — see [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts).
-
-!!! note "Ingestion-only omits the messaging scopes"
-    The messaging scopes above are requested only when `CHAT_INTEGRATION=enabled` (the default). Setting `CHAT_INTEGRATION=disabled` together with `UNIQUE_INTEGRATION=enabled` yields an **ingestion-only** deployment whose app registration requests only the identity and transcript scopes — none of the chat/messaging permissions. See [Configuration — Chat Integration](./configuration.md#chat-integration).
-
 ## Unique SaaS
 
 **Recommended for most clients.** When Unique runs Teams MCP, Unique provisions the Entra ID app registration for you. You only need to grant admin consent. Open the `/admin/consent` path of your Teams MCP server, the same address you connect to with `/mcp` replaced by `/admin/consent`:
@@ -50,9 +44,6 @@ The consent prompt lists the [Required Permissions](#Required-Permissions) above
 
 If your organization uses multiple Azure tenants, confirm you are granting consent for the correct directory. Unless Unique pinned your deployment to one directory, Microsoft opens the directory of the admin account you sign in with. See [Admin consent link](#Admin-consent-link).
 
-!!! note "Transcript capture uses a different app registration"
-    The link above consents to the app of the deployment you open it on. A deployment with `UNIQUE_INTEGRATION=enabled` runs on its own app registration, which additionally requests the meeting-content scopes — grant consent for it as described in [Recordings & Transcripts — Grant admin consent](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535522323/Recordings+Transcripts+-+Operator+Manual#Grant-admin-consent).
-
 ## Self-Hosted
 
 When your organization hosts Teams MCP, your team manages the full setup: Entra app registration, redirect URIs, secret management, and server configuration.
@@ -66,9 +57,8 @@ module "teams_mcp_app" {
   source = "./deploy/terraform/azure/teams-mcp-entra-application"
 
   display_name     = "Teams MCP Server"
-  sign_in_audience = "AzureADMyOrg"  # Single tenant
-  notes              = "MCP server for Teams chats and channels"
-  unique_integration = "disabled" # chat-only: omits meeting/transcript scopes
+  sign_in_audience = "AzureADMyOrg" # Single tenant
+  notes            = "MCP server for Teams chats and channels"
 
   redirect_uris = [
     "https://teams.mcp.example.com/auth/callback"
@@ -97,7 +87,7 @@ module "teams_mcp_app" {
    - Add all permissions listed under [Required Permissions](#Required-Permissions)
 
 3. Click **Grant admin consent for [Tenant]** and confirm.
-   Chat-only deployments only need admin consent for `ChannelMessage.Read.All`. With transcript capture enabled, `OnlineMeetingRecording.Read.All` and `OnlineMeetingTranscript.Read.All` need it too.
+   Only `ChannelMessage.Read.All` needs admin consent.
 
 4. Go to **Certificates & secrets** → **New client secret**:
    - Set description and expiration
@@ -213,23 +203,13 @@ Share this link with tenant admins instead of assembling the Microsoft URL by ha
 4. Verify authentication works
 5. Delete old client secret from Entra
 
-#### Webhook Secret
-
-The `MICROSOFT_WEBHOOK_SECRET` validates incoming webhook notifications from Microsoft Graph. It is only needed with transcript capture enabled; a chat-only deployment receives no webhooks.
-
-- **Length**: 128 characters (recommended)
-- **Format**: Random alphanumeric string
-- **Generation**: `openssl rand -hex 64`
-
-This secret is passed to Microsoft when creating Graph subscriptions and returned in webhook payloads for validation.
-
 ### Understanding Consent Flows
 
 **This is standard Microsoft behavior, not Teams MCP specific.** All Microsoft 365 apps use the same consent model.
 
-Because admin-consent scopes depend on deployment mode (`ChannelMessage.Read.All` always; plus `OnlineMeetingRecording.Read.All` and `OnlineMeetingTranscript.Read.All` when transcript capture is enabled), the consent sequence is:
+Because `ChannelMessage.Read.All` requires admin consent, the consent sequence is:
 
-1. **Admin grants consent** for the admin-required permissions for your mode (organisation-wide or per-user). Remaining permissions — including other chat scopes (`ChannelMessage.Send`, `ChatMessage.Send`, `Chat.ReadBasic`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`) — are user-consentable and do not require admin action.
+1. **Admin grants consent** for `ChannelMessage.Read.All` (organisation-wide or per-user). Remaining permissions — including other chat scopes (`ChannelMessage.Send`, `ChatMessage.Send`, `Chat.ReadBasic`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`) — are user-consentable and do not require admin action.
 2. **User consent** — on first connection, the user sees the Microsoft consent screen and approves the remaining permissions
 
 **How to grant admin consent:**

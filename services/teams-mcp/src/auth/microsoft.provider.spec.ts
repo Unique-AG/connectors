@@ -1,13 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   authorizeTenant,
-  CHAT_SCOPES,
   createMicrosoftOAuthProvider,
-  IDENTITY_SCOPES,
-  KB_SCOPES,
-  MESSAGING_SCOPES,
   microsoftOAuthTokenUrl,
-  resolveMicrosoftScopes,
   SCOPES,
 } from './microsoft.provider';
 
@@ -16,83 +11,28 @@ function makeJwt(claims: Record<string, unknown>): string {
   return `eyJhbGciOiJSUzI1NiJ9.${payload}.fake-sig`;
 }
 
-describe(resolveMicrosoftScopes.name, () => {
-  it('full mode (chat + ingestion) requests identity, messaging and KB scopes', () => {
-    const scopes = resolveMicrosoftScopes({ chat: 'enabled', ingestion: 'enabled' });
-
-    expect(scopes).toEqual(SCOPES);
-    expect(scopes).toEqual([...CHAT_SCOPES, ...KB_SCOPES]);
-    expect(scopes).toEqual([...IDENTITY_SCOPES, ...MESSAGING_SCOPES, ...KB_SCOPES]);
-  });
-
-  it('chat-only mode (chat, no ingestion) requests identity and messaging but no KB scopes', () => {
-    const scopes = resolveMicrosoftScopes({ chat: 'enabled', ingestion: 'disabled' });
-
-    expect(scopes).toEqual(CHAT_SCOPES);
-    expect(scopes).toEqual([...IDENTITY_SCOPES, ...MESSAGING_SCOPES]);
-    for (const kbScope of KB_SCOPES) {
-      expect(scopes).not.toContain(kbScope);
-    }
-  });
-
-  it('ingestion-only mode (ingestion, no chat) requests identity and KB but no messaging scopes', () => {
-    const scopes = resolveMicrosoftScopes({ chat: 'disabled', ingestion: 'enabled' });
-
-    expect(scopes).toEqual([...IDENTITY_SCOPES, ...KB_SCOPES]);
-    for (const messagingScope of MESSAGING_SCOPES) {
-      expect(scopes).not.toContain(messagingScope);
-    }
-    for (const kbScope of KB_SCOPES) {
-      expect(scopes).toContain(kbScope);
-    }
-    for (const identityScope of IDENTITY_SCOPES) {
-      expect(scopes).toContain(identityScope);
-    }
-  });
-
-  it('both disabled requests only identity scopes', () => {
-    const scopes = resolveMicrosoftScopes({ chat: 'disabled', ingestion: 'disabled' });
-
-    expect(scopes).toEqual(IDENTITY_SCOPES);
-    for (const messagingScope of MESSAGING_SCOPES) {
-      expect(scopes).not.toContain(messagingScope);
-    }
-    for (const kbScope of KB_SCOPES) {
-      expect(scopes).not.toContain(kbScope);
-    }
-  });
-});
-
 describe(createMicrosoftOAuthProvider.name, () => {
   it('signs users in through the common Entra endpoint', () => {
-    const provider = createMicrosoftOAuthProvider({
-      chat: 'enabled',
-      ingestion: 'disabled',
-      signInTenantId: 'common',
-    });
+    const provider = createMicrosoftOAuthProvider({ signInTenantId: 'common' });
 
     expect(provider.issuer).toBe('https://login.microsoftonline.com/common/v2.0');
   });
 
   it('signs users in through a pinned sign-in tenant', () => {
     const signInTenantId = 'f66cc3e7-9a7f-42ae-a0fa-adb72979b371';
-    const provider = createMicrosoftOAuthProvider({
-      chat: 'disabled',
-      ingestion: 'enabled',
-      signInTenantId,
-    });
+    const provider = createMicrosoftOAuthProvider({ signInTenantId });
 
     expect(provider.issuer).toBe(`https://login.microsoftonline.com/${signInTenantId}/v2.0`);
   });
 
-  it('requests the scopes of the enabled capabilities', () => {
-    const provider = createMicrosoftOAuthProvider({
-      chat: 'enabled',
-      ingestion: 'enabled',
-      signInTenantId: 'common',
-    });
+  it('requests the identity and Teams messaging scopes', () => {
+    const provider = createMicrosoftOAuthProvider({ signInTenantId: 'common' });
 
     expect(provider.scopes).toEqual(SCOPES);
+  });
+
+  it('requests no online meeting scopes', () => {
+    expect(SCOPES.filter((scope) => scope.startsWith('OnlineMeeting'))).toEqual([]);
   });
 });
 
@@ -136,8 +76,6 @@ describe(authorizeTenant.name, () => {
 
   it('rejects the sign-in of a user from a tenant not on the allowlist', () => {
     const provider = createMicrosoftOAuthProvider({
-      chat: 'enabled',
-      ingestion: 'disabled',
       signInTenantId: 'common',
       allowedTenantIds: [LISTED_TENANT],
     });

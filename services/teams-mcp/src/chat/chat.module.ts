@@ -1,5 +1,4 @@
-import { Module, type Type } from '@nestjs/common';
-import { isChatEnabled } from '~/capabilities';
+import { Module } from '@nestjs/common';
 import { MsGraphModule } from '~/msgraph/msgraph.module';
 import { ChannelService } from './channel.service';
 import { ChatService } from './chat.service';
@@ -15,15 +14,6 @@ import {
   SendChatMessageTool,
 } from './tools';
 
-export function shouldRegisterChatModule(): boolean {
-  return isChatEnabled();
-}
-
-/**
- * Optional Teams chat/channel messaging surface (chat & channel tools). Registered
- * only when CHAT_INTEGRATION is not `disabled` (default enabled) so ingestion-only
- * deployments never expose chat tools nor request the messaging Graph scopes.
- */
 @Module({
   imports: [MsGraphModule],
   providers: [
@@ -43,11 +33,3 @@ export function shouldRegisterChatModule(): boolean {
   ],
 })
 export class ChatModule {}
-
-export function registerChatModule(): Type<ChatModule>[] {
-  if (!shouldRegisterChatModule()) {
-    return [];
-  }
-
-  return [ChatModule];
-}

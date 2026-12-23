@@ -30,25 +30,6 @@ resource "azurerm_key_vault_secret" "hex_hmac_secret" {
 }
 
 # ---
-# @description Webhook secret for Microsoft webhook validation (spoof protection)
-# @length 64 byte hex (128 hex chars)
-# @type random_bytes#hex
-# @env MICROSOFT_WEBHOOK_SECRET
-# ---
-resource "random_bytes" "hex_webhook_secret" {
-  keepers = { version = var.secrets_to_create.hex_webhook_secret.rotation_counter }
-  length  = coalesce(var.secrets_to_create.hex_webhook_secret.length, 64)
-}
-resource "azurerm_key_vault_secret" "hex_webhook_secret" {
-  count           = var.secrets_to_create.hex_webhook_secret.create ? 1 : 0
-  name            = var.secrets_to_create.hex_webhook_secret.name
-  value           = random_bytes.hex_webhook_secret.hex
-  content_type    = var.secrets_to_create.hex_webhook_secret.content_type
-  key_vault_id    = coalesce(var.key_vault_sensitive_id, var.key_vault_id)
-  expiration_date = var.secrets_to_create.hex_webhook_secret.expiration_date
-}
-
-# ---
 # @description Encryption key for encrypting stored data (AES-256)
 # @length 32 byte hex (64 hex chars / 256 bits)
 # @type random_bytes#hex

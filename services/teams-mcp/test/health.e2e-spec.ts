@@ -3,7 +3,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../src/app.module';
-import { RootScopeBootstrapService } from '../src/unique/root-scope-bootstrap.service';
 
 describe('Health endpoint (e2e)', () => {
   let app: INestApplication;
@@ -11,12 +10,7 @@ describe('Health endpoint (e2e)', () => {
   beforeEach(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
-    })
-      // The bootstrap hook grants root-scope access against the Unique API at boot;
-      // stub it so app.init() does not require a live Unique API for these e2e tests.
-      .overrideProvider(RootScopeBootstrapService)
-      .useValue({ onApplicationBootstrap: () => Promise.resolve() })
-      .compile();
+    }).compile();
 
     app = moduleFixture.createNestApplication();
     await app.init();
@@ -41,8 +35,6 @@ describe('Health endpoint (e2e)', () => {
 
     const indicators = res.body.details;
     expect(indicators).toHaveProperty('database');
-    expect(indicators).toHaveProperty('amqp');
     expect(indicators).toHaveProperty('connectivity');
-    expect(indicators).toHaveProperty('subscription');
   });
 });

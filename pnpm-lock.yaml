@@ -1168,9 +1168,6 @@ importers:
 
   services/teams-mcp:
     dependencies:
-      '@golevelup/nestjs-rabbitmq':
-        specifier: 'catalog:'
-        version: 9.3.0(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.3)(reflect-metadata@0.2.2)(rxjs@7.8.2)
       '@microsoft/microsoft-graph-client':
         specifier: 'catalog:'
         version: 3.1.0
@@ -1207,9 +1204,6 @@ importers:
       '@proventuslabs/nestjs-zod':
         specifier: 'catalog:'
         version: 2.2.0(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/config@12.1.1(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(rxjs@7.8.2))(zod@4.6.7)
-      '@qfetch/qfetch':
-        specifier: 0.1.0
-        version: 0.1.0(@proventuslabs/retry-strategies@0.1.2)
       '@unique-ag/aes-gcm-encryption':
         specifier: workspace:*
         version: link:../../packages/aes-gcm-encryption
@@ -1310,9 +1304,6 @@ importers:
       '@testcontainers/postgresql':
         specifier: 12.2.3
         version: 12.2.3
-      '@types/amqplib':
-        specifier: 'catalog:'
-        version: 0.10.8
       '@types/express':
         specifier: 'catalog:'
         version: 5.0.6
@@ -1331,9 +1322,6 @@ importers:
       '@vitest/coverage-istanbul':
         specifier: 'catalog:'
         version: 5.1.2(vitest@5.1.2)
-      amqplib:
-        specifier: 'catalog:'
-        version: 0.10.9
       istanbul-badges-readme:
         specifier: 'catalog:'
         version: 1.9.0
@@ -2902,42 +2890,6 @@ packages:
       '@nestjs/common': ^10.0.0 || ^11.0.0 || ^12.0.0
       '@nestjs/config': ^3.0.0 || ^4.0.0 || ^12.0.0
       zod: ^3.25.0 || ^4.0.0
-
-  '@proventuslabs/retry-strategies@0.1.2':
-    resolution: {integrity: sha512-RPZz3sGmXfr2zrlEve696wnr6ZSNujQrWx/stdBgz3Rcz7ec/jgSmWuTF2gCXcnu/s5IomzY2+daIoyVe9EjpA==}
-
-  '@qfetch/core@0.2.2':
-    resolution: {integrity: sha512-Nyf78zMFcKvZyOhC3UQLoRQroxov3KfkGGY0LdSYWxuVo3y6LxfrEUPlDLmL17WwLfHBwFWWn/44f6Vi6blH2Q==}
-
-  '@qfetch/middleware-authorization@0.1.0':
-    resolution: {integrity: sha512-FvncOmp8nbCcqIYlGhZG0qOyctlePLA+1y0lvQEx1GQTGTupG8erPrb+bfFTXGw2X/XuCkMPsWDgpy56zntBWw==}
-    peerDependencies:
-      '@proventuslabs/retry-strategies': ^0.1
-
-  '@qfetch/middleware-base-url@0.1.0':
-    resolution: {integrity: sha512-zyzoYDraYvKzp3L8NSGR+euDUffFGyxEKOXqxnDmMd7EE5OtHsddbrMhLrLbSg9uxZdoikZDIxRq/5bOxM8Blg==}
-
-  '@qfetch/middleware-headers@0.1.0':
-    resolution: {integrity: sha512-Z8RaIs1tJ/briApH/OX+RMfrIUNZuThWXCGjtCVQWkW6n0zeU8Q0xC4sAyhVbY3leMNB/GF2ydNvRCl4QqzAog==}
-
-  '@qfetch/middleware-query-params@0.1.0':
-    resolution: {integrity: sha512-quGXoc4kRIayPXbi9AJIqd7o+DxrVNHHWXY25Azp170DJGNPK2VuZhUomUmc0XYHpbutwvCobkMG4SfY8PxPBA==}
-
-  '@qfetch/middleware-response-error@0.1.0':
-    resolution: {integrity: sha512-4wNZLXQr5N9JLAgUeafQ6MLjvc3UoL7vAkf+YPhWCq6xQXGuf6dxLAslaa+GFwW3aXUcF0wKn/yPz/KRSYHMjQ==}
-
-  '@qfetch/middleware-retry-after@0.1.1':
-    resolution: {integrity: sha512-Axst8gr/SOtHXtVHLhs0P0DitBWC6Yj65JN6wDOpgSj7sqPQK0b+U52gK7DtgtptLm0xz7HsqfW7fZQAQKcVCw==}
-    peerDependencies:
-      '@proventuslabs/retry-strategies': ^0.1
-
-  '@qfetch/middleware-retry-status@0.1.0':
-    resolution: {integrity: sha512-6x1/gpl0g4rNuWKEwSvvquWKLFB49E3251zFX6P5jl9bNk2X8mKT80l3cfDfhAKPwvONMbwzA7/4SY7ZUXlMFw==}
-    peerDependencies:
-      '@proventuslabs/retry-strategies': ^0.1
-
-  '@qfetch/qfetch@0.1.0':
-    resolution: {integrity: sha512-Rn1KsJCLFzuGXKBWWx/X7hdUM5Y0IFQwRMUy5Qs6OhSxucU9Eq8YJ1f8ayQruKmGgtYae6E51Lp4CUYLHTcMNQ==}
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     resolution: {integrity: sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==}
@@ -7680,43 +7632,6 @@ snapshots:
       type-fest: 4.41.0
       uid: 2.0.2
       zod: 4.6.7
-
-  '@proventuslabs/retry-strategies@0.1.2': {}
-
-  '@qfetch/core@0.2.2': {}
-
-  '@qfetch/middleware-authorization@0.1.0(@proventuslabs/retry-strategies@0.1.2)':
-    dependencies:
-      '@proventuslabs/retry-strategies': 0.1.2
-
-  '@qfetch/middleware-base-url@0.1.0': {}
-
-  '@qfetch/middleware-headers@0.1.0': {}
-
-  '@qfetch/middleware-query-params@0.1.0': {}
-
-  '@qfetch/middleware-response-error@0.1.0': {}
-
-  '@qfetch/middleware-retry-after@0.1.1(@proventuslabs/retry-strategies@0.1.2)':
-    dependencies:
-      '@proventuslabs/retry-strategies': 0.1.2
-
-  '@qfetch/middleware-retry-status@0.1.0(@proventuslabs/retry-strategies@0.1.2)':
-    dependencies:
-      '@proventuslabs/retry-strategies': 0.1.2
-
-  '@qfetch/qfetch@0.1.0(@proventuslabs/retry-strategies@0.1.2)':
-    dependencies:
-      '@qfetch/core': 0.2.2
-      '@qfetch/middleware-authorization': 0.1.0(@proventuslabs/retry-strategies@0.1.2)
-      '@qfetch/middleware-base-url': 0.1.0
-      '@qfetch/middleware-headers': 0.1.0
-      '@qfetch/middleware-query-params': 0.1.0
-      '@qfetch/middleware-response-error': 0.1.0
-      '@qfetch/middleware-retry-after': 0.1.1(@proventuslabs/retry-strategies@0.1.2)
-      '@qfetch/middleware-retry-status': 0.1.0(@proventuslabs/retry-strategies@0.1.2)
-    transitivePeerDependencies:
-      - '@proventuslabs/retry-strategies'
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     optional: true

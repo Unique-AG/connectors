@@ -5,8 +5,6 @@
 
 Everything starts when a user connects to the MCP server. This triggers OAuth authentication. Once tokens are stored, the chat and messaging tools are immediately available.
 
-Deployments with transcript capture enabled have an additional per-user step after this flow — creating the Microsoft Graph subscription. See [Recordings & Transcripts — Subscription lifecycle](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Subscription-lifecycle).
-
 ```mermaid
 %%{init: {'theme': 'neutral', 'themeVariables': { 'fontSize': '14px' }}}%%
 flowchart LR
@@ -99,7 +97,7 @@ sequenceDiagram
     Note over TeamsMCP: Server uses Microsoft tokens internally
     
     TeamsMCP->>GraphAPI: 10. API calls with Microsoft access token
-    GraphAPI->>TeamsMCP: 11. Teams transcript data
+    GraphAPI->>TeamsMCP: 11. Teams chat and channel data
 ```
 
 ## Microsoft Token Refresh Flow
@@ -134,13 +132,6 @@ sequenceDiagram
     MS-->>MW: Success response
     MW-->>GC: Return success
 ```
-
-## Transcript Capture Flows
-
-When `UNIQUE_INTEGRATION=enabled`, the server also runs a webhook-driven capture pipeline: a Microsoft Graph subscription per user, lifecycle-notification renewal, and asynchronous transcript and recording ingestion into the Unique knowledge base. Those sequence diagrams live with the feature they belong to:
-
-- [Ingestion pipeline](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Ingestion-pipeline)
-- [Subscription lifecycle](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Subscription-lifecycle)
 
 ## Chat Flows
 
@@ -287,10 +278,7 @@ sequenceDiagram
 - [Architecture](./architecture.md) - System components and infrastructure
 - [Security](./security.md) - Encryption, PKCE, and threat model
 - [Microsoft Graph Permissions](./permissions.md) - Required scopes and least-privilege justification
-- [Recordings & Transcripts - Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual) - Subscription lifecycle and transcript ingestion flows
 
 ## Standard References
 
 - [Microsoft Graph API](https://learn.microsoft.com/en-us/graph/overview) - Graph API overview
-- [Microsoft Graph Webhooks](https://learn.microsoft.com/en-us/graph/webhooks) - Webhook documentation
-- [Microsoft Graph Subscriptions](https://learn.microsoft.com/en-us/graph/api/subscription-post-subscriptions) - Subscription API reference

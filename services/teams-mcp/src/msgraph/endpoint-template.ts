@@ -8,26 +8,10 @@
 
 export const UNKNOWN_ENDPOINT = '/unknown';
 
-// `/me` and `/users/:userId` are interchangeable prefixes on the meeting routes:
-// `/me` for the on-demand delegated path, `/users/:userId` for the webhook path.
-const MEETING_OWNERS = ['/me', '/users/:userId'] as const;
-
-const MEETING_ROUTES = [
-  '/onlineMeetings',
-  '/onlineMeetings/:meetingId',
-  '/onlineMeetings/:meetingId/recordings',
-  '/onlineMeetings/:meetingId/recordings/:recordingId/content',
-  '/onlineMeetings/:meetingId/transcripts',
-  '/onlineMeetings/:meetingId/transcripts/:transcriptId',
-  '/onlineMeetings/:meetingId/transcripts/:transcriptId/content',
-] as const;
-
 const ENDPOINT_TEMPLATES: readonly string[] = [
   '/me/chats',
   '/me/joinedTeams',
   '/search/query',
-  '/subscriptions',
-  '/subscriptions/:subscriptionId',
   '/chats/:chatId',
   '/chats/:chatId/messages',
   '/chats/:chatId/messages/:messageId',
@@ -35,7 +19,6 @@ const ENDPOINT_TEMPLATES: readonly string[] = [
   '/teams/:teamId/channels/:channelId',
   '/teams/:teamId/channels/:channelId/messages',
   '/teams/:teamId/channels/:channelId/messages/:messageId',
-  ...MEETING_OWNERS.flatMap((owner) => MEETING_ROUTES.map((route) => `${owner}${route}`)),
 ];
 
 function toPattern(template: string): RegExp {

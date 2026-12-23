@@ -8,8 +8,6 @@ describe('microsoft.allowedTenantIds', () => {
   beforeEach(() => {
     vi.stubEnv('MICROSOFT_CLIENT_ID', 'c4b2a7d1-5e3f-4a6b-9c8d-0e1f2a3b4c5d');
     vi.stubEnv('MICROSOFT_CLIENT_SECRET', 'client-secret');
-    vi.stubEnv('MICROSOFT_WEBHOOK_SECRET', 'w'.repeat(128));
-    vi.stubEnv('MICROSOFT_PUBLIC_WEBHOOK_URL', 'https://mcp.example.com');
   });
 
   afterEach(() => {
@@ -42,8 +40,6 @@ describe('microsoft.adminConsentRedirectUri', () => {
   beforeEach(() => {
     vi.stubEnv('MICROSOFT_CLIENT_ID', 'c4b2a7d1-5e3f-4a6b-9c8d-0e1f2a3b4c5d');
     vi.stubEnv('MICROSOFT_CLIENT_SECRET', 'client-secret');
-    vi.stubEnv('MICROSOFT_WEBHOOK_SECRET', 'w'.repeat(128));
-    vi.stubEnv('MICROSOFT_PUBLIC_WEBHOOK_URL', 'https://mcp.example.com');
   });
 
   afterEach(() => {

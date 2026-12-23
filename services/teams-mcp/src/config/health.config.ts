@@ -11,19 +11,6 @@ const ConfigSchema = z.object({
     .int()
     .default(3000)
     .describe('Timeout (ms) for the unauthenticated MS Graph connectivity ping.'),
-  amqpCheckTimeoutMs: z.coerce
-    .number<string | undefined>()
-    .int()
-    .default(5000)
-    .describe('Timeout (ms) for the RabbitMQ exchange check.'),
-  subscriptionExpiredThreshold: z.coerce
-    .number<string | undefined>()
-    .min(0)
-    .max(1)
-    .default(0.15)
-    .describe(
-      'Ratio of expired transcript subscriptions (expired ÷ total) above which the subscription health indicator reports `down`.',
-    ),
 });
 
 export const healthConfig = registerConfig('health', ConfigSchema);

@@ -4,7 +4,6 @@ import { createLoggerOptions } from '@unique-ag/logger';
 import { McpAuthJwtGuard, McpOAuthModule } from '@unique-ag/mcp-oauth';
 import { McpModule } from '@unique-ag/mcp-server-module';
 import { ProbeModule } from '@unique-ag/probe';
-import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { CACHE_MANAGER, CacheModule } from '@nestjs/cache-manager';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -16,22 +15,17 @@ import { LoggerModule } from 'nestjs-pino';
 import { ZodSerializerInterceptor, ZodValidationPipe } from 'nestjs-zod';
 import { typeid } from 'typeid-js';
 import * as packageJson from '../package.json';
-import { AMQPModule } from './amqp/amqp.module';
 import { AdminConsentController } from './auth/admin-consent.controller';
 import { McpOAuthStore } from './auth/mcp-oauth.store';
 import { createMicrosoftOAuthProvider } from './auth/microsoft.provider';
-import { registerChatModule } from './chat/chat.module';
+import { ChatModule } from './chat/chat.module';
 import {
-  type AMQPConfig,
   type AppConfig,
   type AppConfigNamespaced,
   type AuthConfig,
   type AuthConfigNamespaced,
-  amqpConfig,
   appConfig,
   authConfig,
-  type ChatConfigNamespaced,
-  chatConfig,
   type DatabaseConfig,
   databaseConfig,
   type EncryptionConfig,
@@ -41,13 +35,9 @@ import {
   type MicrosoftConfigNamespaced,
   microsoftConfig,
   rateLimitConfig,
-  type UniqueConfig,
-  type UniqueConfigNamespaced,
-  uniqueConfig,
 } from './config';
 import { DRIZZLE, DrizzleDatabase, DrizzleModule } from './drizzle/drizzle.module';
 import { HealthModule } from './health/health.module';
-import { registerKbIntegrationModule } from './kb-integration/kb-integration.module';
 import { ManifestController } from './manifest.controller';
 import { MsGraphModule } from './msgraph/msgraph.module';
 import { serverInstructions } from './server.instructions';
@@ -61,39 +51,32 @@ import { deploymentSecrets } from './utils/log-secrets';
       isGlobal: true,
       envFilePath: process.env.NODE_ENV === 'test' ? '.env.test' : '.env',
       load: [
-        amqpConfig,
         appConfig,
         authConfig,
-        chatConfig,
         databaseConfig,
         encryptionConfig,
         healthConfig,
         microsoftConfig,
         rateLimitConfig,
-        uniqueConfig,
       ],
     }),
     LoggerModule.forRootAsync({
       inject: [
         appConfig.KEY,
-        amqpConfig.KEY,
         authConfig.KEY,
         databaseConfig.KEY,
         encryptionConfig.KEY,
         microsoftConfig.KEY,
-        uniqueConfig.KEY,
       ],
       useFactory: (
         config: AppConfig,
-        amqp: AMQPConfig,
         auth: AuthConfig,
         database: DatabaseConfig,
         encryption: EncryptionConfig,
         microsoft: MicrosoftConfig,
-        unique: UniqueConfig,
       ) => {
         const loggerOptions = createLoggerOptions({
-          secrets: deploymentSecrets({ amqp, auth, database, encryption, microsoft, unique }),
+          secrets: deploymentSecrets({ auth, database, encryption, microsoft }),
         });
         return {
           ...loggerOptions,
@@ -131,32 +114,18 @@ import { deploymentSecrets } from './utils/log-secrets';
     }),
     McpOAuthModule.forRootAsync({
       imports: [DrizzleModule],
-      inject: [
-        ConfigService,
-        AesGcmEncryptionService,
-        DRIZZLE,
-        CACHE_MANAGER,
-        MetricService,
-        AmqpConnection,
-      ],
+      inject: [ConfigService, AesGcmEncryptionService, DRIZZLE, CACHE_MANAGER, MetricService],
       useFactory: async (
         configService: ConfigService<
-          AppConfigNamespaced &
-            MicrosoftConfigNamespaced &
-            AuthConfigNamespaced &
-            ChatConfigNamespaced &
-            UniqueConfigNamespaced,
+          AppConfigNamespaced & MicrosoftConfigNamespaced & AuthConfigNamespaced,
           true
         >,
         aesService: AesGcmEncryptionService,
         drizzle: DrizzleDatabase,
         cacheManager: Cache,
         metricService: MetricService,
-        amqpConnection: AmqpConnection,
       ) => ({
         provider: createMicrosoftOAuthProvider({
-          chat: configService.get('chat.integration', { infer: true }),
-          ingestion: configService.get('unique.integration', { infer: true }),
           signInTenantId: configService.get('microsoft.signInTenantId', { infer: true }),
           allowedTenantIds: configService.get('microsoft.allowedTenantIds', { infer: true }),
         }),
@@ -183,7 +152,6 @@ import { deploymentSecrets } from './utils/log-secrets';
           drizzle,
           aesService,
           cacheManager,
-          amqpConnection,
           configService.get('auth.hmacSecret', { infer: true }).value,
         ),
         encryptionService: aesService,
@@ -212,9 +180,7 @@ import { deploymentSecrets } from './utils/log-secrets';
       },
     }),
     MsGraphModule,
-    AMQPModule,
-    ...registerKbIntegrationModule(),
-    ...registerChatModule(),
+    ChatModule,
     HealthModule,
   ],
   controllers: [ManifestController, AdminConsentController],

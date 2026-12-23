@@ -23,13 +23,9 @@ variable "secrets_placeholders" {
 
       Database Configuration (database.config.ts):
       - teams-mcp-database-url: PostgreSQL connection URL (DATABASE_URL)
-
-      AMQP Configuration (amqp.config.ts):
-      - teams-mcp-amqp-url: AMQP/RabbitMQ connection URL (AMQP_URL)
     */
     teams-mcp-client-secret = { create = true, expiration_date = "2099-12-31T23:59:59Z" }
     teams-mcp-database-url  = { create = true, expiration_date = "2099-12-31T23:59:59Z" }
-    teams-mcp-amqp-url      = { create = true, expiration_date = "2099-12-31T23:59:59Z" }
   }
 }
 
@@ -49,11 +45,9 @@ variable "secrets_to_create" {
 
       Secret format requirements (from src/config/*.config.ts and .env.example):
       - HMAC Secret: 64-char hex (openssl rand -hex 32) -> length=32
-      - Webhook Secret: 128-char hex (openssl rand -hex 64) -> length=64
       - Encryption Key: 64-char hex / 32 bytes (openssl rand -hex 32) -> length=32
     */
     hex_hmac_secret    = { create = true, name = "teams-mcp-hmac-secret", content_type = "text/hex", rotation_counter = 0, expiration_date = "2099-12-31T23:59:59Z" }
-    hex_webhook_secret = { create = true, name = "teams-mcp-webhook-secret", content_type = "text/hex", rotation_counter = 0, expiration_date = "2099-12-31T23:59:59Z" }
     hex_encryption_key = { create = true, name = "teams-mcp-encryption-key", content_type = "text/hex", rotation_counter = 0, expiration_date = "2099-12-31T23:59:59Z" }
   }
 }
