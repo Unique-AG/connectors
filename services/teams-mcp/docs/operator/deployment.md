@@ -83,9 +83,6 @@ mcpConfig:
 
   microsoft:
     clientId: "12345678-1234-1234-1234-123456789012"
-
-  unique:
-    integration: disabled
 ```
 
 **Note:** Ingress is disabled by default. Traffic routing is handled by Kong Gateway via HTTPRoute or KongIngress resources configured separately.
