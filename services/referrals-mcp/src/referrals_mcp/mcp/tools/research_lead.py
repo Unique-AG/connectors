@@ -11,8 +11,8 @@ from mcp_types import ToolAnnotations
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
-from referrals_mcp.mcp.inputs.network import LeadId
 from referrals_mcp.mcp.inputs.network import NetworkId
+from referrals_mcp.mcp.inputs.person import LeadIdOrName
 from referrals_mcp.mcp.jobs import start_job
 
 
@@ -28,7 +28,7 @@ from referrals_mcp.mcp.jobs import start_job
 async def research_lead(
     *,
     network_id: NetworkId,
-    lead: LeadId,
+    lead: LeadIdOrName,
     jobs: contexts.Jobs = Depends(get_jobs),
     client: contexts.ClientScope = Depends(get_client),
     ctx: Context = CurrentContext(),
@@ -39,10 +39,11 @@ async def research_lead(
     Use it, not a web search, when the user asks for more on one person of a network, e.g.
     "Tell me more about Ben Example" or "Look into Ben Example's company sale": network_id is
     the network result's, and lead is the person's id from its leads (get_network_people lists
-    the rest). The research covers everything still open about them; what the user wants to know
-    you answer from the result. As soon as the call comes back, as a background task or with a
-    job_id, call show_progress once with `research_lead`, the same arguments and the task's
-    `taskId` or the job_id, copied exactly as the call gave it; never make one up.
+    the rest), or the name the user gave. The research covers everything still open about them;
+    what the user wants to know you answer from the result. As soon as the call comes back, as a
+    background task or with a job_id, call show_progress once with `research_lead`, the same
+    arguments and the task's `taskId` or the job_id, copied exactly as the call gave it; never
+    make one up.
     With a background task, then end your turn; with a job_id, call get_job until status is
     `done`. Once it is done, answer the user from the result, then call show_network with
     network_id and the lead's id as the last step.

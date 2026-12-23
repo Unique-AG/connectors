@@ -30,8 +30,18 @@ type Location = Annotated[
     str,
     _PLACE,
     Field(
-        description="The town and country the person lives or works in, e.g. `Zurich, "
-        "Switzerland`; one of the two will do. Nothing else about the person."
+        description="The person's town and country, e.g. `Zurich, Switzerland`; one of the two "
+        "will do. Never a company, nor anything else about the person."
+    ),
+]
+
+type LeadIdOrName = Annotated[
+    str,
+    # Room for a first and a last name.
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=_ONE_LINE),
+    Field(
+        description="The lead's `cn-…` id from the network's leads, or their first and last "
+        "name. Nothing else about them."
     ),
 ]
 

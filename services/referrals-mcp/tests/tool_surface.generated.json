@@ -1254,13 +1254,15 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Research one lead of a network further: who they are, their wealth, the tie to the client\nand the checks, each answer with its sources.\n\nUse it, not a web search, when the user asks for more on one person of a network, e.g.\n\"Tell me more about Ben Example\" or \"Look into Ben Example's company sale\": network_id is\nthe network result's, and lead is the person's id from its leads (get_network_people lists\nthe rest). The research covers everything still open about them; what the user wants to know\nyou answer from the result. As soon as the call comes back, as a background task or with a\njob_id, call show_progress once with `research_lead`, the same arguments and the task's\n`taskId` or the job_id, copied exactly as the call gave it; never make one up.\nWith a background task, then end your turn; with a job_id, call get_job until status is\n`done`. Once it is done, answer the user from the result, then call show_network with\nnetwork_id and the lead's id as the last step.\n\nWhen as many researches run as the server allows, the call is refused rather than queued,\nwith when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,\nand let them say when to try again.",
+    "description": "Research one lead of a network further: who they are, their wealth, the tie to the client\nand the checks, each answer with its sources.\n\nUse it, not a web search, when the user asks for more on one person of a network, e.g.\n\"Tell me more about Ben Example\" or \"Look into Ben Example's company sale\": network_id is\nthe network result's, and lead is the person's id from its leads (get_network_people lists\nthe rest), or the name the user gave. The research covers everything still open about them;\nwhat the user wants to know you answer from the result. As soon as the call comes back, as a\nbackground task or with a job_id, call show_progress once with `research_lead`, the same\narguments and the task's `taskId` or the job_id, copied exactly as the call gave it; never\nmake one up.\nWith a background task, then end your turn; with a job_id, call get_job until status is\n`done`. Once it is done, answer the user from the result, then call show_network with\nnetwork_id and the lead's id as the last step.\n\nWhen as many researches run as the server allows, the call is refused rather than queued,\nwith when the oldest of them started; a research takes 30 minutes to 2 hours. Tell the user,\nand let them say when to try again.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
         "lead": {
-          "description": "The lead's `cn-\u2026` id, as the network's leads give it.",
-          "pattern": "^cn-[A-Za-z0-9_-]{1,64}$",
+          "description": "The lead's `cn-\u2026` id from the network's leads, or their first and last name. Nothing else about them.",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
           "type": "string"
         },
         "network_id": {
@@ -2187,7 +2189,7 @@
                   "type": "string"
                 },
                 "location": {
-                  "description": "The town and country the person lives or works in, e.g. `Zurich, Switzerland`; one of the two will do. Nothing else about the person.",
+                  "description": "The person's town and country, e.g. `Zurich, Switzerland`; one of the two will do. Never a company, nor anything else about the person.",
                   "maxLength": 60,
                   "minLength": 1,
                   "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
