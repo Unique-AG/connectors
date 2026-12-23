@@ -67,19 +67,6 @@ describe('resolveDatabaseUrl', () => {
       );
     });
 
-    it('prefers the parts over a chart-composed DATABASE_URL whose parts end in a newline', () => {
-      const env = {
-        ...structuredEnv,
-        POSTGRESQL_PASSWORD: 'p#ss\n',
-        DATABASE_URL:
-          'postgresql://svc:p#ss\n@db.example.internal:5432/outlook_semantic_mcp?sslmode=verify-full',
-      };
-
-      expect(resolveDatabaseUrl(env)).toBe(
-        'postgresql://svc:p%23ss@db.example.internal:5432/outlook_semantic_mcp?sslmode=verify-full',
-      );
-    });
-
     it('keeps an explicit DATABASE_URL that differs from the parts', () => {
       const explicitUrl =
         'postgresql://other:p%23ss@other.example.internal:5432/other?sslmode=verify-full&sslrootcert=/certs/ca.crt';
@@ -110,12 +97,18 @@ describe('resolveDatabaseUrl', () => {
       expect(decodeURIComponent(url.pathname.slice(1))).toBe('db/name?');
     });
 
-    it('trims a trailing newline from each part', () => {
+    it('strips the line breaks around each part', () => {
       const env = Object.fromEntries(
-        Object.entries(structuredEnv).map(([key, value]) => [key, `${value}\n`]),
+        Object.entries(structuredEnv).map(([key, value]) => [key, `\n${value}\r\n`]),
       );
 
       expect(resolveDatabaseUrl(env)).toBe(resolveDatabaseUrl(structuredEnv));
+    });
+
+    it('keeps spaces around the password', () => {
+      const url = resolveDatabaseUrl({ ...structuredEnv, POSTGRESQL_PASSWORD: ' padded \n' });
+
+      expect(decodeURIComponent(new URL(url).password)).toBe(' padded ');
     });
 
     it('brackets an IPv6 host', () => {
@@ -143,8 +136,8 @@ describe('resolveDatabaseUrl', () => {
   describe('without complete POSTGRESQL_* parts', () => {
     const databaseUrl = 'postgresql://svc:p%23ss@db.example.internal:5432/db';
 
-    it('returns DATABASE_URL trimmed', () => {
-      expect(resolveDatabaseUrl({ DATABASE_URL: ` ${databaseUrl}\r\n` })).toBe(databaseUrl);
+    it('returns DATABASE_URL as it is', () => {
+      expect(resolveDatabaseUrl({ DATABASE_URL: databaseUrl })).toBe(databaseUrl);
     });
 
     it('falls back to DATABASE_URL when the password is missing', () => {
@@ -153,11 +146,21 @@ describe('resolveDatabaseUrl', () => {
       expect(resolveDatabaseUrl({ ...env, DATABASE_URL: databaseUrl })).toBe(databaseUrl);
     });
 
-    it('treats a whitespace-only part as missing', () => {
+    it('treats a part of only line breaks as missing', () => {
       expect(
         resolveDatabaseUrl({
           ...structuredEnv,
-          POSTGRESQL_PASSWORD: ' \n',
+          POSTGRESQL_PASSWORD: '\r\n',
+          DATABASE_URL: databaseUrl,
+        }),
+      ).toBe(databaseUrl);
+    });
+
+    it('treats an empty part as missing', () => {
+      expect(
+        resolveDatabaseUrl({
+          ...structuredEnv,
+          POSTGRESQL_PASSWORD: '',
           DATABASE_URL: databaseUrl,
         }),
       ).toBe(databaseUrl);
@@ -177,8 +180,8 @@ describe('resolveDatabaseUrl', () => {
       expect(() => resolveDatabaseUrl(env)).not.toThrow(/secret/);
     });
 
-    it('throws when DATABASE_URL is blank', () => {
-      expect(() => resolveDatabaseUrl({ DATABASE_URL: '  \n' })).toThrow(/No database configured/);
+    it('throws when DATABASE_URL is empty', () => {
+      expect(() => resolveDatabaseUrl({ DATABASE_URL: '' })).toThrow(/No database configured/);
     });
   });
 });

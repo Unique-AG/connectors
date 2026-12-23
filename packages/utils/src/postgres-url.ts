@@ -13,8 +13,9 @@ export function isParsableDatabaseUrl(value: string): boolean {
   return url.hash === '' && !lostUserInfo;
 }
 
-function readTrimmed(env: Env, name: string): string | undefined {
-  const value = env[name]?.trim();
+// Line breaks only: a Secret written with `echo` or `--from-file` ends in one, and spaces can be part of a password.
+function read(env: Env, name: string): string | undefined {
+  const value = env[name]?.replace(/^[\r\n]+|[\r\n]+$/g, '');
   return value ? value : undefined;
 }
 
@@ -24,16 +25,16 @@ function formatHost(host: string): string {
 }
 
 function buildStructuredUrl(env: Env): string | undefined {
-  const host = readTrimmed(env, 'POSTGRESQL_HOST');
-  const database = readTrimmed(env, 'POSTGRESQL_DATABASE');
-  const username = readTrimmed(env, 'POSTGRESQL_USERNAME');
-  const password = readTrimmed(env, 'POSTGRESQL_PASSWORD');
+  const host = read(env, 'POSTGRESQL_HOST');
+  const database = read(env, 'POSTGRESQL_DATABASE');
+  const username = read(env, 'POSTGRESQL_USERNAME');
+  const password = read(env, 'POSTGRESQL_PASSWORD');
   if (!host || !database || !username || !password) {
     return undefined;
   }
 
-  const port = readTrimmed(env, 'POSTGRESQL_PORT');
-  const sslMode = readTrimmed(env, 'POSTGRESQL_SSL_MODE');
+  const port = read(env, 'POSTGRESQL_PORT');
+  const sslMode = read(env, 'POSTGRESQL_SSL_MODE');
   const userInfo = `${encodeURIComponent(username)}:${encodeURIComponent(password)}`;
   const authority = `${formatHost(host)}${port ? `:${port}` : ''}`;
   const query = sslMode ? `?sslmode=${encodeURIComponent(sslMode)}` : '';
@@ -61,7 +62,7 @@ function isChartComposedUrl(env: Env): boolean {
 /** Never log the result: it holds credentials. */
 export function resolveDatabaseUrl(env: Env = process.env): string {
   const structuredUrl = buildStructuredUrl(env);
-  const databaseUrl = readTrimmed(env, 'DATABASE_URL');
+  const databaseUrl = read(env, 'DATABASE_URL');
   if (structuredUrl && (!databaseUrl || isChartComposedUrl(env))) {
     return structuredUrl;
   }
