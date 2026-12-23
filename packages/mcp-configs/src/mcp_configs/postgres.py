@@ -69,13 +69,7 @@ def _url_from_chart_parts(url: object) -> str | None:
 
 
 class PostgresSettings(BaseSettings):
-    """A Postgres connection for SQLAlchemy with asyncpg.
-
-    Either a URL or the discrete fields. The base Helm chart injects `DATABASE_URL`, and
-    `PG_DATABASE_SSL_MODE` beside it because a CloudNativePG URL carries no `sslmode`. In the
-    chart's structured mode the `POSTGRESQL_*` parts win over its composed `DATABASE_URL`. An
-    `sslmode` or `sslrootcert` in the URL wins over the setting beside it.
-    """
+    """A Postgres connection for SQLAlchemy with asyncpg, from a URL or the discrete fields."""
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("DB_")
 
