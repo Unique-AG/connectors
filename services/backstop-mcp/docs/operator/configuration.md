@@ -273,8 +273,12 @@ A URL `ssl` parameter takes the same values and counts only when neither is set:
 | `verify-full`, `verify` | TLS, verifies the chain and the hostname |
 
 - A failed verification fails the connection. It never falls back to an unverified one.
-- A `sslrootcert` in the URL names the CA file and wins over `DB_SSL_ROOT_CERT`. Other libpq
-  parameters the driver does not accept, such as `sslcert` and `sslkey`, are dropped.
+- A `sslrootcert` in the URL names the CA file and wins over `DB_SSL_ROOT_CERT`.
+- Besides `sslmode`, `ssl`, `sslrootcert` and `application_name`, only these URL parameters are kept:
+  `command_timeout`, `database`, `gsslib`, `host`, `krbsrvname`, `passfile`, `password`, `port`,
+  `prepared_statement_cache_size`, `service`, `servicefile`, `target_session_attrs` and `user`. All
+  others are dropped, including `sslcert`, `sslkey`, `timeout`, `statement_cache_size` and
+  `direct_tls`.
 - The chart mounts the CloudNativePG cluster CA from the Secret `backstop-mcp-pg-cluster-ca` (only
   its `ca.crt`) at `/etc/postgresql-ca` in the server and the migration job, and points
   `DB_SSL_ROOT_CERT` at it. The mount is optional: on a database without that Secret the file is

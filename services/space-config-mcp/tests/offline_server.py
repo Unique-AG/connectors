@@ -36,7 +36,7 @@ def fake_auth_settings() -> AuthSettings:
         zitadel_base_url=AnyHttpUrl("https://id.qa.unique.app"),
         zitadel_client_id="dummy-client-id",
         zitadel_jwt_signing_key=SecretStr("a" * 64),
-        database=None,
+        postgres_settings=None,
         encryption_key=None,
         allow_ephemeral_oauth_storage=True,
     )

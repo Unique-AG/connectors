@@ -39,6 +39,18 @@ def _set_chart_environment(
     monkeypatch.setenv("DATABASE_URL", url.format_map(parts))
 
 
+def test_a_bad_url_keeps_the_password_out_of_the_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE", "chart")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:hunter2@db:nope/app")
+
+    with pytest.raises(ValueError, match="not a valid PostgreSQL") as error:
+        _ = Settings()
+
+    assert "hunter2" not in str(error.value)
+
+
 async def test_oauth_storage_connects_in_chart_structured_mode(
     monkeypatch: pytest.MonkeyPatch, postgres: PostgresContainer
 ) -> None:

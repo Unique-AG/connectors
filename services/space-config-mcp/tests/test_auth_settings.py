@@ -9,7 +9,7 @@ _SETTINGS: dict[str, object] = {
     "ZITADEL_BASE_URL": "https://id.qa.unique.app",
     "ZITADEL_CLIENT_ID": "client",
     "ZITADEL_JWT_SIGNING_KEY": "k" * 32,
-    "database": None,
+    "postgres_settings": None,
     "encryption_key": None,
     "allow_ephemeral_oauth_storage": True,
 }

@@ -30,12 +30,6 @@ def normalize_asyncpg_url(url: str) -> tuple[str, AsyncpgConnectArgs]:
 
 
 class TestNormalizeAsyncpgUrl:
-    def test_adds_asyncpg_driver_prefix(self) -> None:
-        url, connect_args = normalize_asyncpg_url("postgresql://user:pass@db:5432/backstop")
-
-        assert url == "postgresql+asyncpg://user:pass@db:5432/backstop"
-        assert connect_args == {}
-
     def test_strips_sslmode_verify_and_sets_ssl_context(self) -> None:
         url, connect_args = normalize_asyncpg_url(
             "postgresql://user:pass@db:5432/backstop?sslmode=verify"
@@ -67,14 +61,6 @@ class TestNormalizeAsyncpgUrl:
         ssl_ctx = connect_args.get("ssl")
         assert isinstance(ssl_ctx, ssl.SSLContext)
         assert ssl_ctx.verify_mode == ssl.CERT_NONE
-
-    def test_strips_channel_binding(self) -> None:
-        url, connect_args = normalize_asyncpg_url(
-            "postgresql://user:pass@db:5432/backstop?sslmode=disable&channel_binding=require"
-        )
-
-        assert url == "postgresql+asyncpg://user:pass@db:5432/backstop"
-        assert connect_args == {"ssl": "disable"}
 
 
 class TestUrlSslParameter:

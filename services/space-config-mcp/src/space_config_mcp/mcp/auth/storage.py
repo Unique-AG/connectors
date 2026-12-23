@@ -31,9 +31,9 @@ def _fernet_key_from_hex(hex_key: str) -> bytes:
 
 def build_storage(settings: AuthSettings) -> AsyncKeyValue:
     """Durable, encrypted OAuth state. Fails closed — never silently ephemeral."""
-    if settings.database and settings.encryption_key:
+    if settings.postgres_settings and settings.encryption_key:
         store = PostgreSQLStore(
-            url=settings.database.dsn,
+            url=settings.postgres_settings.dsn,
             table_name=_OAUTH_TABLE_NAME,
             auto_create=True,
         )

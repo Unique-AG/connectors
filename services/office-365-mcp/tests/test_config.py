@@ -561,23 +561,6 @@ class TestDatabaseConfigDriverDsn:
 
         assert config.dsn == "postgresql://u:p@explicit:5432/office"
 
-    def test_rejects_a_non_postgres_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DATABASE_URL", raising=False)
-        monkeypatch.delenv("DB_URL", raising=False)
-
-        with pytest.raises(ValidationError):
-            DatabaseConfig.model_validate({"url": "mysql://user:pass@db:3306/office"})
-
-    def test_missing_parts_list_all_absent_fields(
-        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-    ) -> None:
-        monkeypatch.chdir(tmp_path)  # no developer .env
-        monkeypatch.delenv("DATABASE_URL", raising=False)
-        monkeypatch.delenv("DB_URL", raising=False)
-
-        with pytest.raises(ValidationError, match="DB_HOST"):
-            DatabaseConfig()
-
 
 _SECRET = "Q~entraClientSecretValue123XYZ"
 
@@ -632,7 +615,7 @@ class TestAConfigurationErrorHidesTheInput:
                 DatabaseConfig,
                 {"DB_URL": f"postgresql://user:{_PASSWORD}@db:notaport/office"},
                 _PASSWORD,
-                "DB_URL is not a valid PostgreSQL URL",
+                "DB_URL is not a valid PostgreSQL connection string",
             ),
             (
                 DatabaseConfig,

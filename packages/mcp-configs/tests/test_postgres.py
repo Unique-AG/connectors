@@ -452,6 +452,13 @@ def test_connects_with_the_address_and_password_in_query_parameters(
     assert _select_one(PostgresSettings()) == 1
 
 
+def test_keeps_the_query_parameters_asyncpg_takes(monkeypatch: pytest.MonkeyPatch) -> None:
+    query = "command_timeout=5&database=app&host=db&password=p&port=5432&user=svc"
+    monkeypatch.setenv("DATABASE_URL", f" postgresql://u:p@h/d?{query}&timeout=1\n")
+
+    assert PostgresSettings().connection_url == f"postgresql+asyncpg://u:p@h/d?{query}"
+
+
 def test_dsn_keeps_only_the_urls_own_tls(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(
         "DATABASE_URL", "postgres://dummy-user:p%23ss@db/app?sslmode=verify&channel_binding=require"

@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     )
 
     # ── OAuth storage (see auth/storage.py) ──
-    database: PostgresSettings | None = Field(
+    postgres_settings: PostgresSettings | None = Field(
         default_factory=lambda: PostgresSettings.from_env_if_configured(
             Settings.model_config.get("env_file")
         )
@@ -165,14 +165,6 @@ class Settings(BaseSettings):
         validation_alias="KB_MCP_ENABLED_TOOLS",
     )
 
-    @field_validator("database", mode="before")
-    @classmethod
-    def _ignore_database_variable(cls, value: object) -> object:
-        """The field's name makes pydantic read `DATABASE`, which names no connection."""
-        if not isinstance(value, str):
-            return value
-        return PostgresSettings.from_env_if_configured(cls.model_config.get("env_file"))
-
     @field_validator("enabled_tools", mode="before")
     @classmethod
     def _parse_enabled_tools(cls, value: object) -> frozenset[str]:
@@ -202,7 +194,7 @@ class Settings(BaseSettings):
         keys = (self.zitadel_jwt_signing_key, self.encryption_key, self.unique_app_key)
         return (
             *(key.get_secret_value() for key in keys if key is not None),
-            *(self.database.passwords() if self.database else ()),
+            *(self.postgres_settings.passwords() if self.postgres_settings else ()),
         )
 
     def disabled_tool_names(self) -> frozenset[str]:
@@ -248,8 +240,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _storage_must_be_durable(self) -> Settings:
-        durable = bool(self.database and self.encryption_key)
-        half = bool(self.database) ^ bool(self.encryption_key)
+        durable = bool(self.postgres_settings and self.encryption_key)
+        half = bool(self.postgres_settings) ^ bool(self.encryption_key)
         if half:
             raise ValueError(
                 "OAuth storage is half-configured: set BOTH DATABASE_URL and "
