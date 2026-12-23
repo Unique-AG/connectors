@@ -91,7 +91,7 @@ check "Observability" \
 
 # One way to read the database URL: mcp_configs.PostgresSettings. A `database_url` or `db_url`
 # settings field counts, since it reads the variable of that name.
-own_database_url="PostgresDsn|[\"'](DATABASE_URL|DB_URL)[\"']|^[[:space:]]+(database_url|db_url)[[:space:]]*:[^,]*\$"
+own_database_url="PostgresDsn|[\"'](DATABASE_URL|DB_URL)[\"']|^[[:space:]]+(database_url|db_url)[[:space:]]*:.*[^,[:space:]][[:space:]]*\$"
 if [[ $PWD == */services/* ]]; then
   check "Database URL" \
     "Read the database URL with mcp_configs.PostgresSettings instead of the line named above." \

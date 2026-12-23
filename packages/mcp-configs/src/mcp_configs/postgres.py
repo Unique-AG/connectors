@@ -6,7 +6,9 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 from pydantic import (
     AliasChoices,
     Field,
+    PostgresDsn,
     SecretStr,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
@@ -35,6 +37,7 @@ _ASYNCPG_URL_PARAMETERS = frozenset(
 )
 _URL_ALIASES = ("url", "DB_URL", "DATABASE_URL")
 _NOT_CONFIGURED = "postgres_not_configured"
+_DSN = TypeAdapter(PostgresDsn)
 
 
 class AsyncpgConnectArgs(TypedDict, total=False):
@@ -129,6 +132,11 @@ class PostgresSettings(BaseSettings):
             parts = urlsplit(self.url.get_secret_value())
             if not parts.scheme.startswith("postgres"):
                 raise ValueError("DB_URL must be a PostgreSQL connection string (postgresql://...)")
+            try:
+                _ = _DSN.validate_python(self.url.get_secret_value())
+            except ValidationError:
+                # The parser's message can quote a piece of a badly encoded password.
+                raise ValueError("DB_URL is not a valid PostgreSQL URL") from None
             sslmode = dict(parse_qsl(parts.query)).get("sslmode")
             if sslmode is not None and sslmode not in get_args(SslMode):
                 raise ValueError(

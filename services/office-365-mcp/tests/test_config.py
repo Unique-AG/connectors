@@ -626,12 +626,18 @@ class TestAConfigurationErrorHidesTheInput:
             ),
             (
                 DatabaseConfig,
+                {"DB_URL": f"postgresql://user:{_PASSWORD}@db:notaport/office"},
+                _PASSWORD,
+                "DB_URL is not a valid PostgreSQL URL",
+            ),
+            (
+                DatabaseConfig,
                 {"DB_HOST": "db", "DB_USER": "user", "DB_PASSWORD": _PASSWORD},
                 _PASSWORD,
                 "missing required fields: DB_NAME",
             ),
         ],
-        ids=["entra-authority", "db-sslmode", "db-missing-part"],
+        ids=["entra-authority", "db-sslmode", "db-port", "db-missing-part"],
     )
     def test_the_error_names_the_problem_and_holds_no_part_of_the_secret(
         self,
