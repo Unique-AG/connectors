@@ -8,14 +8,12 @@ _ROLE = "chart_user"
 _PASSWORD = "p#a?s/s@w:o%rd"
 
 
-def _set_chart_environment(
-    monkeypatch: pytest.MonkeyPatch, postgres: PostgresContainer, database: str
-) -> None:
+def _set_chart_environment(monkeypatch: pytest.MonkeyPatch, postgres: PostgresContainer) -> None:
     """What the base chart injects in structured mode: the raw parts and the URL made of them."""
     parts = {
         "HOST": postgres.get_container_host_ip(),
         "PORT": str(postgres.get_exposed_port(5432)),
-        "DATABASE": database,
+        "DATABASE": "chart",
         "USERNAME": _ROLE,
         "PASSWORD": _PASSWORD,
         "SSL_MODE": "disable",
@@ -37,10 +35,9 @@ def _psql(postgres: PostgresContainer, sql: str) -> None:
 async def test_oauth_storage_connects_in_chart_structured_mode(
     monkeypatch: pytest.MonkeyPatch, postgres_container: PostgresContainer
 ) -> None:
-    postgres = postgres_container
-    _psql(postgres, f"CREATE ROLE {_ROLE} LOGIN PASSWORD '{_PASSWORD}'")
-    _psql(postgres, "CREATE DATABASE chart OWNER " + _ROLE)
-    _set_chart_environment(monkeypatch, postgres, "chart")
+    _psql(postgres_container, f"CREATE ROLE {_ROLE} LOGIN PASSWORD '{_PASSWORD}'")
+    _psql(postgres_container, "CREATE DATABASE chart OWNER " + _ROLE)
+    _set_chart_environment(monkeypatch, postgres_container)
     entra = EntraConfig.model_validate(
         {
             "tenant_id": "8a9c3c47-0f9e-4a24-9b1e-2f0d5c6b7a81",

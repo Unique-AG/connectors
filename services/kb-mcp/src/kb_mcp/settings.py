@@ -190,8 +190,7 @@ class Settings(BaseSettings):
         return frozenset(names)
 
     def secret_values(self) -> tuple[str, ...]:
-        """Every configured secret, with the database password URL-decoded. asyncpg reads the
-        password from either the URL's userinfo or its `password` query parameter."""
+        """Every configured secret, with the database password URL-decoded."""
         keys = (self.zitadel_jwt_signing_key, self.encryption_key, self.unique_app_key)
         return (
             *(key.get_secret_value() for key in keys if key is not None),
