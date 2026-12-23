@@ -26,9 +26,13 @@ SslMode = Literal["disable", "allow", "prefer", "require", "verify-ca", "verify"
 # `connect_args`, and every other libpq parameter is dropped.
 _ASYNCPG_URL_PARAMETERS = frozenset(
     {
+        "command_timeout",
         "gsslib",
+        "host",
         "krbsrvname",
         "passfile",
+        "password",
+        "port",
         "prepared_statement_cache_size",
         "service",
         "servicefile",
@@ -129,14 +133,16 @@ class PostgresSettings(BaseSettings):
     @model_validator(mode="after")
     def _url_or_fields(self) -> Self:
         if self.url is not None:
-            parts = urlsplit(self.url.get_secret_value())
-            if not parts.scheme.startswith("postgres"):
+            raw = self.url.get_secret_value()
+            if not raw.lower().startswith("postgres"):
                 raise ValueError("DB_URL must be a PostgreSQL connection string (postgresql://...)")
             try:
-                _ = _DSN.validate_python(self.url.get_secret_value())
+                # Encodes a raw "@", "[" or "]" in the password, which the driver would misread.
+                self.url = SecretStr(str(_DSN.validate_python(raw)))
             except ValidationError:
                 # The parser's message can quote a piece of a badly encoded password.
                 raise ValueError("DB_URL is not a valid PostgreSQL URL") from None
+            parts = urlsplit(self.url.get_secret_value())
             sslmode = dict(parse_qsl(parts.query)).get("sslmode")
             if sslmode is not None and sslmode not in get_args(SslMode):
                 raise ValueError(

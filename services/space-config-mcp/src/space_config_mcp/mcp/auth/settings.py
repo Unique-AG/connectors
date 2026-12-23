@@ -5,6 +5,7 @@ from mcp_configs import shared_config
 from mcp_configs.hosts import LOCAL_HOSTS
 from pydantic import AnyHttpUrl
 from pydantic import Field
+from pydantic import field_validator
 from pydantic import HttpUrl
 from pydantic import model_validator
 from pydantic import SecretStr
@@ -28,6 +29,14 @@ class AuthSettings(BaseSettings):
     )
     encryption_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
     allow_ephemeral_oauth_storage: bool = Field(default=False)
+
+    @field_validator("database", mode="before")
+    @classmethod
+    def _ignore_database_variable(cls, value: object) -> object:
+        """The field's name makes pydantic read `DATABASE`, which names no connection."""
+        if not isinstance(value, str):
+            return value
+        return PostgresSettings.from_env_if_configured(cls.model_config.get("env_file"))
 
     @model_validator(mode="after")
     def _zitadel_over_https_unless_local(self) -> AuthSettings:

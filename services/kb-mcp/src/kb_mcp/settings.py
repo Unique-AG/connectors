@@ -165,6 +165,14 @@ class Settings(BaseSettings):
         validation_alias="KB_MCP_ENABLED_TOOLS",
     )
 
+    @field_validator("database", mode="before")
+    @classmethod
+    def _ignore_database_variable(cls, value: object) -> object:
+        """The field's name makes pydantic read `DATABASE`, which names no connection."""
+        if not isinstance(value, str):
+            return value
+        return PostgresSettings.from_env_if_configured(cls.model_config.get("env_file"))
+
     @field_validator("enabled_tools", mode="before")
     @classmethod
     def _parse_enabled_tools(cls, value: object) -> frozenset[str]:

@@ -44,6 +44,7 @@ async def test_oauth_storage_connects_in_chart_structured_mode(
 ) -> None:
     _set_chart_environment(monkeypatch, postgres)
     monkeypatch.setenv("ENCRYPTION_KEY", "ab" * 32)
+    monkeypatch.setenv("DATABASE", "chart")  # unrelated, but it is the field's name
     monkeypatch.setenv("ALLOW_EPHEMERAL_OAUTH_STORAGE", "false")
 
     storage = build_storage(Settings())

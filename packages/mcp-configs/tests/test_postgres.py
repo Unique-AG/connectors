@@ -3,7 +3,7 @@ import ssl
 from collections.abc import Generator
 from pathlib import Path
 from typing import cast
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -411,6 +411,43 @@ def test_connects_in_the_charts_structured_mode(
         "DATABASE_URL": f"postgresql://svc:{CONTAINER_PASSWORD}@{host}:{port}/app?sslmode=disable",
     }.items():
         monkeypatch.setenv(name, value)
+
+    assert _select_one(PostgresSettings()) == 1
+
+
+def test_encodes_a_raw_password_in_an_explicit_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://dummy-user:p@s[s]@db/app")
+
+    settings = PostgresSettings()
+
+    assert settings.dsn == "postgresql://dummy-user:p%40s%5Bs%5D@db/app"
+    assert settings.connection_url == "postgresql+asyncpg://dummy-user:p%40s%5Bs%5D@db/app"
+    assert settings.passwords() == ("p@s[s]",)
+
+
+def test_a_rejected_url_keeps_the_password_out_of_the_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://dummy-user:hunter2\u2100x@db:nope/app")
+
+    with pytest.raises(ValidationError) as error:
+        PostgresSettings()
+
+    assert "hunter2" not in str(error.value)
+
+
+def test_connects_with_the_address_and_password_in_query_parameters(
+    postgres: PostgresContainer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    query = urlencode(
+        {
+            "host": postgres.get_container_host_ip(),
+            "port": postgres.get_exposed_port(5432),
+            "password": CONTAINER_PASSWORD,
+            "command_timeout": 5,
+        }
+    )
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://svc:wrong@nowhere.invalid/app?{query}")
 
     assert _select_one(PostgresSettings()) == 1
 
