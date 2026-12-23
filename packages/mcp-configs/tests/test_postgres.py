@@ -307,6 +307,18 @@ def test_reads_the_chart_parts_without_a_database_url(monkeypatch: pytest.Monkey
     assert make_url(PostgresSettings().connection_url).password == "dummy#password"
 
 
+def test_discrete_fields_win_over_the_chart_parts_without_a_database_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_chart_structured_env(monkeypatch, "dummy-password")
+    monkeypatch.delenv("DATABASE_URL")
+    for name, value in {"DB_HOST": "other-host", "DB_NAME": "app", "DB_USER": "dummy"}.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("DB_PASSWORD", "dummy-password")
+
+    assert "@other-host:5432/app" in PostgresSettings().connection_url
+
+
 CONTAINER_PASSWORD = "p@ss#w0rd/1?%+[]:"
 
 

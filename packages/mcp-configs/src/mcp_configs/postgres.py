@@ -40,10 +40,7 @@ def _postgres_url(user: str, password: str, host: str, port: int | str, name: st
 
 
 def _url_from_chart_parts(url: object) -> str | None:
-    """The URL rebuilt from `POSTGRESQL_*`, unless `url` is an explicit one.
-
-    The base chart composes `DATABASE_URL` from these without percent-encoding them.
-    """
+    """The encoded URL from the chart's `POSTGRESQL_*` parts; None if `url` is an explicit one."""
     keys = ("HOST", "PORT", "DATABASE", "USERNAME", "PASSWORD", "SSL_MODE")
     raw = {key: os.environ.get(f"POSTGRESQL_{key}", "") for key in keys}
     composed = (
@@ -98,7 +95,9 @@ class PostgresSettings(BaseSettings):
         values = cast(dict[str, object], data)
         # pydantic-settings passes `DATABASE_URL` under `DB_URL`: only the value tells them apart.
         alias = next((alias for alias in _URL_ALIASES if values.get(alias)), "DB_URL")
-        if (chart_url := _url_from_chart_parts(values.get(alias))) is not None:
+        url = values.get(alias)
+        has_fields = any(values.get(field) for field in ("host", "name", "user", "password"))
+        if (url or not has_fields) and (chart_url := _url_from_chart_parts(url)) is not None:
             values = {**values, alias: chart_url}
         if not any(values.get(alias) for alias in _URL_ALIASES):
             return values
