@@ -268,7 +268,8 @@ class Settings(BaseSettings):
         half = bool(self.database_dsn) ^ bool(self.encryption_key)
         if half:
             raise ValueError(
-                "OAuth storage is half-configured: set BOTH DATABASE_URL and "
+                "OAuth storage is half-configured: set BOTH a database login "
+                "(DATABASE_URL, or DATABASE_AUTH_MODE=workload_identity) and "
                 "ENCRYPTION_KEY, or neither (with "
                 "ALLOW_EPHEMERAL_OAUTH_STORAGE=true for local dev)."
             )

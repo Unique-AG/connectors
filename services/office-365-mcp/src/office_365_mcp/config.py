@@ -8,6 +8,7 @@ from uuid import UUID
 from kiota_http.middleware.options.retry_handler_option import RetryHandlerOption
 from mcp_configs import AsyncpgConnectArgs, PostgresAuthMode, PostgresSettings
 from pydantic import (
+    AliasChoices,
     Field,
     HttpUrl,
     PostgresDsn,
@@ -293,7 +294,9 @@ class DatabaseConfig(BaseSettings):
     name: str | None = None
     user: str | None = None
     password: str | None = None
-    auth_mode: PostgresAuthMode = Field(default="password", validation_alias="DATABASE_AUTH_MODE")
+    auth_mode: PostgresAuthMode = Field(
+        default="password", validation_alias=AliasChoices("DATABASE_AUTH_MODE", "DB_AUTH_MODE")
+    )
     _driver_dsn: str = PrivateAttr(default="")
     _connect_args: AsyncpgConnectArgs = PrivateAttr(default_factory=AsyncpgConnectArgs)
 

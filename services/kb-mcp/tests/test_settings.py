@@ -90,7 +90,7 @@ def test_workload_identity_refuses_a_password_url_beside_it(
 
 def test_workload_identity_needs_the_encryption_key(workload_identity, monkeypatch):
     monkeypatch.delenv("ENCRYPTION_KEY")
-    with pytest.raises(ValidationError, match="half-configured"):
+    with pytest.raises(ValidationError, match="DATABASE_AUTH_MODE=workload_identity"):
         Settings(_env_file=None)  # type: ignore[call-arg]
 
 

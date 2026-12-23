@@ -518,6 +518,15 @@ class TestDatabaseConfigWorkloadIdentity:
         monkeypatch.setenv("DATABASE_AUTH_MODE", "workload_identity")
         monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db:5432/office")
 
+        with pytest.raises(ValidationError, match="takes no DB_URL") as refusal:
+            DatabaseConfig()
+
+        assert "user:pass" not in str(refusal.value)
+
+    def test_reads_the_mode_from_db_auth_mode_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DB_AUTH_MODE", "workload_identity")
+        monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db:5432/office")
+
         with pytest.raises(ValidationError, match="takes no DB_URL"):
             DatabaseConfig()
 
