@@ -689,6 +689,7 @@ class TestToppingUpAutomatically:
         )
         _ = await store.complete_top_up(top_up.id, customer="cus_new", payment_method="pm_new")
 
+        await store.stop_recharges("account", "cus_old")
         await store.forget_card("account", "cus_old")
 
         recharge = await store.begin_recharge(

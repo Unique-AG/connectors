@@ -204,7 +204,7 @@ class Credits:
             customer = (await self._account(account_key)).stripe_customer
             if customer is None:
                 return
-            await self._store.stop_recharges(account_key)
+            await self._store.stop_recharges(account_key, customer)
             try:
                 await self._stripe.delete_customer(customer)
             except StripeError as error:

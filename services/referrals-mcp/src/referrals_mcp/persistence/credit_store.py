@@ -295,12 +295,14 @@ class CreditStore:
                     .values(recharge_refused=True)
                 )
 
-    async def stop_recharges(self, key: str) -> None:
-        """Makes no automatic top-up due from here on, while the card is still being deleted."""
+    async def stop_recharges(self, key: str, customer: str) -> None:
+        """Makes no automatic top-up due from here on, while the card of `customer` is still being
+        deleted, unless a payment saved another card meanwhile.
+        """
         async with self._database.begin() as session:
             _ = await session.execute(
                 update(CreditAccountRow)
-                .where(CreditAccountRow.key == key)
+                .where(CreditAccountRow.key == key, CreditAccountRow.stripe_customer == customer)
                 .values(recharge_refused=True)
             )
 
