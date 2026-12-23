@@ -477,7 +477,7 @@ stack's `local-postgres-1`.
 visible, so you can find it in the run user's chats and read what the space did. A kept chat names the person researched, so the
 server refuses to start with it unless it listens on loopback (`HOST`), and the chart has no
 value for it. `MCP_BASE_URL` may still be a tunnel, so a remote client can reach it.
-A job id whose job is done reads its kept chat again rather than making the request again, and
+A job id whose job is done reads its kept chat again, and
 cancelling a job's task leaves its run going in the kept chat. A chat whose question could not be
 sent is still deleted, since it holds no run.
 
