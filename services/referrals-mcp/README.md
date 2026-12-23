@@ -176,7 +176,7 @@ placement, filters, list, detail panel, wording and colours, so a network looks 
 on a client's page in Remy. The client sits in the centre, the leads on three rings (top,
 qualified, potential, by band) and in a slice per network, nearer the centre the better their
 score; an amber circle marks recent money, a dashed one an unknown location, grey someone in
-banking, and the disqualified and the people outside coverage are listed but not drawn. Pointing
+banking, and the disqualified and those who fail the domicile check are listed but not drawn. Pointing
 at a person lights them in both the graph and the list, a network's name filters to it, and
 opening a person shows why they rank, their checks and their sources. "Research further", in
 place of Remy's "Open profile", sends the chat a message naming the lead and its id,

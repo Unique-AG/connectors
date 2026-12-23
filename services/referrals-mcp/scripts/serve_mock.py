@@ -152,7 +152,6 @@ def _client(asked: dict[str, object]) -> dict[str, object]:
         "client_id": _CLIENT_ID,
         "name": name,
         "location": asked.get("location", "Zurich"),
-        "coverage_countries": ["Switzerland"],
         "headline": "Founder, Example Widgets (mock)",
         "summary": f"{name} founded and sold Example Widgets. This network is a mock.",
     }
