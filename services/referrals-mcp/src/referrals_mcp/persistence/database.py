@@ -20,6 +20,8 @@ async def open_database(settings: DatabaseSettings) -> AsyncGenerator[Database]:
         pool_size=settings.pool_size,
         max_overflow=settings.max_overflow,
         pool_pre_ping=True,
+        # A failed statement's error text would otherwise quote its values: ids and pool users.
+        hide_parameters=True,
     )
     try:
         yield async_sessionmaker(engine, expire_on_commit=False)

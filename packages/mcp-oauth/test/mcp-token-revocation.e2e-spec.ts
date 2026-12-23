@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { McpAuthJwtGuard, OAUTH_ENDPOINTS } from '../src';
 import { createMockModuleConfig, MockOAuthStore } from '../src/__mocks__';
+import { McpOAuthThrottlerGuard } from '../src/guards/mcp-oauth-throttler.guard';
 import { McpOAuthModule } from '../src/mcp-oauth.module';
 import { OpaqueTokenService } from '../src/services/opaque-token.service';
 import { followProviderRedirect, openConsentPage, submitConsent } from './consent.helpers';
@@ -49,7 +50,11 @@ describe('MCP token revocation (E2E)', () => {
       // The module ships the guard but leaves registration to the consuming service,
       // so the e2e has to wire it the same way the services do.
       providers: [{ provide: APP_GUARD, useClass: McpAuthJwtGuard }],
-    }).compile();
+    })
+      // Every test registers a client, which would trip the registration limit.
+      .overrideGuard(McpOAuthThrottlerGuard)
+      .useValue({ canActivate: () => true })
+      .compile();
 
     tokenService = moduleFixture.get(OpaqueTokenService);
     app = moduleFixture.createNestApplication();
@@ -151,5 +156,95 @@ describe('MCP token revocation (E2E)', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error).toBe('invalid_grant');
+  });
+
+  // RFC 7009 §2.1 makes token_type_hint optional and tells the server to search the other token
+  // types when the hint is missing or wrong (UN-32118).
+  describe('revoking through the revocation endpoint', () => {
+    type TokenTypeHint = 'access_token' | 'refresh_token' | undefined;
+
+    const revoke = (token: string, tokenTypeHint: TokenTypeHint) =>
+      request(app.getHttpServer())
+        .post(OAUTH_ENDPOINTS.revoke)
+        .send({
+          token,
+          client_id: clientId,
+          ...(tokenTypeHint && { token_type_hint: tokenTypeHint }),
+        });
+
+    const refresh = () =>
+      request(app.getHttpServer()).post(OAUTH_ENDPOINTS.token).send({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: clientId,
+      });
+
+    const callMcp = () =>
+      request(app.getHttpServer())
+        .post('/mcp')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
+
+    it.each<[string, TokenTypeHint]>([
+      ['the refresh_token hint', 'refresh_token'],
+      ['no hint', undefined],
+      ['the wrong access_token hint', 'access_token'],
+    ])('stops the refresh token from refreshing when it is revoked with %s', async (_, hint) => {
+      const revokeResponse = await revoke(refreshToken, hint);
+      expect(revokeResponse.status).toBe(HttpStatus.OK);
+
+      const refreshResponse = await refresh();
+
+      expect(refreshResponse.status).toBe(400);
+      expect(refreshResponse.body.error).toBe('invalid_grant');
+    });
+
+    it.each<[string, TokenTypeHint]>([
+      ['the access_token hint', 'access_token'],
+      ['no hint', undefined],
+      ['the wrong refresh_token hint', 'refresh_token'],
+    ])('stops the access token from reaching /mcp when it is revoked with %s', async (_, hint) => {
+      const revokeResponse = await revoke(accessToken, hint);
+      expect(revokeResponse.status).toBe(HttpStatus.OK);
+
+      const mcpResponse = await callMcp();
+
+      expect(mcpResponse.status).toBe(HttpStatus.UNAUTHORIZED);
+    });
+  });
+
+  describe('introspecting through the introspection endpoint', () => {
+    type TokenTypeHint = 'access_token' | 'refresh_token' | undefined;
+
+    const introspect = (token: string, tokenTypeHint: TokenTypeHint) =>
+      request(app.getHttpServer())
+        .post(OAUTH_ENDPOINTS.introspect)
+        .send({
+          token,
+          client_id: clientId,
+          ...(tokenTypeHint && { token_type_hint: tokenTypeHint }),
+        });
+
+    it.each<[string, TokenTypeHint]>([
+      ['the refresh_token hint', 'refresh_token'],
+      ['no hint', undefined],
+      ['the wrong access_token hint', 'access_token'],
+    ])('reports a live refresh token as active with %s', async (_, hint) => {
+      const response = await introspect(refreshToken, hint);
+
+      expect(response.status).toBe(HttpStatus.OK);
+      expect(response.body).toMatchObject({ active: true, token_type: 'refresh_token' });
+    });
+
+    it.each<[string, TokenTypeHint]>([
+      ['the access_token hint', 'access_token'],
+      ['no hint', undefined],
+      ['the wrong refresh_token hint', 'refresh_token'],
+    ])('reports a live access token as active with %s', async (_, hint) => {
+      const response = await introspect(accessToken, hint);
+
+      expect(response.status).toBe(HttpStatus.OK);
+      expect(response.body).toMatchObject({ active: true, token_type: 'Bearer' });
+    });
   });
 });

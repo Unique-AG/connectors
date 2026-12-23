@@ -1,5 +1,5 @@
 # Python services are not part of the pnpm and turbo workspace, so ci-services.yaml does not cover them.
-# Each service job runs for a changed service and for every service that uses a changed shared package.
+# Each service job, except Helm and Terraform, runs for a changed service and for every service that uses a changed shared package.
 name: "[CI] Python"
 
 on:
@@ -7,7 +7,7 @@ on:
   # A `branches: [main]` filter skips this workflow for all pull requests in a stack except the first.
   # Only `paths` decides when the workflow runs.
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "packages/mcp-architecture/**"
       - "packages/mcp-auth/**"
@@ -46,10 +46,12 @@ concurrency:
 jobs:
   detect-changes:
     name: Detect changes (Python)
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-slim
     timeout-minutes: 5
     outputs:
       packages: ${{ steps.build-matrix.outputs.packages }}
+      deploy-packages: ${{ steps.build-matrix.outputs.deploy-packages }}
       mcp-architecture-changed: ${{ steps.filter.outputs.mcp_architecture }}
       mcp-auth-changed: ${{ steps.filter.outputs.mcp_auth }}
       mcp-openapi-changed: ${{ steps.filter.outputs.mcp_openapi }}
@@ -190,12 +192,19 @@ jobs:
           fi
 
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$WORKFLOW_CHANGED" = "true" ]; then
+            deploy_packages="$packages"
+          else
+            deploy_packages=$(echo "${SERVICES_FILES:-[]}" | jq -c --argjson packages "$packages" '[.[] | split("/") | select(.[0] == "services" and .[2] == "deploy") | .[1] | select(. as $name | $packages | index($name))] | unique')
+          fi
+          echo "deploy-packages=$deploy_packages" >> "$GITHUB_OUTPUT"
           echo "Python packages to validate: $packages"
 
   # Each project keeps its own uv.lock, and a bump of one package can reach one project only, so
   # versions drift between alignments. This lists the drift as a warning and never fails.
   version-drift:
     name: Report Python version drift
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -543,11 +552,11 @@ jobs:
   validate-helm:
     name: Helm ${{ matrix.package }}
     needs: detect-changes
-    if: needs.detect-changes.outputs.packages != '[]'
+    if: needs.detect-changes.outputs.deploy-packages != '[]'
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ fromJson(needs.detect-changes.outputs.packages) }}
+        package: ${{ fromJson(needs.detect-changes.outputs.deploy-packages) }}
     permissions:
       contents: read # to let the called workflow read the repository
       packages: read # to let the called workflow pull the base chart from GHCR
@@ -559,11 +568,11 @@ jobs:
   validate-terraform:
     name: Terraform ${{ matrix.package }}
     needs: detect-changes
-    if: needs.detect-changes.outputs.packages != '[]'
+    if: needs.detect-changes.outputs.deploy-packages != '[]'
     strategy:
       fail-fast: false
       matrix:
-        package: ${{ fromJson(needs.detect-changes.outputs.packages) }}
+        package: ${{ fromJson(needs.detect-changes.outputs.deploy-packages) }}
     permissions:
       contents: read # to let the called workflow read the repository
     uses: ./.github/workflows/_template-terraform.yaml

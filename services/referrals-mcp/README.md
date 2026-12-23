@@ -139,7 +139,7 @@ over about 150,000, so `get_network_people` pages them in the file's order, best
 people (40 by default, at most 100) from `offset`, with `total` and a `next_offset` while more
 follow. It sends them once, as compact JSON text with no structured content, which the model and
 the map both read: sent both ways, a page would be twice as long. `get_research_records` pages the
-file's `records` the same way, 20 by default and at most 50: the space's runs as it wrote them,
+file's `records` the same way, 20 by default and at most 30: the space's runs as it wrote them,
 in the format of the monorepo's `agents/remy/referrals/exchange.py`, which this server passes on
 without reading. A file written before the space kept them has none, and the tool says so. The
 space names the file and the run user may read the files of other clients, so the file is used
@@ -230,17 +230,27 @@ carries on with the job.
   new id would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
 - Unique runs each user's chats in one sandbox pod, so the MCP spreads its jobs over a pool of
   users, `UPSTREAM_USER_IDS`. A job leases the user with the fewest running jobs, so every user
-  runs one before any runs two, and every Unique call of the job goes as that user. A user runs
-  at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so the server runs at most that many
+  runs one before any runs two, and every Unique call of the job goes as that user.
+- The space keeps what a run finds in its user's own files: the candidates a name fits (`nc-…`)
+  and the people it researched (`cw-…`). Another user's run finds neither, and answers `failed`.
+  So the MCP records, per OAuth client in Postgres, the user each id an answer gives came from,
+  and a later job about that person leases that user alone: a request by id, a lead's research
+  (the user its `network_id` seals) and a restart (its own user). An id no answer gave the client
+  is refused, so a client never names another's person. A user taken out of the pool still runs
+  the jobs bound to it, since only its files hold those people. An answer whose ids cannot be
+  recorded keeps its job running, and the next poll records them; once the job's run time is up,
+  it answers without them, and has the agent choose a candidate by name and place instead. A user
+  runs at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so the server runs at most that many
   times the pool's users. Each OAuth client also runs at most its own `max_running_jobs` (10 by
   default). A lease is reserved in one transaction, under a lock, and lives in Postgres, so it
   outlives a restart. Only leases count toward the caps: deleting a chat, reading a chat or a
   network's file takes none.
 - A research past either cap is refused, not queued. The error says that a research takes 30
-  minutes to 2 hours and when the oldest job counted by the full cap started, the client's or the
-  server's, without naming the client or a pool user; the agent decides when to try again. A
-  refused restart is not reported as a failure, and a later `get_job` tries again. Polling a
-  running job with `get_job`, `show_progress` and the network tools is never refused.
+  minutes to 2 hours and when the oldest job counted by the full cap started, the client's, the
+  server's or, for a job bound to one user, that user's, without naming the client or a pool
+  user; the agent decides when to try again. A refused restart is not reported as a failure, and
+  a later `get_job` tries again. Polling a running job with `get_job`, `show_progress` and the
+  network tools is never refused.
 - A lease holds a place while its run goes on, and a chat record keeps the chat the job opened
   until the MCP deletes it. Once the job reads the answer, or the sweep sees the run over, the
   lease ends, so the place is free for the next research, while the chat record keeps the chat

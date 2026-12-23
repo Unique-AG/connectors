@@ -757,14 +757,14 @@ wheels = [
 
 [[package]]
 name = "gherkin-official"
-version = "43.1.1"
+version = "43.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d1/6a/17a0b3910e03f6549b64c62ba23bc0c75fcda0f2f6c782a31b0e5604a94f/gherkin_official-43.1.1.tar.gz", hash = "sha256:3953542a2f4bafa3676f597b8e75826d1af10895a14cbb88e976395c22eb0781", size = 36449, upload-time = "2026-12-14T00:57:44.508Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f3/5f/23d669120505aac02afddca14a615207b0f59d4c11b555cdeaf8962cdd42/gherkin_official-43.1.2.tar.gz", hash = "sha256:841888ee2177e8582792e449b413d2fad9bf4dbf1764d8207e67f283e1f5c5c2", size = 36450, upload-time = "2026-12-19T18:10:01.762Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e6/94/f35f7295405a24161eba187af7ca07d93627d391be4712e3ec3bbbcb430b/gherkin_official-43.1.1-py3-none-any.whl", hash = "sha256:3d39dd64e15773ce1a0482bdaf6a7a1509d917fd91e1f8deccf97e8865077d43", size = 39949, upload-time = "2026-12-14T00:57:43.575Z" },
+    { url = "https://files.pythonhosted.org/packages/7c/8e/fd5ae2e761db792621ed43d8a6a608855ff099cb7a885ab0eadca29b0c7f/gherkin_official-43.1.2-py3-none-any.whl", hash = "sha256:be0281f8e393bdfe705a55df2200d91486a2d618f1a250192770f1d03c7a3edd", size = 39949, upload-time = "2026-12-19T18:10:00.267Z" },
 ]
 
 [[package]]
@@ -1505,7 +1505,7 @@ requires-dist = [
     { name = "pydantic", specifier = "==2.14.4" },
     { name = "pydantic-settings", specifier = "==2.16.4" },
     { name = "python-dotenv", specifier = "==1.2.4" },
-    { name = "starlette", specifier = "==1.11.1" },
+    { name = "starlette", specifier = "==1.11.2" },
     { name = "tzdata", specifier = "==2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.58.0" },
 ]
@@ -1514,7 +1514,7 @@ requires-dist = [
 dev = [
     { name = "basedpyright", specifier = "==1.40.2" },
     { name = "certifi", specifier = "==2026.11.20" },
-    { name = "gherkin-official", specifier = "==43.1.1" },
+    { name = "gherkin-official", specifier = "==43.1.2" },
     { name = "hatchling", specifier = "==1.33.0" },
     { name = "poethepoet", specifier = "==0.49.0" },
     { name = "pytest", specifier = "==9.2.0" },
@@ -2336,14 +2336,14 @@ wheels = [
 
 [[package]]
 name = "starlette"
-version = "1.11.1"
+version = "1.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "anyio" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/96/0a/b60362b536207417381ff19d5efe78628d4610247609f650c5c91f6b1318/starlette-1.11.1.tar.gz", hash = "sha256:7a64dce8da5876dbb8d5d2e973c1c46e72afcdaa1ad69635a8162913e60c3649", size = 2751180, upload-time = "2026-12-18T21:18:40.223Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/91/87/250059077b15ef8892c054aa12a5cf4c7dc9e546c5d91bc07ccfb04c6e56/starlette-1.11.2.tar.gz", hash = "sha256:1b1fea89bb142be4c71d5f5570ad4f113a418c5909c5bb351a69a041a4cd89dc", size = 2752172, upload-time = "2026-12-19T14:19:32.972Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/35/70/1534f824662a75d52de400e00ad5e83b1b8f9e9922fa7e691cb2188abbf7/starlette-1.11.1-py3-none-any.whl", hash = "sha256:46888dc77b765c260339ff1e0a60e99af9b3b7b2c99406f82659aa38d2fa289a", size = 81433, upload-time = "2026-12-18T21:18:38.121Z" },
+    { url = "https://files.pythonhosted.org/packages/4f/c5/fe416a5a1e7666ad242bfe3fc875a3e0bc41636d0dbe55392ea6cabdda36/starlette-1.11.2-py3-none-any.whl", hash = "sha256:90b90d0111f9dee1411d613b4a57efb31e6cd8c3f506efddd5f7b15dd32e1aa1", size = 81601, upload-time = "2026-12-19T14:19:31.431Z" },
 ]
 
 [[package]]

@@ -1,3 +1,4 @@
+import { resolveDatabaseUrl } from '@unique-ag/utils';
 import {
   type ConfigType,
   type NamespacedConfigType,
@@ -6,10 +7,26 @@ import {
 import { z } from 'zod/v4';
 import { redacted } from '~/utils/zod';
 
+// The namespace only reads `DATABASE_*` variables, so the chart's `POSTGRESQL_*` parts are read
+// from the environment here, when the config loads.
+function resolveUrl(databaseUrl: string | undefined, ctx: z.RefinementCtx<string | undefined>) {
+  try {
+    return resolveDatabaseUrl({ ...process.env, DATABASE_URL: databaseUrl });
+  } catch (error) {
+    ctx.addIssue({
+      code: 'custom',
+      message: error instanceof Error ? error.message : String(error),
+    });
+    return z.NEVER;
+  }
+}
+
 const ConfigSchema = z.object({
   url: redacted(
     z
-      .url()
+      .string()
+      .optional()
+      .transform(resolveUrl)
       .transform((v) => new URL(v))
       .refine(
         (u) => u.protocol === 'postgresql:',

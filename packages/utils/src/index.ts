@@ -5,6 +5,7 @@ export {
   getHttpStatusCodeClass,
   getSlowRequestDurationBucket,
 } from './metrics';
+export { DATABASE_URL_PARSE_ERROR, resolveDatabaseUrl } from './postgres-url';
 export {
   type BatchProcessorOptions,
   processInBatches,

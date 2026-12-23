@@ -19,7 +19,7 @@ dependencies = [
     "uvicorn[standard]==0.58.0",
     # fastmcp already depends on starlette; declared here because app.py imports Starlette,
     # Middleware, Request and JSONResponse directly to assemble the ASGI app.
-    "starlette==1.11.1",
+    "starlette==1.11.2",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
     "python-dotenv==1.2.4",
@@ -63,7 +63,7 @@ dev = [
     "respx==0.23.1",
     "testcontainers==4.15.0",
     "certifi==2026.11.20",
-    "gherkin-official==43.1.1",
+    "gherkin-official==43.1.2",
     "poethepoet==0.49.0",
     "pyyaml==6.0.5",
     "pytest-xdist==3.9.0",

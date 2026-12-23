@@ -4,7 +4,7 @@ deleted by the sweep once due.
 """
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from datetime import datetime
 from datetime import UTC
 
@@ -15,15 +15,19 @@ from referrals_mcp.contexts import ClientScope
 from referrals_mcp.contexts import JobFailedError
 from referrals_mcp.contexts import JobProgress
 from referrals_mcp.contexts import Jobs
+from referrals_mcp.contexts import JobStatus
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.contexts import UnknownJobError
 from referrals_mcp.contexts.jobs.jobs import TooManyJobsError
 from referrals_mcp.contexts.networks import ask_network
+from referrals_mcp.contexts.networks import ResearchLead
+from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.persistence import JobRecord
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 from tests.network_data import answer
+from tests.network_data import CHOICE_BLOCK
 from tests.network_data import DONE_BLOCK
 from tests.offline_server import fake_job_settings
 from tests.offline_server import fake_network_settings
@@ -741,3 +745,148 @@ async def test_reads_a_network_s_result_file_as_the_user_that_found_it(
 
     reads = [request for request in space.requests if request.url.path.endswith("/file")]
     assert [request.headers["x-user-id"] for request in reads] == ["user_fake_2"]
+
+
+async def found_by_the_second_user(
+    jobs: Jobs, space: FakeSpace, block: dict[str, object]
+) -> JobStatus:
+    """Has the second pool user answer with `block`, then keeps the first and the second user
+    running a job each, so the third is the one with the fewest leases.
+    """
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = False
+    space.answers = [answer(block)]
+    found = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = True
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    assert opened_as(space) == ["user_fake", "user_fake_2", "user_fake_2"]
+    return found
+
+
+@pytest.mark.parametrize(
+    ("block", "person_id"),
+    [
+        pytest.param(CHOICE_BLOCK, "nc-ab12cd", id="a candidate"),
+        pytest.param(CHOICE_BLOCK, "cw-cd34ef", id="a candidate researched before"),
+        pytest.param(DONE_BLOCK, "cw-ab12cd", id="a network's client"),
+    ],
+)
+async def test_researches_a_person_by_id_as_the_user_whose_answer_gave_the_id(
+    pool: Pool, clock: Clock, space: FakeSpace, *, block: dict[str, object], person_id: str
+) -> None:
+    jobs = new_jobs(pool, clock)
+    _ = await found_by_the_second_user(jobs, space, block)
+
+    _ = await jobs.start(ResearchNetwork(client=person_id), to_end=False, client=CLIENT)
+
+    assert opened_as(space)[-1] == "user_fake_2"
+
+
+async def test_researches_a_lead_as_the_user_that_found_its_network(
+    pool: Pool, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = new_jobs(pool, clock)
+    found = await found_by_the_second_user(jobs, space, DONE_BLOCK)
+    assert found.network is not None
+    assert found.network.network_id is not None
+    network = jobs.network(found.network.network_id, client=CLIENT)
+
+    _ = await jobs.start(
+        ResearchLead(network=network, lead="cn-0123456789ab"), to_end=False, client=CLIENT
+    )
+
+    assert opened_as(space)[-1] == "user_fake_2"
+
+
+async def test_makes_a_request_again_as_the_user_that_ran_it(
+    pool: Pool, clock: Clock, space: FakeSpace
+) -> None:
+    jobs = new_jobs(pool, clock)
+    found = await found_by_the_second_user(jobs, space, DONE_BLOCK)
+    space.deleted.append("chat_2")
+
+    restarted = await jobs.get(found.job_id, client=CLIENT)
+
+    assert restarted.restarted is True
+    assert opened_as(space)[-1] == "user_fake_2"
+
+
+async def test_refuses_an_id_no_answer_gave_the_client(jobs: Jobs, space: FakeSpace) -> None:
+    _ = await jobs.start(ADA, to_end=False, client=OTHER)
+
+    with pytest.raises(JobFailedError) as refused:
+        await jobs.start(ResearchNetwork(client="cw-ab12cd"), to_end=False, client=CLIENT)
+
+    assert str(refused.value) == (
+        "No research of yours gave this id. Run research_network for the person by name and "
+        "place, and use an id its result gives."
+    )
+    assert len(space.bodies("/space/chat")) == 1
+
+
+async def test_refuses_a_person_by_id_while_their_user_runs_its_most_though_others_are_free(
+    jobs: Jobs, clock: Clock, space: FakeSpace
+) -> None:
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = True
+    started = clock.now
+    _ = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += 600
+
+    with pytest.raises(TooManyJobsError) as refused:
+        await jobs.start(ResearchNetwork(client="cw-ab12cd"), to_end=False, client=CLIENT)
+
+    assert str(refused.value) == (
+        "The researches about this person run in one place, which already runs as many "
+        "researches as it may at once (1). A research takes 30 minutes to 2 hours, and the "
+        f"oldest of these started at {at(started)}. Nothing is queued: try again once one of "
+        "them has finished."
+    )
+    assert opened_as(space) == ["user_fake", "user_fake"]
+
+
+async def test_answers_once_the_ids_its_answer_gives_are_recorded(
+    jobs: Jobs, pool: Pool, space: FakeSpace, *, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    record = pool.store.record_people
+    database_down = True
+
+    async def record_unless_down(
+        client_key: str, person_ids: Sequence[str], *, user_id: str, at: float
+    ) -> None:
+        if database_down:
+            raise ConnectionError("the database is gone")
+        await record(client_key, person_ids, user_id=user_id, at=at)
+
+    monkeypatch.setattr(pool.store, "record_people", record_unless_down)
+    space.answer = answer(CHOICE_BLOCK)
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    database_down = False
+
+    done = await jobs.get(running.job_id, client=CLIENT)
+    follow_up = await jobs.start(ResearchNetwork(client="nc-ab12cd"), to_end=False, client=CLIENT)
+
+    assert (running.status, done.status, follow_up.status) == ("running", "done", "done")
+
+
+async def test_answers_without_recording_its_ids_once_its_run_time_is_up(
+    jobs: Jobs, pool: Pool, clock: Clock, *, space: FakeSpace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def record_never(*_args: object, **_kwargs: object) -> None:
+        raise ConnectionError("the database is gone")
+
+    monkeypatch.setattr(pool.store, "record_people", record_never)
+    space.answer = answer(CHOICE_BLOCK)
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += 3 * 60 * 60
+
+    done = await jobs.get(running.job_id, client=CLIENT)
+
+    assert (running.status, done.status) == ("running", "done")
+    assert done.next_step.startswith(
+        "The name fits more than one person, and the candidates' ids cannot be used."
+    )
+    assert '{"type": "name", "first_name": ..., "last_name": ..., "location": ...}' in (
+        done.next_step
+    )

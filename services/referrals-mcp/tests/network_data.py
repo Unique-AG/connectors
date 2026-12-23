@@ -105,6 +105,17 @@ RESULT_FILE: dict[str, object] = {
     "records": RECORDS,
 }
 OTHER_CLIENT: dict[str, object] = {**CLIENT, "client_id": "cw-zz99zz", "name": "Zed Other"}
+# The name fits two people: a new one, and one whose network was researched before.
+CHOICE_BLOCK: dict[str, object] = {
+    "schema": "network-answer",
+    "schema_version": 1,
+    "status": "needs_choice",
+    "asked": PERSON,
+    "candidates": [
+        {"id": "nc-ab12cd", "name": "Ada Example"},
+        {"id": "nc-cd34ef", "name": "Ada Example", "client_id": "cw-cd34ef"},
+    ],
+}
 LEAD_RESEARCH: dict[str, object] = {
     "ran_at": "2026-12-15T10:00:00+00:00",
     "identity": "certain",

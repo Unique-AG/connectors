@@ -300,9 +300,7 @@ async def test_says_when_it_asks_the_space_to_finish_its_answer(
         passed.append(progress.message)
         space.hold = True
 
-    running = await jobs.start(
-        ResearchNetwork(client="cw-ab12cd"), to_end=False, on_progress=on_progress, client=CLIENT
-    )
+    running = await jobs.start(ADA, to_end=False, on_progress=on_progress, client=CLIENT)
 
     assert passed[0] == "Researching the network: no steps yet, 0 s so far."
     assert running.progress == "Asking the space to finish its answer: no steps yet, 0 s so far."

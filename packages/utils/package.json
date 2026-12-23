@@ -19,6 +19,7 @@
   "devDependencies": {
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
+    "pg-connection-string": "2.14.1",
     "typeid-js": "catalog:",
     "typescript": "catalog:",
     "unplugin-swc": "catalog:",

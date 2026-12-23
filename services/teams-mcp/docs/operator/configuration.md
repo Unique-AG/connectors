@@ -169,6 +169,23 @@ When transcript capture is enabled, the server talks to the Unique Public API ei
 postgresql://username:password@hostname:port/database?sslmode=require
 ```
 
+### Special characters in the database password
+
+`DATABASE_URL` is a URL, so percent-encode the username and password in it. Leave the database name as it is: `pg` does not decode reserved characters in it, so an encoded name fails with "database … does not exist". A database name containing `?` or `#` is not supported. Left unencoded, `#`, `?` and `/` end the password early. Usually the server then refuses to start, and the migration job fails, with "DATABASE_URL could not be parsed. If the password contains # ? / @ : % + [ ], it must be percent-encoded." Some combinations still parse, but to the wrong host, database or password, so a connection error can have the same cause. Encode `@ : % + [ ]`, spaces and non-ASCII characters too. Some of them happen to be read correctly unencoded, but a `%` followed by two hex digits is read as an encoded character.
+
+Encode a password without it reaching your shell history:
+
+```bash
+read -rs DB_PASSWORD && export DB_PASSWORD   # type the password; it is not echoed
+node -e 'console.log(encodeURIComponent(process.env.DB_PASSWORD))'
+# or
+python3 -c 'import os, urllib.parse; print(urllib.parse.quote(os.environ["DB_PASSWORD"], safe=""))'
+```
+
+For example, `p@ss#w0rd/1` becomes `p%40ss%23w0rd%2F1`, so the URL is `postgresql://user:p%40ss%23w0rd%2F1@host:5432/dbname`.
+
+The Helm chart can take the database as `postgresql.connection` `host`, `database`, `username` and `password` instead of `url`. Then give the password unencoded: the server and the migration job build the URL from the `POSTGRESQL_*` values the chart sets, and encode it themselves.
+
 ### Required Extensions
 
 The PostgreSQL database requires no special extensions. Migrations create all necessary tables and indexes.
