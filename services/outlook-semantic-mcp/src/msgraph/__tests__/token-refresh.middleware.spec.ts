@@ -87,16 +87,34 @@ describe('TokenRefreshMiddleware', () => {
     expect(context.response?.status).toBe(200);
   });
 
-  it('logs the status, Graph error code, method and path of a failed retry', async () => {
-    respondWith(expiredTokenResponse(), accessDeniedResponse());
+  it('warns with the status, Graph error code, method and path when Graph rejects the refreshed token too', async () => {
+    respondWith(expiredTokenResponse(), expiredTokenResponse());
 
     await unit.execute(createContext());
 
     expect((unit as any).logger.warn).toHaveBeenCalledWith({
-      msg: 'Microsoft Graph request failed even after successful token refresh',
+      msg: 'Microsoft Graph rejected the refreshed access token too',
       userProfileId: 'user-profile-123',
       retryResult: 'failed',
       tokenRefreshWorked: false,
+      retryStatus: 401,
+      graphErrorCode: 'InvalidAuthenticationToken',
+      method: 'GET',
+      path: '/users/:id/messages',
+    });
+  });
+
+  it('logs an error answer to the retried request at debug, since the refreshed token worked', async () => {
+    respondWith(expiredTokenResponse(), accessDeniedResponse());
+
+    await unit.execute(createContext());
+
+    expect((unit as any).logger.warn).not.toHaveBeenCalled();
+    expect((unit as any).logger.debug).toHaveBeenCalledWith({
+      msg: 'Microsoft Graph answered the retried request with an error after the token refresh',
+      userProfileId: 'user-profile-123',
+      retryResult: 'failed',
+      tokenRefreshWorked: true,
       retryStatus: 403,
       graphErrorCode: 'ErrorAccessDenied',
       method: 'GET',
@@ -104,12 +122,17 @@ describe('TokenRefreshMiddleware', () => {
     });
   });
 
-  it('keeps mailbox addresses, request ids and tokens out of the failed retry log', async () => {
+  it('keeps mailbox addresses, request ids and tokens out of the failed retry logs', async () => {
     respondWith(expiredTokenResponse(), accessDeniedResponse());
+    respondWith(expiredTokenResponse(), expiredTokenResponse());
 
     await unit.execute(createContext());
+    await unit.execute(createContext());
 
-    const logged = JSON.stringify((unit as any).logger.warn.mock.calls);
+    const logged = JSON.stringify([
+      (unit as any).logger.warn.mock.calls,
+      (unit as any).logger.debug.mock.calls,
+    ]);
     expect(logged).not.toContain('jane.doe@contoso.example');
     expect(logged).not.toContain('request-id-value');
     expect(logged).not.toContain('client-request-id');

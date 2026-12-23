@@ -15,10 +15,13 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
 from fastmcp.server.auth.cimd import CIMDDocument
 from fastmcp.server.auth.cimd import CIMDFetcher
+from fastmcp.server.auth.oauth_proxy.upstream import OAuthError
 from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from key_value.aio.stores.memory import MemoryStore
+from mcp.server.auth.provider import RefreshToken
 from mcp.shared.auth import OAuthClientInformationFull
 from mcp.shared.auth import OAuthMetadata
+from mcp.shared.auth import OAuthToken
 from mcp_configs import ZitadelSettings
 from pydantic import AnyHttpUrl
 from pydantic import SecretStr
@@ -466,3 +469,28 @@ async def test_a_url_client_id_is_refused_without_a_request_to_it(
     assert fetched == []
     assert metadata.status_code == 200
     assert "client_id_metadata_document_supported" not in metadata.text
+
+
+async def test_a_refresh_that_zitadel_refuses_asks_the_client_to_sign_in_again(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def load(_: OIDCProxy, client: OAuthClientInformationFull, token: str) -> RefreshToken:
+        assert client.client_id is not None
+        return RefreshToken(token=token, client_id=client.client_id, scopes=[])
+
+    async def refuse(*_: object) -> OAuthToken:
+        raise OAuthError("invalid_scope")
+
+    monkeypatch.setattr(OIDCProxy, "load_refresh_token", load)
+    monkeypatch.setattr(OIDCProxy, "exchange_refresh_token", refuse)
+    auth = _proxy()
+
+    async with _served(auth) as client:
+        client_id = await _client_id(client, auth)
+        response = await client.post(
+            "/token",
+            data={"grant_type": "refresh_token", "refresh_token": "r", "client_id": client_id},
+        )
+
+    assert response.status_code == 401, response.text
+    assert response.json()["error"] == "invalid_grant"
