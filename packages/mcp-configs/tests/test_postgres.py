@@ -319,34 +319,6 @@ def test_discrete_fields_win_over_the_chart_parts_without_a_database_url(
     assert "@other-host:5432/app" in PostgresSettings().connection_url
 
 
-def _write_chart_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(tmp_path)
-    (tmp_path / ".env").write_text(
-        "POSTGRESQL_HOST=db\nPOSTGRESQL_DATABASE=app\n"
-        + "POSTGRESQL_USERNAME=dummy-user\nPOSTGRESQL_PASSWORD='dummy#pa@ss'\n"
-    )
-
-
-def test_reads_the_chart_parts_from_a_dotenv_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _write_chart_dotenv(tmp_path, monkeypatch)
-
-    assert (
-        PostgresSettings().connection_url
-        == "postgresql+asyncpg://dummy-user:dummy%23pa%40ss@db/app"
-    )
-
-
-def test_without_an_env_file_the_chart_parts_ignore_dotenv(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _write_chart_dotenv(tmp_path, monkeypatch)
-
-    with pytest.raises(ValidationError, match="missing required fields"):
-        PostgresSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
-
-
 def test_neighbouring_variables_do_not_stop_the_chart_url_being_rebuilt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -1,15 +1,10 @@
 import ssl
 from pathlib import Path
-from typing import ClassVar, Literal, Self, TypedDict, cast, get_args, override
+from typing import ClassVar, Literal, Self, TypedDict, cast, get_args
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import (
-    BaseSettings,
-    DotEnvSettingsSource,
-    PydanticBaseSettingsSource,
-    SettingsConfigDict,
-)
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from mcp_configs.config import shared_config
 from mcp_configs.hosts import url_host
@@ -30,7 +25,6 @@ _ASYNCPG_URL_PARAMETERS = frozenset(
     }
 )
 _URL_ALIASES = ("url", "DB_URL", "DATABASE_URL")
-_ENV_FILE = "_chart_env_file"
 
 
 class AsyncpgConnectArgs(TypedDict, total=False):
@@ -55,8 +49,9 @@ class _ChartParts(BaseSettings):
     ssl_mode: str = ""
 
 
-def _url_from_chart_parts(url: object, chart: _ChartParts) -> str | None:
+def _url_from_chart_parts(url: object) -> str | None:
     """The encoded URL from the chart's `POSTGRESQL_*` parts; None if `url` is an explicit one."""
+    chart = _ChartParts(_env_file=None)  # pyright: ignore[reportCallIssue]
     raw = {
         "HOST": chart.host,
         "PORT": chart.port,
@@ -107,26 +102,6 @@ class PostgresSettings(BaseSettings):
     pool_size: int = Field(default=5, ge=1)
     max_overflow: int = Field(default=10, ge=0)
 
-    @classmethod
-    @override
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        """Hands `_resolve_url` the caller's `_env_file`, for the chart parts to read it too."""
-        env_file = cast(DotEnvSettingsSource, dotenv_settings).env_file
-        return (
-            init_settings,
-            env_settings,
-            dotenv_settings,
-            file_secret_settings,
-            cast(PydanticBaseSettingsSource, lambda: {_ENV_FILE: env_file}),
-        )
-
     @model_validator(mode="before")
     @classmethod
     def _resolve_url(cls, data: object) -> object:
@@ -139,8 +114,7 @@ class PostgresSettings(BaseSettings):
         alias = next((alias for alias in _URL_ALIASES if values.get(alias)), "DB_URL")
         url = values.get(alias)
         has_fields = any(values.get(field) for field in ("host", "name", "user", "password"))
-        chart = _ChartParts(_env_file=values.get(_ENV_FILE, ".env"))  # pyright: ignore[reportCallIssue]
-        if (url or not has_fields) and (chart_url := _url_from_chart_parts(url, chart)) is not None:
+        if (url or not has_fields) and (chart_url := _url_from_chart_parts(url)) is not None:
             values = {**values, alias: chart_url}
         if not any(values.get(alias) for alias in _URL_ALIASES):
             return values
