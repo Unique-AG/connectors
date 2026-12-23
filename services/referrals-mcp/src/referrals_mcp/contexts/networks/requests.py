@@ -86,16 +86,14 @@ class NetworkSource(_Request):
 
 
 class ResearchLead(_Request):
-    """Research one lead of a client's network further. Only ids say which: a caller's own words
-    never reach the space.
-    """
+    """Research one lead of a client's network further."""
 
     # A job id given before `focus` was removed still opens, without it.
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
 
     kind: Literal["research_lead"] = "research_lead"
     network: NetworkSource
-    lead: str = Field(min_length=1, description="The lead's id.")
+    lead: str = Field(min_length=1, description="The lead's id or name.")
 
     @property
     def client(self) -> str:

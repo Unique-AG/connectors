@@ -35,7 +35,7 @@ PERSON: dict[str, JsonValue] = {
     "location": "Timbuktuville",
 }
 ARGUMENTS: dict[str, JsonValue] = {"person": PERSON}
-LEAD = "cn-linnetcanary"
+LEAD = "Linnetcanary"
 FOCUS = "Fieldfarecanary"
 WHY = "Whinchatcanary"
 ERROR_BODY = "Errbodycanary"
@@ -129,9 +129,11 @@ async def research_by_polling(client: PollingClient) -> None:
             {"network_id": network_id, "lead": LEAD},
             raise_on_error=False,
         )
-        # A lead is an id: words in its place are refused, and logged no more than an answer is.
+        # Words beside the name are refused, and logged no more than an answer is.
         _ = await client.call_tool(
-            "research_lead", {"network_id": network_id, "lead": FOCUS}, raise_on_error=False
+            "research_lead",
+            {"network_id": network_id, "lead": LEAD, "focus": FOCUS},
+            raise_on_error=False,
         )
 
 

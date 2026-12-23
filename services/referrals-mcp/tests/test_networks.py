@@ -160,7 +160,10 @@ async def test_sends_the_request_as_json_to_the_network_space(
             },
             id="research_network by id with every option",
         ),
-        pytest.param("research_lead", lead_arguments(), id="research_lead"),
+        pytest.param("research_lead", lead_arguments(), id="research_lead by id"),
+        pytest.param(
+            "research_lead", lead_arguments(lead="Bea Sample"), id="research_lead by name"
+        ),
     ],
 )
 async def test_sends_requests_the_skill_s_schema_accepts(
@@ -467,7 +470,7 @@ async def test_a_task_client_gets_the_finished_lead_from_one_call(
             lead_arguments(focus="the bank's client since 2019"),
             id="a lead with words of the caller's",
         ),
-        pytest.param("research_lead", lead_arguments(lead="Bea Sample"), id="a lead's name"),
+        pytest.param("research_lead", lead_arguments(lead="A" * 101), id="a lead's name too long"),
         pytest.param(
             "research_lead", lead_arguments(network_id="not a network id"), id="a garbled id"
         ),

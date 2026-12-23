@@ -31,8 +31,7 @@
     },
     "lead": {
       "default": "",
-      "description": "For the two lead requests: the lead's id `cn-…`.",
-      "pattern": "^(cn-[A-Za-z0-9_-]{1,64})?$",
+      "description": "For `research_lead`: the lead's id `cn-…` or their name.",
       "title": "Lead",
       "type": "string"
     },

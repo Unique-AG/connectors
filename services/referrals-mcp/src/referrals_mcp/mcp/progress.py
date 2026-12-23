@@ -10,8 +10,8 @@ from pydantic import JsonValue
 from pydantic import ValidationError
 
 from referrals_mcp import contexts
-from referrals_mcp.mcp.inputs.network import LeadId
 from referrals_mcp.mcp.inputs.network import NetworkId
+from referrals_mcp.mcp.inputs.person import LeadIdOrName
 from referrals_mcp.mcp.inputs.person import Person
 
 type ResearchTool = Literal["research_network", "research_lead"]
@@ -109,7 +109,7 @@ def takes_arguments(
 
 class _LeadArguments(BaseModel):
     network_id: NetworkId
-    lead: LeadId
+    lead: LeadIdOrName
 
 
 class _NetworkArguments(BaseModel):

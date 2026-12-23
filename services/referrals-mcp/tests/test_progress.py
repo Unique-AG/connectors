@@ -75,7 +75,7 @@ async def jobs(
             "research_lead",
             {
                 "network_id": network_id(HANDLE_KEY, issued_at=time.time() - 86_401),
-                "lead": "cn-0123456789ab",
+                "lead": "Ben Example",
             },
         ),
     ],
@@ -96,13 +96,11 @@ def test_takes_the_arguments_of_the_call_that_started_the_job(
             "research_lead",
             {"network_id": network_id(b"A" * 43 + b"="), "lead": "cn-0123456789ab"},
         ),
-        ("research_lead", {"network_id": network_id(HANDLE_KEY), "lead": "Ben Example"}),
     ],
     ids=[
         "not a research call",
         "a network's arguments",
         "a network id another server gave",
-        "a lead's name",
     ],
 )
 def test_refuses_arguments_the_research_tool_would_refuse(
