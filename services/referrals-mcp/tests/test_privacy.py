@@ -124,6 +124,7 @@ async def research_by_polling(client: PollingClient) -> None:
     network_id = network_id_of(result.structured_content)
     if network_id is not None:
         _ = await client.call_tool("get_network_people", {"network_id": network_id})
+        _ = await client.call_tool("get_research_records", {"network_id": network_id})
         _ = await client.call_tool(
             "research_lead",
             {"network_id": network_id, "lead": LEAD, "focus": FOCUS},

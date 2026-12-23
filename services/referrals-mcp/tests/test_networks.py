@@ -182,7 +182,9 @@ async def test_sends_requests_the_skill_s_schema_accepts(
 
 def test_the_final_message_and_the_result_file_fit_the_skill_s_answer_schema() -> None:
     assert schema_errors(NETWORK_ANSWER, DONE_BLOCK) == []
-    assert schema_errors(NETWORK_ANSWER, RESULT_FILE) == []
+    # The file holds the answer, and beside it the records in a format of their own.
+    on_file = {key: value for key, value in RESULT_FILE.items() if key != "records"}
+    assert schema_errors(NETWORK_ANSWER, on_file) == []
 
 
 async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_for(

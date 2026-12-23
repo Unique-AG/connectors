@@ -184,9 +184,13 @@ async def test_another_client_gets_nothing_of_a_research_by_its_ids(served: Test
         people = await guesser.call_tool(
             "get_network_people", {"network_id": network_id}, raise_on_error=False
         )
+        records = await guesser.call_tool(
+            "get_research_records", {"network_id": network_id}, raise_on_error=False
+        )
 
     assert error_text(job).startswith("This is not a job id this server gave")
     assert error_text(people).startswith("This is not a network_id this server gave")
+    assert error_text(records).startswith("This is not a network_id this server gave")
 
 
 async def test_holds_each_client_to_its_own_cap(served: TestClient, space: FakeSpace) -> None:

@@ -1216,6 +1216,45 @@
   {
     "annotations": {
       "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Get the research behind a network as raw records, unranked and unscored: every finding with\nits quote and source, every search sent, and what was looked for and not found.\n\nOnly for a program that keeps the research in a system of its own and judges it there, such\nas Remy at a bank. Do not call it to answer the user: the network result,\nget_network_people and get_lead_details hold what a reader needs.\n\nReturns JSON: `total` records, `records`, and `next_offset` when more follow.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 20,
+          "description": "How many records to return, at most 30: more could pass a client's limit on a tool result.",
+          "maximum": 30,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "network_id": {
+          "description": "The network_id of a finished research_network or research_lead result.",
+          "maxLength": 4096,
+          "pattern": "^[A-Za-z0-9_-]+={0,2}$",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many records to skip: 0, or a result's next_offset.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "network_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_research_records",
+    "title": "Get the Research Behind a Network"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
       "idempotentHint": false,
       "openWorldHint": true,
       "readOnlyHint": false

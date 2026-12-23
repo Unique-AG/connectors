@@ -92,10 +92,17 @@ DONE_BLOCK: dict[str, object] = {
     "people_left_out": 0,
     "files": {"result": {"path": "clients/cw-ab12cd/network-result.json", "content_id": "cont_1"}},
 }
+# The research as the space hands it to another Remy: its own format, passed on as it is.
+RECORDS: list[JsonValue] = [
+    {"record": "strategy", "strategy": "boards", "queries": ["Ada Example board"]},
+    {"record": "person", "strategy": "boards", "person": {"entry": {"name": "Bea Sample"}}},
+    {"record": "lead", "findings": {"entry": {"name": "Bea Sample"}, "verdicts": []}},
+]
 RESULT_FILE: dict[str, object] = {
     **DONE_BLOCK,
     "people": [LEAD, RELATIVE],
     "discovery": [{"strategy": "boards", "ran_at": "2026-12-15", "fits": True}],
+    "records": RECORDS,
 }
 OTHER_CLIENT: dict[str, object] = {**CLIENT, "client_id": "cw-zz99zz", "name": "Zed Other"}
 # The name fits two people: a new one, and one whose network was researched before.
