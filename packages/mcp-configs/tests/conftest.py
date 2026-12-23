@@ -6,6 +6,7 @@ _READ_PREFIXES = (
     "DATABASE_URL",
     "DB_",
     "PG_",
+    "POSTGRESQL_",
     "REDIS_",
     "ZITADEL_",
     "ELICITATION_",
