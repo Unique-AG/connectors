@@ -47,6 +47,9 @@ upstream and the stores.
 - `mcp_architecture.check.main`, which an MCP's `architecture` poe task runs and CI with it: the
   checks no tool runs. Its `surface` task passes `update=True`, which writes
   `tests/tool_surface.generated.json` instead of comparing with it.
+- `mcp_architecture.tool_coverage`: a pytest plugin, loaded by entry point, that records the tools
+  a test calls through a `Client`, and `mcp_architecture.check.tool_coverage`, which a `tool-coverage`
+  poe task runs after pytest to fail on a listed tool no test called.
 
 [Where each rule is configured](guides/configuration.md) explains the configuration,
 [the rules in `ARCHITECTURE.md`](ARCHITECTURE.md#the-rules) list what each command enforces, and

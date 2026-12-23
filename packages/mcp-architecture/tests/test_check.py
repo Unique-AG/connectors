@@ -4,7 +4,8 @@ from pathlib import Path
 
 import pytest
 
-from mcp_architecture.check import SNAPSHOT, check_service, main
+from mcp_architecture.check import SNAPSHOT, check_service, main, tool_coverage
+from mcp_architecture.tool_coverage import CALLED_TOOLS
 
 KEPT = {
     "mask": "True",
@@ -176,3 +177,18 @@ def test_main_exits_with_1_on_a_finding(
 
     assert exit_.value.code == status
     assert ("Every architecture check passed." in capsys.readouterr().out) is snapshot
+
+
+def test_tool_coverage_names_a_tool_no_test_calls(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    service = write_service(tmp_path)
+    (service / CALLED_TOOLS).parent.mkdir()
+    (service / CALLED_TOOLS).write_text("[]")
+    monkeypatch.chdir(service)
+
+    with pytest.raises(SystemExit) as exit_info:
+        tool_coverage()
+
+    assert exit_info.value.code == 1
+    assert "['get_product']" in capsys.readouterr().out
