@@ -45,33 +45,27 @@ class _ChartParts(BaseSettings):
     port: str = ""
     database: str = ""
     username: str = ""
-    password: SecretStr = SecretStr("")
+    password: str = Field(default="", repr=False)
     ssl_mode: str = ""
 
 
 def _url_from_chart_parts(url: object) -> str | None:
     """The encoded URL from the chart's `POSTGRESQL_*` parts; None if `url` is an explicit one."""
     chart = _ChartParts(_env_file=None)  # pyright: ignore[reportCallIssue]
-    raw = {
-        "HOST": chart.host,
-        "PORT": chart.port,
-        "DATABASE": chart.database,
-        "USERNAME": chart.username,
-        "PASSWORD": chart.password.get_secret_value(),
-        "SSL_MODE": chart.ssl_mode,
-    }
+    # Compare raw values, as the chart composes them; strip secret line breaks only afterwards.
+    raw = cast(dict[str, str], chart.model_dump())
     composed = (
-        "postgresql://{USERNAME}:{PASSWORD}@{HOST}:{PORT}/{DATABASE}?sslmode={SSL_MODE}"
+        "postgresql://{username}:{password}@{host}:{port}/{database}?sslmode={ssl_mode}"
     ).format_map(raw)
     if url and url != composed:
         return None
     parts = {key: value.strip("\r\n") for key, value in raw.items()}
-    if not all(parts[key] for key in ("HOST", "DATABASE", "USERNAME", "PASSWORD")):
+    if not all(parts[key] for key in ("host", "database", "username", "password")):
         return None
     built = _postgres_url(
-        parts["USERNAME"], parts["PASSWORD"], parts["HOST"], parts["PORT"], parts["DATABASE"]
+        parts["username"], parts["password"], parts["host"], parts["port"], parts["database"]
     )
-    return f"{built}?{urlencode({'sslmode': parts['SSL_MODE']})}" if parts["SSL_MODE"] else built
+    return f"{built}?{urlencode({'sslmode': parts['ssl_mode']})}" if parts["ssl_mode"] else built
 
 
 class PostgresSettings(BaseSettings):
