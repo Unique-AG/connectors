@@ -261,7 +261,8 @@ mcpConfig:
 Without a URL, `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` are all required and startup names
 the missing ones.
 
-**TLS** is set by the URL's `sslmode` parameter, or by `PG_DATABASE_SSL_MODE` when the URL has none:
+**TLS** is set by the URL's `sslmode` parameter, or by `PG_DATABASE_SSL_MODE` when the URL has none.
+A URL `ssl` parameter takes the same values and counts only when neither is set:
 
 | `sslmode` | Behaviour |
 |---|---|
@@ -273,8 +274,8 @@ the missing ones.
 | `verify-full`, `verify` | TLS, verifies the chain and the hostname |
 
 - A failed verification fails the connection. It never falls back to an unverified one.
-- `sslrootcert` and the other libpq certificate parameters in the URL are not supported (the driver
-  rejects them). Use `DB_SSL_ROOT_CERT` instead.
+- A `sslrootcert` in the URL names the CA file and wins over `DB_SSL_ROOT_CERT`. Other libpq
+  parameters the driver does not accept, such as `sslcert` and `sslkey`, are dropped.
 - The chart mounts the CloudNativePG cluster CA from the Secret `backstop-mcp-pg-cluster-ca` (only
   its `ca.crt`) at `/etc/postgresql-ca` in the server and the migration job, and points
   `DB_SSL_ROOT_CERT` at it. The mount is optional: on a database without that Secret the file is

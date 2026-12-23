@@ -77,6 +77,21 @@ class TestNormalizeAsyncpgUrl:
         assert connect_args == {"ssl": "disable"}
 
 
+class TestUrlSslParameter:
+    def test_still_requires_a_verified_connection(self) -> None:
+        url, connect_args = normalize_asyncpg_url("postgresql://u:p@db/backstop?ssl=verify-full")
+
+        context = connect_args.get("ssl")
+
+        assert url == "postgresql+asyncpg://u:p@db/backstop"
+        assert isinstance(context, ssl.SSLContext)
+        assert context.check_hostname
+
+    def test_rejects_an_unknown_value(self) -> None:
+        with pytest.raises(ValidationError, match="Unsupported ssl"):
+            normalize_asyncpg_url("postgresql://u:p@db/backstop?ssl=true")
+
+
 class TestSslModeStaysUnverified:
     @pytest.mark.parametrize("sslmode", ["require", "prefer"])
     def test_ignores_a_mounted_ca(self, sslmode: str, tmp_path: Path) -> None:

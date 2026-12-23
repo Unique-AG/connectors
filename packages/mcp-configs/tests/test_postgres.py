@@ -440,3 +440,10 @@ def test_a_partial_configuration_still_fails(monkeypatch: pytest.MonkeyPatch) ->
 
     with pytest.raises(ValidationError, match="DB_NAME"):
         PostgresSettings.from_env_if_configured()
+
+
+def test_partial_chart_parts_still_fail(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRESQL_HOST", "db")
+
+    with pytest.raises(ValidationError, match="DB_PASSWORD"):
+        PostgresSettings.from_env_if_configured()

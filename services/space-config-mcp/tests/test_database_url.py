@@ -46,7 +46,7 @@ async def test_oauth_storage_connects_in_chart_structured_mode(
     monkeypatch.setenv("ZITADEL_CLIENT_ID", "client")
     monkeypatch.setenv("ZITADEL_JWT_SIGNING_KEY", "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk")
 
-    storage = build_storage(AuthSettings())  # pyright: ignore[reportCallIssue]
+    storage = build_storage(AuthSettings())  # pyright: ignore[reportCallIssue]  # env fills the fields
     await storage.put("key", {"value": "stored"}, collection="chart")
 
     assert await storage.get("key", collection="chart") == {"value": "stored"}

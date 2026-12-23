@@ -3,10 +3,11 @@ import ssl
 from datetime import timedelta
 from enum import StrEnum
 from importlib.metadata import version as pkg_version
-from typing import Annotated, ClassVar, Literal, Self, cast, override
+from typing import Annotated, ClassVar, Literal, Self, cast, get_args, override
 from urllib.parse import urlparse
 
 from mcp_configs import PostgresSettings
+from mcp_configs.postgres import SslMode
 from pydantic import (
     BaseModel,
     BeforeValidator,
@@ -375,6 +376,18 @@ class SearchConfig(BaseSettings):
 
 class DatabaseConfig(PostgresSettings):
     """Where backstop-mcp stores OAuth clients/tokens and encrypted Backstop credentials."""
+
+    @property
+    @override
+    def _sslmode(self) -> SslMode | None:
+        """The URL's `ssl` names the mode too, behind `sslmode` and `PG_DATABASE_SSL_MODE`."""
+        return super()._sslmode or cast("SslMode | None", self._url_parameter("ssl"))
+
+    @model_validator(mode="after")
+    def _known_ssl_mode(self) -> Self:
+        if self._sslmode not in (None, *get_args(SslMode)):
+            raise ValueError("Unsupported ssl in DB_URL")
+        return self
 
     @property
     @override

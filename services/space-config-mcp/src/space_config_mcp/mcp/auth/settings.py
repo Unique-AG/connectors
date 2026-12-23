@@ -22,7 +22,9 @@ class AuthSettings(BaseSettings):
         validation_alias="ZITADEL_JWT_SIGNING_KEY", min_length=32
     )
     database: PostgresSettings | None = Field(
-        default_factory=PostgresSettings.from_env_if_configured
+        default_factory=lambda: PostgresSettings.from_env_if_configured(
+            AuthSettings.model_config.get("env_file")
+        )
     )
     encryption_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
     allow_ephemeral_oauth_storage: bool = Field(default=False)
