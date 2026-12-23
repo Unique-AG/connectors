@@ -948,8 +948,7 @@ def _next_step(kind: JobKind, network: NetworkResult | None, *, people_recorded:
     if network.status == "not_found" and kind == "research_lead":
         return (
             "The network has no such lead. Tell the user, ask which person of the network they "
-            "mean, then call research_lead again with the same network_id and that lead's id, "
-            "which get_network_people gives."
+            "mean, then call research_lead again with the same network_id and that lead."
         )
     if network.status == "needs_choice" and not people_recorded:
         return (

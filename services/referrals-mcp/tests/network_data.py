@@ -25,7 +25,6 @@ CLIENT: dict[str, object] = {
     "client_id": "cw-ab12cd",
     "name": "Ada Example",
     "location": "Exampleville",
-    "coverage_countries": ["Examplestan"],
     "headline": "Founder, Example Widgets",
     "summary": "Founded and sold Example Widgets.",
 }

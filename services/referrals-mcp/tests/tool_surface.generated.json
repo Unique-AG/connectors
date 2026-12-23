@@ -115,14 +115,6 @@
                           "description": "Their id for later requests: `cw-\u2026`.",
                           "type": "string"
                         },
-                        "coverage_countries": {
-                          "default": [],
-                          "description": "The countries the domicile check kept leads to; empty when it ruled no country out.",
-                          "items": {
-                            "type": "string"
-                          },
-                          "type": "array"
-                        },
                         "headline": {
                           "default": "",
                           "description": "Role and organisation, one line.",
@@ -1371,14 +1363,6 @@
                           "description": "Their id for later requests: `cw-\u2026`.",
                           "type": "string"
                         },
-                        "coverage_countries": {
-                          "default": [],
-                          "description": "The countries the domicile check kept leads to; empty when it ruled no country out.",
-                          "items": {
-                            "type": "string"
-                          },
-                          "type": "array"
-                        },
                         "headline": {
                           "default": "",
                           "description": "Role and organisation, one line.",
@@ -2330,14 +2314,6 @@
                         "client_id": {
                           "description": "Their id for later requests: `cw-\u2026`.",
                           "type": "string"
-                        },
-                        "coverage_countries": {
-                          "default": [],
-                          "description": "The countries the domicile check kept leads to; empty when it ruled no country out.",
-                          "items": {
-                            "type": "string"
-                          },
-                          "type": "array"
                         },
                         "headline": {
                           "default": "",
