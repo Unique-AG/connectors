@@ -55,6 +55,10 @@ jobs:
         if: env.ORM == 'prisma'
         run: pnpm db:generate
 
+      - name: Build workspace dependencies
+        if: env.ORM == 'drizzle'
+        run: pnpm turbo build --filter="{./${SERVICE_PATH}}^..."
+
       - name: Check Drizzle migrations
         working-directory: ${{ env.SERVICE_PATH }}
         if: env.ORM == 'drizzle'

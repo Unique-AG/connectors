@@ -1,8 +1,15 @@
+import asyncio
 import ssl
+from collections.abc import Generator
 from pathlib import Path
+from typing import cast
+from urllib.parse import quote
 
 import pytest
 from pydantic import SecretStr, ValidationError
+from sqlalchemy import make_url, text
+from sqlalchemy.ext.asyncio import create_async_engine
+from testcontainers.community.postgres import PostgresContainer
 
 from mcp_configs import PostgresSettings, SslMode
 
@@ -215,3 +222,94 @@ def test_reads_the_chart_sslmode_in_any_case(monkeypatch: pytest.MonkeyPatch) ->
     settings = PostgresSettings(url=SecretStr(CNPG_URL))
 
     assert settings.ssl_mode == "verify-full"
+
+
+RESERVED_PASSWORDS = [
+    pytest.param("pa#ss", id="#"),
+    pytest.param("pa?ss", id="?"),
+    pytest.param("pa/ss", id="/"),
+    pytest.param("pa@ss", id="@"),
+    pytest.param("pa:ss", id=":"),
+    pytest.param("pa%ss", id="%"),
+    pytest.param("pa+ss", id="+"),
+    pytest.param("pa[ss", id="["),
+    pytest.param("pa]ss", id="]"),
+    pytest.param("pa ss", id="space"),
+    pytest.param("pä密ss", id="non-ASCII"),
+    pytest.param("p@ss#w0rd/1?%+[]: ä密", id="all of them"),
+]
+
+
+@pytest.mark.parametrize("password", RESERVED_PASSWORDS)
+def test_an_encoded_url_round_trips_the_password(password: str) -> None:
+    url = f"postgresql://dummy-user:{quote(password, safe='')}@db:5432/app"
+
+    connection_url = make_url(PostgresSettings(url=SecretStr(url)).connection_url)
+
+    assert connection_url.password == password
+    assert (connection_url.host, connection_url.database) == ("db", "app")
+
+
+@pytest.mark.parametrize("password", RESERVED_PASSWORDS)
+def test_discrete_fields_round_trip_the_password(password: str) -> None:
+    settings = PostgresSettings(
+        host="db", name="app", user="dummy-user", password=SecretStr(password)
+    )
+
+    connection_url = make_url(settings.connection_url)
+
+    assert connection_url.password == password
+    assert (connection_url.host, connection_url.database) == ("db", "app")
+
+
+CONTAINER_PASSWORD = "p@ss#w0rd/1?%+[]:"
+
+
+@pytest.fixture(scope="module")
+def postgres() -> Generator[PostgresContainer]:
+    with PostgresContainer(
+        "postgres:17-alpine", username="svc", password=CONTAINER_PASSWORD, dbname="app", driver=None
+    ) as container:
+        yield container
+
+
+def _select_one(settings: PostgresSettings) -> int:
+    """`SELECT 1` through the engine a service makes from these settings."""
+
+    async def run() -> int:
+        engine = create_async_engine(
+            settings.connection_url, connect_args=dict(settings.connect_args)
+        )
+        try:
+            async with engine.connect() as connection:
+                return cast(int, (await connection.execute(text("SELECT 1"))).scalar_one())
+        finally:
+            await engine.dispose()
+
+    return asyncio.run(run())
+
+
+def test_connects_with_an_encoded_database_url(
+    postgres: PostgresContainer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    host = postgres.get_container_host_ip()
+    port = postgres.get_exposed_port(5432)
+    password = quote(CONTAINER_PASSWORD, safe="")
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://svc:{password}@{host}:{port}/app")
+
+    assert _select_one(PostgresSettings()) == 1
+
+
+def test_connects_with_the_unencoded_password_as_a_discrete_field(
+    postgres: PostgresContainer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name, value in {
+        "DB_HOST": postgres.get_container_host_ip(),
+        "DB_PORT": str(postgres.get_exposed_port(5432)),
+        "DB_NAME": "app",
+        "DB_USER": "svc",
+        "DB_PASSWORD": CONTAINER_PASSWORD,
+    }.items():
+        monkeypatch.setenv(name, value)
+
+    assert _select_one(PostgresSettings()) == 1
