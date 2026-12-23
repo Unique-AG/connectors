@@ -733,8 +733,8 @@ importers:
         version: 4.6.7
     devDependencies:
       '@golevelup/ts-vitest':
-        specifier: 4.0.1
-        version: 4.0.1(vitest@5.1.2)
+        specifier: 4.0.2
+        version: 4.0.2(vitest@5.1.2)
       '@nestjs/cli':
         specifier: 'catalog:'
         version: 12.0.15(@swc/cli@0.8.2(@swc/core@1.16.31)(chokidar@5.0.0))(@swc/core@1.16.31)(@types/node@26.6.12)(fork-ts-checker-webpack-plugin@9.1.0(typescript@5.9.3)(webpack@5.106.2(@swc/core@1.16.31)(esbuild@0.28.2)))(tsconfig-paths-webpack-plugin@4.2.0)(webpack-node-externals@3.0.0)(webpack@5.106.2(@swc/core@1.16.31)(esbuild@0.28.2))
@@ -1792,8 +1792,8 @@ packages:
       reflect-metadata: ^0.2.2
       rxjs: ^7.8.2
 
-  '@golevelup/ts-vitest@4.0.1':
-    resolution: {integrity: sha512-Goch9LEndGfd6PxRgB3XiE6M3j7xd1uKRTZjjK+PIOZ+4okSiugwl8qlqkIP7jRMKj9rO2wVBIZlcfKLhvyJhQ==}
+  '@golevelup/ts-vitest@4.0.2':
+    resolution: {integrity: sha512-6U5/m4+nsJcNton503DgP2V729ZhymlfvHYoDkUdgVQATad2b62UVj2tOBpVkmivA66qzSb4tofewaXolHmx+Q==}
     peerDependencies:
       vitest: '>=2.0.0'
 
@@ -6656,7 +6656,7 @@ snapshots:
       reflect-metadata: 0.2.2
       rxjs: 7.8.2
 
-  '@golevelup/ts-vitest@4.0.1(vitest@5.1.2)':
+  '@golevelup/ts-vitest@4.0.2(vitest@5.1.2)':
     dependencies:
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-istanbul@5.1.2)(@vitest/coverage-v8@5.1.2)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.3)(tsx@4.23.16)(yaml@2.9.1))
 
