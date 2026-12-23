@@ -18,6 +18,10 @@ describe('isParsableDatabaseUrl', () => {
     ['raw brackets', 'postgresql://svc:p[s]s@db.example.internal/mydb'],
     ['no credentials', 'postgresql://db.example.internal/mydb'],
     ['an IPv6 host', 'postgresql://svc:plain@[2001:db8::1]:5432/mydb'],
+    [
+      'the credentials in the query and an @ in a query value',
+      'postgresql://db.example.internal/mydb?user=svc&password=plain&application_name=sync@prod',
+    ],
   ])('accepts a URL with %s', (_case, url) => {
     expect(isParsableDatabaseUrl(url)).toBe(true);
   });
@@ -30,6 +34,7 @@ describe('isParsableDatabaseUrl', () => {
     ['a raw / after digits, read as a port', 'postgresql://svc:12/ss@db.example.internal/mydb'],
     ['a raw ? after digits, read as a port', 'postgresql://svc:12?ss@db.example.internal/mydb'],
     ['a raw / that leaves an invalid port', 'postgresql://svc:pa/ss@db.example.internal/mydb'],
+    ['no username and an @ in a query key', 'postgresql://db.example.internal/mydb?a@b=1'],
     ['no scheme', 'svc:plain@db.example.internal/mydb'],
     ['an empty value', ''],
   ])('rejects a URL with %s', (_case, url) => {

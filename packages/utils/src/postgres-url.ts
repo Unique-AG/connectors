@@ -3,14 +3,23 @@ type Env = Readonly<Record<string, string | undefined>>;
 export const DATABASE_URL_PARSE_ERROR =
   'DATABASE_URL could not be parsed. If the password contains # ? / @ : % + [ ], it must be percent-encoded.';
 
-/** Rejects a fragment or an `@` left without a username: what a raw `#`, `?` or `/` in the password leaves. */
+/** Rejects what a raw `#`, `?` or `/` in the password leaves: a fragment, or without a username an `@` in the path or a query key. */
 export function isParsableDatabaseUrl(value: string): boolean {
   if (!URL.canParse(value)) {
     return false;
   }
   const url = new URL(value);
-  const lostUserInfo = value.includes('@') && url.username === '';
-  return url.hash === '' && !lostUserInfo;
+  if (url.hash !== '') {
+    return false;
+  }
+  if (url.username !== '') {
+    return true;
+  }
+  const queryKeys = url.search
+    .slice(1)
+    .split('&')
+    .map((parameter) => parameter.split('=')[0] ?? '');
+  return !url.pathname.includes('@') && !queryKeys.some((key) => key.includes('@'));
 }
 
 // Line breaks only: a Secret written with `echo` or `--from-file` ends in one, and spaces can be part of a password.
