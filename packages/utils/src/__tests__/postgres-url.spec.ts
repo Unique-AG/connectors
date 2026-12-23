@@ -110,6 +110,14 @@ describe('resolveDatabaseUrl', () => {
       expect(resolveDatabaseUrl(env)).toBe(resolveDatabaseUrl(structuredEnv));
     });
 
+    it('strips line breaks in linear time when many sit inside a part', () => {
+      const password = `a${'\n'.repeat(200_000)}a`;
+
+      const url = resolveDatabaseUrl({ ...structuredEnv, POSTGRESQL_PASSWORD: password });
+
+      expect(decodeURIComponent(new URL(url).password)).toBe(password);
+    });
+
     it('keeps spaces around the password', () => {
       const url = resolveDatabaseUrl({ ...structuredEnv, POSTGRESQL_PASSWORD: ' padded \n' });
 

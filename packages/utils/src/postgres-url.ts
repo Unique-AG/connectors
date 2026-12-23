@@ -24,7 +24,7 @@ export function isParsableDatabaseUrl(value: string): boolean {
 
 // Line breaks only: a Secret written with `echo` or `--from-file` ends in one, and spaces can be part of a password.
 function read(env: Env, name: string): string | undefined {
-  const value = env[name]?.replace(/^[\r\n]+|[\r\n]+$/g, '');
+  const value = env[name]?.replace(/^[\r\n]+|(?<![\r\n])[\r\n]+$/g, '');
   return value ? value : undefined;
 }
 
