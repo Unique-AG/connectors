@@ -139,7 +139,7 @@ over about 150,000, so `get_network_people` pages them in the file's order, best
 people (40 by default, at most 100) from `offset`, with `total` and a `next_offset` while more
 follow. It sends them once, as compact JSON text with no structured content, which the model and
 the map both read: sent both ways, a page would be twice as long. `get_research_records` pages the
-file's `records` the same way, 20 by default and at most 50: the space's runs as it wrote them,
+file's `records` the same way, 20 by default and at most 30: the space's runs as it wrote them,
 in the format of the monorepo's `agents/remy/referrals/exchange.py`, which this server passes on
 without reading. A file written before the space kept them has none, and the tool says so. The
 space names the file and the run user may read the files of other clients, so the file is used

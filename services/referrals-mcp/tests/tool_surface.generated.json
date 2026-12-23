@@ -1226,8 +1226,8 @@
       "properties": {
         "limit": {
           "default": 20,
-          "description": "How many records to return, at most 50: more could pass a client's limit on a tool result.",
-          "maximum": 50,
+          "description": "How many records to return, at most 30: more could pass a client's limit on a tool result.",
+          "maximum": 30,
           "minimum": 1,
           "type": "integer"
         },

@@ -31,8 +31,8 @@ type RecordsLimit = Annotated[
     int,
     Field(
         ge=1,
-        le=50,
-        description="How many records to return, at most 50: more could pass a client's limit "
+        le=30,
+        description="How many records to return, at most 30: more could pass a client's limit "
         "on a tool result.",
     ),
 ]
