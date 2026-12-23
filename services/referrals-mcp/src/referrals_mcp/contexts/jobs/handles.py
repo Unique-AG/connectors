@@ -1,4 +1,4 @@
-"""A job's id is its whole state, sealed: the request, for a restart, and the chat it runs in.
+"""A job's id is its whole state, sealed: the request and the chat it runs in.
 
 The space keeps everything else in that chat, so the server holds no job's state. Fernet
 encrypts and authenticates the id: a caller can neither read the person's name in it nor forge
@@ -26,7 +26,6 @@ from pydantic import ConfigDict
 from pydantic import Field
 from pydantic import ValidationError
 
-from referrals_mcp.contexts.networks import GetNetwork
 from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
@@ -43,8 +42,8 @@ def handle_key(secret: str) -> bytes:
 
 
 class Handles:
-    """Seals a job's state into its job id, and a network's source into its network id. Each
-    model forbids the other's fields, so one kind of id never opens as the other.
+    """Seals a job's state into its job id, and a network's source into its network id. Each needs
+    fields the other lacks, so one kind of id never opens as the other.
     """
 
     def __init__(
@@ -83,9 +82,9 @@ class Handles:
         return self._open(network_id, NetworkSource, client_key=client_key, any_age=any_age)
 
     def expires_at(self, issued_at: float) -> float:
-        """When a handle of a request first made at `issued_at` stops opening, however often it
-        was sealed again since: at the end of the business days the results are kept for after
-        the request's day, so a forgotten one cannot start a run, or open a network, days later.
+        """When a handle of a request made at `issued_at` stops opening, however often it was
+        sealed again since: at the end of the business days the results are kept for after the
+        request's day, so a forgotten one cannot open a network days later.
         """
         day = datetime.fromtimestamp(issued_at, self._timezone).date()
         for _ in range(self._business_days):
@@ -112,13 +111,12 @@ def _next_business_day(day: date) -> date:
     return following
 
 
-type JobRequest = Annotated[
-    ResearchNetwork | GetNetwork | ResearchLead, Field(discriminator="kind")
-]
+type JobRequest = Annotated[ResearchNetwork | ResearchLead, Field(discriminator="kind")]
 
 
 class JobState(BaseModel):
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
+    # A job id given before `restarted` was removed still opens, without it.
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
 
     request: JobRequest
     chat_id: str
@@ -127,10 +125,8 @@ class JobState(BaseModel):
     client_key: str
     # Seconds since the epoch: the next call may come to another process.
     started_at: float
-    # When the request this job comes from was first made, kept through restarts and handed on
-    # to the network it finds; the handle's age counts from it.
+    # When the request was made, handed on to the network it finds; the handle's age counts from
+    # it.
     issued_at: float
-    # The request was made again after the chat of an earlier run was gone.
-    restarted: bool = False
-    # Names the job for its progress, the same through restarts.
+    # Names the job for its progress.
     progress_id: str

@@ -27,7 +27,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires.",
           "type": "string"
         },
         "kind": {
@@ -838,10 +838,6 @@
           ],
           "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
         },
-        "restarted": {
-          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, a lead's research runs again.",
-          "type": "boolean"
-        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -859,7 +855,6 @@
         "status",
         "job_id",
         "kind",
-        "restarted",
         "running_seconds",
         "progress",
         "network",
@@ -1280,7 +1275,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires.",
           "type": "string"
         },
         "kind": {
@@ -2091,10 +2086,6 @@
           ],
           "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
         },
-        "restarted": {
-          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, a lead's research runs again.",
-          "type": "boolean"
-        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -2112,7 +2103,6 @@
         "status",
         "job_id",
         "kind",
-        "restarted",
         "running_seconds",
         "progress",
         "network",
@@ -2237,7 +2227,7 @@
       "description": "Where a job stands. While it is running, call get_job with its job_id.",
       "properties": {
         "job_id": {
-          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires, and makes the request again only if its chat is gone.",
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires.",
           "type": "string"
         },
         "kind": {
@@ -3048,10 +3038,6 @@
           ],
           "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
         },
-        "restarted": {
-          "description": "True when the job had already ended or its run was lost, so its request was made again: a network is read from file, a lead's research runs again.",
-          "type": "boolean"
-        },
         "running_seconds": {
           "description": "Seconds the job has run, or took once it is done.",
           "type": "integer"
@@ -3069,7 +3055,6 @@
         "status",
         "job_id",
         "kind",
-        "restarted",
         "running_seconds",
         "progress",
         "network",

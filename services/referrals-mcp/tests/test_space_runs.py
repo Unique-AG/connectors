@@ -146,7 +146,6 @@ async def test_returns_a_job_id_while_the_research_runs_and_the_result_later(
     )
     assert "Then call get_job with this job_id" in running.next_step
     assert done.status == "done"
-    assert done.restarted is False
     assert len(space.bodies("/space/chat")) == 1
 
 

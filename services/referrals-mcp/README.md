@@ -54,10 +54,9 @@ ask where the job stands, since a task's result only comes at its end. The serve
 latest progress on a board in memory (`mcp/progress.py`), under a hash of the caller's grant and
 an id the job goes by, so it holds no names, for as long as a job id can live, with how long the job
 has run. A job goes by its progress id, which the server draws when the job starts, seals in every
-`job_id` it gives the job and keeps when the job restarts, and, when it runs as a task, by the
+`job_id` it gives the job, and, when it runs as a task, by the
 task's id. So every card follows its own job, never another job about the same person, and two
-researches of one person in one chat each show their own progress. The one exception is a job
-restarted twice from the same `job_id`, whose two new runs share its card. `show_progress` refuses a call
+researches of one person in one chat each show their own progress. `show_progress` refuses a call
 that names neither id, a `job_id` it did not give, and a task id that is not one of the caller's
 research tasks, which is on the board from the moment it starts, so a model that makes an id up
 is told to pass the real one. A tool marks its job as starting before the
@@ -204,7 +203,7 @@ the other way round.
 
 A `job_id` is the job's state, sealed with Fernet: the request, the chat it runs in, the pool user
 it runs as, the key of the OAuth client it runs for, when it started, when its request was first
-made, whether it was restarted, and the progress id it goes by. A `network_id` carries the pool user and the client key too.
+made, and the progress id it goes by. A `network_id` carries the pool user and the client key too.
 The client key is an HMAC of the client id, so neither the id nor the key names the client, and
 neither is logged. An id sealed for another client gets the same "not found" as an unknown one.
 Postgres holds the leases and chat records below; the pod holds in memory only the progress
@@ -216,8 +215,8 @@ carries on with the job.
   is needed. A new signing key ends every job id, as it ends every token: the client makes the
   request again. With `MCP_AUTH_MODE=none` each process draws a key of its own.
 - An id is refused once `JOBS_KEEP_RESULTS_BUSINESS_DAYS` (2 by default) business days after the
-  day its request was first made have ended, however often it was returned since and through any
-  restart, as is one this server did not seal. Business days run Monday to Friday in
+  day its request was made have ended, however often it was returned since, as is one this server
+  did not seal. Business days run Monday to Friday in
   `JOBS_RESULTS_TIMEZONE` (`Europe/Zurich` by default), and holidays count as business days. The
   MCP does not know the caller's time zone, so the default keeps an answer 48 hours or more, which
   covers the caller's next business day wherever it is: a research started on a Friday can still
@@ -225,17 +224,16 @@ carries on with the job.
   Each id's expiry is worked out from when its request was made with the settings of the pod
   that opens it, so a change to either setting applies to ids already given too. A shorter
   setting refuses an older id earlier, while its chat is deleted on the day set when it was
-  opened. A longer one keeps an older id open past its chat's deletion, and the id then makes its
-  request again. A job is not made again once its
-  new id would expire before `NETWORK_MAX_RUN_SECONDS` more: the caller makes the request again.
+  opened. A longer one keeps an older id open past its chat's deletion, and the job then fails as
+  gone.
 - Unique runs each user's chats in one sandbox pod, so the MCP spreads its jobs over a pool of
   users, `UPSTREAM_USER_IDS`. A job leases the user with the fewest running jobs, so every user
   runs one before any runs two, and every Unique call of the job goes as that user.
 - The space keeps what a run finds in its user's own files: the candidates a name fits (`nc-…`)
   and the people it researched (`cw-…`). Another user's run finds neither, and answers `failed`.
   So the MCP records, per OAuth client in Postgres, the user each id an answer gives came from,
-  and a later job about that person leases that user alone: a request by id, a lead's research
-  (the user its `network_id` seals) and a restart (its own user). An id no answer gave the client
+  and a later job about that person leases that user alone: a request by id and a lead's research
+  (the user its `network_id` seals). An id no answer gave the client
   is refused, so a client never names another's person. A user taken out of the pool still runs
   the jobs bound to it, since only its files hold those people. An answer whose ids cannot be
   recorded keeps its job running, and the next poll records them; once the job's run time is up,
@@ -248,8 +246,7 @@ carries on with the job.
 - A research past either cap is refused, not queued. The error says that a research takes 30
   minutes to 2 hours and when the oldest job counted by the full cap started, the client's, the
   server's or, for a job bound to one user, that user's, without naming the client or a pool
-  user; the agent decides when to try again. A refused restart is not reported as a failure, and
-  a later `get_job` tries again. Polling a running job with `get_job`, `show_progress` and the
+  user; the agent decides when to try again. Polling a running job with `get_job`, `show_progress` and the
   network tools is never refused.
 - A lease holds a place while its run goes on, and a chat record keeps the chat the job opened
   until the MCP deletes it. Once the job reads the answer, or the sweep sees the run over, the
@@ -266,8 +263,8 @@ carries on with the job.
   after `NETWORK_MAX_RUN_SECONDS` is timed out: its lease ends and its chat is due for deletion
   in one step, and the sweep deletes the chat. A poll that reads the run's answer after that fails
   the job as out of time, from any process, while the chat is not yet deleted. Once it is, the
-  job fails as out of time when next polled by the same process, and another process makes its
-  request again. A run that ended after the last sweep keeps its answer.
+  job fails as out of time when next polled by the same process, and as gone when polled by
+  another. A run that ended after the last sweep keeps its answer.
 - A lease ends at the first sweep after `NETWORK_MAX_RUN_SECONDS`, at most
   `JOBS_SWEEP_INTERVAL_SECONDS` later, so a pool user may run more than its share while a run
   past that time is not yet stopped. When the sweep cannot delete the chat of such a run, the
@@ -286,14 +283,9 @@ carries on with the job.
   forgot while it opened its chat deletes that chat and fails without asking the question.
 - `get_job` with the id of a finished job gives its answer again, as often as it is called and
   from any process, until the id expires. `get_job` with the id of a job whose chat is gone,
-  because the chat was cleared, makes the request again
-  and says so with `restarted: true` from then on. A network request is read back from
-  the file on record rather than researched again. A finished network's job id asks for the `cw-…`
-  id the space resolved rather than the name, so a restart cannot land on another person of
-  that name, and an answer about another client fails the job. When nothing is on file, that runs the research
-  with the defaults, without the first request's `leads` and `minutes`. A lead's
-  research runs again. Calls of one process that poll a job at the same time share
-  what becomes of it: its result, its failure or its new chat.
+  because the chat was cleared or its job failed, says the research is gone and starts no other:
+  the caller makes the request again if it is still wanted. Calls of one process that poll a job at the same time share
+  what becomes of it: its result or its failure.
 - A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when
   Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
   the client cannot read. A request that fails while unique-api restarts or is busy (a
@@ -485,7 +477,7 @@ stack's `local-postgres-1`.
 visible, so you can find it in the run user's chats and read what the space did. A kept chat names the person researched, so the
 server refuses to start with it unless it listens on loopback (`HOST`), and the chart has no
 value for it. `MCP_BASE_URL` may still be a tunnel, so a remote client can reach it.
-A job id whose job is done reads its kept chat again rather than making the request again, and
+A job id whose job is done reads its kept chat again, and
 cancelling a job's task leaves its run going in the kept chat. A chat whose question could not be
 sent is still deleted, since it holds no run.
 

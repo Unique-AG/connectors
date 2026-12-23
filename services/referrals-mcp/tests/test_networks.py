@@ -366,33 +366,6 @@ async def test_polls_a_long_network_run_with_get_job(client: McpClient, space: F
     assert network(done).leads[0].name == "Bea Sample"
 
 
-async def test_reads_a_finished_network_again_by_its_client_id_once_its_chat_is_gone(
-    client: McpClient, space: FakeSpace
-) -> None:
-    first = status(await client.call_tool("research_network", NAMED))
-    space.deleted.append("chat_1")
-
-    again = await get_job(client, first.job_id)
-
-    assert again.restarted is True
-    assert again.kind == "research_network"
-    assert network(again).leads[0].id == "cn-0123456789ab"
-    _, second = space.bodies("/space/message")
-    assert str(second["text"]).endswith('{"request": "get_network", "client": "cw-ab12cd"}')
-    assert space.deleted == ["chat_1"]
-
-
-async def test_fails_a_restarted_network_the_space_now_resolves_to_another_client(
-    client: McpClient, space: FakeSpace
-) -> None:
-    first = status(await client.call_tool("research_network", NAMED))
-    space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
-
-    result = await client.call_tool("get_job", {"job_id": first.job_id}, raise_on_error=False)
-
-    assert error_text(result) == "The space answered about another client than the one asked for."
-
-
 async def test_a_task_client_gets_the_finished_network_from_one_call(
     task_client: McpClient,
 ) -> None:
@@ -502,23 +475,6 @@ async def test_a_job_id_at_the_input_limits_reaches_get_job(
     later = await get_job(client, running.job_id)
 
     assert later.status == "running"
-
-
-async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
-    client: McpClient, space: FakeSpace
-) -> None:
-    space.answer = answer({**LEAD_BLOCK, "research": []})
-    first = status(await client.call_tool("research_lead", lead_arguments()))
-    space.deleted.append("chat_1")
-
-    again = await get_job(client, first.job_id)
-
-    assert again.restarted is True
-    assert again.kind == "research_lead"
-    _, second = space.bodies("/space/message")
-    assert str(second["text"]).endswith(
-        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "cn-0123456789ab"}'
-    )
 
 
 async def test_fails_when_a_follow_up_is_refused_while_the_chat_is_there(
