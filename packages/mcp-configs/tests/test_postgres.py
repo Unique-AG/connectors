@@ -413,3 +413,30 @@ def test_connects_in_the_charts_structured_mode(
         monkeypatch.setenv(name, value)
 
     assert _select_one(PostgresSettings()) == 1
+
+
+def test_dsn_keeps_only_the_urls_own_tls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "DATABASE_URL", "postgres://dummy-user:p%23ss@db/app?sslmode=verify&channel_binding=require"
+    )
+    monkeypatch.setenv("PG_DATABASE_SSL_MODE", "disable")
+
+    settings = PostgresSettings()
+
+    assert settings.dsn == "postgresql://dummy-user:p%23ss@db/app?sslmode=verify-full"
+    assert settings.passwords() == ("p#ss",)
+
+
+def test_is_not_configured_when_the_environment_names_no_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DB_PORT", "tcp://10.0.0.1:5432")
+
+    assert PostgresSettings.from_env_if_configured() is None
+
+
+def test_a_partial_configuration_still_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DB_HOST", "db")
+
+    with pytest.raises(ValidationError, match="DB_NAME"):
+        PostgresSettings.from_env_if_configured()

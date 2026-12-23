@@ -6,7 +6,8 @@ from typing import cast
 
 import pytest
 import yaml
-from pydantic import ValidationError
+from mcp_configs.postgres import AsyncpgConnectArgs
+from pydantic import SecretStr, ValidationError
 
 from backstop_mcp.config import (
     ActivityHistoryConfig,
@@ -16,12 +17,16 @@ from backstop_mcp.config import (
     BackstopConfig,
     DatabaseConfig,
     EncryptionConfig,
-    normalize_asyncpg_url,
 )
 from backstop_mcp.credential_auth import (
     DEFAULT_ALLOWED_REDIRECT_HOSTS,
     DEFAULT_ALLOWED_REDIRECT_SCHEMES,
 )
+
+
+def normalize_asyncpg_url(url: str) -> tuple[str, AsyncpgConnectArgs]:
+    config = DatabaseConfig.model_validate({"url": url})
+    return config.connection_url, config.connect_args
 
 
 class TestNormalizeAsyncpgUrl:
@@ -70,6 +75,21 @@ class TestNormalizeAsyncpgUrl:
 
         assert url == "postgresql+asyncpg://user:pass@db:5432/backstop"
         assert connect_args == {"ssl": "disable"}
+
+
+class TestSslModeStaysUnverified:
+    @pytest.mark.parametrize("sslmode", ["require", "prefer"])
+    def test_ignores_a_mounted_ca(self, sslmode: str, tmp_path: Path) -> None:
+        ca = tmp_path / "ca.crt"
+        ca.write_text("not read")
+        config = DatabaseConfig.model_validate(
+            {"url": f"postgresql://u:p@db/backstop?sslmode={sslmode}", "ssl_root_cert": ca}
+        )
+
+        context = config.connect_args.get("ssl")
+
+        assert isinstance(context, ssl.SSLContext)
+        assert context.verify_mode == ssl.CERT_NONE
 
 
 class TestBackstopConfigDefaults:
@@ -454,7 +474,7 @@ class TestDatabaseConfigSsl:
             port=5432,
             name="backstop",
             user="user",
-            password="p@ss",
+            password=SecretStr("p@ss"),
         )
 
         assert config.connection_url == "postgresql+asyncpg://user:p%40ss@db:5432/backstop"
@@ -503,7 +523,7 @@ class TestDatabaseConfigSsl:
         monkeypatch.delenv("DB_URL", raising=False)
         monkeypatch.setenv("PG_DATABASE_SSL_MODE", "verify-ca")
 
-        config = DatabaseConfig(host="db", name="backstop", user="user", password="pass")
+        config = DatabaseConfig(host="db", name="backstop", user="user", password=SecretStr("pass"))
 
         ssl_ctx = config.connect_args.get("ssl")
         assert isinstance(ssl_ctx, ssl.SSLContext)
@@ -514,7 +534,7 @@ class TestDatabaseConfigSsl:
         monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db:5432/backstop")
         monkeypatch.setenv("PG_DATABASE_SSL_MODE", "sideways")
 
-        with pytest.raises(ValidationError, match="Unsupported sslmode"):
+        with pytest.raises(ValidationError, match="PG_DATABASE_SSL_MODE"):
             DatabaseConfig()
 
 

@@ -25,7 +25,8 @@ if config.config_file_name is not None:
 # Backstop-mcp reads its DB connection from env vars (DB_URL or DB_HOST/DB_NAME/...),
 # same as the running app — not from the static `sqlalchemy.url` in alembic.ini.
 _db_config = DatabaseConfig()
-config.set_main_option("sqlalchemy.url", _db_config.connection_url)
+# ConfigParser reads "%" as interpolation, and an encoded password has it.
+config.set_main_option("sqlalchemy.url", _db_config.connection_url.replace("%", "%%"))
 
 target_metadata = [AuthBase.metadata, Base.metadata]
 

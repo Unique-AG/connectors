@@ -47,7 +47,7 @@ def test_storage_allowed_with_database_url_and_encryption_key(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost/kb_mcp")
     monkeypatch.setenv("ENCRYPTION_KEY", secrets.token_hex(32))
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    assert settings.database_url is not None
+    assert settings.database is not None
 
 
 def test_storage_rejects_encryption_key_that_is_not_valid_hex(monkeypatch):

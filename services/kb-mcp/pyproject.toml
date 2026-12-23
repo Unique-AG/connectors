@@ -46,6 +46,7 @@ dev = [
     "ruff==0.17.8",
     "basedpyright==1.40.2",
     "poethepoet==0.49.0",
+    "testcontainers==4.15.0",
 ]
 
 [tool.poe.tasks]

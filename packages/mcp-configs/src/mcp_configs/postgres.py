@@ -1,10 +1,19 @@
 import ssl
 from pathlib import Path
 from typing import ClassVar, Literal, Self, TypedDict, cast, get_args
-from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
+from pydantic import (
+    AliasChoices,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings.sources import DotenvType
 
 from mcp_configs.config import shared_config
 from mcp_configs.hosts import url_host
@@ -25,6 +34,7 @@ _ASYNCPG_URL_PARAMETERS = frozenset(
     }
 )
 _URL_ALIASES = ("url", "DB_URL", "DATABASE_URL")
+_NOT_CONFIGURED = "postgres_not_configured"
 
 
 class AsyncpgConnectArgs(TypedDict, total=False):
@@ -104,7 +114,7 @@ class PostgresSettings(BaseSettings):
         has_fields = any(values.get(field) for field in ("host", "name", "user", "password"))
         if (url or not has_fields) and (chart_url := _url_from_chart_parts(url)) is not None:
             values = {**values, alias: chart_url}
-        if not values.get(alias):
+        if has_fields and not values.get(alias):
             return values
         return {key: value for key, value in values.items() if key != "port"}
 
@@ -129,9 +139,49 @@ class PostgresSettings(BaseSettings):
         missing = [name for name, value in fields.items() if not value]
         if self.password is None:
             missing.append("DB_PASSWORD")
+        if len(missing) == 4:
+            raise PydanticCustomError(
+                _NOT_CONFIGURED,
+                "DB_URL not set; missing required fields: DB_HOST, DB_NAME, DB_USER, DB_PASSWORD",
+            )
         if missing:
             raise ValueError(f"DB_URL not set; missing required fields: {', '.join(missing)}")
         return self
+
+    @classmethod
+    def from_env_if_configured(cls, env_file: DotenvType | None = ".env") -> Self | None:
+        """None when the environment names no database at all; a partial one still raises."""
+        try:
+            return cls(_env_file=env_file)  # pyright: ignore[reportCallIssue]
+        except ValidationError as error:
+            if [detail["type"] for detail in error.errors()] == [_NOT_CONFIGURED]:
+                return None
+            raise
+
+    @property
+    def dsn(self) -> str:
+        """The URL for asyncpg itself, as FastMCP's `PostgreSQLStore` takes it. TLS comes from
+        the URL alone: `ssl_mode` and `ssl_root_cert` are not applied."""
+        if self.url is None:
+            return self._raw_url
+        parts = urlsplit(self._raw_url)
+        query = [
+            (key, "verify-full" if (key, value) == ("sslmode", "verify") else value)
+            for key, value in parse_qsl(parts.query)
+            if key != "channel_binding"
+        ]
+        return urlunsplit(parts._replace(scheme="postgresql", query=urlencode(query)))
+
+    def passwords(self) -> tuple[str, ...]:
+        """Every password the connection carries, decoded, for log redaction."""
+        # Not `_raw_url`: a discrete password must be redacted even with a host no URL can hold.
+        parts = urlsplit(self.url.get_secret_value() if self.url else "")
+        candidates = (
+            self.password.get_secret_value() if self.password else None,
+            unquote(parts.password) if parts.password else None,
+            *(value for key, value in parse_qsl(parts.query) if key == "password"),
+        )
+        return tuple(password for password in candidates if password)
 
     @property
     def connection_url(self) -> str:

@@ -1,21 +1,18 @@
 import json
-import os
 import ssl
 from datetime import timedelta
 from enum import StrEnum
 from importlib.metadata import version as pkg_version
-from pathlib import Path
-from typing import Annotated, ClassVar, Literal, Self, TypedDict, cast
+from typing import Annotated, ClassVar, Literal, Self, cast, override
 from urllib.parse import urlparse
 
+from mcp_configs import PostgresSettings
 from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
     Field,
     HttpUrl,
-    PostgresDsn,
-    PrivateAttr,
     SecretStr,
     StringConstraints,
     TypeAdapter,
@@ -23,7 +20,6 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
-from sqlalchemy.engine.url import URL, make_url
 
 from backstop_mcp.credential_auth import RedirectAllowlistSettings
 
@@ -59,69 +55,6 @@ def _cap_custom_field_schema_ttl_minutes(value: object) -> object:
             return value
         return min(parsed, _CUSTOM_FIELD_SCHEMA_TTL_MAX_MINUTES)
     return value
-
-
-type PlaintextSslMode = Literal["disable", "allow"]
-
-
-class AsyncpgConnectArgs(TypedDict, total=False):
-    ssl: ssl.SSLContext | PlaintextSslMode
-
-
-def _ssl_connect_arg(sslmode: str, cafile: Path | None) -> ssl.SSLContext | PlaintextSslMode:
-    """Map a libpq `sslmode` value to an asyncpg `ssl` connect argument."""
-    # asyncpg parses these like libpq; leaving `ssl` unset would make it fall back to prefer.
-    if sslmode == "disable" or sslmode == "allow":
-        return sslmode
-    if sslmode in ("require", "prefer"):
-        # Encrypt the connection but do not verify the server certificate.
-        ctx = ssl.create_default_context()
-        ctx.check_hostname = False
-        ctx.verify_mode = ssl.CERT_NONE
-        return ctx
-    if sslmode == "verify-ca":
-        # Libpq verify-ca checks the CA chain only — not the hostname (that is verify-full).
-        ctx = ssl.create_default_context(cafile=cafile)
-        ctx.check_hostname = False
-        return ctx
-    if sslmode in ("verify", "verify-full"):
-        return ssl.create_default_context(cafile=cafile)
-    raise ValueError(f"Unsupported sslmode={sslmode!r} for the database connection")
-
-
-def _asyncpg_connect_args(sslmode: str | None, cafile: Path | None) -> AsyncpgConnectArgs:
-    if sslmode is None:
-        return AsyncpgConnectArgs()
-    return AsyncpgConnectArgs(ssl=_ssl_connect_arg(sslmode, cafile))
-
-
-def _query_param(query: dict[str, str | tuple[str, ...]], key: str) -> str | None:
-    value = query.get(key)
-    if value is None:
-        return None
-    if isinstance(value, tuple):
-        return value[0] if value else None
-    return value
-
-
-def normalize_asyncpg_url(
-    url: str, default_sslmode: str | None = None, cafile: Path | None = None
-) -> tuple[str, AsyncpgConnectArgs]:
-    """Rewrite a libpq Postgres URL for SQLAlchemy/asyncpg.
-
-    Helm injects `DATABASE_URL` with libpq query params (`sslmode=...`). asyncpg rejects
-    those params, so strip them and return equivalent `connect_args` instead. The URL's own
-    `sslmode` wins over `default_sslmode`.
-    """
-    parsed = make_url(url)
-    if parsed.drivername == "postgresql":
-        parsed = parsed.set(drivername="postgresql+asyncpg")
-    elif not parsed.drivername.startswith("postgresql"):
-        raise ValueError("DB_URL must be a PostgreSQL connection string (postgresql://...)")
-
-    sslmode = _query_param(dict(parsed.query), "sslmode") or default_sslmode
-    parsed = parsed.difference_update_query(["sslmode", "channel_binding"])
-    return parsed.render_as_string(hide_password=False), _asyncpg_connect_args(sslmode, cafile)
 
 
 class AppEnv(StrEnum):
@@ -440,90 +373,19 @@ class SearchConfig(BaseSettings):
     result_size: int = Field(default=100, gt=0, le=1000)
 
 
-class DatabaseConfig(BaseSettings):
-    """Where backstop-mcp stores OAuth clients/tokens and encrypted Backstop credentials.
-
-    Provide either `url` / `DB_URL` (or Helm's `DATABASE_URL` alias) **or** the discrete
-    `host`/`name`/`user`/`password` fields. The discrete fields may be `None` when a URL is
-    set — `_resolve_connection_url` only requires them when building a DSN from parts.
-    """
-
-    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_prefix="DB_")
-
-    url: PostgresDsn | None = None
-    host: str | None = None
-    port: int = 5432
-    name: str | None = None
-    user: str | None = None
-    password: str | None = None
-    # The base Helm chart sends sslmode separately: CloudNativePG's `fqdn-uri` carries none.
-    ssl_mode: str | None = Field(default=None, validation_alias="PG_DATABASE_SSL_MODE")
-    ssl_root_cert: Path | None = None
-    _connection_url: str = PrivateAttr(default="")
-    _connect_args: AsyncpgConnectArgs = PrivateAttr(default_factory=lambda: AsyncpgConnectArgs())
-
-    @model_validator(mode="before")
-    @classmethod
-    def accept_database_url(cls, data: object) -> object:
-        """Accept DATABASE_URL (injected by the base Helm chart) as an alias for DB_URL."""
-        if not isinstance(data, dict):
-            return data
-        values = cast(dict[str, object], data)
-        if values.get("url") is None:
-            database_url = os.environ.get("DATABASE_URL")
-            if database_url:
-                return {**values, "url": database_url}
-        return values
-
-    @model_validator(mode="after")
-    def _resolve_connection_url(self) -> Self:
-        if self.url is not None:
-            self._connection_url, self._connect_args = normalize_asyncpg_url(
-                str(self.url), self.ssl_mode, self._ssl_cafile
-            )
-            return self
-
-        missing = [
-            name
-            for name, val in (
-                ("DB_HOST", self.host),
-                ("DB_NAME", self.name),
-                ("DB_USER", self.user),
-                ("DB_PASSWORD", self.password),
-            )
-            if val is None
-        ]
-        if missing:
-            raise ValueError(f"DB_URL not set; missing required fields: {', '.join(missing)}")
-
-        self._connection_url = URL.create(
-            drivername="postgresql+asyncpg",
-            username=self.user,
-            password=self.password,
-            host=self.host,
-            port=self.port,
-            database=self.name,
-        ).render_as_string(hide_password=False)
-        self._connect_args = _asyncpg_connect_args(self.ssl_mode, self._ssl_cafile)
-        return self
+class DatabaseConfig(PostgresSettings):
+    """Where backstop-mcp stores OAuth clients/tokens and encrypted Backstop credentials."""
 
     @property
-    def _ssl_cafile(self) -> Path | None:
-        # The chart mounts the CloudNativePG CA Secret as optional, so on a managed Postgres the
-        # file is absent and the server is verified against the system trust store instead.
-        if self.ssl_root_cert is None or not self.ssl_root_cert.is_file():
-            return None
-        return self.ssl_root_cert
-
-    @property
-    def connection_url(self) -> str:
-        """SQLAlchemy/asyncpg URL after driver rewrite and libpq-param stripping."""
-        return self._connection_url
-
-    @property
-    def connect_args(self) -> AsyncpgConnectArgs:
-        """asyncpg connect args derived from libpq query params (e.g. sslmode)."""
-        return self._connect_args
+    @override
+    def _tls(self) -> ssl.SSLContext | Literal["disable", "allow", "prefer"] | None:
+        """`require` and `prefer` always mean TLS without verification here, CA file or not."""
+        if self._sslmode not in ("require", "prefer"):
+            return super()._tls
+        context = ssl.create_default_context()
+        context.check_hostname = False
+        context.verify_mode = ssl.CERT_NONE
+        return context
 
 
 class AuthConfig(RedirectAllowlistSettings):

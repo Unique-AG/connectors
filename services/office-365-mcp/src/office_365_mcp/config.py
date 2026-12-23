@@ -1,16 +1,13 @@
-import os
 from enum import StrEnum
 from importlib.metadata import version as pkg_version
-from typing import Annotated, ClassVar, Self, cast
-from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
+from typing import Annotated, ClassVar, Self
 from uuid import UUID
 
 from kiota_http.middleware.options.retry_handler_option import RetryHandlerOption
+from mcp_configs import PostgresSettings
 from pydantic import (
     Field,
     HttpUrl,
-    PostgresDsn,
-    PrivateAttr,
     SecretStr,
     field_validator,
     model_validator,
@@ -18,36 +15,6 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 PKG_VERSION = pkg_version("office-365-mcp")
-
-_ASYNCPG_SSLMODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
-
-_UNSUPPORTED_PARAMS = frozenset({"channel_binding"})
-
-
-def asyncpg_dsn(url: str) -> str:
-    parts = urlsplit(url)
-    scheme = parts.scheme
-    if scheme in ("postgres", "postgresql+asyncpg"):
-        scheme = "postgresql"
-    elif scheme != "postgresql":
-        raise ValueError("DB_URL must be a PostgreSQL connection string (postgresql://...)")
-
-    query = urlencode(
-        [
-            (key, _asyncpg_sslmode(value) if key == "sslmode" else value)
-            for key, value in parse_qsl(parts.query, keep_blank_values=True)
-            if key not in _UNSUPPORTED_PARAMS
-        ]
-    )
-    return urlunsplit((scheme, parts.netloc, parts.path, query, parts.fragment))
-
-
-def _asyncpg_sslmode(sslmode: str) -> str:
-    if sslmode == "verify":
-        return "verify-full"
-    if sslmode not in _ASYNCPG_SSLMODES:
-        raise ValueError(f"Unsupported sslmode={sslmode!r} in database URL")
-    return sslmode
 
 
 class AppEnv(StrEnum):
@@ -165,6 +132,10 @@ def _split_comma_list(value: str) -> tuple[str, ...]:
     return tuple(name.strip() for name in value.split(",") if name.strip())
 
 
+class DatabaseConfig(PostgresSettings):
+    """The Postgres the OAuth state is stored in."""
+
+
 class SurfaceConfig(BaseSettings):
     model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(hide_input_in_errors=True)
 
@@ -279,72 +250,3 @@ class EntraConfig(BaseSettings):
     @property
     def multi_tenant(self) -> bool:
         return self.tenant_id == ORGANIZATIONS
-
-
-class DatabaseConfig(BaseSettings):
-    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
-        env_prefix="DB_", hide_input_in_errors=True
-    )
-
-    url: PostgresDsn | None = None
-    host: str | None = None
-    port: int = 5432
-    name: str | None = None
-    user: str | None = None
-    password: str | None = None
-    _driver_dsn: str = PrivateAttr(default="")
-
-    @model_validator(mode="before")
-    @classmethod
-    def accept_database_url(cls, data: object) -> object:
-        if not isinstance(data, dict):
-            return data
-        values = cast("dict[str, object]", data)
-        if values.get("url") is not None:
-            return values
-        if any(values.get(field) is not None for field in ("host", "name", "user", "password")):
-            return values
-        database_url = os.environ.get("DATABASE_URL")
-        if database_url:
-            return {**values, "url": database_url}
-        return values
-
-    @model_validator(mode="after")
-    def _resolve_driver_dsn(self) -> Self:
-        if self.url is not None:
-            self._driver_dsn = asyncpg_dsn(str(self.url))
-            return self
-
-        missing = [
-            name
-            for name, val in (
-                ("DB_HOST", self.host),
-                ("DB_NAME", self.name),
-                ("DB_USER", self.user),
-                ("DB_PASSWORD", self.password),
-            )
-            if val is None
-        ]
-        if missing:
-            raise ValueError(f"DB_URL not set. Missing required fields: {', '.join(missing)}")
-
-        assert self.user is not None and self.password is not None and self.name is not None, (
-            "the missing-field check above must leave every discrete part set"
-        )
-
-        userinfo = f"{quote(self.user, safe='')}:{quote(self.password, safe='')}"
-        database = quote(self.name, safe="")
-        self._driver_dsn = f"postgresql://{userinfo}@{self.host}:{self.port}/{database}"
-        return self
-
-    def passwords(self) -> tuple[str, ...]:
-        """Every password this configuration carries, which the logs redact: `DB_PASSWORD`, the
-        URL's own, and a `password` query parameter of the URL."""
-        url = urlsplit(str(self.url or ""))
-        query = [value for name, value in parse_qsl(url.query) if name == "password"]
-        candidates = (self.password, unquote(url.password) if url.password else None, *query)
-        return tuple(password for password in candidates if password)
-
-    @property
-    def driver_dsn(self) -> str:
-        return self._driver_dsn

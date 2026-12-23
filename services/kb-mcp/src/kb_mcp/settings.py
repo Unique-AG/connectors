@@ -6,13 +6,12 @@ If it reads the environment, it is declared in this file. No exceptions.
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import unquote
 
 from fastmcp.server.server import Transport
+from mcp_configs import PostgresSettings
 from pydantic import (
     Field,
     HttpUrl,
-    PostgresDsn,
     SecretStr,
     field_validator,
     model_validator,
@@ -70,7 +69,11 @@ class Settings(BaseSettings):
     )
 
     # ── OAuth storage (see auth/storage.py) ──
-    database_url: PostgresDsn | None = Field(default=None)
+    database: PostgresSettings | None = Field(
+        default_factory=lambda: PostgresSettings.from_env_if_configured(
+            Settings.model_config.get("env_file")
+        )
+    )
     # Raw hex (openssl rand -hex 32) — auth/storage.py derives the Fernet
     # key kb-mcp actually needs from these bytes.
     encryption_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
@@ -190,12 +193,9 @@ class Settings(BaseSettings):
         """Every configured secret, with the database password URL-decoded. asyncpg reads the
         password from either the URL's userinfo or its `password` query parameter."""
         keys = (self.zitadel_jwt_signing_key, self.encryption_key, self.unique_app_key)
-        hosts = self.database_url.hosts() if self.database_url else []
-        query = self.database_url.query_params() if self.database_url else []
         return (
             *(key.get_secret_value() for key in keys if key is not None),
-            *(unquote(host["password"]) for host in hosts if host["password"]),
-            *(value for name, value in query if name == "password" and value),
+            *(self.database.passwords() if self.database else ()),
         )
 
     def disabled_tool_names(self) -> frozenset[str]:
@@ -241,8 +241,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _storage_must_be_durable(self) -> Settings:
-        durable = bool(self.database_url and self.encryption_key)
-        half = bool(self.database_url) ^ bool(self.encryption_key)
+        durable = bool(self.database and self.encryption_key)
+        half = bool(self.database) ^ bool(self.encryption_key)
         if half:
             raise ValueError(
                 "OAuth storage is half-configured: set BOTH DATABASE_URL and "
