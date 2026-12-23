@@ -207,6 +207,13 @@ class Jobs:
             raise UnknownJobError(_UNKNOWN_JOB)
         return state.progress_id
 
+    def kind_of(self, job_id: str, *, client: ClientScope) -> JobKind:
+        """The research `client`'s job `job_id` runs."""
+        state = self._handles.open(job_id, client_key=client.key)
+        if state is None:
+            raise UnknownJobError(_UNKNOWN_JOB)
+        return _kind(state.request)
+
     async def network_people(
         self, network_id: str, *, client: ClientScope, offset: int, limit: int
     ) -> NetworkPeople:
@@ -819,9 +826,7 @@ class Jobs:
         return f"{doing}: {steps}, {_took(seconds)} so far."
 
     def _status(self, state: JobState, result: _Result | None, progress: str | None) -> JobStatus:
-        kind: JobKind = (
-            "research_lead" if isinstance(state.request, ResearchLead) else "research_network"
-        )
+        kind = _kind(state.request)
         network = None
         if result is not None:
             network_id = None if result.source is None else self._handles.seal(result.source)
@@ -1121,6 +1126,10 @@ class JobProgress(BaseModel):
     network_id: str | None = Field(
         default=None, description="Once it is done, the id of the network it is about, if any."
     )
+
+
+def _kind(request: JobRequest) -> JobKind:
+    return "research_lead" if isinstance(request, ResearchLead) else "research_network"
 
 
 class JobFailedError(Exception):

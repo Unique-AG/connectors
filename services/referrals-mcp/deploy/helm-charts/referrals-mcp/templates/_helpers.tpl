@@ -94,7 +94,8 @@ other value when not null, so 0 and false still render.
 - name: MCP_AUTH_REDIRECT_URIS
   value: {{ toJson $signIn.redirectUris | quote }}
 {{- end }}
-{{- if $credits.toolCosts }}
+{{- /* An empty map is a setting too: every tool is free. */}}
+{{- if not (kindIs "invalid" $credits.toolCosts) }}
 - name: CREDITS_TOOL_COSTS
   value: {{ toJson $credits.toolCosts | quote }}
 {{- end }}

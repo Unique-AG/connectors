@@ -33,7 +33,7 @@
             {% endfor %}
           </fieldset>
           <label class="check"><input type="checkbox" name="recharge" /> <span>Save my card and buy the same again automatically when credits run low, at most {{ max_recharges }} times in 24 hours</span></label>
-          <label class="below">Top up when fewer than <input type="number" name="below" value="{{ below }}" min="1" inputmode="numeric" /> credits are left</label>
+          <label class="below">Top up when fewer than <input type="number" name="below" value="{{ below }}" inputmode="numeric" /> credits are left</label>
           <button type="submit">Continue to payment</button>
         </form>
       </section>

@@ -32,14 +32,16 @@ class ProgressBoard:
         self._clock: Callable[[], float] = clock
         # Each job's last update, when it started, and where it stands.
         self._entries: OrderedDict[str, tuple[float, float, ProgressView]] = OrderedDict()
+        # The tool each job on the board was started with.
+        self._tools: dict[str, ResearchTool] = {}
 
-    def start(self, caller: str | None, jobs: Sequence[str]) -> None:
-        """Marks the job going by the ids `jobs` as starting, before it opens its chat."""
+    def start(self, caller: str | None, jobs: Sequence[str], *, tool: ResearchTool) -> None:
+        """Marks the job of `tool` going by the ids `jobs` as starting, before it opens its chat."""
         started_at = self._clock()
         for job in jobs:
-            self._put(
-                _key(caller, job), started_at, ProgressView(stage="running", message=STARTING)
-            )
+            key = _key(caller, job)
+            self._tools[key] = tool
+            self._put(key, started_at, ProgressView(stage="running", message=STARTING))
 
     def record(self, caller: str | None, jobs: Sequence[str], view: ProgressView) -> None:
         """Keeps `view` as the latest of the job going by the ids `jobs`. A failure is kept as
@@ -56,7 +58,12 @@ class ProgressBoard:
         self._entries[key] = (self._clock(), started_at, view)
         self._entries.move_to_end(key)
         while len(self._entries) > _MAX_ENTRIES:
-            _ = self._entries.popitem(last=False)
+            dropped, _ = self._entries.popitem(last=False)
+            _ = self._tools.pop(dropped, None)
+
+    def tool_of(self, caller: str | None, job: str) -> ResearchTool | None:
+        """The tool that started the caller's job going by the id `job`, if it is on the board."""
+        return self._tools.get(_key(caller, job))
 
     def read(self, caller: str | None, job: str) -> ProgressView:
         """The latest progress of the caller's job going by the id `job`."""

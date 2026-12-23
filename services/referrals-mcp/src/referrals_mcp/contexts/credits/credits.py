@@ -16,6 +16,7 @@ from referrals_mcp.contexts.credits.settings import CreditPack
 from referrals_mcp.contexts.credits.settings import CreditSettings
 from referrals_mcp.persistence import CreditAccount
 from referrals_mcp.persistence import CreditStore
+from referrals_mcp.persistence import Recharge
 from referrals_mcp.persistence import TopUp
 from referrals_mcp.upstream import CheckoutSession
 from referrals_mcp.upstream import PaymentIntent
@@ -57,7 +58,8 @@ class Credits:
         self._page_url: str = page_url
         self._clock: Callable[[], float] = clock
         self._recharges: set[asyncio.Task[None]] = set()
-        # Stripe refuses a charge while the same one is under way, so an account's take turns.
+        # Stripe refuses a charge while the same one is under way, so an account's take turns,
+        # and removing its card waits for one under way.
         self._charging: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
     def cost(self, tool: str) -> int:
@@ -198,14 +200,16 @@ class Credits:
         """Turns automatic top-ups off and has Stripe delete the customer with the card. They
         are off even when Stripe cannot be reached; its ids then stay, to try again.
         """
-        account = await self._account(account_key)
-        if account.stripe_customer is not None:
+        async with self._turn(account_key):
+            customer = (await self._account(account_key)).stripe_customer
+            if customer is None:
+                return
             await self._store.stop_recharges(account_key)
             try:
-                await self._stripe.delete_customer(account.stripe_customer)
+                await self._stripe.delete_customer(customer)
             except StripeError as error:
                 raise _unavailable(error) from None
-        await self._store.forget_card(account_key)
+            await self._store.forget_card(account_key, customer)
 
     async def take_event(self, event: StripeEvent) -> None:
         """Acts on what Stripe reports: a payment that went through, whatever began it, a
@@ -245,15 +249,13 @@ class Credits:
         ):
             _LOGGER.error("A payment does not match its top-up")
             return False
-        before = (await self._account(top_up.account_key)).stripe_customer
-        added = await self._store.complete_top_up(
+        completed = await self._store.complete_top_up(
             top_up.id, customer=intent.customer, payment_method=intent.payment_method
         )
-        now = (await self._account(top_up.account_key)).stripe_customer
-        if added and before is not None and before != now:
+        if completed is not None and completed.replaced_customer is not None:
             # Nothing here points to the card the new one replaced, so Stripe must not keep it.
             try:
-                await self._stripe.delete_customer(before)
+                await self._stripe.delete_customer(completed.replaced_customer)
             except StripeError as error:
                 _LOGGER.warning(
                     "Stripe did not delete a replaced card", extra={"status": error.status_code}
@@ -264,33 +266,33 @@ class Credits:
         """Charges the saved card when an automatic top-up is due. A card that is refused stops
         them; when Stripe cannot be reached, a later call asks about the same top-up again.
         """
-        turn = self._charging.setdefault(key, asyncio.Lock())
         try:
-            async with turn:
-                top_up = await self._store.begin_recharge(
+            async with self._turn(key):
+                recharge = await self._store.begin_recharge(
                     key,
                     needed=needed,
                     currency=self._settings.currency,
                     max_per_day=self._settings.max_recharges_per_day,
                     now=self._clock(),
                 )
-                if top_up is not None:
-                    await self._charge(top_up, await self._account(key))
+                if recharge is not None:
+                    await self._charge(recharge)
         except Exception:
             # The call that set it off goes on with the credits it has.
             _LOGGER.exception("An automatic top-up failed unexpectedly")
 
-    async def _charge(self, top_up: TopUp, account: CreditAccount) -> None:
-        customer, card = account.stripe_customer, account.stripe_payment_method
-        if customer is None or card is None:
-            return
+    def _turn(self, key: str) -> asyncio.Lock:
+        return self._charging.setdefault(key, asyncio.Lock())
+
+    async def _charge(self, recharge: Recharge) -> None:
+        top_up = recharge.top_up
         try:
             intent = await self._stripe.charge_saved_card(
                 top_up_id=top_up.id,
                 amount=top_up.amount,
                 currency=top_up.currency,
-                customer=customer,
-                payment_method=card,
+                customer=recharge.customer,
+                payment_method=recharge.payment_method,
             )
         except StripeRefusedError:
             _LOGGER.info("An automatic top-up was refused")

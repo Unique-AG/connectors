@@ -84,6 +84,7 @@ async def show_progress(
     if job_id is not None:
         try:
             job = jobs.progress_id_of(job_id, client=client)
+            started_by = jobs.kind_of(job_id, client=client)
         except contexts.UnknownJobError as error:
             raise ToolError(str(error)) from None
     elif task_id is not None:
@@ -94,6 +95,7 @@ async def show_progress(
                 f"background task {tool} started, copied exactly as that call gave it, or the "
                 "job_id it came back with."
             )
+        started_by = board.tool_of(get_caller(ctx), task_id)
     else:
         raise ToolError(
             f"Say which research to show: pass the job_id {tool} came back with, or the id of "
@@ -101,7 +103,7 @@ async def show_progress(
         )
     view = board.read(get_caller(ctx), job)
     # A background task that failed got its credits back.
-    used_by = None if view.stage == "failed" else tool
+    used_by = None if view.stage == "failed" else started_by
     view = view.model_copy(update={"credits": await credits_left(ctx, tool=used_by)})
     return ToolResult(
         content="The progress is shown to the user and updates by itself. Do not call this "

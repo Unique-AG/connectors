@@ -5,7 +5,8 @@ from fastmcp.tools import tool
 from mcp_types import ToolAnnotations
 
 from referrals_mcp import contexts
-from referrals_mcp.mcp.dependencies import credits_left
+from referrals_mcp.mcp.dependencies import get_credits as charged_credits
+from referrals_mcp.mcp.dependencies import paying_client
 
 
 # Listed only by a server that charges credits.
@@ -22,7 +23,7 @@ async def get_credits(*, ctx: Context = CurrentContext()) -> contexts.CreditsLef
     works without credits. Other results already say how many are left, so do not call it after
     them.
     """
-    left = await credits_left(ctx)
-    if left is None:
+    charged = charged_credits(ctx)
+    if charged is None:
         raise ToolError("This server does not charge credits.")
-    return left
+    return await charged.left(paying_client(ctx))

@@ -99,8 +99,9 @@ mcpConfig:
     # STRIPE_MODE. test takes Stripe's test cards and moves no money; live takes real ones.
     stripeMode: test
     # CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. It replaces the
-    # app default, {research_network: 100, research_lead: 25}, and a tool it leaves out is free.
-    toolCosts: {}
+    # app default, {research_network: 100, research_lead: 25}, and a tool it leaves out is free:
+    # with {} every tool is.
+    toolCosts: null
     # CREDITS_STARTING_CREDITS. What each of auth.clients starts with, once. App default: 5000.
     startingCredits: null
     # CREDITS_SIGN_UP_CREDITS. What a client that signs itself up starts with. Anyone can, as

@@ -216,12 +216,12 @@
               "description": "STRIPE_MODE. test takes Stripe's test cards and moves no money. The secret key must be of the same mode."
             },
             "toolCosts": {
-              "type": "object",
+              "type": ["object", "null"],
               "additionalProperties": {
                 "type": "integer",
                 "minimum": 0
               },
-              "description": "CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. Replaces the app default; a tool left out is free."
+              "description": "CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. Replaces the app default; a tool left out is free, so with {} every tool is."
             },
             "startingCredits": {
               "type": ["integer", "null"],

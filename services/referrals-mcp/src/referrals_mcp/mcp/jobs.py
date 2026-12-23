@@ -13,6 +13,7 @@ from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_credits
 from referrals_mcp.mcp.dependencies import paying_client
 from referrals_mcp.mcp.progress import ProgressView
+from referrals_mcp.mcp.progress import ResearchTool
 from referrals_mcp.mcp.progress import STOPPED
 
 
@@ -25,16 +26,19 @@ async def start_job(
     progress view reads the progress from the board either way.
     """
     board, caller = get_board(ctx), get_caller(ctx)
+    tool: ResearchTool = (
+        "research_lead" if isinstance(request, contexts.ResearchLead) else "research_network"
+    )
     # A task is on the board from its start, so show_progress can refuse an id that is none.
     if ctx.task_id is not None:
-        board.start(caller, [ctx.task_id])
+        board.start(caller, [ctx.task_id], tool=tool)
     # The ids the job goes by on the board, set once the limits admit it, when it has a progress
     # id. A task the limits refused still ends on the board under its own id.
     ids: list[str] = []
 
     def mark_started(progress_id: str) -> None:
         ids.extend(_ids(progress_id, ctx))
-        board.start(caller, ids)
+        board.start(caller, ids, tool=tool)
 
     def mark_stopped() -> None:
         stopped = ids or ([] if ctx.task_id is None else [ctx.task_id])

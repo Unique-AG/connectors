@@ -1,5 +1,6 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
+import logging
 from typing import cast
 
 from fastmcp.dependencies import CurrentContext
@@ -12,6 +13,8 @@ from referrals_mcp.contexts import Credits
 from referrals_mcp.contexts import CreditsLeft
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.mcp.progress import ProgressBoard
+
+_LOGGER = logging.getLogger(__name__)
 
 
 def get_jobs(ctx: Context = CurrentContext()) -> Jobs:
@@ -29,12 +32,18 @@ def get_credits(ctx: Context) -> Credits | None:
 
 async def credits_left(ctx: Context, *, tool: str | None = None) -> CreditsLeft | None:
     """What the calling client has left, for a result to say, with what the research `tool` it is
-    about cost; None where nothing is charged.
+    about cost; None where nothing is charged, or when it cannot be read: the result it is for is
+    worth more.
     """
     account = get_credits(ctx)
     if account is None:
         return None
-    left = await account.left(paying_client(ctx))
+    client_id = paying_client(ctx)
+    try:
+        left = await account.left(client_id)
+    except Exception:
+        _LOGGER.warning("Could not read the credits left", exc_info=True)
+        return None
     return left if tool is None else left.model_copy(update={"used": account.cost(tool)})
 
 

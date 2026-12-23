@@ -19,6 +19,9 @@ from referrals_mcp.persistence.models import TopUpRow
 
 type TopUpStatus = Literal["pending", "paid", "failed"]
 _DAY = timedelta(days=1)
+# Stripe keeps an idempotency key for a day at least; the hour less leaves a charge the time to
+# reach it, tries included.
+_STRIPE_REMEMBERS = timedelta(hours=23)
 
 
 class CreditAccount(BaseModel):
@@ -49,9 +52,29 @@ class TopUp(BaseModel):
     checkout_session: str | None
 
 
+class Recharge(BaseModel):
+    """An automatic top-up and the card it is for, read as one, so a pack agreed to with one card
+    is never charged to the next.
+    """
+
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    top_up: TopUp
+    customer: str
+    payment_method: str
+
+
+class CompletedTopUp(BaseModel):
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
+
+    # The Stripe customer whose card the top-up's own replaced, which nothing here points to now.
+    replaced_customer: str | None
+
+
 class CreditStore:
     """Every change of a balance is one statement or one transaction, so calls and payments that
-    meet, on one server or several, neither lose credits nor spend them twice.
+    meet, on one server or several, neither lose credits nor spend them twice. One that changes
+    an account and its top-ups locks the account first, so two never wait for each other.
     """
 
     def __init__(self, database: Database) -> None:
@@ -129,14 +152,14 @@ class CreditStore:
 
     async def begin_recharge(
         self, key: str, *, needed: int, currency: str, max_per_day: int, now: float
-    ) -> TopUp | None:
+    ) -> Recharge | None:
         """The automatic top-up to charge the saved card for now, or None when none is due: no
         card is saved, the last one was refused, enough credits are left for a call that costs
         `needed`, or the account had `max_per_day` in the last 24 hours.
 
         One that has no outcome yet is returned again rather than a second one begun, so Stripe,
         which knows it by its id, never charges twice for it. The account's row is locked
-        meanwhile. Past a day Stripe may have forgotten the id, so it is given up and no card is
+        meanwhile. Before Stripe may have forgotten the id it is given up, and no card is
         charged again until the client saves one.
         """
         at = datetime.fromtimestamp(now, UTC)
@@ -145,6 +168,7 @@ class CreditStore:
             if (
                 account is None
                 or account.recharge_refused
+                or account.stripe_customer is None
                 or account.stripe_payment_method is None
                 or account.recharge_credits is None
                 or account.recharge_amount is None
@@ -155,7 +179,7 @@ class CreditStore:
             automatic = (TopUpRow.account_key == key, TopUpRow.automatic)
             pending = (
                 await session.execute(
-                    select(TopUpRow, TopUpRow.created_at > at - _DAY).where(
+                    select(TopUpRow, TopUpRow.created_at > at - _STRIPE_REMEMBERS).where(
                         *automatic, TopUpRow.status == "pending"
                     )
                 )
@@ -163,7 +187,11 @@ class CreditStore:
             if pending is not None:
                 row, fresh = pending
                 if fresh:
-                    return TopUp.model_validate(row)
+                    return Recharge(
+                        top_up=TopUp.model_validate(row),
+                        customer=account.stripe_customer,
+                        payment_method=account.stripe_payment_method,
+                    )
                 row.status = "failed"
                 account.recharge_refused = True
                 return None
@@ -185,7 +213,11 @@ class CreditStore:
                 created_at=at,
             )
             session.add(begun)
-            return TopUp.model_validate(begun)
+            return Recharge(
+                top_up=TopUp.model_validate(begun),
+                customer=account.stripe_customer,
+                payment_method=account.stripe_payment_method,
+            )
 
     async def set_checkout_session(self, top_up_id: str, session_id: str) -> None:
         async with self._database.begin() as session:
@@ -200,12 +232,17 @@ class CreditStore:
 
     async def complete_top_up(
         self, top_up_id: str, *, customer: str | None, payment_method: str | None
-    ) -> bool:
+    ) -> CompletedTopUp | None:
         """Adds a paid top-up's credits, and keeps the card of one that asked for it. Returns
-        whether this call did: only the first report of a payment does. A payment that arrives
-        after its top-up was given up still counts.
+        None when an earlier report of the payment did. A payment that arrives after its top-up
+        was given up still counts.
         """
         async with self._database.begin() as session:
+            account = await _lock_account_of(session, top_up_id)
+            if account is None:
+                return None
+            before = account.stripe_customer
+            replaced = None
             row = (
                 await session.execute(
                     update(TopUpRow)
@@ -215,7 +252,7 @@ class CreditStore:
                 )
             ).scalar_one_or_none()
             if row is None:
-                return False
+                return None
             values: dict[str, object] = {"balance": CreditAccountRow.balance + row.credits}
             if row.recharge_below is not None and customer and payment_method:
                 values |= {
@@ -226,6 +263,7 @@ class CreditStore:
                     "recharge_below": row.recharge_below,
                     "recharge_refused": False,
                 }
+                replaced = before if before != customer else None
                 # One begun with the card before is not to be tried with this one.
                 await _give_up_pending_recharges(session, row.account_key)
             _ = await session.execute(
@@ -233,13 +271,15 @@ class CreditStore:
                 .where(CreditAccountRow.key == row.account_key)
                 .values(**values)
             )
-            return True
+            return CompletedTopUp(replaced_customer=replaced)
 
     async def fail_top_up(self, top_up_id: str) -> None:
         """Gives a pending top-up up; when it was automatic, no other is tried until the client
         saves a card again.
         """
         async with self._database.begin() as session:
+            if await _lock_account_of(session, top_up_id) is None:
+                return
             row = (
                 await session.execute(
                     update(TopUpRow)
@@ -264,12 +304,14 @@ class CreditStore:
                 .values(recharge_refused=True)
             )
 
-    async def forget_card(self, key: str) -> None:
-        """Stops automatic top-ups and forgets Stripe's ids of the card and the customer."""
+    async def forget_card(self, key: str, customer: str) -> None:
+        """Stops automatic top-ups and forgets Stripe's ids of `customer` and its card, unless a
+        payment saved another card meanwhile, which stays.
+        """
         async with self._database.begin() as session:
-            _ = await session.execute(
+            forgotten = await session.execute(
                 update(CreditAccountRow)
-                .where(CreditAccountRow.key == key)
+                .where(CreditAccountRow.key == key, CreditAccountRow.stripe_customer == customer)
                 .values(
                     stripe_customer=None,
                     stripe_payment_method=None,
@@ -278,8 +320,23 @@ class CreditStore:
                     recharge_below=None,
                     recharge_refused=False,
                 )
+                .returning(CreditAccountRow.key)
             )
-            await _give_up_pending_recharges(session, key)
+            if forgotten.scalar_one_or_none() is not None:
+                await _give_up_pending_recharges(session, key)
+
+
+async def _lock_account_of(session: AsyncSession, top_up_id: str) -> CreditAccountRow | None:
+    return (
+        await session.execute(
+            select(CreditAccountRow)
+            .where(
+                CreditAccountRow.key
+                == select(TopUpRow.account_key).where(TopUpRow.id == top_up_id).scalar_subquery()
+            )
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
 
 
 async def _give_up_pending_recharges(session: AsyncSession, key: str) -> None:

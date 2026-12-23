@@ -8,6 +8,7 @@ from fastmcp.tools import ToolResult
 import mcp_types as mt
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import credits_left
 from referrals_mcp.mcp.dependencies import get_credits
 from referrals_mcp.mcp.dependencies import paying_client
 
@@ -48,7 +49,9 @@ class CreditsMiddleware(Middleware):
         if result.is_error:
             await charged.give_back(client_id, cost)
             return result
-        left = await charged.left(client_id)
+        left = await credits_left(ctx)
+        if left is None:
+            return result
         line = f"This call used {cost:,} credits. {left.left:,} credits left."
         if left.low:
             line += f" Top up at {left.top_up_url}"

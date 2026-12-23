@@ -8,6 +8,7 @@ import io
 import re
 import time
 from typing import cast
+from unittest.mock import AsyncMock
 
 from fastmcp import Client
 from fastmcp import FastMCP
@@ -23,11 +24,14 @@ import pytest
 from sqlalchemy import text
 from starlette.testclient import TestClient
 
+from referrals_mcp.contexts import AccountKeys
+from referrals_mcp.contexts import Credits
 from referrals_mcp.contexts import CreditSettings
 from referrals_mcp.contexts import CreditsLeft
 from referrals_mcp.mcp import CreditServing
 from referrals_mcp.mcp import http_app
 from referrals_mcp.persistence import Persistence
+from referrals_mcp.upstream import open_stripe
 from referrals_mcp.upstream import StripeEvent
 from referrals_mcp.upstream import StripeMode
 from referrals_mcp.upstream import StripeSettings
@@ -315,6 +319,33 @@ class TestSpending:
             assert credits_left is not None
             assert credits_left.left == left
 
+    async def test_a_result_outlives_a_balance_that_cannot_be_read(
+        self, client: HttpClient, *, shop: Shop, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with monkeypatch.context() as broken:
+            broken.setattr(Credits, "left", AsyncMock(side_effect=OSError))
+            result = await research(client)
+            again = await client.call_tool("get_job", {"job_id": status(result).job_id})
+
+        assert status(result).status == status(again).status == "done"
+        assert status(result).credits is None
+        assert shop.balance == 150
+
+    async def test_the_progress_says_what_its_own_research_used(self, client: HttpClient) -> None:
+        network = status(await research(client)).network
+        assert network is not None
+        lead = await client.call_tool(
+            "research_lead", {"network_id": network.network_id, "lead": network.leads[0].id}
+        )
+
+        shown = await client.call_tool(
+            "show_progress",
+            {"tool": "research_network", "arguments": NAMED, "job_id": status(lead).job_id},
+        )
+
+        assert shown.structured_content is not None
+        assert shown.structured_content["credits"]["used"] == 25
+
     async def test_each_client_has_credits_of_its_own(self, client: HttpClient, shop: Shop) -> None:
         _ = await research(client)
 
@@ -459,6 +490,14 @@ class TestToppingUp:
         assert shop.post("top-up", **form).status_code == 400
         assert shop.stripe.requests == []
 
+    def test_a_threshold_out_of_range_never_blocks_a_payment_that_does_not_use_it(
+        self, shop: Shop
+    ) -> None:
+        _ = shop.sign_in()
+
+        assert ' min="' not in shop.http.get("/credits").text
+        assert shop.post("top-up", pack="1000", below="0").status_code == 303
+
     def test_says_so_when_stripe_is_down(self, shop: Shop) -> None:
         _ = shop.sign_in()
         shop.stripe.outage = True
@@ -589,6 +628,74 @@ class TestToppingUpAutomatically:
         assert shop.stripe.customers == {}
         assert shop.recharge is None
         assert len(shop.stripe.charges) == 1
+
+    async def test_removing_the_card_waits_for_a_charge_under_way(
+        self, persistence: Persistence
+    ) -> None:
+        done: list[str] = []
+        charging = asyncio.Event()
+
+        async def answer(request: httpx2.Request) -> httpx2.Response:
+            if request.method == "DELETE":
+                done.append("deleted")
+                return httpx2.Response(200, json={})
+            charging.set()
+            await asyncio.sleep(0.05)
+            done.append("charged")
+            form = httpx2.QueryParams(request.content.decode())
+            intent = {
+                "id": "pi_1",
+                "status": "succeeded",
+                "amount": int(form["amount"]),
+                "currency": form["currency"],
+                "livemode": False,
+                "metadata": {"top_up_id": form["metadata[top_up_id]"]},
+            }
+            return httpx2.Response(200, json=intent)
+
+        store = persistence.credit_store
+        async with open_stripe(stripe_settings(), httpx2.MockTransport(answer)) as stripe:
+            account = Credits(
+                store=store,
+                stripe=stripe,
+                keys=AccountKeys("a" * 40),
+                settings=credit_settings(),
+                page_url=f"{BASE_URL}/credits",
+            )
+            key = await account.open(CLIENT_ID)
+            bought = await store.begin_top_up(
+                key, bought=5, amount=5, currency="chf", recharge_below=900, now=time.time()
+            )
+            _ = await store.complete_top_up(bought.id, customer="cus_1", payment_method="pm_1")
+            await account.spend(CLIENT_ID, 1)
+            _ = await charging.wait()
+
+            await account.forget_card(key)
+            await account.spend(CLIENT_ID, 1)
+            await account.finish()
+
+        assert done == ["charged", "deleted"]
+        kept = await store.account(key)
+        assert kept is not None
+        assert (kept.balance, kept.stripe_customer) == (258, None)
+
+    async def test_removing_a_card_keeps_one_a_payment_saved_meanwhile(
+        self, persistence: Persistence
+    ) -> None:
+        store = persistence.credit_store
+        await store.open_account("account", balance=0, self_registered=False)
+        top_up = await store.begin_top_up(
+            "account", bought=5, amount=5, currency="chf", recharge_below=9, now=time.time()
+        )
+        _ = await store.complete_top_up(top_up.id, customer="cus_new", payment_method="pm_new")
+
+        await store.forget_card("account", "cus_old")
+
+        recharge = await store.begin_recharge(
+            "account", needed=0, currency="chf", max_per_day=5, now=time.time()
+        )
+        assert recharge is not None
+        assert (recharge.customer, recharge.payment_method) == ("cus_new", "pm_new")
 
     async def test_removing_the_card_ends_the_charges_while_stripe_is_down(
         self, client: HttpClient, shop: Shop

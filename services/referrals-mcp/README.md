@@ -546,8 +546,9 @@ To try [credits](#credits) without a Stripe account, `uv run poe fake-stripe` st
 test mode (`scripts/fake_stripe.py`). In `.env` set `MCP_AUTH_MODE=client` with its settings,
 `CREDITS_ENABLED=true`, a `CREDITS_ACCOUNT_KEY`, `STRIPE_SECRET_KEY=sk_test_fake`,
 `STRIPE_WEBHOOK_SECRET=whsec_fake` and `STRIPE_API_URL=http://127.0.0.1:12111`, then run
-`uv run poe serve-mock` beside it and open `http://127.0.0.1:8000/credits`. These cards work, as in
-Stripe's own test mode:
+`uv run poe serve-mock` beside it and open `http://127.0.0.1:8000/credits`. These cards work.
+The fake is stricter than Stripe with the last: in Stripe's test mode, once saved, it also pays when
+charged again:
 
 | Card | Paying | Charged again automatically |
 |---|---|---|
