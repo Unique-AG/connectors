@@ -54,16 +54,37 @@ describe('resolveDatabaseUrl', () => {
       );
     });
 
-    it('prefers the parts over the composed DATABASE_URL', () => {
+    it('prefers the parts over the DATABASE_URL the chart composes from them', () => {
       const env = {
         ...structuredEnv,
         POSTGRESQL_PASSWORD: 'p#ss',
-        DATABASE_URL: 'postgresql://svc:p#ss@db.example.internal:5432/outlook_semantic_mcp',
+        DATABASE_URL:
+          'postgresql://svc:p#ss@db.example.internal:5432/outlook_semantic_mcp?sslmode=verify-full',
       };
 
       expect(resolveDatabaseUrl(env)).toBe(
         'postgresql://svc:p%23ss@db.example.internal:5432/outlook_semantic_mcp?sslmode=verify-full',
       );
+    });
+
+    it('prefers the parts over a chart-composed DATABASE_URL whose parts end in a newline', () => {
+      const env = {
+        ...structuredEnv,
+        POSTGRESQL_PASSWORD: 'p#ss\n',
+        DATABASE_URL:
+          'postgresql://svc:p#ss\n@db.example.internal:5432/outlook_semantic_mcp?sslmode=verify-full',
+      };
+
+      expect(resolveDatabaseUrl(env)).toBe(
+        'postgresql://svc:p%23ss@db.example.internal:5432/outlook_semantic_mcp?sslmode=verify-full',
+      );
+    });
+
+    it('keeps an explicit DATABASE_URL that differs from the parts', () => {
+      const explicitUrl =
+        'postgresql://other:p%23ss@other.example.internal:5432/other?sslmode=verify-full&sslrootcert=/certs/ca.crt';
+
+      expect(resolveDatabaseUrl({ ...structuredEnv, DATABASE_URL: explicitUrl })).toBe(explicitUrl);
     });
 
     it('round-trips a password with every URL-reserved character', () => {

@@ -1,8 +1,9 @@
 import { resolveDatabaseUrl } from '@unique-ag/utils';
 import { defineConfig } from 'drizzle-kit';
 
-const isDatabaseConfigured =
-  process.env.DATABASE_URL !== undefined || process.env.POSTGRESQL_HOST !== undefined;
+const isDatabaseConfigured = Boolean(
+  process.env.DATABASE_URL?.trim() || process.env.POSTGRESQL_HOST?.trim(),
+);
 const databaseUrl = isDatabaseConfigured ? resolveDatabaseUrl() : undefined;
 
 export default defineConfig({

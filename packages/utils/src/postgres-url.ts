@@ -3,12 +3,7 @@ type Env = Readonly<Record<string, string | undefined>>;
 export const DATABASE_URL_PARSE_ERROR =
   'DATABASE_URL could not be parsed. If the password contains # ? / @ : % + [ ], it must be percent-encoded.';
 
-/**
- * A raw `#`, `?` or `/` in the password ends the userinfo early, and the WHATWG parser that `pg`
- * uses often still succeeds, with a wrong host. A successful parse alone is therefore no proof,
- * so this also rejects the two shapes such a misparse leaves: a fragment, which a Postgres URL
- * never has, and an `@` that did not end up delimiting a username.
- */
+/** Rejects a fragment or an `@` left without a username: what a raw `#`, `?` or `/` in the password leaves. */
 export function isParsableDatabaseUrl(value: string): boolean {
   if (!URL.canParse(value)) {
     return false;
@@ -46,20 +41,31 @@ function buildStructuredUrl(env: Env): string | undefined {
   return `postgresql://${userInfo}@${authority}/${encodeURIComponent(database)}${query}`;
 }
 
-/**
- * Prefers the chart's structured `POSTGRESQL_*` parts, because the `DATABASE_URL` the chart
- * composes from them carries the raw password, which breaks on URL-reserved characters
- * (UN-32334). Falls back to `DATABASE_URL`, which in URL mode the secret's writer must have
- * percent-encoded already, and rejects it when it is not. The result holds credentials: never
- * log it. No error carries the value or the parser's error, since both hold the password.
- */
+// Any DATABASE_URL other than the one the base chart composes from the parts is an explicit DSN.
+function isChartComposedUrl(env: Env): boolean {
+  const {
+    DATABASE_URL,
+    POSTGRESQL_USERNAME,
+    POSTGRESQL_PASSWORD,
+    POSTGRESQL_HOST,
+    POSTGRESQL_PORT,
+    POSTGRESQL_DATABASE,
+    POSTGRESQL_SSL_MODE,
+  } = env;
+  return (
+    DATABASE_URL ===
+    `postgresql://${POSTGRESQL_USERNAME}:${POSTGRESQL_PASSWORD}@${POSTGRESQL_HOST}:${POSTGRESQL_PORT}/${POSTGRESQL_DATABASE}?sslmode=${POSTGRESQL_SSL_MODE}`
+  );
+}
+
+/** Never log the result: it holds credentials. */
 export function resolveDatabaseUrl(env: Env = process.env): string {
   const structuredUrl = buildStructuredUrl(env);
-  if (structuredUrl) {
+  const databaseUrl = readTrimmed(env, 'DATABASE_URL');
+  if (structuredUrl && (!databaseUrl || isChartComposedUrl(env))) {
     return structuredUrl;
   }
 
-  const databaseUrl = readTrimmed(env, 'DATABASE_URL');
   if (!databaseUrl) {
     throw new Error(
       'No database configured: set DATABASE_URL, or all of POSTGRESQL_HOST, POSTGRESQL_DATABASE, POSTGRESQL_USERNAME and POSTGRESQL_PASSWORD',

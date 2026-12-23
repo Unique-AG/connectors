@@ -65,7 +65,7 @@ With a certificate, the private key is a file mounted from a Kubernetes Secret, 
 
 #### Special characters in the database password
 
-`DATABASE_URL` is a URL, so percent-encode the username, password and database name in it. Left unencoded, `#`, `?` and `/` end the password early: the server refuses to start, and the migration job fails, with "DATABASE_URL could not be parsed. If the password contains # ? / @ : % + [ ], it must be percent-encoded." Encode `@ : % + [ ]`, spaces and non-ASCII characters too. Some of them happen to be read correctly unencoded, but a `%` followed by two hex digits is read as an encoded character.
+`DATABASE_URL` is a URL, so percent-encode the username, password and database name in it. Left unencoded, `#`, `?` and `/` end the password early. Usually the server then refuses to start, and the migration job fails, with "DATABASE_URL could not be parsed. If the password contains # ? / @ : % + [ ], it must be percent-encoded." Some combinations still parse, but to the wrong host, database or password, so a connection error can have the same cause. Encode `@ : % + [ ]`, spaces and non-ASCII characters too. Some of them happen to be read correctly unencoded, but a `%` followed by two hex digits is read as an encoded character.
 
 Encode a password without it reaching your shell history:
 

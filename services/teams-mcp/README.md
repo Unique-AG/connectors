@@ -20,6 +20,9 @@ pnpm install
 # Copy environment template
 cp .env.example .env
 
+# Build the workspace packages; drizzle.config.ts loads @unique-ag/utils from its build
+pnpm --filter @unique-ag/utils build
+
 # Run database migrations
 pnpm db:migrate
 

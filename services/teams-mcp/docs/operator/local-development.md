@@ -32,6 +32,9 @@ docker compose up -d
 cp .env.example .env
 # Edit .env with your values (see below)
 
+# Build the workspace packages; drizzle.config.ts loads @unique-ag/utils from its build
+pnpm --filter @unique-ag/utils build
+
 # Run migrations
 pnpm db:migrate
 

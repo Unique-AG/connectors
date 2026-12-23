@@ -13,9 +13,7 @@ const structuredEnv = {
   POSTGRESQL_SSL_MODE: 'verify-full',
 };
 
-// `rejected`: left unencoded, the character ends the userinfo early, so the URL cannot be read
-// correctly and is refused. `exact`: the parser that `pg` uses still yields the exact password,
-// so refusing it would break deployments that work today.
+// `rejected`: unencoded, it ends the userinfo early. `exact`: `pg` still reads the exact password.
 const passwords = [
   { character: '#', password: 'pa#ss', unencoded: 'rejected' },
   { character: '?', password: 'pa?ss', unencoded: 'rejected' },
@@ -33,6 +31,17 @@ const passwords = [
 
 const urlWithPassword = (password: string) =>
   `postgresql://svc:${password}@db.example.internal:5432/mydb`;
+
+// The DATABASE_URL the base chart composes from the parts, with the password unencoded.
+const chartComposedUrl = (password: string) => `${urlWithPassword(password)}?sslmode=verify-full`;
+
+function stubStructuredEnv(password: string): void {
+  for (const [name, value] of Object.entries(structuredEnv)) {
+    vi.stubEnv(name, value);
+  }
+  vi.stubEnv('POSTGRESQL_PASSWORD', password);
+  vi.stubEnv('DATABASE_URL', chartComposedUrl(password));
+}
 
 async function loadError(): Promise<Error> {
   try {
@@ -72,10 +81,7 @@ describe('database.url', () => {
   });
 
   it('builds the URL from the POSTGRESQL_* parts over the composed DATABASE_URL', async () => {
-    for (const [name, value] of Object.entries(structuredEnv)) {
-      vi.stubEnv(name, value);
-    }
-    vi.stubEnv('DATABASE_URL', urlWithPassword(structuredEnv.POSTGRESQL_PASSWORD));
+    stubStructuredEnv(structuredEnv.POSTGRESQL_PASSWORD);
 
     const config = await databaseConfig();
 
@@ -83,6 +89,19 @@ describe('database.url', () => {
     expect(config.url.value.port).toBe('5432');
     expect(config.url.value.pathname).toBe('/mydb');
     expect(config.url.value.searchParams.get('sslmode')).toBe('verify-full');
+  });
+
+  it('keeps an explicit DATABASE_URL that differs from the POSTGRESQL_* parts', async () => {
+    stubStructuredEnv(structuredEnv.POSTGRESQL_PASSWORD);
+    vi.stubEnv(
+      'DATABASE_URL',
+      'postgresql://other:p%23ss@other.example.internal:5432/other?sslrootcert=/certs/ca.crt',
+    );
+
+    const config = await databaseConfig();
+
+    expect(config.url.value.hostname).toBe('other.example.internal');
+    expect(config.url.value.searchParams.get('sslrootcert')).toBe('/certs/ca.crt');
   });
 
   it('rejects a configuration with neither DATABASE_URL nor the POSTGRESQL_* parts', async () => {
@@ -104,11 +123,7 @@ describe('database.url', () => {
     });
 
     it('takes the POSTGRESQL_* parts over the raw composed DATABASE_URL', async () => {
-      for (const [name, value] of Object.entries(structuredEnv)) {
-        vi.stubEnv(name, value);
-      }
-      vi.stubEnv('POSTGRESQL_PASSWORD', password);
-      vi.stubEnv('DATABASE_URL', urlWithPassword(password));
+      stubStructuredEnv(password);
 
       const connection = parse((await databaseConfig()).url.value.href);
 
