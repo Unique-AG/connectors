@@ -1,6 +1,7 @@
 import importlib
 import math
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Protocol, cast
 
 import asyncpg
@@ -567,7 +568,10 @@ class TestDatabaseConfigDriverDsn:
         with pytest.raises(ValidationError):
             DatabaseConfig.model_validate({"url": "mysql://user:pass@db:3306/office"})
 
-    def test_missing_parts_list_all_absent_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_missing_parts_list_all_absent_fields(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        monkeypatch.chdir(tmp_path)  # no developer .env
         monkeypatch.delenv("DATABASE_URL", raising=False)
         monkeypatch.delenv("DB_URL", raising=False)
 
@@ -646,7 +650,9 @@ class TestAConfigurationErrorHidesTheInput:
         secret: str,
         reason: str,
         monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
+        monkeypatch.chdir(tmp_path)  # no developer .env
         for name in _CREDENTIAL_VARIABLES:
             monkeypatch.delenv(name, raising=False)
         for name, value in environment.items():
