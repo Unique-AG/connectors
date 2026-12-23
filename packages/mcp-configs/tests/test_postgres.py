@@ -322,7 +322,7 @@ def test_discrete_fields_win_over_the_chart_parts_without_a_database_url(
 def test_neighbouring_variables_do_not_stop_the_chart_url_being_rebuilt(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set_chart_structured_env(monkeypatch, "dummy#password")
+    _set_chart_structured_env(monkeypatch, "dummy%23pw")
     for name, value in {
         "DB_HOST": "other-host",
         "DB_PORT": "tcp://10.0.0.1:5432",
@@ -332,15 +332,15 @@ def test_neighbouring_variables_do_not_stop_the_chart_url_being_rebuilt(
 
     url = make_url(PostgresSettings().connection_url)
 
-    assert (url.host, url.port, url.password) == ("db", 6432, "dummy#password")
+    assert (url.host, url.port, url.password) == ("db", 6432, "dummy%23pw")
 
 
 def test_strips_line_breaks_only_after_comparing_with_the_composed_url(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    _set_chart_structured_env(monkeypatch, "dummy#password\n")
+    _set_chart_structured_env(monkeypatch, "dummy%23pw\n")
 
-    assert make_url(PostgresSettings().connection_url).password == "dummy#password"
+    assert make_url(PostgresSettings().connection_url).password == "dummy%23pw"
 
 
 CONTAINER_PASSWORD = "p@ss#w0rd/1?%+[]:"

@@ -110,7 +110,7 @@ class PostgresSettings(BaseSettings):
         has_fields = any(values.get(field) for field in ("host", "name", "user", "password"))
         if (url or not has_fields) and (chart_url := _url_from_chart_parts(url)) is not None:
             values = {**values, alias: chart_url}
-        if not any(values.get(alias) for alias in _URL_ALIASES):
+        if not values.get(alias):
             return values
         return {key: value for key, value in values.items() if key != "port"}
 
