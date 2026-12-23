@@ -1,3 +1,4 @@
+import { parse } from 'pg-connection-string';
 import { describe, expect, it } from 'vitest';
 import {
   DATABASE_URL_PARSE_ERROR,
@@ -89,18 +90,22 @@ describe('resolveDatabaseUrl', () => {
       expect(url.pathname).toBe('/outlook_semantic_mcp');
     });
 
-    it('encodes the username and the database', () => {
+    it('encodes the username', () => {
       const url = new URL(
-        resolveDatabaseUrl({
-          ...structuredEnv,
-          POSTGRESQL_USERNAME: 'svc@tenant',
-          POSTGRESQL_DATABASE: 'db/name?',
-        }),
+        resolveDatabaseUrl({ ...structuredEnv, POSTGRESQL_USERNAME: 'svc@tenant' }),
       );
 
       expect(decodeURIComponent(url.username)).toBe('svc@tenant');
-      expect(decodeURIComponent(url.pathname.slice(1))).toBe('db/name?');
     });
+
+    it.each(['my+db', 'a@b', 'a:b', 'a/b', 'my db%20'])(
+      'keeps the database name %s for pg',
+      (name) => {
+        const url = resolveDatabaseUrl({ ...structuredEnv, POSTGRESQL_DATABASE: name });
+
+        expect(parse(url).database).toBe(name);
+      },
+    );
 
     it('strips the line breaks around each part', () => {
       const env = Object.fromEntries(

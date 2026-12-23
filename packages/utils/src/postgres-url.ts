@@ -48,7 +48,10 @@ function buildStructuredUrl(env: Env): string | undefined {
   const authority = `${formatHost(host)}${port ? `:${port}` : ''}`;
   const query = sslMode ? `?sslmode=${encodeURIComponent(sslMode)}` : '';
 
-  return `postgresql://${userInfo}@${authority}/${encodeURIComponent(database)}${query}`;
+  // pg reads the path with decodeURI, which leaves an encoded reserved character such as + or @ as is.
+  const path = encodeURI(database).replace(/[?#]/g, encodeURIComponent);
+
+  return `postgresql://${userInfo}@${authority}/${path}${query}`;
 }
 
 // Any DATABASE_URL other than the one the base chart composes from the parts is an explicit DSN.
