@@ -165,7 +165,7 @@ entry, which builds the rule from `servicePort` and `podPort`. The chart does no
   not override `env.FASTMCP_CHECK_FOR_UPDATES`.
 - **Tool calls hang or time out**: there is probably no egress rule for the Unique API, or it targets
   the Service port instead of the pod port. See [Network Policies](#Network-Policies).
-- **Server refuses to boot**: `kb-mcp` requires both `DATABASE_URL` and `ENCRYPTION_KEY` unless
+- **Server refuses to boot**: `kb-mcp` requires both a database (`DATABASE_URL`, see [Configuration](./configuration.md)) and `ENCRYPTION_KEY` unless
   `ALLOW_EPHEMERAL_OAUTH_STORAGE=true`.
 - **Users sign in again every time the access token expires**: Refresh Token is not ticked in the
   Zitadel app's OIDC Settings, and the logs show

@@ -4,7 +4,7 @@ from datetime import timedelta
 from enum import StrEnum
 from importlib.metadata import version as pkg_version
 from typing import Annotated, ClassVar, Literal, Self, cast, get_args, override
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlparse, urlsplit
 
 from mcp_configs import PostgresSettings
 from mcp_configs.postgres import SslMode
@@ -387,6 +387,9 @@ class DatabaseConfig(PostgresSettings):
     def _known_ssl_mode(self) -> Self:
         if self._sslmode not in (None, *get_args(SslMode)):
             raise ValueError("Unsupported ssl in DB_URL")
+        query = parse_qsl(urlsplit(self.url.get_secret_value()).query) if self.url else []
+        if len({value for key, value in query if key == "sslmode"}) > 1:
+            raise ValueError("Conflicting sslmode values in DB_URL")
         return self
 
     @property

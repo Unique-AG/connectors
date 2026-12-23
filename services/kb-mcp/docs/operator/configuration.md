@@ -87,13 +87,13 @@ Default:
 | `ZITADEL_BASE_URL` | Zitadel instance base URL |
 | `ZITADEL_CLIENT_ID` | Public PKCE client id, not a secret. In Helm, set `mcpConfig.zitadel.clientId` instead; the chart emits this variable from it |
 | `ZITADEL_JWT_SIGNING_KEY` | Signs `kb-mcp`'s own downstream OAuth-proxy JWTs; never sent to Zitadel |
-| `DATABASE_URL` | Postgres connection string for OAuth-proxy state |
+| `DATABASE_URL` | Postgres connection string for OAuth-proxy state. `DB_URL` or `DB_HOST`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` work instead |
 | `ENCRYPTION_KEY` | Encrypts that state at rest |
 
 `ZITADEL_JWT_SIGNING_KEY` and `ENCRYPTION_KEY` are both `openssl rand -hex 32`. They are unrelated:
 one signs tokens, the other protects stored data.
 
-`DATABASE_URL` and `ENCRYPTION_KEY` must be set together. Setting one without the other fails at
+A database and `ENCRYPTION_KEY` must be set together. Setting one without the other fails at
 startup rather than falling back.
 
 `DATABASE_URL` is always delivered as a Kubernetes secret, never a plaintext value, regardless of

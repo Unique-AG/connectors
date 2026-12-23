@@ -73,6 +73,12 @@ class TestUrlSslParameter:
         assert isinstance(context, ssl.SSLContext)
         assert context.check_hostname
 
+    def test_rejects_conflicting_sslmode_values(self) -> None:
+        with pytest.raises(ValidationError, match="Conflicting sslmode"):
+            normalize_asyncpg_url(
+                "postgresql://u:p@db/backstop?sslmode=verify-full&sslmode=disable"
+            )
+
     def test_rejects_an_unknown_value(self) -> None:
         with pytest.raises(ValidationError, match="Unsupported ssl"):
             normalize_asyncpg_url("postgresql://u:p@db/backstop?ssl=true")
