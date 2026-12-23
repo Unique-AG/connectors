@@ -17,8 +17,7 @@ supported.
   for `BACKSTOP_MAX_RETRY_ATTEMPTS`. `BACKSTOP_CUSTOM_FIELD_SCHEMA_TTL_MINUTES` is clamped instead.
 - `SEARCH_*`, `PRODUCT_INVESTORS_*`, and `ACTIVITY_HISTORY_*` are read on the first
   tool call that uses them. A bad value there does not stop startup; it fails those tool calls.
-- Variable names are case-insensitive, except `DATABASE_URL`, which must be upper case. Booleans
-  accept `true` / `false`.
+- Variable names are case-insensitive. Booleans accept `true` / `false`.
 
 Only two variables have no usable default in production: `PUBLIC_BASE_URL` and
 `BACKSTOP_MCP_ENCRYPTION_KEY`. A database connection is also required.
