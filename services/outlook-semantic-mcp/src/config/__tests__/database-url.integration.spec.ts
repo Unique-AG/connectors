@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { Client } from 'pg';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { runMigrations } from '../../migrate';
 import { databaseConfig } from '../database.config';
 
 const CONTAINER_STARTUP_TIMEOUT_MS = 120_000;
@@ -17,6 +18,7 @@ const PASSWORD = 'p@ss#w0rd/1?%+[]:';
 const USERNAME = 'svc';
 const URL_MODE_DATABASE = 'url_mode';
 const STRUCTURED_MODE_DATABASE = 'structured_mode';
+const HOOK_DATABASE = 'hook';
 
 type Env = Record<string, string>;
 
@@ -100,6 +102,23 @@ describe('the database URL against Postgres, with every reserved character in th
         'SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations',
       );
       expect(applied?.count).toBeGreaterThan(0);
+    },
+    MIGRATE_TIMEOUT_MS,
+  );
+
+  it(
+    'applies the same migrations with the chart hook as with drizzle-kit',
+    async () => {
+      const countApplied = 'SELECT count(*)::int AS count FROM drizzle.__drizzle_migrations';
+      await query(encodedUrl(URL_MODE_DATABASE), `CREATE DATABASE ${HOOK_DATABASE}`);
+      vi.stubEnv('DATABASE_URL', encodedUrl(HOOK_DATABASE));
+
+      await runMigrations();
+
+      const applied = await query<{ count: number }>(encodedUrl(HOOK_DATABASE), countApplied);
+      expect(applied[0]?.count).toBeGreaterThan(0);
+      await migrate({ DATABASE_URL: encodedUrl(HOOK_DATABASE) });
+      expect(await query(encodedUrl(HOOK_DATABASE), countApplied)).toEqual(applied);
     },
     MIGRATE_TIMEOUT_MS,
   );

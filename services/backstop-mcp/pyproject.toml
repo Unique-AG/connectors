@@ -23,7 +23,7 @@ dependencies = [
     "beautifulsoup4==4.15.0",
     "starlette==1.11.2",
     "mcp==2.3.0",
-    "mcp-configs==0.1.0",
+    "mcp-configs[workload-identity]==0.1.0",
     "mcp-elicitation==0.1.0",
     "mcp-observability==0.1.0",
 ]

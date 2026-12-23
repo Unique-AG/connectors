@@ -4,8 +4,10 @@ from datetime import timedelta
 from pathlib import Path
 from typing import cast
 
+import azure.identity
 import pytest
 import yaml
+from azure.core.credentials import AccessToken
 from pydantic import ValidationError
 
 from backstop_mcp.config import (
@@ -430,6 +432,48 @@ class TestPublicBaseUrl:
 
         with pytest.raises(ValueError, match="PUBLIC_BASE_URL"):
             AppConfig()
+
+
+class _FakeEntra:
+    def get_token(self, *_scopes: str) -> AccessToken:
+        return AccessToken("dummy-token", 0)
+
+
+class TestDatabaseConfigWorkloadIdentity:
+    async def test_logs_in_with_an_entra_token_and_verified_tls(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        monkeypatch.delenv("DB_URL", raising=False)
+        for name, value in {
+            "DATABASE_AUTH_MODE": "workload_identity",
+            "POSTGRESQL_HOST": "db.example.com",
+            "POSTGRESQL_DATABASE": "backstop-mcp",
+            "POSTGRESQL_USERNAME": "id-backstop-mcp",
+            "POSTGRESQL_SSL_MODE": "verify-full",
+        }.items():
+            monkeypatch.setenv(name, value)
+        monkeypatch.setattr(azure.identity, "WorkloadIdentityCredential", _FakeEntra)
+
+        config = DatabaseConfig()
+
+        assert (
+            config.connection_url
+            == "postgresql+asyncpg://id-backstop-mcp@db.example.com:5432/backstop-mcp"
+        )
+        password = config.connect_args.get("password")
+        assert password is not None
+        assert await password() == "dummy-token"
+        tls = config.connect_args.get("ssl")
+        assert isinstance(tls, ssl.SSLContext)
+        assert tls.check_hostname
+
+    def test_refuses_a_password_url_beside_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DATABASE_AUTH_MODE", "workload_identity")
+        monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db:5432/backstop")
+
+        with pytest.raises(ValidationError, match="takes no DB_URL"):
+            DatabaseConfig()
 
 
 class TestDatabaseConfigSsl:

@@ -17,6 +17,7 @@
     "remeda": "catalog:"
   },
   "devDependencies": {
+    "@azure/identity": "catalog:",
     "@swc/core": "catalog:",
     "@types/node": "catalog:",
     "pg-connection-string": "2.14.1",
@@ -27,6 +28,7 @@
     "zod": "catalog:"
   },
   "peerDependencies": {
+    "@azure/identity": "^4.14.1",
     "typeid-js": "^1.2.0",
     "zod": "^4.1.5"
   },
@@ -42,6 +44,12 @@
       "import": "./src/zod.ts",
       "require": "./dist/zod.js",
       "default": "./dist/zod.js"
+    },
+    "./postgres-pool": {
+      "types": "./src/postgres-pool.ts",
+      "import": "./src/postgres-pool.ts",
+      "require": "./dist/postgres-pool.js",
+      "default": "./dist/postgres-pool.js"
     }
   },
   "peerDependenciesMeta": {
@@ -50,12 +58,18 @@
     },
     "typeid-js": {
       "optional": true
+    },
+    "@azure/identity": {
+      "optional": true
     }
   },
   "typesVersions": {
     "*": {
       "zod": [
         "./src/zod.ts"
+      ],
+      "postgres-pool": [
+        "./src/postgres-pool.ts"
       ]
     }
   }

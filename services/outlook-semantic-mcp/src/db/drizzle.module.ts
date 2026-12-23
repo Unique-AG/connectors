@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { postgresPoolConfig } from '@unique-ag/utils/postgres-pool';
 import { drizzle, NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { type DatabaseConfig, databaseConfig } from '~/config';
@@ -14,9 +15,7 @@ export type DrizzleDatabase = NodePgDatabase<typeof schema>;
       provide: DRIZZLE,
       inject: [databaseConfig.KEY],
       useFactory: (config: DatabaseConfig): DrizzleDatabase => {
-        const pool = new Pool({
-          connectionString: config.url.value.toString(),
-        });
+        const pool = new Pool(postgresPoolConfig(config.url.value.toString()));
 
         return drizzle({ client: pool, casing: 'snake_case', schema });
       },
