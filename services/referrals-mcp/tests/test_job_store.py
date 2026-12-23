@@ -13,7 +13,6 @@ import pytest
 
 from referrals_mcp.contexts import ClientScope
 from referrals_mcp.contexts import JobFailedError
-from referrals_mcp.contexts import JobProgress
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobStatus
 from referrals_mcp.contexts import NetworkSettings
@@ -200,28 +199,6 @@ async def test_keeps_the_leases_through_a_restart(
         await single_jobs(pool, clock).start(ADA, to_end=False, client=CLIENT)
 
 
-async def test_reports_no_failure_for_a_restart_the_caps_refused(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-    running = [await jobs.start(ADA, to_end=False, client=CLIENT) for _ in range(3)]
-    reported: list[JobProgress] = []
-
-    async def record(progress: JobProgress) -> None:
-        reported.append(progress)
-
-    with pytest.raises(TooManyJobsError):
-        await jobs.get(finished.job_id, client=CLIENT, on_progress=record)
-    space.hold = False
-    _ = await jobs.get(running[0].job_id, client=CLIENT)
-    again = await jobs.get(finished.job_id, client=CLIENT)
-
-    assert reported == []
-    assert again.restarted is True
-
-
 async def test_frees_the_place_of_a_run_the_sweep_sees_ended_and_keeps_its_result(
     jobs: Jobs, space: FakeSpace
 ) -> None:
@@ -337,7 +314,6 @@ async def test_gives_a_finished_job_s_answer_once_its_run_time_has_passed(
     again = await jobs.get(finished.job_id, client=CLIENT)
 
     assert again.status == "done"
-    assert again.restarted is False
     assert space.deleted == []
 
 
@@ -354,7 +330,6 @@ async def test_keeps_the_answer_of_a_run_that_ended_after_the_last_sweep_before_
     done = await jobs.get(running.job_id, client=CLIENT)
 
     assert done.status == "done"
-    assert done.restarted is False
     assert space.deleted == []
 
 
@@ -796,19 +771,6 @@ async def test_researches_a_lead_as_the_user_that_found_its_network(
         ResearchLead(network=network, lead="cn-0123456789ab"), to_end=False, client=CLIENT
     )
 
-    assert opened_as(space)[-1] == "user_fake_2"
-
-
-async def test_makes_a_request_again_as_the_user_that_ran_it(
-    pool: Pool, clock: Clock, space: FakeSpace
-) -> None:
-    jobs = new_jobs(pool, clock)
-    found = await found_by_the_second_user(jobs, space, DONE_BLOCK)
-    space.deleted.append("chat_2")
-
-    restarted = await jobs.get(found.job_id, client=CLIENT)
-
-    assert restarted.restarted is True
     assert opened_as(space)[-1] == "user_fake_2"
 
 

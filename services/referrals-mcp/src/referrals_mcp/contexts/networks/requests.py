@@ -61,13 +61,6 @@ class ResearchNetwork(_Request):
     minutes: int | None = None
 
 
-class GetNetwork(_Request):
-    """The result on file; the research runs when there is none."""
-
-    kind: Literal["get_network"] = "get_network"
-    client: Subject | str = Field(description="The person by name and place, or an id.")
-
-
 class NetworkSource(_Request):
     """What a network id seals: the result file a finished network keeps in the knowledge base,
     and the client it must be about, since the run user may read the files of other clients.
@@ -102,4 +95,4 @@ class ResearchLead(_Request):
         return self.network.client_id
 
 
-type NetworkRequest = ResearchNetwork | GetNetwork | ResearchLead
+type NetworkRequest = ResearchNetwork | ResearchLead
