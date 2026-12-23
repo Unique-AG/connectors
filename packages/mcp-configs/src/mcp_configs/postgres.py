@@ -147,7 +147,9 @@ class PostgresSettings(BaseSettings):
         missing = [name for name, value in fields.items() if not value]
         if self.password is None:
             missing.append("DB_PASSWORD")
-        if len(missing) == 4 and not any(_ChartParts(_env_file=None).model_dump().values()):  # pyright: ignore[reportCallIssue]
+        # A lone POSTGRESQL_PORT is Kubernetes' link to a Service named `postgresql`.
+        chart = _ChartParts(_env_file=None)  # pyright: ignore[reportCallIssue]
+        if len(missing) == 4 and not any(chart.model_dump(exclude={"port"}).values()):
             raise PydanticCustomError(
                 _NOT_CONFIGURED,
                 "DB_URL not set; missing required fields: DB_HOST, DB_NAME, DB_USER, DB_PASSWORD",

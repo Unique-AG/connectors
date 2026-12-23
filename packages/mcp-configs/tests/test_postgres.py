@@ -431,6 +431,7 @@ def test_is_not_configured_when_the_environment_names_no_database(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("DB_PORT", "tcp://10.0.0.1:5432")
+    monkeypatch.setenv("POSTGRESQL_PORT", "tcp://10.0.0.1:5432")
 
     assert PostgresSettings.from_env_if_configured() is None
 
