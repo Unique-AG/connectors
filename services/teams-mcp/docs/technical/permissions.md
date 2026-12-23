@@ -21,31 +21,10 @@ These are all the scopes a Teams MCP server requests. Only one of them, `Channel
 
 No meeting, transcript, or recording scope is requested. The server reads and sends chat and channel messages, and nothing else.
 
-!!! note "Deployments with transcript capture request more"
-    Setting `UNIQUE_INTEGRATION=enabled` adds three meeting scopes on top of this set, two of which need admin consent. They are documented with the feature that uses them — see [Recordings & Transcripts — Required Microsoft Graph permissions](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Required-Microsoft-Graph-permissions).
+The scopes fall into two groups, both always requested:
 
-## Deployment Modes and Scope Sets
-
-The requested scopes are composed from two **independent** capability toggles:
-
-- `CHAT_INTEGRATION` (default `enabled`) — the Teams chat/channel messaging tools.
-- `UNIQUE_INTEGRATION` (default `disabled`) — meeting transcript/recording capture into the Unique knowledge base.
-
-The scopes fall into three groups:
-
-- **Identity** (always requested, regardless of toggles): `openid`, `profile`, `email`, `offline_access`, `User.Read`.
-- **Messaging** (requested only when `CHAT_INTEGRATION=enabled`): `ChannelMessage.Send`, `ChatMessage.Send`, `Chat.ReadBasic`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`.
-- **Knowledge base** (requested only when `UNIQUE_INTEGRATION=enabled`): `OnlineMeetings.Read`, `OnlineMeetingRecording.Read.All`, `OnlineMeetingTranscript.Read.All`.
-
-| Mode | `UNIQUE_INTEGRATION` | `CHAT_INTEGRATION` | Scopes requested |
-|------|----------------------|--------------------|------------------|
-| Full | `enabled` | `enabled` | identity + messaging + knowledge base |
-| Chat-only | `disabled` | `enabled` (default) | identity + messaging |
-| Ingestion-only | `enabled` | `disabled` | identity + knowledge base (**no messaging scopes**) |
-| Both off | `disabled` | `disabled` | — (server fails fast at startup) |
-
-!!! note "Ingestion-only least-privilege scope set"
-    An ingestion-only deployment (`UNIQUE_INTEGRATION=enabled`, `CHAT_INTEGRATION=disabled`) requests **only** the identity scopes plus `OnlineMeetings.Read`, `OnlineMeetingRecording.Read.All`, and `OnlineMeetingTranscript.Read.All`. It requests **none** of the messaging scopes, so the app cannot read or send any chat or channel message. This is the least-privilege app registration for transcript capture.
+- **Identity**: `openid`, `profile`, `email`, `offline_access`, `User.Read`.
+- **Messaging**: `ChannelMessage.Send`, `ChatMessage.Send`, `Chat.ReadBasic`, `Chat.Read`, `Team.ReadBasic.All`, `Channel.ReadBasic.All`, `ChannelMessage.Read.All`.
 
 ## Understanding Consent Requirements
 
@@ -216,4 +195,3 @@ Application permissions would require tenant administrators to pre-configure acc
 - [Architecture](./architecture.md) - System components and infrastructure
 - [Security](./security.md) - Encryption, PKCE, and threat model
 - [Flows](./flows.md) - User connection, OAuth, token refresh, and chat tool sequences
-- [Recordings & Transcripts - Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual) - The three additional meeting scopes, and where they are used

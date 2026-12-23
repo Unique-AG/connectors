@@ -17,10 +17,6 @@
 - An initial OAuth consent screen to connect their Microsoft account
 - All chat and messaging tools available immediately after connection
 
-**Optional: meeting transcript capture.** Deployments that set `UNIQUE_INTEGRATION=enabled` additionally capture meeting transcripts and recordings into the Unique knowledge base and register four more tools. That is a separate, opt-in capability — see [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts). Most deployments do not enable it.
-
-The chat tools can also be turned off independently: `CHAT_INTEGRATION=disabled` with `UNIQUE_INTEGRATION=enabled` produces an **ingestion-only** deployment (transcript capture, no chat tools, no messaging permissions). See [Configuration — Chat Integration](./operator/configuration.md#chat-integration).
-
 **See also:** [Technical Reference — Tools](./technical/tools.md)
 
 ## Authentication & Permissions
@@ -28,8 +24,6 @@ The chat tools can also be turned off independently: `CHAT_INTEGRATION=disabled`
 ### Do I need admin consent?
 
 **Answer:** Yes, for one scope. `ChannelMessage.Read.All` — which `get_channel_messages` and `search_messages` need to read channel message content — requires admin consent because channel messages may contain sensitive organisational content. Every other chat and messaging scope is user-consentable.
-
-Enabling meeting transcript capture adds two more admin-consent scopes, `OnlineMeetingTranscript.Read.All` and `OnlineMeetingRecording.Read.All`. See [Recordings & Transcripts — Operator Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535522323/Recordings+Transcripts+-+Operator+Manual).
 
 **See also:** [Understanding Admin Consent](./operator/authentication.md#understanding-consent-flows)
 
@@ -130,14 +124,6 @@ https://<your-domain>/auth/callback
 
 **See also:** [Redirect URI Configuration](./operator/authentication.md#redirect-uri-configuration)
 
-### Why do I need a webhook secret?
-
-**Answer:** `MICROSOFT_WEBHOOK_SECRET` is only used by meeting transcript capture. It validates that incoming webhook notifications really come from Microsoft Graph: the value is sent to Microsoft as `clientState` when creating a subscription and returned in every notification for validation. A chat-only deployment receives no webhooks and does not need it.
-
-**Generate:** `openssl rand -hex 64` (128 characters)
-
-**See also:** [Webhook Secret](./operator/authentication.md#webhook-secret)
-
 ### What happens if I change the encryption key?
 
 **Answer:** All stored Microsoft tokens become unreadable. All users must reconnect to the MCP server to re-authenticate. There is no zero-downtime rotation for the encryption key.
@@ -159,10 +145,6 @@ https://<your-domain>/auth/callback
 5. Delete old secret from Entra ID
 
 **See also:** [Client Secret Management](./operator/authentication.md#client-secret)
-
-### What happens if I change the webhook secret?
-
-**Answer:** Rotation is currently not possible, because every existing transcript subscription carries the old value. This only affects deployments with transcript capture enabled — see [Recordings & Transcripts — FAQ](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535129116/Recordings+Transcripts+-+FAQ#What-happens-if-the-webhook-secret-changes?).
 
 ## Architecture & Design
 
@@ -253,22 +235,6 @@ Hashing reduces attack surface (no decryption key needed for MCP tokens), while 
 - [Authentication Architecture - MCP OAuth (Internal)](./technical/architecture.md#mcp-oauth-internal)
 - [MCP Authorization](https://modelcontextprotocol.io/specification/2025-03-26/basic/authorization) - MCP protocol authorization spec
 
-## Webhooks & Processing
-
-Webhooks are only used by meeting transcript capture. A chat-only deployment exposes no webhook endpoint and needs no RabbitMQ. For the queue, dead-letter handling, and processing pipeline, see [Recordings & Transcripts — Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Ingestion-pipeline).
-
-### How does webhook validation work?
-
-**Answer:** When creating a subscription, the server sends `MICROSOFT_WEBHOOK_SECRET` as `clientState` to Microsoft. Microsoft returns this value in every webhook payload. The server validates that the received `clientState` matches the configured secret, rejecting invalid requests.
-
-**See also:** [Webhook Validation](./technical/security.md#webhook-validation)
-
-### What happens if webhook validation fails?
-
-**Answer:** The request is rejected with 401 Unauthorized. Microsoft will retry the notification. If validation consistently fails, Microsoft may stop sending notifications for that subscription.
-
-**See also:** [Webhook Validation](./technical/security.md#webhook-validation)
-
 ## Deployment
 
 ### What happens if the database is full?
@@ -339,7 +305,6 @@ Webhooks are only used by meeting transcript capture. A chat-only deployment exp
 
 - Token theft (refresh token rotation, family-based revocation)
 - Authorization code interception (PKCE)
-- Webhook spoofing (clientState validation)
 - Token tampering (AES-GCM authenticated encryption)
 
 **See also:** [Security](./technical/security.md)
@@ -406,7 +371,6 @@ Set `MICROSOFT_SIGN_IN_TENANT_ID` (Helm `mcpConfig.microsoft.signInTenantId`) to
 - [Flows](./technical/flows.md) - User connection, OAuth, token refresh, and chat tool sequences
 - [Permissions](./technical/permissions.md) - Required scopes and least-privilege justification
 - [Operator Guide](./operator/README.md) - Deployment and operations
-- [Recordings & Transcripts - FAQ](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535129116/Recordings+Transcripts+-+FAQ) - Meeting transcript capture, subscriptions, and the Recordings area
 
 ## Standard References
 

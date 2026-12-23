@@ -64,31 +64,6 @@ describe('templateEndpoint', () => {
     expect(templateEndpoint(`${GRAPH}/v1.0/me/chats`)).toBe('/me/chats');
     expect(templateEndpoint(`${GRAPH}/v1.0/me/joinedTeams`)).toBe('/me/joinedTeams');
     expect(templateEndpoint(`${GRAPH}/v1.0/search/query`)).toBe('/search/query');
-    expect(templateEndpoint(`${GRAPH}/v1.0/subscriptions`)).toBe('/subscriptions');
-  });
-
-  it('templates a subscription id', () => {
-    expect(templateEndpoint(`${GRAPH}/v1.0/subscriptions/${TEAM}`)).toBe(
-      '/subscriptions/:subscriptionId',
-    );
-  });
-
-  it('templates the delegated meeting transcript routes', () => {
-    expect(templateEndpoint(`${GRAPH}/v1.0/me/onlineMeetings/MSo${TEAM}/transcripts`)).toBe(
-      '/me/onlineMeetings/:meetingId/transcripts',
-    );
-    expect(
-      templateEndpoint(`${GRAPH}/v1.0/me/onlineMeetings/MSo${TEAM}/transcripts/abc-123/content`),
-    ).toBe('/me/onlineMeetings/:meetingId/transcripts/:transcriptId/content');
-  });
-
-  it('templates the webhook meeting routes, keeping the user id out of the label', () => {
-    const label = templateEndpoint(
-      `${GRAPH}/v1.0/users/${TEAM}/onlineMeetings/MSo${TEAM}/recordings/rec-1/content`,
-    );
-
-    expect(label).toBe('/users/:userId/onlineMeetings/:meetingId/recordings/:recordingId/content');
-    expect(label).not.toContain(TEAM);
   });
 
   it('strips the beta version prefix as well as v1.0', () => {

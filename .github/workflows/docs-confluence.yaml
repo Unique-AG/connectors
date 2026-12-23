@@ -8,7 +8,6 @@ on:
         required: true
         type: choice
         options:
-          - docs/recordings-and-transcripts
           - services/backstop-mcp/docs
           - services/confluence-connector/docs
           - services/edgar-mcp/docs
@@ -18,11 +17,6 @@ on:
           - services/polixis-mcp/docs
           - services/sharepoint-connector/docs
           - services/teams-mcp/docs
-  push:
-    branches:
-      - main
-    paths:
-      - "docs/recordings-and-transcripts/**"
 
 permissions:
   contents: read # to read the repository
@@ -43,4 +37,4 @@ jobs:
     uses: ./.github/workflows/_template-docs-confluence.yaml
     secrets: inherit
     with:
-      docs-path: ${{ inputs.docs-path || 'docs/recordings-and-transcripts' }}
+      docs-path: ${{ inputs.docs-path }}

@@ -59,7 +59,6 @@ unique-api = packages/unique-api/**
 packages = packages/**
 
 # Docs
-recordings-and-transcripts = docs/recordings-and-transcripts/**
 docs = docs/**, *.md
 
 # Agent files

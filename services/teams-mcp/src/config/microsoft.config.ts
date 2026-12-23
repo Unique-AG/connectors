@@ -4,7 +4,7 @@ import {
   registerConfig,
 } from '@proventuslabs/nestjs-zod';
 import { z } from 'zod/v4';
-import { redacted, stringToURL } from '~/utils/zod';
+import { redacted } from '~/utils/zod';
 
 const ConfigSchema = z.object({
   clientId: z
@@ -26,22 +26,6 @@ const ConfigSchema = z.object({
     .prefault('https://www.unique.ai/setup/consent-completed/entra-id')
     .describe(
       'Where Microsoft Entra sends a tenant admin after they grant admin consent through /admin/consent. Must be registered as a redirect URI on the app registration. The default matches the admin_consent_redirect_uri default of the Terraform module.',
-    ),
-  webhookSecret: redacted(z.string().length(128)).describe(
-    'The webhook secret for validating subscriptions hooks (spoof protection). Must be a 128 random characters.',
-  ),
-  publicWebhookUrl: stringToURL()
-    .prefault(process.env.SELF_URL ?? '')
-    .describe(
-      'The public webhook URL reachable from external network used by Microsoft Graph subscription for pushes. Optional - defaults to SELF_URL environment variable if not provided.',
-    ),
-  subscriptionExpirationTimeHoursUTC: z.coerce
-    .number<string | undefined>()
-    .min(0)
-    .max(23)
-    .default(3)
-    .describe(
-      'The hour of the day in UTC when scheduled subscription expirations should occur. This should be done during off-peak hours to avoid disruptions of incoming notifications.',
     ),
   allowedTenantIds: z
     .string()

@@ -5,7 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/*/docs/**"
-      - "docs/recordings-and-transcripts/**"
       - "scripts/check-confluence-page-ids.py"
       - ".github/workflows/_template-docs-confluence.yaml"
       - ".github/workflows/ci-docs-confluence.yaml"
@@ -40,7 +39,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" -q '.[].filename')
-          all=$(ls -d services/*/docs docs/recordings-and-transcripts)
+          all=$(ls -d services/*/docs)
           if grep -qE '^(scripts/check-confluence-page-ids\.py|\.github/workflows/(_template|ci)-docs-confluence\.yaml)$' <<< "$files"; then
             paths="$all"
           else
@@ -75,7 +74,7 @@ jobs:
 
       - name: Check that the publish workflow offers every docs folder
         run: |
-          expected=$(printf '%s\n' services/*/docs docs/recordings-and-transcripts | sort)
+          expected=$(printf '%s\n' services/*/docs | sort)
           offered=$(grep -oE '^ +- (services/[^/ ]+/docs|docs/[a-z-]+)$' .github/workflows/docs-confluence.yaml | sed -E 's/^ +- //' | sort)
           if ! diff <(echo "$expected") <(echo "$offered"); then
             echo "::error::The docs-path options of docs-confluence.yaml do not match the docs folders. Lines with < are missing from the options. Lines with > have no docs folder."

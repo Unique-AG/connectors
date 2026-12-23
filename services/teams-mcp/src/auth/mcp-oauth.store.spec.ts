@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/suspicious/noExplicitAny: Test mock */
 import { createHmac } from 'node:crypto';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockCacheManager, MockDrizzleDatabase, MockEncryptionService } from '../__mocks__';
 import { McpOAuthStore } from './mcp-oauth.store';
 
@@ -12,13 +12,11 @@ describe('McpOAuthStore', () => {
   let mockDrizzle: MockDrizzleDatabase;
   let mockEncryption: MockEncryptionService;
   let mockCache: MockCacheManager;
-  let mockAmqp: { publish: Mock };
 
   beforeEach(() => {
     mockDrizzle = new MockDrizzleDatabase();
     mockEncryption = new MockEncryptionService();
     mockCache = new MockCacheManager();
-    mockAmqp = { publish: vi.fn().mockResolvedValue(true) };
     vi.clearAllMocks();
   });
 
@@ -54,7 +52,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -83,7 +80,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -100,7 +96,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -128,7 +123,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -143,7 +137,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -159,7 +152,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -175,7 +167,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -191,7 +182,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -220,7 +210,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -252,7 +241,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -287,7 +275,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -302,7 +289,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -334,7 +320,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -349,7 +334,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -357,43 +341,6 @@ describe('McpOAuthStore', () => {
         unit.upsertUserProfile({ ...mockUser, refreshToken: undefined }),
       ).rejects.toThrow('Microsoft returned no refresh token');
       expect(mockDrizzle.insert).not.toHaveBeenCalled();
-    });
-
-    it('publishes a user-authorized event after upserting the profile', async () => {
-      const userProfileId = 'user_profile_01kcrvsne6fq9att23mp4z5ef2';
-      mockDrizzle.__nextInsertReturningRows = [{ id: userProfileId }];
-
-      const unit = new McpOAuthStore(
-        mockDrizzle as any,
-        mockEncryption,
-        mockCache as any,
-        mockAmqp as any,
-        TEST_HMAC_SECRET,
-      );
-
-      await unit.upsertUserProfile(mockUser);
-
-      expect(mockAmqp.publish).toHaveBeenCalledWith(
-        'unique.teams-mcp.main',
-        'unique.teams-mcp.auth.user-authorized',
-        { type: 'unique.teams-mcp.auth.user-authorized', payload: { userProfileId } },
-      );
-    });
-
-    it('still resolves the profile id when publishing the event rejects', async () => {
-      const userProfileId = 'user_profile_01kcrvsne6fq9att23mp4z5ef2';
-      mockDrizzle.__nextInsertReturningRows = [{ id: userProfileId }];
-      mockAmqp.publish.mockRejectedValue(new Error('broker down'));
-
-      const unit = new McpOAuthStore(
-        mockDrizzle as any,
-        mockEncryption,
-        mockCache as any,
-        mockAmqp as any,
-        TEST_HMAC_SECRET,
-      );
-
-      await expect(unit.upsertUserProfile(mockUser)).resolves.toBe(userProfileId);
     });
 
     it('gets user profile by ID', async () => {
@@ -418,7 +365,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -461,7 +407,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -494,7 +439,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -515,7 +459,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -544,7 +487,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -569,7 +511,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -591,7 +532,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -612,7 +552,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -634,7 +573,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -663,7 +601,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -680,7 +617,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -696,7 +632,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -712,7 +647,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 
@@ -731,7 +665,6 @@ describe('McpOAuthStore', () => {
         mockDrizzle as any,
         mockEncryption,
         mockCache as any,
-        mockAmqp as any,
         TEST_HMAC_SECRET,
       );
 

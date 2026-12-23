@@ -12,8 +12,6 @@ Before deploying the Teams MCP Server, ensure you have:
 - Microsoft Entra ID app registration ([Authentication Guide](./authentication.md))
 - Public DNS hostname for the MCP endpoint
 
-Meeting transcript capture (`UNIQUE_INTEGRATION=enabled`) additionally requires RabbitMQ 3.12+, a publicly reachable webhook URL, and Unique knowledge-base setup — see the [Recordings & Transcripts Operator Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535522323/Recordings+Transcripts+-+Operator+Manual).
-
 ## Helm Chart
 
 The Teams MCP Server is deployed using a Helm chart that wraps the `backend-service` chart.
@@ -57,9 +55,6 @@ stringData:
   MICROSOFT_CLIENT_SECRET: "<from-entra-app-registration>"
   AUTH_HMAC_SECRET: "<64-char-hex-string>"
   ENCRYPTION_KEY: "<64-char-hex-string>"
-  # Only with transcript capture enabled:
-  # AMQP_URL: "amqp://user:password@rabbitmq:5672/teams-mcp"
-  # MICROSOFT_WEBHOOK_SECRET: "<128-char-random-string>"
 ```
 
 Percent-encode the password in `DATABASE_URL`: `p@ss#w0rd/1` becomes `p%40ss%23w0rd%2F1`. [Special characters in the database password](./configuration.md#special-characters-in-the-database-password) has a one-liner that encodes it.
@@ -72,9 +67,6 @@ openssl rand -hex 32
 
 # Generate ENCRYPTION_KEY (64 characters hex = 256 bits)
 openssl rand -hex 32
-
-# Generate MICROSOFT_WEBHOOK_SECRET (128 characters) - transcript capture only
-openssl rand -hex 64
 ```
 
 ## Minimal Values Configuration

@@ -5,7 +5,6 @@ import {
   OpaqueTokenService,
   type TokenPair,
 } from '@unique-ag/mcp-oauth';
-import type { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import type { Cache } from 'cache-manager';
 import { eq } from 'drizzle-orm';
@@ -33,7 +32,6 @@ function createPod(db: DrizzleDatabase) {
     db,
     new MockEncryptionService(),
     new MockCacheManager() as unknown as Cache,
-    {} as AmqpConnection,
     HMAC_SECRET,
   );
   return { store, tokenService: new OpaqueTokenService(tokenServiceOptions, store) };

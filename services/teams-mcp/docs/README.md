@@ -12,18 +12,14 @@
 
 The Teams MCP Server gives Unique AI access to Microsoft Teams chats and channels. It exposes eight MCP tools for listing teams, channels, and chats, reading and searching messages, and sending messages — all executed live against the [Microsoft Graph API](https://learn.microsoft.com/en-us/graph/overview) on behalf of the signed-in user.
 
-!!! important "Nothing is copied into Unique in the default configuration"
-    Teams chat and channel messages are **never** ingested into the Unique knowledge base. Every tool call fetches from Microsoft Graph on demand, so the data continues to live only in Microsoft. This is true regardless of configuration.
-
-    The server has one optional capability that *does* store data in Unique: capturing meeting transcripts and recordings into the knowledge base. It is **off by default** (`UNIQUE_INTEGRATION=disabled`) and documented separately under [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts). If you do not enable it, this page describes everything the server does.
+!!! important "Nothing is copied into Unique"
+    Teams chat and channel messages are **never** ingested into the Unique knowledge base. Every tool call fetches from Microsoft Graph on demand, so the data continues to live only in Microsoft.
 
 This guide provides administrators with essential information about requirements, features, and limitations. For deployment, configuration, and operational details, see the [IT Operator Guide](./operator/README.md). For the full tool reference, see [Technical Reference — Tools](./technical/tools.md).
 
 ## Quick Summary
 
 **What it does:** Makes Teams chats and channels accessible to Unique AI through MCP tools — reading, searching, and sending messages, fetched live from Microsoft Graph on every call and never stored in Unique.
-
-**Optional add-on:** Meeting transcript and recording capture into the Unique knowledge base — see [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts).
 
 **Deployment:** Kubernetes-based NestJS microservice
 
@@ -46,8 +42,6 @@ This guide provides administrators with essential information about requirements
 - Access to Microsoft Entra ID for app registration
 - Users must be able to consent to delegated permissions (or admin consent granted)
 
-Enabling transcript capture adds requirements of its own — meeting transcription enabled by policy, admin consent for the meeting scopes, RabbitMQ, and a knowledge-base root scope. See the [Recordings & Transcripts Operator Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535522323/Recordings+Transcripts+-+Operator+Manual).
-
 ### Permissions
 
 All permissions are **Delegated** (not Application), meaning they act on behalf of the signed-in user and can only access data that user has access to.
@@ -64,7 +58,7 @@ All permissions are **Delegated** (not Application), meaning they act on behalf 
 | `Channel.ReadBasic.All` | Delegated | No |
 | `ChannelMessage.Read.All` | Delegated | **Yes** |
 
-Nothing meeting-, transcript-, or recording-related is requested, and `ChannelMessage.Read.All` is the sole permission needing admin consent. Transcript capture adds three further scopes, documented in the [Recordings & Transcripts Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Required-Microsoft-Graph-permissions).
+Nothing meeting-, transcript-, or recording-related is requested, and `ChannelMessage.Read.All` is the sole permission needing admin consent.
 
 For detailed permission justifications, see [Microsoft Graph Permissions](./technical/permissions.md#least-privilege-justification).
 
@@ -84,14 +78,6 @@ Chat and messaging tools target chats and channels by id: call a `list_*` tool t
 - `search_messages`: Search messages by keyword across chats and channels via the Microsoft Search API; returns the chat/channel ids a hit proves, enabling subsequent reads or sends (a hit naming neither is reported as `unknown`)
 - `send_channel_message`: Send a plain text message to a Teams channel (by team id + channel id)
 - `send_chat_message`: Send a plain text message to a Teams chat (by chat id)
-
-### Meeting Transcripts & Recordings (optional)
-
-When `UNIQUE_INTEGRATION=enabled`, the server additionally captures meeting transcripts and recordings into the Unique knowledge base with participant-based access control, and registers four tools to manage that capture (`ingest_meeting`, `start_kb_integration`, `stop_kb_integration`, `verify_kb_integration_status`).
-
-This capability, its infrastructure requirements, its Microsoft Graph limitations, and the Recordings area in Unique that presents the captured meetings are documented in [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts).
-
-Transcript capture and the chat/messaging tools are independent: setting `CHAT_INTEGRATION=disabled` alongside `UNIQUE_INTEGRATION=enabled` gives an **ingestion-only** deployment that captures meetings but exposes no chat tools and requests no messaging permissions. See [Configuration — Chat Integration](./operator/configuration.md#chat-integration).
 
 ### Cross-Cutting Capabilities
 
@@ -146,8 +132,6 @@ flowchart TB
     MCPEndpoint --> Chat
     Chat --> MSGraph
 ```
-
-Enabling transcript capture adds a webhook controller, a RabbitMQ queue, and a transcript processor to this picture — see the [Recordings & Transcripts Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Architecture).
 
 See [Architecture Documentation](./technical/architecture.md#components) for detailed component diagrams.
 
@@ -212,7 +196,7 @@ See [Chat Flows](./technical/flows.md#chat-flows) for the read, search, and send
 | **Delegated permissions only** | Requires user sign-in; application-only access would need admin-configured policies per user |
 | **No certificate auth** | Certificate auth only works with Client Credentials flow, incompatible with delegated permissions |
 | **Single app registration** | Each MCP server deployment uses one Entra ID app registration (multi-tenant capable) |
-| **Admin consent required** | `ChannelMessage.Read.All` needs admin approval; enabling transcript capture adds two more |
+| **Admin consent required** | `ChannelMessage.Read.All` needs admin approval |
 
 See [Authentication Architecture - Single App Registration Architecture](./technical/architecture.md#single-app-registration-architecture) for details.
 
@@ -242,8 +226,7 @@ See [Authentication Architecture - Single App Registration Architecture](./techn
 
 - **Token introspection**: Tokens validated locally with short TTLs for performance
 - **Multi-tenant in one session**: A user belonging to multiple Microsoft tenants must authenticate separately for each tenant; one OAuth session covers exactly one tenant
-
-Limitations that apply to transcript capture — forward-only capture, no delta sync, VTT only — are listed in [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts#Limitations-and-constraints).
+- **Meeting transcripts and recordings**: The server requests no meeting scopes and does not capture transcripts or recordings
 
 ### Single App Registration Architecture
 
@@ -285,7 +268,6 @@ Planned enhancements will be documented here.
 ## Related Documentation
 
 - [FAQ](./faq.md) - Frequently asked questions
-- [Recordings & Transcripts](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2534866977/Recordings+Transcripts) - The optional meeting transcript and recording capture, and the Recordings area in Unique
 
 ### For IT Operators
 

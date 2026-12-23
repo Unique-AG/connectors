@@ -12,13 +12,11 @@ import {
   RevokedTokens,
   UpstreamUser,
 } from '@unique-ag/mcp-oauth';
-import { AmqpConnection } from '@golevelup/nestjs-rabbitmq';
 import { Logger } from '@nestjs/common';
 import { Cache } from 'cache-manager';
 import { and, eq, isNull, lt } from 'drizzle-orm';
 import { serializeError } from 'serialize-error-cjs';
 import { typeid } from 'typeid-js';
-import { MAIN_EXCHANGE } from '../amqp/amqp.constants';
 import { DrizzleDatabase } from '../drizzle/drizzle.module';
 import {
   authorizationCodes,
@@ -36,7 +34,6 @@ import {
   toDrizzleSessionInsert,
 } from '../utils/case-converter';
 import { normalizeError } from '../utils/normalize-error';
-import { UserAuthorizedEventDto } from './dtos/user-authorized-event.dto';
 
 // The cache is per pod: a token revoked elsewhere stays usable here until its entry expires.
 const MAX_TOKEN_CACHE_TTL_MS = 5 * 60 * 1000;
@@ -52,7 +49,6 @@ export class McpOAuthStore implements IOAuthStore {
     private readonly drizzle: DrizzleDatabase,
     private readonly encryptionService: IEncryptionService,
     private readonly cacheManager: Cache,
-    private readonly amqpConnection: AmqpConnection,
     private readonly hmacSecret: string,
   ) {}
 
@@ -210,26 +206,7 @@ export class McpOAuthStore implements IOAuthStore {
       throw new Error('Failed to upsert user profile');
     }
 
-    const userProfileId = saved.id;
-    const event = UserAuthorizedEventDto.parse({
-      type: 'unique.teams-mcp.auth.user-authorized',
-      payload: { userProfileId },
-    });
-    // We do not await the publish because we do not want to break the authorization flow in any possible way.
-    // `publish` runs synchronously and can throw (e.g. the managed channel isn't ready yet under
-    // `connectionInitOptions.wait: false`), so we defer it into a microtask to turn any synchronous
-    // throw into a rejection the `.catch` can handle — keeping the auth flow intact regardless.
-    Promise.resolve()
-      .then(() => this.amqpConnection.publish(MAIN_EXCHANGE.name, event.type, event))
-      .catch((error) => {
-        this.logger.error({
-          message: 'Failed to publish user authorized event',
-          userProfileId,
-          error: serializeError(normalizeError(error)),
-        });
-      });
-
-    return userProfileId;
+    return saved.id;
   }
 
   public async getUserProfileById(

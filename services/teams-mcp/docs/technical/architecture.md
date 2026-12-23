@@ -10,8 +10,6 @@ The Teams MCP Server is a NestJS-based microservice that gives Unique AI access 
 - Searches across chats and channels using the Microsoft Search API
 - Sends messages to chats and channels via synchronous MCP tools
 
-**Optional add-on:** with `UNIQUE_INTEGRATION=enabled` the server also runs a webhook-driven pipeline that captures meeting transcripts and recordings into the Unique knowledge base, adding a webhook controller, a RabbitMQ queue, a transcript processor, and a Unique API client. That architecture is documented in the [Recordings & Transcripts Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Architecture); this page covers the always-present core.
-
 ## High-Level Architecture
 
 ```mermaid
@@ -65,7 +63,7 @@ flowchart TB
     end
 
     subgraph Data["Data Layer"]
-        DB[("PostgreSQL<br/>users, tokens, subscriptions")]
+        DB[("PostgreSQL<br/>users, tokens")]
     end
 
     AuthModule --> DB
@@ -89,8 +87,6 @@ flowchart TB
 | **Token Provider** | Manages access/refresh tokens with automatic refresh |
 | **Graph Client Factory** | Creates authenticated Microsoft Graph API clients |
 | **Chat Module** | Chat, channel, and search services plus the 8-tool MCP surface |
-
-The Transcript Module — webhook controller, subscription services, transcript processor, Unique API client, and the AMQP module they depend on — is registered only when transcript capture is enabled. See the [Recordings & Transcripts Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Architecture).
 
 ### Chat Module
 
@@ -135,7 +131,6 @@ Stores persistent data with the following schema:
 
 ```mermaid
 erDiagram
-    user_profiles ||--o{ subscriptions : "has"
     user_profiles ||--o{ oauth_sessions : "has"
     oauth_clients ||--o{ oauth_sessions : "owns"
     oauth_sessions ||--o{ tokens : "issues"
@@ -149,16 +144,6 @@ erDiagram
         text access_token_encrypted
         text refresh_token_encrypted
         timestamp tokens_updated_at
-        timestamp created_at
-        timestamp updated_at
-    }
-
-    subscriptions {
-        uuid id PK
-        uuid user_profile_id FK
-        string microsoft_subscription_id UK
-        string resource
-        timestamp expiration_date_time
         timestamp created_at
         timestamp updated_at
     }
@@ -202,7 +187,6 @@ erDiagram
 | Table | Purpose |
 |-------|---------|
 | `user_profiles` | User identity and encrypted Microsoft tokens |
-| `subscriptions` | Active Graph API webhook subscriptions (only populated with transcript capture enabled) |
 | `oauth_clients` | Registered MCP OAuth clients |
 | `oauth_sessions` | Active OAuth sessions with token family tracking |
 | `tokens` | MCP access and refresh tokens (hashed) |
@@ -213,10 +197,6 @@ erDiagram
 - **Token Family Tracking**: Each session has a `token_family` ID. If a refresh token is reused (indicating possible theft), the entire family is revoked.
 - **Encrypted Microsoft Tokens**: Access and refresh tokens from Microsoft are encrypted at rest using AES-GCM.
 - **Hashed MCP Tokens**: MCP tokens are stored as hashes, not plaintext, for cache-based validation.
-
-### RabbitMQ
-
-Used **only** by transcript capture, to process webhook notifications asynchronously. A chat-only deployment does not need RabbitMQ at all. The rationale, exchanges, queues, and dead-letter behaviour are documented in the [Recordings & Transcripts Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual#Ingestion-pipeline).
 
 ## Authentication Architecture
 
@@ -291,7 +271,7 @@ For detailed explanation, see [Permissions - Why Delegated (Not Application)](./
 | `CLIENT_SECRET` | Application credential | Proves the server is the legitimate app (not an imposter) |
 | **Redirect URI** | OAuth callback endpoint | Prevents authorization code interception |
 | **API Permissions** | Graph scopes | Limits what data the app can access |
-| **Admin Consent** | Privileged scopes | Required for `ChannelMessage.Read.All`, and for the meeting scopes when transcript capture is enabled |
+| **Admin Consent** | Privileged scopes | Required for `ChannelMessage.Read.All` |
 
 Without proper app registration, Microsoft Graph API will reject all authentication attempts with `invalid_client` errors.
 
@@ -340,11 +320,9 @@ The MCP OAuth layer implements the [MCP Authorization specification](https://mod
 - [Flows](./flows.md) - User connection, OAuth, token refresh, chat read/search/send
 - [Security](./security.md) - Encryption, authentication, and threat model
 - [Microsoft Graph Permissions](./permissions.md) - Required scopes and least-privilege justification
-- [Recordings & Transcripts - Technical Manual](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2399993877/Recordings+Transcripts+-+Technical+Manual) - The optional transcript capture pipeline and its infrastructure
 
 ## Standard References
 
 - [Microsoft Graph API](https://learn.microsoft.com/en-us/graph/overview) - Graph API overview
 - [PostgreSQL Documentation](https://www.postgresql.org/docs/) - PostgreSQL official docs
-- [RabbitMQ Documentation](https://www.rabbitmq.com/documentation.html) - RabbitMQ official docs
 - [NestJS Documentation](https://docs.nestjs.com/) - NestJS framework docs

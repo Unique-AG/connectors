@@ -15,13 +15,8 @@ import {
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { MetricService } from 'nestjs-otel';
-import type {
-  AppConfigNamespaced,
-  ChatConfigNamespaced,
-  MicrosoftConfigNamespaced,
-  UniqueConfigNamespaced,
-} from '~/config';
-import { resolveMicrosoftScopes } from '../auth/microsoft.provider';
+import type { AppConfigNamespaced, MicrosoftConfigNamespaced } from '~/config';
+import { SCOPES } from '../auth/microsoft.provider';
 import { DRIZZLE, DrizzleDatabase } from '../drizzle/drizzle.module';
 import { MetricsMiddleware } from './metrics.middleware';
 import { TokenProvider } from './token.provider';
@@ -33,14 +28,10 @@ export class GraphClientFactory {
   private readonly clientSecret: string;
   private readonly signInTenantId: string;
   private readonly allowedTenantIds: string[];
-  private readonly scopes: string[];
 
   public constructor(
     private readonly configService: ConfigService<
-      AppConfigNamespaced &
-        ChatConfigNamespaced &
-        MicrosoftConfigNamespaced &
-        UniqueConfigNamespaced,
+      AppConfigNamespaced & MicrosoftConfigNamespaced,
       true
     >,
     @Inject(DRIZZLE) private readonly drizzle: DrizzleDatabase,
@@ -52,10 +43,6 @@ export class GraphClientFactory {
     this.clientSecret = this.configService.get('microsoft.clientSecret', { infer: true }).value;
     this.signInTenantId = this.configService.get('microsoft.signInTenantId', { infer: true });
     this.allowedTenantIds = this.configService.get('microsoft.allowedTenantIds', { infer: true });
-    this.scopes = resolveMicrosoftScopes({
-      chat: this.configService.get('chat.integration', { infer: true }),
-      ingestion: this.configService.get('unique.integration', { infer: true }),
-    });
   }
 
   public createClientForUser(userProfileId: string): Client {
@@ -66,7 +53,7 @@ export class GraphClientFactory {
         clientSecret: this.clientSecret,
         signInTenantId: this.signInTenantId,
         allowedTenantIds: this.allowedTenantIds,
-        scopes: this.scopes,
+        scopes: SCOPES,
       },
       {
         drizzle: this.drizzle,

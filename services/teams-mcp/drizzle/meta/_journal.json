@@ -29,6 +29,13 @@
       "when": 1795426698449,
       "tag": "0003_refresh_successor",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798031012146,
+      "tag": "0004_drop_subscriptions",
+      "breakpoints": true
     }
   ]
 }

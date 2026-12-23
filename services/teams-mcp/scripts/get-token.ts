@@ -36,14 +36,13 @@ const PORT = 9542;
 const REDIRECT_URI = `http://localhost:${PORT}/auth/callback`;
 const TENANT = process.env.MICROSOFT_SIGN_IN_TENANT_ID || 'common';
 // Standalone dev helper: scopes are inlined here (no ../src imports). Keep these
-// in sync with resolveMicrosoftScopes in src/auth/microsoft.provider.ts.
-const CHAT_INTEGRATION = process.env.CHAT_INTEGRATION === 'disabled' ? 'disabled' : 'enabled';
-const UNIQUE_INTEGRATION = process.env.UNIQUE_INTEGRATION === 'enabled' ? 'enabled' : 'disabled';
-
-// Always requested.
-const IDENTITY_SCOPES = ['openid', 'profile', 'email', 'offline_access', 'User.Read'];
-// Requested only when CHAT_INTEGRATION is enabled.
-const MESSAGING_SCOPES = [
+// in sync with SCOPES in src/auth/microsoft.provider.ts.
+const SCOPES = [
+  'openid',
+  'profile',
+  'email',
+  'offline_access',
+  'User.Read',
   'ChannelMessage.Send',
   'ChatMessage.Send',
   'Chat.ReadBasic',
@@ -51,18 +50,6 @@ const MESSAGING_SCOPES = [
   'Team.ReadBasic.All',
   'Channel.ReadBasic.All',
   'ChannelMessage.Read.All',
-];
-// Requested only when UNIQUE_INTEGRATION is enabled.
-const KB_SCOPES = [
-  'OnlineMeetings.Read',
-  'OnlineMeetingRecording.Read.All',
-  'OnlineMeetingTranscript.Read.All',
-];
-
-const SCOPES = [
-  ...IDENTITY_SCOPES,
-  ...(CHAT_INTEGRATION === 'enabled' ? MESSAGING_SCOPES : []),
-  ...(UNIQUE_INTEGRATION === 'enabled' ? KB_SCOPES : []),
 ].join(' ');
 
 async function exchangeCode(code: string): Promise<string> {
@@ -146,8 +133,6 @@ async function main() {
 
   console.log('✓ Token acquired!\n');
   console.log('ACCESS_TOKEN=' + token);
-  console.log('\nRun the verify script:');
-  console.log(`ACCESS_TOKEN='${token}' npx tsx scripts/verify-get-all-transcripts.ts`);
 }
 
 main().catch((err) => {

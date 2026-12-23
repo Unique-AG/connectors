@@ -10,7 +10,6 @@ flowchart TB
     subgraph External["External Boundaries"]
         Client["MCP Client"]
         Graph["Microsoft Graph"]
-        Webhook["Incoming Webhooks"]
     end
 
     subgraph Transport["Transport Security"]
@@ -20,7 +19,6 @@ flowchart TB
 
     subgraph App["Application Security"]
         OAuth["OAuth 2.1 + PKCE"]
-        Validation["Webhook Validation"]
         TokenRefresh["Token Refresh Middleware"]
     end
 
@@ -31,11 +29,9 @@ flowchart TB
     end
 
     Client --> TLS --> Kong --> OAuth
-    Graph --> TLS --> Kong --> Validation
-    Webhook --> TLS --> Kong --> Validation
     OAuth --> Encryption
-    Validation --> TokenRefresh
     TokenRefresh --> Encryption
+    TokenRefresh --> Graph
     Encryption --> Hashing
 ```
 
@@ -84,16 +80,11 @@ MCP access and refresh tokens use a different approach:
 ## Log Redaction
 
 Every log line has the secrets this deployment is configured with replaced by `[Redacted]`: the HMAC
-secret, the Microsoft client and webhook secrets, the encryption key in its hex and base64 forms, the
-database and RabbitMQ passwords, and the Unique app key.
+secret, the Microsoft client secret, the encryption key in its hex and base64 forms, and the database
+password.
 
-The Microsoft and MCP tokens a request or a RabbitMQ handler reads are redacted too, but only from the
-lines logged while that request or handler runs: an HTTP request is covered by the request redaction
-middleware, and each `@RabbitSubscribe` handler by `@LogSecretsScope()`
-(`src/utils/log-secrets.ts`). The error handler that logs a failed RabbitMQ message
-(`src/amqp/amqp.utils.ts`) runs after the handler has returned, so it redacts the deployment's
-secrets but not a token the handler read. A new handler needs `@LogSecretsScope()` below its
-`@RabbitSubscribe`.
+The Microsoft and MCP tokens a request reads are redacted too, but only from the lines logged while
+that request runs, by the `redactRequestSecrets()` middleware (`src/main.ts`).
 
 ## OAuth 2.1 with PKCE
 
@@ -171,36 +162,6 @@ Each OAuth session has a `token_family` identifier. When a refresh token is used
 
 This detects scenarios where an attacker obtains a refresh token and uses it, but the legitimate client also tries to use the original.
 
-## Webhook Validation
-
-Webhooks are only received by deployments with meeting transcript capture enabled (`UNIQUE_INTEGRATION=enabled`); a chat-only deployment exposes no webhook endpoint. Microsoft Graph webhooks are validated using `clientState`:
-
-```mermaid
-sequenceDiagram
-    participant Graph as Microsoft Graph
-    participant Server as Teams MCP
-
-    Note over Server: On subscription create
-    Server->>Graph: POST /subscriptions<br/>clientState = MICROSOFT_WEBHOOK_SECRET
-
-    Note over Graph: Event occurs
-    Graph->>Server: POST /transcript/notification<br/>clientState in payload
-
-    Server->>Server: Validate clientState matches secret
-    alt Valid
-        Server->>Graph: 202 Accepted
-    else Invalid
-        Server->>Graph: 401 Unauthorized
-    end
-```
-
-**Validation Details:**
-
-- `MICROSOFT_WEBHOOK_SECRET` is a 128-character random string
-- Sent to Microsoft when creating subscriptions
-- Returned in every webhook payload
-- Requests with invalid `clientState` are rejected
-
 ## Write Surface (Send Tools)
 
 The `send_chat_message` and `send_channel_message` tools are **write operations** — they post messages to Teams chats and channels as the signed-in user. This is the first write capability in the Teams MCP Server and is worth stating explicitly.
@@ -222,7 +183,6 @@ See [Permissions](./permissions.md) for the full consent breakdown and the disti
 | `ENCRYPTION_KEY` | Encrypt Microsoft tokens | All users must reconnect |
 | `AUTH_HMAC_SECRET` | Sign MCP JWTs | All sessions invalidated |
 | `MICROSOFT_CLIENT_SECRET` | Authenticate with Entra ID | Update and restart |
-| `MICROSOFT_WEBHOOK_SECRET` | Validate webhooks | Recreate all subscriptions |
 
 ### Rotation Procedures
 
@@ -246,25 +206,10 @@ See [Permissions](./permissions.md) for the full consent breakdown and the disti
 3. Restart pods
 4. Delete old secret from Entra ID
 
-**MICROSOFT_WEBHOOK_SECRET Rotation:**
-**Currently not possible** - There is no easy way to invalidate all existing subscriptions that were created with the old secret. Existing subscriptions have the old secret as `clientState` and will fail validation if the secret changes, but there's no automated mechanism to recreate all subscriptions.
-
-> **Note:** Automated rotation might be part of a future release.
-
-If rotation becomes necessary, it would require:
-
-1. Generating new 128-character secret: `openssl rand -hex 64`
-2. Manually deleting all subscriptions via Microsoft Graph API
-3. Having all users reconnect to MCP server to trigger subscription recreation
-4. Updating Kubernetes secret and deploying
-
-**Important:** Recreation may miss transcripts created during the gap between deletion and recreation. See [Recordings & Transcripts — Why are subscriptions renewed instead of recreated?](https://unique-ch.atlassian.net/wiki/spaces/PUBDOC/pages/2535129116/Recordings+Transcripts+-+FAQ#Why-are-subscriptions-renewed-instead-of-recreated?) for details.
-
 ## Security Checklist for Operators
 
 - [ ] `ENCRYPTION_KEY` is a cryptographically random 64-character hex string
 - [ ] `AUTH_HMAC_SECRET` is a cryptographically random 64-character hex string
-- [ ] `MICROSOFT_WEBHOOK_SECRET` is a cryptographically random 128-character string
 - [ ] All secrets stored in Kubernetes secrets (not ConfigMaps)
 - [ ] Network policies restrict pod-to-pod communication
 - [ ] TLS termination configured at ingress

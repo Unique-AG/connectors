@@ -23,7 +23,7 @@ export class ManifestController {
       },
       features: [
         'Microsoft Graph integration',
-        'Teams transcripts and recordings management',
+        'Teams chat and channel messaging',
         'OAuth2 authentication',
         'Secure token handling',
         'RESTful API endpoints',

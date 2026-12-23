@@ -29,30 +29,14 @@ services:
       - SELF_URL=http://localhost:3000
       # Database configuration
       - DATABASE_URL=postgresql://postgres:postgres@postgres:5432/teams_mcp?schema=public
-      # AMQP configuration
-      - AMQP_URL=amqp://rabbitmq:rabbitmq@rabbitmq:5672
       # Microsoft configuration (from .env or environment)
       - MICROSOFT_CLIENT_ID=${MICROSOFT_CLIENT_ID}
       - MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET}
       - MICROSOFT_SIGN_IN_TENANT_ID=${MICROSOFT_SIGN_IN_TENANT_ID:-common}
-      - MICROSOFT_WEBHOOK_SECRET=${MICROSOFT_WEBHOOK_SECRET}
-      - MICROSOFT_PUBLIC_WEBHOOK_URL=${MICROSOFT_PUBLIC_WEBHOOK_URL}
       # Auth configuration
       - AUTH_HMAC_SECRET=${AUTH_HMAC_SECRET}
       - ENCRYPTION_KEY=${ENCRYPTION_KEY}
-      # Chat integration (independent of UNIQUE_INTEGRATION)
-      - CHAT_INTEGRATION=${CHAT_INTEGRATION:-enabled}
-      # Unique API configuration
-      - UNIQUE_INTEGRATION=${UNIQUE_INTEGRATION:-enabled}
-      - UNIQUE_SERVICE_AUTH_MODE=${UNIQUE_SERVICE_AUTH_MODE:-external}
-      - UNIQUE_API_BASE_URL=${UNIQUE_API_BASE_URL}
-      - UNIQUE_ROOT_SCOPE_ID=${UNIQUE_ROOT_SCOPE_ID}
-      - UNIQUE_SERVICE_EXTRA_HEADERS=${UNIQUE_SERVICE_EXTRA_HEADERS}
-      # Optional: only needed for cluster_local mode
-      # - UNIQUE_INGESTION_SERVICE_BASE_URL=${UNIQUE_INGESTION_SERVICE_BASE_URL}
     depends_on:
-      rabbitmq:
-        condition: service_started
       postgres:
         condition: service_healthy
       teams-mcp-migration:
@@ -79,30 +63,8 @@ services:
     networks:
       - teams-mcp-network
 
-  rabbitmq:
-    image: rabbitmq:4-management
-    restart: always
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    ports:
-      - 4369:4369
-      - 5671:5671
-      - 5672:5672
-      - 15671:15671
-      - 15672:15672
-      - 16691:16691
-      - 16692:16692
-      - 25672:25672
-    environment:
-      RABBITMQ_ERLANG_COOKIE: VHQXKTAQNDAZVACSQWMCTMJJ
-      RABBITMQ_DEFAULT_USER: rabbitmq
-      RABBITMQ_DEFAULT_PASS: rabbitmq
-    networks:
-      - teams-mcp-network
-
 volumes:
   postgres_data:
-  rabbitmq_data:
 
 networks:
   teams-mcp-network:
