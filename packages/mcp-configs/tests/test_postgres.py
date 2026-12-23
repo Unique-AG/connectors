@@ -319,6 +319,58 @@ def test_discrete_fields_win_over_the_chart_parts_without_a_database_url(
     assert "@other-host:5432/app" in PostgresSettings().connection_url
 
 
+def _write_chart_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text(
+        "POSTGRESQL_HOST=db\nPOSTGRESQL_DATABASE=app\n"
+        + "POSTGRESQL_USERNAME=dummy-user\nPOSTGRESQL_PASSWORD='dummy#pa@ss'\n"
+    )
+
+
+def test_reads_the_chart_parts_from_a_dotenv_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_chart_dotenv(tmp_path, monkeypatch)
+
+    assert (
+        PostgresSettings().connection_url
+        == "postgresql+asyncpg://dummy-user:dummy%23pa%40ss@db/app"
+    )
+
+
+def test_without_an_env_file_the_chart_parts_ignore_dotenv(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_chart_dotenv(tmp_path, monkeypatch)
+
+    with pytest.raises(ValidationError, match="missing required fields"):
+        PostgresSettings(_env_file=None)  # pyright: ignore[reportCallIssue]
+
+
+def test_neighbouring_variables_do_not_stop_the_chart_url_being_rebuilt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_chart_structured_env(monkeypatch, "dummy#password")
+    for name, value in {
+        "DB_HOST": "other-host",
+        "DB_PORT": "tcp://10.0.0.1:5432",
+        "PG_DATABASE_SSL_MODE": "disable",
+    }.items():
+        monkeypatch.setenv(name, value)
+
+    url = make_url(PostgresSettings().connection_url)
+
+    assert (url.host, url.port, url.password) == ("db", 6432, "dummy#password")
+
+
+def test_strips_line_breaks_only_after_comparing_with_the_composed_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _set_chart_structured_env(monkeypatch, "dummy#password\n")
+
+    assert make_url(PostgresSettings().connection_url).password == "dummy#password"
+
+
 CONTAINER_PASSWORD = "p@ss#w0rd/1?%+[]:"
 
 
