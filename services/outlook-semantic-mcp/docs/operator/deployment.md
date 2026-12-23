@@ -112,12 +112,14 @@ If you are not using Terraform and ESO, create the Kubernetes secrets directly:
 ```bash
 kubectl create secret generic outlook-semantic-mcp-secrets \
   --namespace outlook-semantic-mcp \
-  --from-literal=DATABASE_URL="postgresql://user:password@host:5432/outlook_semantic_mcp" \
+  --from-literal=DATABASE_URL="postgresql://user:<percent-encoded-password>@host:5432/outlook_semantic_mcp" \
   --from-literal=AMQP_URL="amqp://user:password@rabbitmq:5672/outlook-semantic-mcp" \
   --from-literal=MICROSOFT_WEBHOOK_SECRET="$(openssl rand -hex 64)" \
   --from-literal=AUTH_HMAC_SECRET="$(openssl rand -hex 32)" \
   --from-literal=ENCRYPTION_KEY="$(openssl rand -hex 32)"
 ```
+
+Percent-encode the password in `DATABASE_URL`: `p@ss#w0rd/1` becomes `p%40ss%23w0rd%2F1`. [Special characters in the database password](./configuration.md#Special-characters-in-the-database-password) has a one-liner that encodes it.
 
 **Client secret:** add `--from-literal=MICROSOFT_CLIENT_SECRET="<from-entra-app-registration>"` to that command.
 

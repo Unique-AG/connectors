@@ -53,7 +53,7 @@ metadata:
   namespace: teams-mcp
 type: Opaque
 stringData:
-  DATABASE_URL: "postgresql://user:password@host:5432/teams_mcp"
+  DATABASE_URL: "postgresql://user:<percent-encoded-password>@host:5432/teams_mcp"
   MICROSOFT_CLIENT_SECRET: "<from-entra-app-registration>"
   AUTH_HMAC_SECRET: "<64-char-hex-string>"
   ENCRYPTION_KEY: "<64-char-hex-string>"
@@ -61,6 +61,8 @@ stringData:
   # AMQP_URL: "amqp://user:password@rabbitmq:5672/teams-mcp"
   # MICROSOFT_WEBHOOK_SECRET: "<128-char-random-string>"
 ```
+
+Percent-encode the password in `DATABASE_URL`: `p@ss#w0rd/1` becomes `p%40ss%23w0rd%2F1`. [Special characters in the database password](./configuration.md#special-characters-in-the-database-password) has a one-liner that encodes it.
 
 ### Generating Secrets
 

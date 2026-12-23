@@ -98,6 +98,7 @@
     "@vitest/coverage-istanbul": "catalog:",
     "amqplib": "catalog:",
     "istanbul-badges-readme": "catalog:",
+    "pg-connection-string": "2.14.1",
     "supertest": "catalog:",
     "type-fest": "catalog:",
     "typescript": "catalog:",
