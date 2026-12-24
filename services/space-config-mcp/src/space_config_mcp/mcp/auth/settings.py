@@ -1,12 +1,12 @@
 from typing import ClassVar
 
+from mcp_configs import PostgresSettings
 from mcp_configs import shared_config
 from mcp_configs.hosts import LOCAL_HOSTS
 from pydantic import AnyHttpUrl
 from pydantic import Field
 from pydantic import HttpUrl
 from pydantic import model_validator
-from pydantic import PostgresDsn
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
@@ -21,7 +21,11 @@ class AuthSettings(BaseSettings):
     zitadel_jwt_signing_key: SecretStr = Field(
         validation_alias="ZITADEL_JWT_SIGNING_KEY", min_length=32
     )
-    database_url: PostgresDsn | None = Field(default=None)
+    postgres_settings: PostgresSettings | None = Field(
+        default_factory=lambda: PostgresSettings.from_env_if_configured(
+            AuthSettings.model_config.get("env_file")
+        )
+    )
     encryption_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
     allow_ephemeral_oauth_storage: bool = Field(default=False)
 
@@ -35,8 +39,8 @@ class AuthSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _storage_must_be_durable(self) -> AuthSettings:
-        durable = bool(self.database_url and self.encryption_key)
-        half = bool(self.database_url) ^ bool(self.encryption_key)
+        durable = bool(self.postgres_settings and self.encryption_key)
+        half = bool(self.postgres_settings) ^ bool(self.encryption_key)
         if half:
             raise ValueError(
                 "OAuth storage is half-configured: set BOTH DATABASE_URL and "

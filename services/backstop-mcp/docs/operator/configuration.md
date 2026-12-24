@@ -17,8 +17,7 @@ supported.
   for `BACKSTOP_MAX_RETRY_ATTEMPTS`. `BACKSTOP_CUSTOM_FIELD_SCHEMA_TTL_MINUTES` is clamped instead.
 - `SEARCH_*`, `PRODUCT_INVESTORS_*`, and `ACTIVITY_HISTORY_*` are read on the first
   tool call that uses them. A bad value there does not stop startup; it fails those tool calls.
-- Variable names are case-insensitive, except `DATABASE_URL`, which must be upper case. Booleans
-  accept `true` / `false`.
+- Variable names are case-insensitive. Booleans accept `true` / `false`.
 
 Only two variables have no usable default in production: `PUBLIC_BASE_URL` and
 `BACKSTOP_MCP_ENCRYPTION_KEY`. A database connection is also required.
@@ -261,7 +260,8 @@ mcpConfig:
 Without a URL, `DB_HOST`, `DB_NAME`, `DB_USER`, and `DB_PASSWORD` are all required and startup names
 the missing ones.
 
-**TLS** is set by the URL's `sslmode` parameter, or by `PG_DATABASE_SSL_MODE` when the URL has none:
+**TLS** is set by the URL's `sslmode` parameter, or by `PG_DATABASE_SSL_MODE` when the URL has none.
+A URL `ssl` parameter takes the same values and counts only when neither is set:
 
 | `sslmode` | Behaviour |
 |---|---|
@@ -273,8 +273,12 @@ the missing ones.
 | `verify-full`, `verify` | TLS, verifies the chain and the hostname |
 
 - A failed verification fails the connection. It never falls back to an unverified one.
-- `sslrootcert` and the other libpq certificate parameters in the URL are not supported (the driver
-  rejects them). Use `DB_SSL_ROOT_CERT` instead.
+- A `sslrootcert` in the URL names the CA file and wins over `DB_SSL_ROOT_CERT`.
+- Besides `sslmode`, `ssl`, `sslrootcert` and `application_name`, only these URL parameters are kept:
+  `command_timeout`, `database`, `gsslib`, `host`, `krbsrvname`, `passfile`, `password`, `port`,
+  `prepared_statement_cache_size`, `service`, `servicefile`, `target_session_attrs` and `user`. All
+  others are dropped, including `sslcert`, `sslkey`, `timeout`, `statement_cache_size` and
+  `direct_tls`.
 - The chart mounts the CloudNativePG cluster CA from the Secret `backstop-mcp-pg-cluster-ca` (only
   its `ca.crt`) at `/etc/postgresql-ca` in the server and the migration job, and points
   `DB_SSL_ROOT_CERT` at it. The mount is optional: on a database without that Secret the file is

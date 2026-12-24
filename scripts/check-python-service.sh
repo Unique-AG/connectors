@@ -89,6 +89,15 @@ check "Observability" \
   "Set up logging, tracing and metrics with mcp_observability (configure_observability, the default middleware lists, MetricNamespace) instead of the import named above." \
   bash -c "! grep -rnE --include='*.py' '$other_observability' src | grep -vE '$memory_trimmer'"
 
+# One way to read the database URL: mcp_configs.PostgresSettings. A `database_url` or `db_url`
+# settings field counts, since it reads the variable of that name.
+own_database_url="PostgresDsn|[\"'](DATABASE_URL|DB_URL)[\"']|^[[:space:]]+(database_url|db_url|DATABASE_URL|DB_URL)[[:space:]]*:.*[^,[:space:]][[:space:]]*\$"
+if [[ $PWD == */services/* ]]; then
+  check "Database URL" \
+    "Read the database URL with mcp_configs.PostgresSettings instead of the line named above." \
+    bash -c '! grep -rnE --include="*.py" "$1" src' _ "$own_database_url"
+fi
+
 if $mcp; then
   check "Imports" \
     "Move the import named above to the layer or top level ARCHITECTURE.md gives it. Never loosen a contract." \

@@ -53,7 +53,7 @@ def build_oauth_storage(entra: EntraConfig, database: DatabaseConfig) -> AsyncKe
     """
     return FernetEncryptionWrapper(
         key_value=PostgreSQLStore(
-            url=database.driver_dsn,
+            url=database.dsn,
             table_name=_OAUTH_TABLE_NAME,
             auto_create=True,
         ),

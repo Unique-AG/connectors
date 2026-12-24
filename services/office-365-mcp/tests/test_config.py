@@ -1,6 +1,7 @@
 import importlib
 import math
 from collections.abc import Awaitable, Callable
+from pathlib import Path
 from typing import Protocol, cast
 
 import asyncpg
@@ -8,7 +9,7 @@ import certifi
 import pytest
 from asyncpg import connect_utils
 from kiota_http.middleware.options.retry_handler_option import RetryHandlerOption
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from pydantic_settings import BaseSettings
 from testcontainers.community.postgres import PostgresContainer
 
@@ -18,7 +19,6 @@ from office_365_mcp.config import (
     AppEnv,
     DatabaseConfig,
     EntraConfig,
-    asyncpg_dsn,
 )
 from office_365_mcp.graph_client import GraphSettings, create_graph_transport
 
@@ -128,6 +128,10 @@ _DSN_MATRIX: list[tuple[str, str]] = [
 ]
 
 _DSN_IDS = [dsn_in for dsn_in, _ in _DSN_MATRIX]
+
+
+def asyncpg_dsn(url: str) -> str:
+    return DatabaseConfig.model_validate({"url": url}).dsn
 
 
 class TestAsyncpgDsn:
@@ -487,8 +491,8 @@ class TestDatabaseConfigDriverDsn:
 
         config = DatabaseConfig()
 
-        assert config.driver_dsn == "postgresql://user:pass@db:5432/office?sslmode=verify-full"
-        assert _asyncpg_parses(config.driver_dsn)
+        assert config.dsn == "postgresql://user:pass@db:5432/office?sslmode=verify-full"
+        assert _asyncpg_parses(config.dsn)
 
     def test_accepts_the_database_url_alias_the_base_helm_chart_injects(
         self, monkeypatch: pytest.MonkeyPatch
@@ -501,10 +505,10 @@ class TestDatabaseConfigDriverDsn:
 
         config = DatabaseConfig()
 
-        assert config.driver_dsn == "postgresql://user:pass@db:5432/office?sslmode=verify-full"
+        assert config.dsn == "postgresql://user:pass@db:5432/office?sslmode=verify-full"
 
     def test_builds_a_dsn_from_discrete_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        # DATABASE_URL needs no clearing: any discrete field makes `accept_database_url` skip it.
+        monkeypatch.delenv("DATABASE_URL", raising=False)
         monkeypatch.delenv("DB_URL", raising=False)
 
         config = DatabaseConfig(
@@ -512,11 +516,11 @@ class TestDatabaseConfigDriverDsn:
             port=5432,
             name="office",
             user="user",
-            password="p@ss",
+            password=SecretStr("p@ss"),
         )
 
-        assert config.driver_dsn == "postgresql://user:p%40ss@db:5432/office"
-        assert _asyncpg_parses(config.driver_dsn)
+        assert config.dsn == "postgresql://user:p%40ss@db:5432/office"
+        assert _asyncpg_parses(config.dsn)
 
     def test_percent_encodes_every_reserved_character_in_an_assembled_password(
         self, monkeypatch: pytest.MonkeyPatch
@@ -526,13 +530,13 @@ class TestDatabaseConfigDriverDsn:
         monkeypatch.delenv("DB_URL", raising=False)
 
         config = DatabaseConfig(
-            host="db", port=5432, name="office", user="user", password="p@:s%s/x"
+            host="db", port=5432, name="office", user="user", password=SecretStr("p@:s%s/x")
         )
 
-        assert config.driver_dsn == "postgresql://user:p%40%3As%25s%2Fx@db:5432/office"
-        assert _asyncpg_parses(config.driver_dsn)
+        assert config.dsn == "postgresql://user:p%40%3As%25s%2Fx@db:5432/office"
+        assert _asyncpg_parses(config.dsn)
 
-    def test_explicit_discrete_fields_beat_a_set_database_url(
+    def test_a_set_database_url_beats_discrete_fields(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.delenv("DB_URL", raising=False)
@@ -543,10 +547,10 @@ class TestDatabaseConfigDriverDsn:
             port=5432,
             name="office",
             user="user",
-            password="p@ss",
+            password=SecretStr("p@ss"),
         )
 
-        assert config.driver_dsn == "postgresql://user:p%40ss@explicit:5432/office"
+        assert config.dsn == "postgresql://envuser:envpass@envhost:5432/envdb"
 
     def test_an_explicit_url_argument_also_beats_the_environment(
         self, monkeypatch: pytest.MonkeyPatch
@@ -555,21 +559,7 @@ class TestDatabaseConfigDriverDsn:
 
         config = DatabaseConfig.model_validate({"url": "postgresql://u:p@explicit:5432/office"})
 
-        assert config.driver_dsn == "postgresql://u:p@explicit:5432/office"
-
-    def test_rejects_a_non_postgres_url(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DATABASE_URL", raising=False)
-        monkeypatch.delenv("DB_URL", raising=False)
-
-        with pytest.raises(ValidationError):
-            DatabaseConfig.model_validate({"url": "mysql://user:pass@db:3306/office"})
-
-    def test_missing_parts_list_all_absent_fields(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.delenv("DATABASE_URL", raising=False)
-        monkeypatch.delenv("DB_URL", raising=False)
-
-        with pytest.raises(ValidationError, match="DB_HOST"):
-            DatabaseConfig()
+        assert config.dsn == "postgresql://u:p@explicit:5432/office"
 
 
 _SECRET = "Q~entraClientSecretValue123XYZ"
@@ -619,19 +609,19 @@ class TestAConfigurationErrorHidesTheInput:
                 DatabaseConfig,
                 {"DB_URL": f"postgresql://u:{_PASSWORD}@db/d?sslmode=x"},
                 _PASSWORD,
-                "Unsupported sslmode='x'",
+                "Unsupported sslmode in DB_URL",
             ),
             (
                 DatabaseConfig,
                 {"DB_URL": f"postgresql://user:{_PASSWORD}@db:notaport/office"},
                 _PASSWORD,
-                "invalid port number",
+                "DB_URL is not a valid PostgreSQL connection string",
             ),
             (
                 DatabaseConfig,
                 {"DB_HOST": "db", "DB_USER": "user", "DB_PASSWORD": _PASSWORD},
                 _PASSWORD,
-                "Missing required fields: DB_NAME",
+                "missing required fields: DB_NAME",
             ),
         ],
         ids=["entra-authority", "db-sslmode", "db-port", "db-missing-part"],
@@ -643,7 +633,9 @@ class TestAConfigurationErrorHidesTheInput:
         secret: str,
         reason: str,
         monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
     ) -> None:
+        monkeypatch.chdir(tmp_path)  # no developer .env
         for name in _CREDENTIAL_VARIABLES:
             monkeypatch.delenv(name, raising=False)
         for name, value in environment.items():
@@ -679,7 +671,7 @@ class TestTheDsnReachesARealPostgres:
         url = postgres_container.get_connection_url().replace("+psycopg2", "")
         config = DatabaseConfig.model_validate({"url": url})
 
-        assert await _select_one(config.driver_dsn) == 1
+        assert await _select_one(config.dsn) == 1
 
     async def test_the_postgres_short_form_reaches_the_same_server(
         self, postgres_container: PostgresContainer
@@ -688,7 +680,7 @@ class TestTheDsnReachesARealPostgres:
 
         for supplied in (url.replace("postgresql://", "postgres://", 1), url):
             config = DatabaseConfig.model_validate({"url": supplied})
-            assert await _select_one(config.driver_dsn) == 1
+            assert await _select_one(config.dsn) == 1
 
     async def test_a_left_in_channel_binding_would_break_the_connection(
         self, postgres_container: PostgresContainer

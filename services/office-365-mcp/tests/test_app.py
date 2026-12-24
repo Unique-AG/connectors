@@ -536,7 +536,7 @@ class TestReadyProbesTheConnectionSignInDependsOn:
         )
 
     def test_the_probed_store_carries_the_asyncpg_dsn(self) -> None:
-        """`driver_dsn` carries the `sslmode` deciding whether this connection is encrypted."""
+        """`dsn` carries the `sslmode` deciding whether this connection is encrypted."""
         database_config = DatabaseConfig.model_validate(
             {"url": "postgresql://user:pass@db:5432/office?sslmode=verify"}
         )
@@ -546,7 +546,7 @@ class TestReadyProbesTheConnectionSignInDependsOn:
         assert isinstance(storage, FernetEncryptionWrapper)
         store = storage.key_value
         assert isinstance(store, PostgreSQLStore)
-        assert store._url == database_config.driver_dsn  # pyright: ignore[reportPrivateUsage]
+        assert store._url == database_config.dsn  # pyright: ignore[reportPrivateUsage]
 
 
 class _NeverAnswers(BaseWrapper):

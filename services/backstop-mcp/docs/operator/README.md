@@ -136,7 +136,7 @@ The server reads TLS settings from the `sslmode` query parameter of the URL (`di
 `prefer`, `require`, `verify-ca`, `verify-full`, `verify`), or from the chart's
 `postgresql.connection.sslMode` when the URL has none. `verify-ca` and `verify-full` check the
 certificate against the container's system CA bundle, or against the CA file in `DB_SSL_ROOT_CERT`
-for a privately signed certificate. See [Database](./configuration.md#Database).
+for a privately signed certificate. A `sslrootcert` in the URL wins over `DB_SSL_ROOT_CERT`. See [Database](./configuration.md#Database).
 
 ### 4. Write `values.yaml`
 

@@ -3,7 +3,7 @@ import ssl
 from collections.abc import Generator
 from pathlib import Path
 from typing import cast
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import pytest
 from pydantic import SecretStr, ValidationError
@@ -413,3 +413,82 @@ def test_connects_in_the_charts_structured_mode(
         monkeypatch.setenv(name, value)
 
     assert _select_one(PostgresSettings()) == 1
+
+
+def test_encodes_a_raw_password_in_an_explicit_url(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://dummy-user:p@s[s]@db/app")
+
+    settings = PostgresSettings()
+
+    assert settings.dsn == "postgresql://dummy-user:p%40s%5Bs%5D@db/app"
+    assert settings.connection_url == "postgresql+asyncpg://dummy-user:p%40s%5Bs%5D@db/app"
+    assert settings.passwords() == ("p@s[s]",)
+
+
+def test_a_rejected_url_keeps_the_password_out_of_the_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://dummy-user:hunter2\u2100x@db:nope/app")
+
+    with pytest.raises(ValidationError) as error:
+        PostgresSettings()
+
+    assert "hunter2" not in str(error.value)
+
+
+def test_connects_with_the_address_and_password_in_query_parameters(
+    postgres: PostgresContainer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    query = urlencode(
+        {
+            "host": postgres.get_container_host_ip(),
+            "port": postgres.get_exposed_port(5432),
+            "password": CONTAINER_PASSWORD,
+            "command_timeout": 5,
+        }
+    )
+    monkeypatch.setenv("DATABASE_URL", f"postgresql://svc:wrong@nowhere.invalid/app?{query}")
+
+    assert _select_one(PostgresSettings()) == 1
+
+
+def test_keeps_the_query_parameters_asyncpg_takes(monkeypatch: pytest.MonkeyPatch) -> None:
+    query = "command_timeout=5&database=app&host=db&password=p&port=5432&user=svc"
+    monkeypatch.setenv("DATABASE_URL", f" postgresql://u:p@h/d?{query}&timeout=1\n")
+
+    assert PostgresSettings().connection_url == f"postgresql+asyncpg://u:p@h/d?{query}"
+
+
+def test_dsn_keeps_only_the_urls_own_tls(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(
+        "DATABASE_URL", "postgres://dummy-user:p%23ss@db/app?sslmode=verify&channel_binding=require"
+    )
+    monkeypatch.setenv("PG_DATABASE_SSL_MODE", "disable")
+
+    settings = PostgresSettings()
+
+    assert settings.dsn == "postgresql://dummy-user:p%23ss@db/app?sslmode=verify-full"
+    assert settings.passwords() == ("p#ss",)
+
+
+def test_is_not_configured_when_the_environment_names_no_database(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DB_PORT", "tcp://10.0.0.1:5432")
+    monkeypatch.setenv("POSTGRESQL_PORT", "tcp://10.0.0.1:5432")
+
+    assert PostgresSettings.from_env_if_configured() is None
+
+
+def test_a_partial_configuration_still_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DB_HOST", "db")
+
+    with pytest.raises(ValidationError, match="DB_NAME"):
+        PostgresSettings.from_env_if_configured()
+
+
+def test_partial_chart_parts_still_fail(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("POSTGRESQL_HOST", "db")
+
+    with pytest.raises(ValidationError, match="DB_PASSWORD"):
+        PostgresSettings.from_env_if_configured()
