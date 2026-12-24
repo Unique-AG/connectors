@@ -32,13 +32,44 @@ class AsyncpgConnectArgs(TypedDict, total=False):
     server_settings: dict[str, str]
 
 
-class PostgresSettings(BaseSettings):
-    """A Postgres connection for SQLAlchemy with asyncpg.
+def _postgres_url(user: str, password: str, host: str, port: int | str, name: str) -> str:
+    credentials = f"{quote(user, safe='')}:{quote(password, safe='')}"
+    authority = f"{url_host(host)}:{port}" if port else url_host(host)
+    return f"postgresql://{credentials}@{authority}/{quote(name, safe='')}"
 
-    Either a URL or the discrete fields. The base Helm chart injects `DATABASE_URL`, and
-    `PG_DATABASE_SSL_MODE` beside it because a CloudNativePG URL carries no `sslmode`. An
-    `sslmode` or `sslrootcert` in the URL wins over the setting beside it.
-    """
+
+class _ChartParts(BaseSettings):
+    model_config: ClassVar[SettingsConfigDict] = shared_config("POSTGRESQL_")
+
+    host: str = ""
+    port: str = ""
+    database: str = ""
+    username: str = ""
+    password: str = Field(default="", repr=False)
+    ssl_mode: str = ""
+
+
+def _url_from_chart_parts(url: object) -> str | None:
+    """The encoded URL from the chart's `POSTGRESQL_*` parts; None if `url` is an explicit one."""
+    chart = _ChartParts(_env_file=None)  # pyright: ignore[reportCallIssue]
+    # Compare raw values, as the chart composes them; strip secret line breaks only afterwards.
+    raw = cast(dict[str, str], chart.model_dump())
+    composed = (
+        "postgresql://{username}:{password}@{host}:{port}/{database}?sslmode={ssl_mode}"
+    ).format_map(raw)
+    if url and url != composed:
+        return None
+    parts = {key: value.strip("\r\n") for key, value in raw.items()}
+    if not all(parts[key] for key in ("host", "database", "username", "password")):
+        return None
+    built = _postgres_url(
+        parts["username"], parts["password"], parts["host"], parts["port"], parts["database"]
+    )
+    return f"{built}?{urlencode({'sslmode': parts['ssl_mode']})}" if parts["ssl_mode"] else built
+
+
+class PostgresSettings(BaseSettings):
+    """A Postgres connection for SQLAlchemy with asyncpg, from a URL or the discrete fields."""
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("DB_")
 
@@ -61,13 +92,19 @@ class PostgresSettings(BaseSettings):
 
     @model_validator(mode="before")
     @classmethod
-    def _port_only_without_url(cls, data: object) -> object:
-        """Kubernetes sets `DB_PORT=tcp://<ip>:5432` for a Service named `db`. With a URL the port
-        is unused, so it cannot fail the settings."""
+    def _resolve_url(cls, data: object) -> object:
+        """Takes the URL from the chart's parts. With a URL the port is unused and cannot fail the
+        settings: Kubernetes sets `DB_PORT=tcp://<ip>:5432` for a Service named `db`."""
         if not isinstance(data, dict):
             return data
         values = cast(dict[str, object], data)
-        if not any(values.get(alias) for alias in _URL_ALIASES):
+        # pydantic-settings passes `DATABASE_URL` under `DB_URL`: only the value tells them apart.
+        alias = next((alias for alias in _URL_ALIASES if values.get(alias)), "DB_URL")
+        url = values.get(alias)
+        has_fields = any(values.get(field) for field in ("host", "name", "user", "password"))
+        if (url or not has_fields) and (chart_url := _url_from_chart_parts(url)) is not None:
+            values = {**values, alias: chart_url}
+        if not values.get(alias):
             return values
         return {key: value for key, value in values.items() if key != "port"}
 
@@ -147,11 +184,9 @@ class PostgresSettings(BaseSettings):
         assert self.host and self.name and self.user and self.password, (
             "validated in _url_or_fields"
         )
-        credentials = (
-            f"{quote(self.user, safe='')}:{quote(self.password.get_secret_value(), safe='')}"
+        return _postgres_url(
+            self.user, self.password.get_secret_value(), self.host, self.port, self.name
         )
-        host = url_host(self.host)
-        return f"postgresql://{credentials}@{host}:{self.port}/{quote(self.name, safe='')}"
 
     @property
     def _sslmode(self) -> SslMode | None:
