@@ -99,7 +99,7 @@ chat it opens until the chat is deleted.
 The network space runs the `remy-referral-network-research` skill. The MCP sends it the request
 as the skill reads it, one JSON object on the line after the one that names the skill
 (`{"request": "research_network", "first_name": …, "last_name": …, "location": …}` or
-`"client": "cw-…"`, then `coverage`, `leads`, `minutes`, `lead` and `focus` when the request
+`"client": "cw-…"`, then `leads`, `minutes` and `lead` when the request
 has them), and the skill ends with a final message that is the JSON of its `network-answer` shape,
 alone or as the last ```` ```json ```` block of a longer answer. `tests/skill_schemas/` holds a copy of the skill's `network-request` and
 `network-answer` schemas, and the tests check every request the MCP sends and every answer they
@@ -177,7 +177,7 @@ placement, filters, list, detail panel, wording and colours, so a network looks 
 on a client's page in Remy. The client sits in the centre, the leads on three rings (top,
 qualified, potential, by band) and in a slice per network, nearer the centre the better their
 score; an amber circle marks recent money, a dashed one an unknown location, grey someone in
-banking, and the disqualified and the people outside coverage are listed but not drawn. Pointing
+banking, and the disqualified and those who fail the domicile check are listed but not drawn. Pointing
 at a person lights them in both the graph and the list, a network's name filters to it, and
 opening a person shows why they rank, their checks and their sources. "Research further", in
 place of Remy's "Open profile", sends the chat a message naming the lead and its id,
@@ -291,7 +291,7 @@ carries on with the job.
   the file on record rather than researched again. A finished network's job id asks for the `cw-…`
   id the space resolved rather than the name, so a restart cannot land on another person of
   that name, and an answer about another client fails the job. When nothing is on file, that runs the research
-  with the defaults, without the first request's `coverage`, `leads` and `minutes`. A lead's
+  with the defaults, without the first request's `leads` and `minutes`. A lead's
   research runs again. Calls of one process that poll a job at the same time share
   what becomes of it: its result, its failure or its new chat.
 - A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when

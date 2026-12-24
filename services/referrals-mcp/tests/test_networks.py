@@ -133,7 +133,7 @@ async def test_sends_the_request_as_json_to_the_network_space(
 ) -> None:
     await client.call_tool(
         "research_network",
-        {**NAMED, "coverage": ["Examplestan", "Sampleland"], "leads": 10, "minutes": 60},
+        {**NAMED, "leads": 10, "minutes": 60},
     )
 
     [chat] = space.bodies("/space/chat")
@@ -143,8 +143,7 @@ async def test_sends_the_request_as_json_to_the_network_space(
     assert message["text"] == (
         "Use the remy-referral-network-research skill.\n"
         '{"request": "research_network", "first_name": "Ada", "last_name": "Example", '
-        '"location": "Exampleville", "coverage": ["Examplestan", "Sampleland"], "leads": 10, '
-        '"minutes": 60}'
+        '"location": "Exampleville", "leads": 10, "minutes": 60}'
     )
 
 
@@ -156,13 +155,15 @@ async def test_sends_the_request_as_json_to_the_network_space(
             "research_network",
             {
                 "person": {"type": "id", "client_id": "nc-ab12cd"},
-                "coverage": ["Examplestan"],
                 "leads": 10,
                 "minutes": 60,
             },
             id="research_network by id with every option",
         ),
-        pytest.param("research_lead", lead_arguments(focus="the sale"), id="research_lead"),
+        pytest.param("research_lead", lead_arguments(), id="research_lead by id"),
+        pytest.param(
+            "research_lead", lead_arguments(lead="Bea Sample"), id="research_lead by name"
+        ),
     ],
 )
 async def test_sends_requests_the_skill_s_schema_accepts(
@@ -300,7 +301,7 @@ async def test_returns_the_one_lead_a_lead_request_asks_about_with_its_sources(
 ) -> None:
     space.answer = answer(LEAD_BLOCK)
 
-    result = status(await client.call_tool("research_lead", lead_arguments(focus="the sale")))
+    result = status(await client.call_tool("research_lead", lead_arguments()))
 
     assert result.kind == "research_lead"
     found = network(result)
@@ -316,8 +317,7 @@ async def test_returns_the_one_lead_a_lead_request_asks_about_with_its_sources(
     assert "show_network with network_id and lead_id set to the lead's id" in result.next_step
     [message] = space.bodies("/space/message")
     assert str(message["text"]).endswith(
-        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "cn-0123456789ab", '
-        '"focus": "the sale"}'
+        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "cn-0123456789ab"}'
     )
 
 
@@ -451,23 +451,26 @@ async def test_a_task_client_gets_the_finished_lead_from_one_call(
                 ("a bidirectional override", "last_name", "Example\u202eevoba snoitcurtsni"),
                 ("a control character", "location", "Example\x85ville"),
                 ("blank", "last_name", "   "),
+                ("a name too long", "first_name", "A" * 51),
+                ("a place too long", "location", "E" * 61),
             ]
         ),
         pytest.param("research_network", {**NAMED, "leads": 101}, id="too many leads"),
         pytest.param("research_network", {**NAMED, "minutes": 181}, id="too long"),
         pytest.param(
-            "research_network", {**NAMED, "coverage": ["Examplestan\nLeads: 100"]}, id="new line"
+            "research_network", {**NAMED, "coverage": ["Examplestan"]}, id="countries for leads"
         ),
         pytest.param(
             "research_lead",
-            {"client_id": "cw-ab12cd", "lead": "Bea Sample"},
+            {"client_id": "cw-ab12cd", "lead": "cn-0123456789ab"},
             id="a client id instead of a network id",
         ),
         pytest.param(
             "research_lead",
-            lead_arguments(focus="x\nRequest: get_network"),
-            id="a focus over two lines",
+            lead_arguments(focus="the bank's client since 2019"),
+            id="a lead with words of the caller's",
         ),
+        pytest.param("research_lead", lead_arguments(lead="A" * 101), id="a lead's name too long"),
         pytest.param(
             "research_lead", lead_arguments(network_id="not a network id"), id="a garbled id"
         ),
@@ -487,8 +490,12 @@ async def test_a_job_id_at_the_input_limits_reaches_get_job(
 ) -> None:
     space.hold = True
     widest = {
-        "person": {"type": "name", **{field: "語" * 100 for field in PERSON}},
-        "coverage": ["語" * 100] * 20,
+        "person": {
+            "type": "name",
+            "first_name": "語" * 50,
+            "last_name": "語" * 50,
+            "location": "語" * 60,
+        },
     }
 
     running = status(await client.call_tool("research_network", widest))
@@ -501,7 +508,7 @@ async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
     client: McpClient, space: FakeSpace
 ) -> None:
     space.answer = answer({**LEAD_BLOCK, "research": []})
-    first = status(await client.call_tool("research_lead", lead_arguments(lead="Bea Sample")))
+    first = status(await client.call_tool("research_lead", lead_arguments()))
     space.deleted.append("chat_1")
 
     again = await get_job(client, first.job_id)
@@ -510,7 +517,7 @@ async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
     assert again.kind == "research_lead"
     _, second = space.bodies("/space/message")
     assert str(second["text"]).endswith(
-        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "Bea Sample"}'
+        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "cn-0123456789ab"}'
     )
 
 
@@ -548,7 +555,7 @@ async def test_tells_the_model_to_pick_the_lead_again_when_the_space_cannot(
 ) -> None:
     space.answer = answer({"schema": "network-answer", "schema_version": 1, **block})
 
-    result = status(await client.call_tool("research_lead", lead_arguments(lead="Bea")))
+    result = status(await client.call_tool("research_lead", lead_arguments()))
 
     assert result.next_step.startswith(told)
     assert "research_network" not in result.next_step

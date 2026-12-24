@@ -25,6 +25,8 @@ from referrals_mcp.contexts import ResearchNetwork
 from referrals_mcp.contexts import Subject
 from referrals_mcp.contexts import UnknownJobError
 from referrals_mcp.contexts.jobs.handles import JobState
+from referrals_mcp.contexts.networks.requests import build_request
+from referrals_mcp.contexts.networks.requests import NETWORK_PROMPT
 from referrals_mcp.contexts.space_chat import delete_chat
 from referrals_mcp.persistence import JobStore
 from referrals_mcp.upstream import open_upstream
@@ -745,6 +747,33 @@ async def test_refuses_a_job_id_past_the_end_of_the_business_day_after_its_reque
         await jobs.get(fake_handles(HANDLE_KEY).seal(state), client=CLIENT)
 
     assert space.requests == []
+
+
+def test_opens_a_network_s_job_id_from_before_and_drops_its_countries() -> None:
+    request = ResearchNetwork(client="cw-ab12cd")
+
+    earlier = ResearchNetwork.model_validate({**request.model_dump(), "coverage": ["Examplestan"]})
+
+    assert earlier == request
+    assert "Examplestan" not in build_request(NETWORK_PROMPT, earlier)
+
+
+def test_opens_a_lead_s_job_id_from_before_and_drops_its_words() -> None:
+    request = ResearchLead(
+        network=NetworkSource(
+            content_id="cont_1",
+            client_id="cw-ab12cd",
+            user_id="user_fake",
+            client_key=CLIENT.key,
+            issued_at=0,
+        ),
+        lead="cn-0123456789ab",
+    )
+
+    earlier = ResearchLead.model_validate({**request.model_dump(), "focus": "the sale"})
+
+    assert earlier == request
+    assert "the sale" not in build_request(NETWORK_PROMPT, earlier)
 
 
 async def test_gives_no_network_id_once_a_lead_s_network_has_expired(

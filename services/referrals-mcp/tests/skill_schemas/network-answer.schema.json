@@ -542,14 +542,6 @@
           "title": "Location",
           "type": "string"
         },
-        "coverage_countries": {
-          "default": [],
-          "items": {
-            "type": "string"
-          },
-          "title": "Coverage Countries",
-          "type": "array"
-        },
         "headline": {
           "default": "",
           "title": "Headline",
