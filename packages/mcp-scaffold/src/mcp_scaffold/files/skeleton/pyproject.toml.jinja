@@ -82,5 +82,6 @@ operations-output = "src/mcp_skeleton/upstream/generated/operations.py"
 {% endif %}
 
 # The import contracts every MCP keeps, which packages/mcp-architecture/ARCHITECTURE.md explains.
-# Add the MCP's own below them.
+# A contract of the MCP's own is an exception that `uv run poe architecture` fails until
+# `[[tool.mcp-architecture.allow]]` records it.
 {{ importlinter }}

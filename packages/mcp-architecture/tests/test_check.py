@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from mcp_architecture.check import SNAPSHOT, check_service, main
+from tests.kept_config import kept_pyproject
 
 KEPT = {
     "mask": "True",
@@ -42,7 +43,7 @@ def write_service(
     server: dict[str, str] | None = None,
 ) -> Path:
     """An MCP named after `package`, whose `tests/offline_server.py` builds `server`."""
-    (root / "pyproject.toml").write_text(f'[project]\nname = "{package.replace("_", "-")}"\n')
+    (root / "pyproject.toml").write_text(kept_pyproject(package))
     source = root / "src" / package
     source.mkdir(parents=True)
     (source / "__init__.py").write_text("")

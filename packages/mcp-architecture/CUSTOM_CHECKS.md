@@ -14,6 +14,7 @@ file names them, the tools we looked at instead, and why we keep the code.
 | `masks_error_details` | An unexpected error reaches the client without its message | Needs to call a tool that raises on the built server |
 | `settings_showing_input_in_errors` | A settings error does not print its input | Needs every loaded settings class |
 | `tool_surface` | What a client sees matches a snapshot | MCP-specific: needs the tools the server lists |
+| `config_findings` | `[tool.ruff]`, `[tool.basedpyright]` and `[tool.importlinter]` keep what the shared files set | No tool reads another tool's configuration: ruff cannot forbid its own `ignore`, and import-linter cannot compare its table with a rendered one |
 | `mcp_architecture.check` | Runs every check above but `FeaturePrivacyContract`, which runs in `lint-imports`, as `poe architecture` | A pytest run lets a `conftest.py` skip or rewrite a check's outcome |
 
 ## Alternatives we looked at
