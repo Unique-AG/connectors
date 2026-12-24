@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.0.1](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@4.0.0...sharepoint-connector@4.0.1) (2026-12-24)
+
+
+### Dependencies
+
+* **deps:** bump node from 26.15.0-trixie@dbb2466ce931 to 26.15.1-trixie@92161bd46fb9 ([#2483](https://github.com/Unique-AG/connectors/issues/2483)) ([c444a45](https://github.com/Unique-AG/connectors/commit/c444a458e3aa40e3823403fa349ce9f9488356f5))
+
 ## [4.0.0](https://github.com/Unique-AG/connectors/compare/sharepoint-connector@3.3.1...sharepoint-connector@4.0.0) (2026-12-22)
 
 
