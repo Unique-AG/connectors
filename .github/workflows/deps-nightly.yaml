@@ -310,13 +310,8 @@ jobs:
         run: |
           branch="deps/$SLUG"
           title=$(cat "$RUNNER_TEMP/pr/pr-title.txt")
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$branch"
           git add -A
-          git commit -m "$title"
-          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
-          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push --force origin "$branch"
+          bash .github/scripts/signed-commit.sh --force "$branch" HEAD "$title"
 
           ecosystem_label="$ECOSYSTEM"
           if [ "$ecosystem_label" = actions ]; then ecosystem_label=github-actions; fi
