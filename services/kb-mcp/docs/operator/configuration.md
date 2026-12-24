@@ -87,19 +87,21 @@ Default:
 | `ZITADEL_BASE_URL` | Zitadel instance base URL |
 | `ZITADEL_CLIENT_ID` | Public PKCE client id, not a secret. In Helm, set `mcpConfig.zitadel.clientId` instead; the chart emits this variable from it |
 | `ZITADEL_JWT_SIGNING_KEY` | Signs `kb-mcp`'s own downstream OAuth-proxy JWTs; never sent to Zitadel |
-| `DATABASE_URL` | Postgres connection string for OAuth-proxy state |
+| `DATABASE_URL` | Postgres connection string for OAuth-proxy state. Unset with workload identity |
 | `ENCRYPTION_KEY` | Encrypts that state at rest |
 
 `ZITADEL_JWT_SIGNING_KEY` and `ENCRYPTION_KEY` are both `openssl rand -hex 32`. They are unrelated:
 one signs tokens, the other protects stored data.
 
-`DATABASE_URL` and `ENCRYPTION_KEY` must be set together. Setting one without the other fails at
-startup rather than falling back.
+A database login and `ENCRYPTION_KEY` must be set together. The login is `DATABASE_URL`, or workload
+identity. Setting one without the other fails at startup rather than falling back.
 
-`DATABASE_URL` is always delivered as a Kubernetes secret, never a plaintext value, regardless of
-which Postgres you're pointing at: `url.fromSecret` against the secret your own CloudNativePG
+With a password login, `DATABASE_URL` is always delivered as a Kubernetes secret, never a plaintext
+value, regardless of which Postgres you're pointing at: `url.fromSecret` against the secret your own CloudNativePG
 `Cluster` generates for an in-cluster database, or one you create yourself for an external one.
-The chart neither creates nor owns that secret either way. See
+The chart neither creates nor owns that secret either way. With
+`postgresql.connection.authMode: workload_identity`, `kb-mcp` logs in to Azure Database for PostgreSQL
+with a Microsoft Entra token instead, and `DATABASE_URL` must be unset. See
 [PostgreSQL](../operator/deployment.md#PostgreSQL) for both paths.
 
 !!! warning "Rotating a secret logs everyone out"

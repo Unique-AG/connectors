@@ -151,6 +151,33 @@ describe('resolveDatabaseUrl', () => {
     });
   });
 
+  describe('with DATABASE_AUTH_MODE=workload_identity', () => {
+    const workloadIdentityEnv = {
+      DATABASE_AUTH_MODE: 'workload_identity',
+      POSTGRESQL_HOST: 'db.example.internal',
+      POSTGRESQL_PORT: '5432',
+      POSTGRESQL_DATABASE: 'teams-mcp-qa',
+      POSTGRESQL_USERNAME: 'id-teams-mcp',
+      POSTGRESQL_SSL_MODE: 'verify',
+    };
+
+    it('builds a URL without a password that verifies the server', () => {
+      expect(resolveDatabaseUrl(workloadIdentityEnv)).toBe(
+        'postgresql://id-teams-mcp@db.example.internal:5432/teams-mcp-qa?sslmode=verify-full',
+      );
+    });
+
+    it.each([
+      ['a DATABASE_URL', { DATABASE_URL: 'postgresql://a:b@c/d' }, /takes no DATABASE_URL/],
+      ['a password', { POSTGRESQL_PASSWORD: 'secret-value' }, /takes no DATABASE_URL/],
+      ['TLS without verification', { POSTGRESQL_SSL_MODE: 'require' }, /needs POSTGRESQL_SSL_MODE/],
+      ['no username', { POSTGRESQL_USERNAME: undefined }, /needs POSTGRESQL_HOST/],
+      ['an unknown mode', { DATABASE_AUTH_MODE: 'entra' }, /must be password or workload_identity/],
+    ])('rejects %s', (_case, override, message) => {
+      expect(() => resolveDatabaseUrl({ ...workloadIdentityEnv, ...override })).toThrow(message);
+    });
+  });
+
   describe('without complete POSTGRESQL_* parts', () => {
     const databaseUrl = 'postgresql://svc:p%23ss@db.example.internal:5432/db';
 

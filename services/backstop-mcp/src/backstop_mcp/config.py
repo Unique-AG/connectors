@@ -5,10 +5,12 @@ from datetime import timedelta
 from enum import StrEnum
 from importlib.metadata import version as pkg_version
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, Self, TypedDict, cast
+from typing import Annotated, ClassVar, Literal, Self, cast
 from urllib.parse import urlparse
 
+from mcp_configs import AsyncpgConnectArgs, PostgresAuthMode, PostgresSettings
 from pydantic import (
+    AliasChoices,
     BaseModel,
     BeforeValidator,
     ConfigDict,
@@ -62,10 +64,6 @@ def _cap_custom_field_schema_ttl_minutes(value: object) -> object:
 
 
 type PlaintextSslMode = Literal["disable", "allow"]
-
-
-class AsyncpgConnectArgs(TypedDict, total=False):
-    ssl: ssl.SSLContext | PlaintextSslMode
 
 
 def _ssl_connect_arg(sslmode: str, cafile: Path | None) -> ssl.SSLContext | PlaintextSslMode:
@@ -448,7 +446,9 @@ class DatabaseConfig(BaseSettings):
     set — `_resolve_connection_url` only requires them when building a DSN from parts.
     """
 
-    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(env_prefix="DB_")
+    model_config: ClassVar[SettingsConfigDict] = SettingsConfigDict(
+        env_prefix="DB_", hide_input_in_errors=True
+    )
 
     url: PostgresDsn | None = None
     host: str | None = None
@@ -459,6 +459,9 @@ class DatabaseConfig(BaseSettings):
     # The base Helm chart sends sslmode separately: CloudNativePG's `fqdn-uri` carries none.
     ssl_mode: str | None = Field(default=None, validation_alias="PG_DATABASE_SSL_MODE")
     ssl_root_cert: Path | None = None
+    auth_mode: PostgresAuthMode = Field(
+        default="password", validation_alias=AliasChoices("DATABASE_AUTH_MODE", "DB_AUTH_MODE")
+    )
     _connection_url: str = PrivateAttr(default="")
     _connect_args: AsyncpgConnectArgs = PrivateAttr(default_factory=lambda: AsyncpgConnectArgs())
 
@@ -477,6 +480,12 @@ class DatabaseConfig(BaseSettings):
 
     @model_validator(mode="after")
     def _resolve_connection_url(self) -> Self:
+        if self.auth_mode == "workload_identity":
+            settings = PostgresSettings()
+            self._connection_url = settings.connection_url
+            self._connect_args = settings.connect_args
+            return self
+
         if self.url is not None:
             self._connection_url, self._connect_args = normalize_asyncpg_url(
                 str(self.url), self.ssl_mode, self._ssl_cafile

@@ -7,7 +7,7 @@ from mcp_configs.logging import (
     LoggingSettings,
     LogLevel,
 )
-from mcp_configs.postgres import AsyncpgConnectArgs, PostgresSettings, SslMode
+from mcp_configs.postgres import AsyncpgConnectArgs, PostgresAuthMode, PostgresSettings, SslMode
 from mcp_configs.rate_limit import RateLimitSettings
 from mcp_configs.redis import RedisSettings
 from mcp_configs.retry import RetrySettings
@@ -23,6 +23,7 @@ __all__ = [
     "LogFormat",
     "LogLevel",
     "LoggingSettings",
+    "PostgresAuthMode",
     "PostgresSettings",
     "RateLimitSettings",
     "RedisSettings",

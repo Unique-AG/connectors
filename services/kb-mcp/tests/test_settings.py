@@ -2,7 +2,9 @@
 
 import secrets
 
+import azure.identity
 import pytest
+from azure.core.credentials import AccessToken
 from pydantic import ValidationError
 
 from kb_mcp.settings import KNOWN_MCP_TOOLS, Settings, get_settings
@@ -48,6 +50,48 @@ def test_storage_allowed_with_database_url_and_encryption_key(monkeypatch):
     monkeypatch.setenv("ENCRYPTION_KEY", secrets.token_hex(32))
     settings = Settings(_env_file=None)  # type: ignore[call-arg]
     assert settings.database_url is not None
+
+
+class _FakeEntra:
+    def get_token(self, *_scopes: str) -> AccessToken:
+        return AccessToken("dummy-token", 0)
+
+
+@pytest.fixture
+def workload_identity(monkeypatch):
+    monkeypatch.delenv("ALLOW_EPHEMERAL_OAUTH_STORAGE", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("ENCRYPTION_KEY", secrets.token_hex(32))
+    for name, value in {
+        "DATABASE_AUTH_MODE": "workload_identity",
+        "POSTGRESQL_HOST": "db.example.com",
+        "POSTGRESQL_DATABASE": "kb-mcp",
+        "POSTGRESQL_USERNAME": "id-kb-mcp",
+        "POSTGRESQL_SSL_MODE": "verify-full",
+    }.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(azure.identity, "WorkloadIdentityCredential", _FakeEntra)
+
+
+async def test_workload_identity_logs_in_with_an_entra_token(workload_identity):
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.database_dsn == "postgresql://id-kb-mcp@db.example.com:5432/kb-mcp"
+    assert await settings.database_connect_args["password"]() == "dummy-token"
+    assert settings.database_connect_args["ssl"].check_hostname
+
+
+def test_workload_identity_refuses_a_password_url_beside_it(
+    workload_identity, monkeypatch
+):
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@localhost/kb_mcp")
+    with pytest.raises(ValidationError, match="takes no DB_URL"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
+
+
+def test_workload_identity_needs_the_encryption_key(workload_identity, monkeypatch):
+    monkeypatch.delenv("ENCRYPTION_KEY")
+    with pytest.raises(ValidationError, match="DATABASE_AUTH_MODE=workload_identity"):
+        Settings(_env_file=None)  # type: ignore[call-arg]
 
 
 def test_storage_rejects_encryption_key_that_is_not_valid_hex(monkeypatch):

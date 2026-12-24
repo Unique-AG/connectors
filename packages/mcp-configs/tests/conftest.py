@@ -3,7 +3,9 @@ import os
 import pytest
 
 _READ_PREFIXES = (
-    "DATABASE_URL",
+    "DATABASE_",
+    "POSTGRESQL_",
+    "AZURE_",
     "DB_",
     "PG_",
     "REDIS_",

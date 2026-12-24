@@ -203,7 +203,7 @@ def test_rejects_a_port_that_is_not_a_number_without_a_url(
 ) -> None:
     monkeypatch.setenv("DB_PORT", "tcp://10.0.0.1:5432")
 
-    with pytest.raises(ValidationError, match="port"):
+    with pytest.raises(ValidationError, match="DB_PORT"):
         PostgresSettings(
             host="db", name="app", user="dummy-user", password=SecretStr("dummy-password")
         )
