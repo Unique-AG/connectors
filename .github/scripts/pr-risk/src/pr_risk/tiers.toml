@@ -1,0 +1,98 @@
+# The one place that says which paths a reviewer reads, which they skim, and which they trust CI
+# with, and how much each kind of risk raises the tier. A path is relative to the repository root:
+# `*` is one path segment, `**` any number of them. The first tier that matches wins.
+
+# What the tier of the whole pull request starts from, by the tiers its files fall in.
+[tiers]
+read_floor = "medium"
+
+# `python_service` is a folder under services/ that has a pyproject.toml. Its patterns apply to
+# those only.
+[[paths]]
+tier = "read"
+python_service_only = true
+patterns = [
+    "services/*/tests/tool_surface.generated.json",
+    "services/*/tests/surface.generated.json",
+    "services/*/tests/settings_surface.generated.json",
+    "services/*/tests/architecture_budget.generated.json",
+    "services/*/src/*/mcp/auth/**",
+    "services/*/src/*/persistence/migrations/**",
+    "services/*/src/*/**/migrations/**",
+    "services/*/src/*/**/settings.py",
+    "services/*/src/*/**/settings/**",
+    "services/*/src/*/**/*_settings.py",
+    "services/*/deploy/helm-charts/*/values.yaml",
+    "services/*/deploy/helm-charts/*/values.*.yaml",
+    "services/*/deploy/helm-charts/*/ci-values.yaml",
+    "services/*/deploy/helm-charts/*/values.additional.schema.json",
+]
+
+[[paths]]
+tier = "read"
+patterns = ["packages/mcp-*/**", ".github/**", "scripts/**"]
+
+[[paths]]
+tier = "skim"
+python_service_only = true
+patterns = [
+    "services/*/src/*/contexts/*/__init__.py",
+    "services/*/src/*/contexts/__init__.py",
+    "services/*/src/*/upstream/client.py",
+    "services/*/src/*/mcp/server.py",
+]
+
+# Everything else is "trust CI". A file whose first lines hold `# review: critical` is "read"
+# whatever its path.
+[critical_marker]
+line = "# review: critical"
+header_lines = 20
+
+# A pyproject.toml is "read" only when one of these tables changes. Its other changes, such as a
+# dependency, are listed as risks.
+[pyproject]
+read_tables = ["tool.ruff", "tool.basedpyright", "tool.importlinter", "tool.mcp-architecture"]
+
+# Surface snapshots: the file name patterns under a Python service whose changes are diffed.
+[surface]
+patterns = [
+    "services/*/tests/tool_surface.generated.json",
+    "services/*/tests/surface.generated.json",
+    "services/*/tests/settings_surface.generated.json",
+    "services/*/tests/architecture_budget.generated.json",
+]
+
+# Where a risk is looked for, as paths that exempt a file from it.
+[detectors]
+code = ["services/*/src/**/*.py"]
+all_python = ["services/*/**/*.py"]
+generated = ["services/*/src/*/upstream/generated/**"]
+http_client_modules = ["httpx", "httpx2", "requests", "aiohttp"]
+http_client_home = "/upstream/"
+sql_home = "/persistence/"
+sql_modules = ["sqlalchemy"]
+
+# How much a kind of risk raises the tier of the pull request: "medium" or "high".
+[risks]
+http_client_outside_upstream = "high"
+sql_outside_persistence = "high"
+outbound_url = "high"
+subprocess = "high"
+dynamic_code = "high"
+file_write = "medium"
+tool_added = "medium"
+tool_removed = "high"
+tool_not_read_only = "high"
+new_dependency = "medium"
+new_setting = "medium"
+new_migration = "high"
+new_metric = "medium"
+new_suppression = "medium"
+new_ignore_imports = "high"
+unparseable = "medium"
+
+# The warning for a pull request that changes "read" files and a lot of "trust CI" code.
+[split_warning]
+max_trust_ci_lines = 400
+# Machine-written or machine-locked files, which nobody reads, are not counted.
+uncounted = ["**/uv.lock", "**/pnpm-lock.yaml", "**/package-lock.json", "**/*.generated.*", "services/*/src/*/upstream/generated/**", "**/Chart.lock"]
