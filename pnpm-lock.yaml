@@ -4087,8 +4087,8 @@ packages:
     resolution: {integrity: sha512-oj7KWToJuuxlPr7VV0vabvxEIiqNMo+q0NueIiL3XhtwC6FVOX7Hr1c0C4eD0bmf7Zr+S/dSf2xvkH3Ad6sU3Q==}
     engines: {node: '>=20'}
 
-  deepmerge-ts@8.0.2:
-    resolution: {integrity: sha512-uqbvqLUMrc6p0MO+WBRtTxY55hmyh94WRwI5a++PZe54X+bfVh59FSN7uWCBCW1CCVjzjnrwzfI8zidE2obMMw==}
+  deepmerge-ts@8.0.3:
+    resolution: {integrity: sha512-akKjGyLp+T+3Qri8/wwvjtQl6AeQFd2Md9+N0l3Qn0Mf1YjM4GtruoE8ZuF8/KEH1dQJN905XhEFTDd9yAuF/Q==}
     engines: {node: '>=16.9.0'}
 
   deepmerge@4.3.1:
@@ -8848,7 +8848,7 @@ snapshots:
     dependencies:
       mimic-response: 4.0.0
 
-  deepmerge-ts@8.0.2: {}
+  deepmerge-ts@8.0.3: {}
 
   deepmerge@4.3.1:
     optional: true
@@ -9397,7 +9397,7 @@ snapshots:
   html-to-text@10.0.1:
     dependencies:
       '@selderee/plugin-htmlparser2': 0.12.0(selderee@0.12.0)
-      deepmerge-ts: 8.0.2
+      deepmerge-ts: 8.0.3
       dom-serializer: 2.0.0
       htmlparser2: 10.1.0
       selderee: 0.12.0
