@@ -119,8 +119,8 @@ catalogs:
       specifier: 1.9.0
       version: 1.9.0
     js-yaml:
-      specifier: 5.5.0
-      version: 5.5.0
+      specifier: 5.6.1
+      version: 5.6.1
     keyv:
       specifier: 6.2.0
       version: 6.2.0
@@ -696,7 +696,7 @@ importers:
         version: 12.0.0
       js-yaml:
         specifier: 'catalog:'
-        version: 5.5.0
+        version: 5.6.1
       nestjs-otel:
         specifier: 'catalog:'
         version: 8.1.2(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2))(@nestjs/core@12.7.3)(rxjs@7.8.2)
@@ -1070,7 +1070,7 @@ importers:
         version: 7.4.0(graphql@17.1.0)
       js-yaml:
         specifier: 'catalog:'
-        version: 5.5.0
+        version: 5.6.1
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -4781,6 +4781,10 @@ packages:
 
   js-yaml@5.5.0:
     resolution: {integrity: sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg==}
+    hasBin: true
+
+  js-yaml@5.6.1:
+    resolution: {integrity: sha512-4JvNA7WykflevZVCbqF7eXF6rlAf6MJnjaHtglP4ZL5IILblKtqDvlrQPoGZ9UayRXn+C8SRMCMj7YV7YJlPrw==}
     hasBin: true
 
   json-bigint@1.0.0:
@@ -9518,6 +9522,10 @@ snapshots:
     optional: true
 
   js-yaml@5.5.0:
+    dependencies:
+      argparse: 3.0.5
+
+  js-yaml@5.6.1:
     dependencies:
       argparse: 3.0.5
 
