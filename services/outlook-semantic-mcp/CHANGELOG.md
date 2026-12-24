@@ -1,5 +1,25 @@
 # Changelog
 
+## [7.1.0](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@7.0.0...outlook-semantic-mcp@7.1.0) (2026-12-24)
+
+
+### Features
+
+* **main:** let every connector with a database log in to Postgres with workload identity [UN-24478] ([#2506](https://github.com/Unique-AG/connectors/issues/2506)) ([01cc17e](https://github.com/Unique-AG/connectors/commit/01cc17ed945644765ca1ca3194c4e5c59db6efcf))
+
+
+### Bug Fixes
+
+* **main:** handle special characters in DATABASE_URL and improve migration UX ([#2482](https://github.com/Unique-AG/connectors/issues/2482)) ([d51babc](https://github.com/Unique-AG/connectors/commit/d51babc87977b8cdf98b33d4c12263f6045d9499))
+* **mcp-auth,services:** stop 500s and false warnings after a token refresh ([#2446](https://github.com/Unique-AG/connectors/issues/2446)) ([04e1091](https://github.com/Unique-AG/connectors/commit/04e1091437726973b4099e2687ac9aaa5c7f6bf1))
+
+
+### Dependencies
+
+* **deps:** bump lru-cache from 11.6.2 to 11.6.3 ([#2486](https://github.com/Unique-AG/connectors/issues/2486)) ([e217c78](https://github.com/Unique-AG/connectors/commit/e217c785b56437441e705e1c8c7cc14e92b5c545))
+* **deps:** bump lru-cache from 11.6.3 to 11.6.4 ([#2508](https://github.com/Unique-AG/connectors/issues/2508)) ([7db5045](https://github.com/Unique-AG/connectors/commit/7db5045c283610c73ca935c252ac500d263a0043))
+* **deps:** bump node from 26.15.0-trixie@dbb2466ce931 to 26.15.1-trixie@92161bd46fb9 ([#2483](https://github.com/Unique-AG/connectors/issues/2483)) ([c444a45](https://github.com/Unique-AG/connectors/commit/c444a458e3aa40e3823403fa349ce9f9488356f5))
+
 ## [7.0.0](https://github.com/Unique-AG/connectors/compare/outlook-semantic-mcp@6.0.1...outlook-semantic-mcp@7.0.0) (2026-12-22)
 
 
