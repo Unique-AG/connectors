@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.3.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.2.0...confluence-connector@3.3.0) (2026-12-24)
+
+
+### Features
+
+* **services:** add the otelTraces dependency to the other six MCP charts (UN-30415) ([#2181](https://github.com/Unique-AG/connectors/issues/2181)) ([5b3dcc4](https://github.com/Unique-AG/connectors/commit/5b3dcc484559850bdb5bee733bd34faeff692aae))
+
+
+### Bug Fixes
+
+* **main:** bump the base chart to 0.1.0-ae375d in every service chart (UN-31304) ([#2382](https://github.com/Unique-AG/connectors/issues/2382)) ([c349639](https://github.com/Unique-AG/connectors/commit/c349639527b4ab60b685a58b513e002b064f7c98))
+
+
+### Dependencies
+
+* **deps:** bump @golevelup/ts-vitest from 4.0.1 to 4.0.2 ([#2485](https://github.com/Unique-AG/connectors/issues/2485)) ([ea1aa93](https://github.com/Unique-AG/connectors/commit/ea1aa9364fb56a956b189c79607b2a12c726bf07))
+* **deps:** bump node from 26.14.0-trixie@7cac8c49096b to 26.15.0-trixie@dbb2466ce931 ([#2267](https://github.com/Unique-AG/connectors/issues/2267)) ([a6f6b22](https://github.com/Unique-AG/connectors/commit/a6f6b22068508b9d2caf5df61b84c355bdb8772c))
+* **deps:** bump node from 26.15.0-trixie@dbb2466ce931 to 26.15.1-trixie@92161bd46fb9 ([#2483](https://github.com/Unique-AG/connectors/issues/2483)) ([c444a45](https://github.com/Unique-AG/connectors/commit/c444a458e3aa40e3823403fa349ce9f9488356f5))
+* **main:** bump @biomejs/biome from 2.6.10 to 2.6.11 ([#2329](https://github.com/Unique-AG/connectors/issues/2329)) ([6dfeb92](https://github.com/Unique-AG/connectors/commit/6dfeb92f2c2cb7dc8a6dc80189453036ea7b02ac))
+
 ## [3.2.0](https://github.com/Unique-AG/connectors/compare/confluence-connector@3.1.0...confluence-connector@3.2.0) (2026-12-08)
 
 
