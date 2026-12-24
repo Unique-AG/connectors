@@ -67,7 +67,7 @@ level only, and does not list items inside subfolders. You can use this tool to 
 the contents of a specific folder. The tool `sharepoint_search_files` finds files by name or by \
 content, across all of OneDrive and SharePoint. But it reaches only content that is in the \
 search index. If the user names one folder and wants everything in it, indexed or not, use \
-this tool instead.
+this tool instead. Omit `folder` to list the top of the user's own OneDrive.
 
 Notes:
 - With `order_by`, this tool reads up to 1000 items of the level and sorts them. Then it applies \

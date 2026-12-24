@@ -270,6 +270,7 @@ _NEWER_CALENDAR_TOOLS: frozenset[str] = frozenset(
         "outlook_list_calendar_shares",
         "outlook_list_event_attachments",
         "outlook_read_event_attachment",
+        "outlook_get_mailbox_settings",
     }
 )
 
