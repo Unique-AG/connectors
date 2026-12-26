@@ -108,6 +108,7 @@ def create_server(
     free and nobody signs up. `sweep` runs in the background
     while the server serves, so the tests can sweep when they choose instead.
     """
+    longest_task = timedelta(seconds=network.max_run_seconds + 3600)
     pages: CreditPages | None = None
     if charging is not None:
         assert isinstance(auth, StaticClientAuthProvider), "only signed-in clients have credits"
@@ -124,7 +125,9 @@ def create_server(
         async with (
             open_persistence() as persistence,
             open_upstream(upstream, transport) as upstreams,
-            _open_credits(charging, persistence, server) as opened,
+            _open_credits(
+                charging, persistence, server, longest_call_seconds=longest_task.total_seconds()
+            ) as opened,
         ):
             if opened is not None and pages is not None:
                 pages.serve(*opened)
@@ -183,7 +186,7 @@ def create_server(
     mcp.add_extension(
         TasksExtension(
             url="memory://",
-            execution_ttl=timedelta(seconds=network.max_run_seconds + 3600),
+            execution_ttl=longest_task,
             concurrency=jobs.max_running_jobs(len(upstream.user_ids)) + 4,
         )
     )
@@ -198,7 +201,11 @@ def create_server(
 
 @asynccontextmanager
 async def _open_credits(
-    serving: CreditServing | None, persistence: Persistence, server: FastMCP
+    serving: CreditServing | None,
+    persistence: Persistence,
+    server: FastMCP,
+    *,
+    longest_call_seconds: float,
 ) -> AsyncGenerator[tuple[Credits, Stripe] | None]:
     if serving is None:
         yield None
@@ -216,8 +223,13 @@ async def _open_credits(
             keys=AccountKeys(settings.account_key.get_secret_value()),
             settings=settings,
             page_url=f"{serving.base_url}{CREDITS_PATH}",
+            longest_call_seconds=longest_call_seconds,
         )
+        settling = asyncio.create_task(account.settle_periodically())
         try:
             yield account, stripe
         finally:
+            _ = settling.cancel()
+            with suppress(asyncio.CancelledError):
+                await settling
             await account.finish()

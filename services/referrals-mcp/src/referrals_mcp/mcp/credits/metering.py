@@ -1,10 +1,12 @@
-from typing import override
+import asyncio
+from typing import cast, override
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.middleware import CallNext
 from fastmcp.server.middleware import Middleware
 from fastmcp.server.middleware import MiddlewareContext
 from fastmcp.tools import ToolResult
+from fastmcp_tasks.models import CreateTaskResult
 import mcp_types as mt
 
 from referrals_mcp import contexts
@@ -19,7 +21,7 @@ class CreditsMiddleware(Middleware):
     nothing; one the client cancels keeps its cost, since the research had begun.
 
     A call that runs as a background task is charged when it starts, and `refunded_when_failed`
-    gives its cost back from there.
+    closes the charge from there.
     """
 
     @override
@@ -35,19 +37,23 @@ class CreditsMiddleware(Middleware):
             return await call_next(context)
         client_id = paying_client(ctx)
         try:
-            await charged.spend(client_id, cost)
+            charge = await charged.spend(client_id, cost)
         except contexts.NotEnoughCreditsError as error:
             raise ToolError(str(error)) from None
         try:
             result = await call_next(context)
+        except asyncio.CancelledError:
+            charged.end_later(charge, give_back=False)
+            raise
         except Exception:
-            await charged.give_back(client_id, cost)
+            await charged.end(charge, give_back=True)
             raise
         # The tasks extension answers with a task, not a result, which its type leaves out.
         if not isinstance(result, ToolResult):  # pyright: ignore[reportUnnecessaryIsInstance]
+            await charged.start_task(cast(CreateTaskResult, result).task_id, charge)
             return result
+        await charged.end(charge, give_back=result.is_error)
         if result.is_error:
-            await charged.give_back(client_id, cost)
             return result
         left = await credits_left(ctx)
         if left is None:

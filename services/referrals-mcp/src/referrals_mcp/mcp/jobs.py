@@ -11,7 +11,6 @@ from referrals_mcp.mcp.dependencies import get_board
 from referrals_mcp.mcp.dependencies import get_caller
 from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_credits
-from referrals_mcp.mcp.dependencies import paying_client
 from referrals_mcp.mcp.progress import ProgressView
 from referrals_mcp.mcp.progress import ResearchTool
 from referrals_mcp.mcp.progress import STOPPED
@@ -74,16 +73,23 @@ async def get_job(jobs: contexts.Jobs, job_id: str, ctx: Context) -> contexts.Jo
 
 @asynccontextmanager
 async def refunded_when_failed(tool: str, ctx: Context) -> AsyncGenerator[None]:
-    """Gives back what the call of `tool` cost when it fails as a background task. The
-    middleware that charged it only saw the task start, and gives back any other call's cost.
+    """Closes the charge of a call of `tool` that runs as a background task when it ends, giving
+    the cost back when it fails. The middleware that charged it only saw the task start, and
+    closes any other call's charge.
     """
+    charged = get_credits(ctx)
+    task_id = ctx.task_id
+    if charged is None or task_id is None or not charged.cost(tool):
+        yield
+        return
+    failed = False
     try:
         yield
     except Exception:
-        charged = get_credits(ctx)
-        if charged is not None and ctx.is_background_task and (cost := charged.cost(tool)):
-            await charged.give_back(paying_client(ctx), cost)
+        failed = True
         raise
+    finally:
+        await charged.end_task(task_id, give_back=failed)
 
 
 def _reporter(ctx: Context) -> contexts.OnProgress:

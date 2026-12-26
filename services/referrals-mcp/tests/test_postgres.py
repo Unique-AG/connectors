@@ -333,13 +333,39 @@ async def test_neither_overspends_nor_loses_credits_however_many_calls_and_payme
         return completed is not None
 
     paid = await asyncio.gather(*(pay() for _ in range(5)))
-    spent = await asyncio.gather(*(store.spend("account", 100) for _ in range(20)))
+    spent = await asyncio.gather(
+        *(
+            store.spend("account", 100, charge_id=f"charge-{number}", now=time.time())
+            for number in range(20)
+        )
+    )
 
     assert sum(paid) == 1
     assert sum(account is not None for account in spent) == 15
     account = await store.account("account")
     assert account is not None
     assert account.balance == 0
+
+
+async def test_gives_a_charge_back_once_however_many_servers_close_it(
+    persistence: Persistence,
+) -> None:
+    store = persistence.credit_store
+    now = time.time()
+    await store.open_account("account", balance=1000, self_registered=False)
+    for number in range(10):
+        _ = await store.spend("account", 100, charge_id=f"charge-{number}", now=now)
+
+    opened = await store.charges_opened_before(now + 1)
+    _ = await asyncio.gather(
+        *(store.close_charge(charge, give_back=True) for charge in opened for _ in range(4))
+    )
+
+    assert len(opened) == 10
+    assert await store.charges_opened_before(now + 1) == []
+    account = await store.account("account")
+    assert account is not None
+    assert account.balance == 1000
 
 
 async def test_servers_that_recharge_at_once_begin_one_top_up_and_give_an_old_one_up(
