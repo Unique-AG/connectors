@@ -101,7 +101,7 @@ async def persistence(database_url: str) -> AsyncGenerator[Persistence]:
     )
     async with open_persistence(settings) as opened:
         async with opened.database.begin() as session:
-            _ = await session.execute(text("TRUNCATE jobs"))
+            _ = await session.execute(text("TRUNCATE jobs, credit_accounts CASCADE"))
         yield opened
 
 
@@ -315,3 +315,137 @@ async def test_keeps_each_person_id_with_the_user_that_gave_it_last_for_its_clie
     assert await store.person_user("client-a", "nc-ab12cd") == "user_1"
     assert await store.person_user("client-a", "cw-ab12cd") == "user_2"
     assert await store.person_user("client-b", "cw-ab12cd") is None
+
+
+async def test_neither_overspends_nor_loses_credits_however_many_calls_and_payments_meet(
+    persistence: Persistence,
+) -> None:
+    store = persistence.credit_store
+    await asyncio.gather(
+        *(store.open_account("account", balance=1000, self_registered=False) for _ in range(5))
+    )
+    top_up = await store.begin_top_up(
+        "account", bought=500, amount=500, currency="chf", recharge_below=None, now=time.time()
+    )
+
+    async def pay() -> bool:
+        completed = await store.complete_top_up(top_up.id, customer=None, payment_method=None)
+        return completed is not None
+
+    paid = await asyncio.gather(*(pay() for _ in range(5)))
+    spent = await asyncio.gather(
+        *(
+            store.spend("account", 100, charge_id=f"charge-{number}", now=time.time())
+            for number in range(20)
+        )
+    )
+
+    assert sum(paid) == 1
+    assert sum(account is not None for account in spent) == 15
+    account = await store.account("account")
+    assert account is not None
+    assert account.balance == 0
+
+
+async def test_gives_a_charge_back_once_however_many_servers_close_it(
+    persistence: Persistence,
+) -> None:
+    store = persistence.credit_store
+    now = time.time()
+    await store.open_account("account", balance=1000, self_registered=False)
+    for number in range(10):
+        _ = await store.spend("account", 100, charge_id=f"charge-{number}", now=now)
+
+    opened = await store.charges_opened_before(now + 1)
+    _ = await asyncio.gather(
+        *(store.close_charge(charge, give_back=True) for charge in opened for _ in range(4))
+    )
+
+    assert len(opened) == 10
+    assert await store.charges_opened_before(now + 1) == []
+    account = await store.account("account")
+    assert account is not None
+    assert account.balance == 1000
+
+
+async def test_servers_that_recharge_at_once_begin_one_top_up_and_give_an_old_one_up(
+    persistence: Persistence,
+) -> None:
+    store = persistence.credit_store
+    now = time.time()
+    await store.open_account("account", balance=0, self_registered=False)
+    bought = await store.begin_top_up(
+        "account", bought=500, amount=500, currency="chf", recharge_below=900, now=now
+    )
+    assert await store.complete_top_up(bought.id, customer="cus_1", payment_method="pm_1")
+
+    async def recharge(at: float) -> str | None:
+        begun = await store.begin_recharge(
+            "account", needed=0, currency="chf", max_per_day=5, now=at
+        )
+        return None if begun is None else begun.top_up.id
+
+    begun = await asyncio.gather(*(recharge(now) for _ in range(8)))
+    late = await recharge(now + 23.5 * 3600)
+
+    assert len(set(begun)) == 1
+    assert begun[0] is not None
+    assert late is None
+    account = await store.account("account")
+    assert account is not None
+    assert account.recharge_refused
+
+
+async def test_payments_that_meet_each_give_the_customer_they_replaced(
+    persistence: Persistence,
+) -> None:
+    store = persistence.credit_store
+    await store.open_account("account", balance=0, self_registered=False)
+
+    async def pay(customer: str) -> str | None:
+        top_up = await store.begin_top_up(
+            "account", bought=5, amount=5, currency="chf", recharge_below=9, now=time.time()
+        )
+        completed = await store.complete_top_up(
+            top_up.id, customer=customer, payment_method=f"pm_{customer}"
+        )
+        assert completed is not None
+        return completed.replaced_customer
+
+    customers = {f"cus_{number}" for number in range(8)}
+    replaced = await asyncio.gather(*(pay(customer) for customer in customers))
+
+    account = await store.account("account")
+    assert account is not None
+    # Every customer but the one kept is given once, and the first payment replaced none.
+    assert sorted(map(str, replaced)) == sorted(
+        map(str, (customers - {account.stripe_customer}) | {None})
+    )
+
+
+async def test_settling_a_top_up_while_the_card_is_removed_never_deadlocks(
+    persistence: Persistence,
+) -> None:
+    store = persistence.credit_store
+    now = time.time()
+    await store.open_account("account", balance=0, self_registered=False)
+    for number in range(20):
+        customer = f"cus_{number}"
+        bought = await store.begin_top_up(
+            "account", bought=5, amount=5, currency="chf", recharge_below=900, now=now
+        )
+        _ = await store.complete_top_up(bought.id, customer=customer, payment_method="pm")
+        begun = await store.begin_recharge(
+            "account", needed=0, currency="chf", max_per_day=99, now=now
+        )
+        assert begun is not None
+
+        _ = await asyncio.gather(
+            store.complete_top_up(begun.top_up.id, customer=customer, payment_method="pm"),
+            store.fail_top_up(begun.top_up.id),
+            store.forget_card("account", customer),
+        )
+
+    account = await store.account("account")
+    assert account is not None
+    assert account.balance == 200

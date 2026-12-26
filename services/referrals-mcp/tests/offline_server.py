@@ -32,8 +32,10 @@ from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
 from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import create_server
+from referrals_mcp.mcp import CreditServing
 from referrals_mcp.mcp import StaticClientAuthProvider
 from referrals_mcp.persistence import Base
+from referrals_mcp.persistence import CreditStore
 from referrals_mcp.persistence import JobStore
 from referrals_mcp.persistence import Persistence
 from referrals_mcp.upstream import UpstreamSettings
@@ -115,7 +117,9 @@ def fake_persistence() -> Persistence:
     database = async_sessionmaker(
         create_async_engine(f"sqlite+aiosqlite:///{path}"), expire_on_commit=False
     )
-    return Persistence(database=database, job_store=JobStore(database))
+    return Persistence(
+        database=database, job_store=JobStore(database), credit_store=CreditStore(database)
+    )
 
 
 def fake_network_settings() -> NetworkSettings:
@@ -266,6 +270,7 @@ def build_server(
     auth: ClientAuthSettings | None = None,
     jobs: JobSettings | None = None,
     persistence: Persistence | None = None,
+    charging: CreditServing | None = None,
 ) -> FastMCP:
     return create_server(
         upstream_settings,
@@ -275,6 +280,7 @@ def build_server(
         auth=None if auth is None else StaticClientAuthProvider(base_url=BASE_URL, settings=auth),
         handle_key=HANDLE_KEY,
         client_caps={} if auth is None else auth.max_running_jobs(),
+        charging=charging,
         transport=upstream_transport,
         sweep=no_sweep,
     )

@@ -104,8 +104,8 @@ def test_refuses_arguments_the_research_tool_would_refuse(
 
 def test_keeps_two_jobs_apart_by_their_ids() -> None:
     board = ProgressBoard()
-    board.start(CALLER, ("progress-1", "task-1"))
-    board.start(CALLER, ("progress-2",))
+    board.start(CALLER, ("progress-1", "task-1"), tool="research_network")
+    board.start(CALLER, ("progress-2",), tool="research_network")
 
     board.record(CALLER, ("progress-2",), ProgressView(stage="failed", message="Out of users."))
 
@@ -165,7 +165,7 @@ def test_forgets_the_oldest_entry_beyond_two_thousand() -> None:
 def test_counts_a_job_s_run_from_its_start() -> None:
     now = [1000.0]
     board = ProgressBoard(clock=lambda: now[0])
-    board.start(CALLER, ("progress-1",))
+    board.start(CALLER, ("progress-1",), tool="research_network")
     now[0] += 60
     board.record(CALLER, ("progress-1",), ProgressView(stage="done", message="Done in 1 min."))
     now[0] += 5

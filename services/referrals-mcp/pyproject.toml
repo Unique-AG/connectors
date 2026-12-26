@@ -25,6 +25,7 @@ dependencies = [
     "tenacity==9.2.1",
     "uvicorn[standard]==0.58.0",
     "fastmcp-tasks==4.2.10",
+    "jinja2==3.1.6",
 ]
 
 [project.scripts]
@@ -70,6 +71,7 @@ test = "pytest"
 codegen = "mcp-openapi-codegen"
 refresh-spec = { cmd = "python scripts/refresh_spec.py", help = "write upstream/openapi.yml from a built unique-api folder, given as the argument" }
 serve-mock = { cmd = "python -m scripts.serve_mock", help = "serve the MCP with a fake unique-api whose spaces answer in seconds; --seconds and --steps set how long and how many research steps" }
+fake-stripe = { cmd = "python -m scripts.fake_stripe", help = "stand in for Stripe's test mode on this machine: the payment page, saved cards and webhook calls" }
 ci = { cmd = "bash ../../scripts/check-python-service.sh .", help = "every check CI runs, in its order" }
 
 [tool.ruff]

@@ -436,6 +436,56 @@ refresh tokens (`MCP_AUTH_REFRESH_TOKEN_DAYS`) are signed JWTs, so they survive 
 cannot be revoked one by one: raise the module's `rotation` to cut the caller off. Client
 registration (`/register`) and revocation (`/revoke`) are not offered.
 
+## Credits
+
+With `CREDITS_ENABLED=true` each OAuth client pays for its calls with prepaid credits. It needs
+`MCP_AUTH_MODE=client`, and is off by default.
+
+**This is provisional.** An account is a client id and its secret, with no person behind it, to see
+how credits feel. People may later register with an account of their own. What that replaces is
+marked `PROVISIONAL` in `contexts/credits/credits.py` and `mcp/credits/routes.py`.
+
+- **Spending.** `CREDITS_TOOL_COSTS` prices each tool. A middleware takes the cost before the call
+  runs and refuses the call when too few credits are left. A call that ends in an error gives its
+  credits back. A research that fails later, under the job id its call returned, does not, nor does
+  one the client cancels. Each charge is recorded with the balance and closed when its call ends.
+  One the database could not close is tried again every minute, and one no server closed, as after
+  a restart, is given back an hour after the longest a research may run. Tools without a price stay usable at zero, so a client can still collect
+  what it paid for. What a research used and what is left are in its result and
+  in the progress card, and what is left is above the map and in `get_credits`. A refusal gives the
+  model the line to end its answer with, link included.
+- **Clients.** One in `MCP_AUTH_CLIENTS` starts with `CREDITS_STARTING_CREDITS`. Anyone can create
+  another on `/credits`, which starts with `CREDITS_SIGN_UP_CREDITS`, 0 by default since sign-up
+  is open and unlimited. Its callback has to be in `MCP_AUTH_REDIRECT_URIS` like every other's.
+  Its secret is derived from its id, stored nowhere and shown once.
+- **Topping up.** On `/credits` a client signs in with its id and secret and pays on Stripe's own
+  page, so no card detail reaches this server. Credits are added once per payment, by whichever
+  comes first: Stripe's webhook or the browser's return.
+- **Automatic top-ups.** When the client ticks the box, Stripe keeps the card, and the same pack is
+  bought again whenever the balance falls under the client's threshold, or a call needs more than is
+  left. A refused card stops them until the client pays again; `CREDITS_MAX_RECHARGES_PER_DAY`
+  caps them. Removing the card deletes the customer at Stripe.
+
+Who a client is stays unknown here. The database names an account by an HMAC of the client id under
+`CREDITS_ACCOUNT_KEY` and holds a balance, the purchases and Stripe's opaque customer and card ids.
+None of these is ever logged, and neither is a client id. Stripe is sent only a random id per
+purchase, never the client id. Two limits remain: Stripe itself knows the cardholder, and whoever
+has both the database and `CREDITS_ACCOUNT_KEY` can check whether a client id they already know has
+an account, and so which Stripe customer is its own.
+
+To set it up, with `STRIPE_MODE=test` first:
+
+1. Create `CREDITS_ACCOUNT_KEY`, at least 32 random characters. Never change it.
+2. Set `STRIPE_SECRET_KEY` to the Stripe account's key of the same mode. The server does not start
+   with a key of the other one.
+3. In Stripe, add the webhook endpoint `<MCP_BASE_URL>/stripe/webhook` for
+   `payment_intent.succeeded`, `payment_intent.payment_failed` and `checkout.session.expired`, and
+   set `STRIPE_WEBHOOK_SECRET` to its signing secret. Test and live mode each have their own.
+4. Allow egress to `api.stripe.com`, and route `/credits` and `/stripe/webhook` to the server.
+
+A refund or dispute made in Stripe takes no credits back, and no VAT is worked out. Use a database of
+its own for test mode: a balance does not say which mode paid for it.
+
 ## Configuration
 
 `.env.example` lists every variable. A commented-out line shows the default; a set line, such as
@@ -451,7 +501,8 @@ deployment sets:
   `DATABASE_URL`. The migration hook runs `alembic upgrade head` before each rollout.
 
 The secrets `MCP_AUTH_CLIENT_SECRET__<ALIAS>` for each client, `MCP_AUTH_TOKEN_SIGNING_KEY` and,
-through the gateway, `UPSTREAM_API_KEY` come through `extraEnvSecrets` or `envVars` with
+through the gateway, `UPSTREAM_API_KEY`, and with [credits](#credits) `CREDITS_ACCOUNT_KEY`,
+`STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`, come through `extraEnvSecrets` or `envVars` with
 `secretKeyRef`. Set
 `internalServices.dependencies.uniqueApi.namespace` when unique-api runs in another namespace and the cluster has no internal-services registry, and
 turn on `internalServices.dependencies.otelTraces` to
@@ -496,5 +547,23 @@ made-up network of fictional people around whoever is asked about: its top 10 le
 answer, and all 19 people in a result file the tools and the map read. Use it to try a client, the
 tools' wording, the progress or the map without waiting for a real run. A last name of `Nobody`
 answers `not_found`, and `Twins` `needs_choice`.
+
+To try [credits](#credits) without a Stripe account, `uv run poe fake-stripe` stands in for Stripe's
+test mode (`scripts/fake_stripe.py`). In `.env` set `MCP_AUTH_MODE=client` with its settings,
+`CREDITS_ENABLED=true`, a `CREDITS_ACCOUNT_KEY`, `STRIPE_SECRET_KEY=sk_test_fake`,
+`STRIPE_WEBHOOK_SECRET=whsec_fake` and `STRIPE_API_URL=http://127.0.0.1:12111`, then run
+`uv run poe serve-mock` beside it and open `http://127.0.0.1:8000/credits`. These cards work.
+The fake is stricter than Stripe with the last: in Stripe's test mode, once saved, it also pays when
+charged again:
+
+| Card | Paying | Charged again automatically |
+|---|---|---|
+| 4242 4242 4242 4242 | pays | pays |
+| 4000 0000 0000 0002 | declined | |
+| 4000 0000 0000 0341 | pays | declined |
+| 4000 0025 0000 3155 | pays | asks for the bank's approval, so refused |
+
+With a real `sk_test_…` key, leave `STRIPE_API_URL` out and forward the webhook with
+`stripe listen --forward-to 127.0.0.1:8000/stripe/webhook`, which prints the signing secret.
 
 `uv run poe ci` runs every check CI runs.

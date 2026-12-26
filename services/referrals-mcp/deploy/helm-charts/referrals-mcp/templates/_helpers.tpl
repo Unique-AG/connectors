@@ -17,6 +17,7 @@ other value when not null, so 0 and false still render.
 {{- $network := $config.network | default dict }}
 {{- $jobs := $config.jobs | default dict }}
 {{- $logging := $config.logging | default dict }}
+{{- $credits := $config.credits | default dict }}
 {{- $signIn := dict }}
 {{- if ne ($auth.mode | default "client") "none" }}
 {{- $signIn = $auth }}
@@ -28,6 +29,8 @@ other value when not null, so 0 and false still render.
   (list $unique.companyId "UPSTREAM_COMPANY_ID")
   (list $unique.appId "UPSTREAM_APP_ID")
   (list $network.spaceId "NETWORK_SPACE_ID")
+  (list $credits.stripeMode "STRIPE_MODE")
+  (list $credits.currency "CREDITS_CURRENCY")
   (list $logging.level "LOG_LEVEL")
   (list $logging.diagnosticsDataPolicy "LOGS_DIAGNOSTICS_DATA_POLICY")
   (list $logging.errorDetailsPolicy "ERROR_DETAILS_POLICY")
@@ -51,6 +54,13 @@ other value when not null, so 0 and false still render.
   (list $jobs.sweepIntervalSeconds "JOBS_SWEEP_INTERVAL_SECONDS")
   (list $jobs.keepResultsBusinessDays "JOBS_KEEP_RESULTS_BUSINESS_DAYS")
   (list $jobs.resultsTimezone "JOBS_RESULTS_TIMEZONE")
+  (list $credits.enabled "CREDITS_ENABLED")
+  (list $credits.startingCredits "CREDITS_STARTING_CREDITS")
+  (list $credits.signUpCredits "CREDITS_SIGN_UP_CREDITS")
+  (list $credits.selfRegistration "CREDITS_SELF_REGISTRATION")
+  (list $credits.selfRegisteredMaxRunningJobs "CREDITS_SELF_REGISTERED_MAX_RUNNING_JOBS")
+  (list $credits.rechargeBelow "CREDITS_RECHARGE_BELOW")
+  (list $credits.maxRechargesPerDay "CREDITS_MAX_RECHARGES_PER_DAY")
 }}
 {{- range $pair := $values }}
 {{- if not (kindIs "invalid" (first $pair)) }}
@@ -83,6 +93,15 @@ other value when not null, so 0 and false still render.
 {{- if $signIn.redirectUris }}
 - name: MCP_AUTH_REDIRECT_URIS
   value: {{ toJson $signIn.redirectUris | quote }}
+{{- end }}
+{{- /* An empty map is a setting too: every tool is free. */}}
+{{- if not (kindIs "invalid" $credits.toolCosts) }}
+- name: CREDITS_TOOL_COSTS
+  value: {{ toJson $credits.toolCosts | quote }}
+{{- end }}
+{{- if $credits.packs }}
+- name: CREDITS_PACKS
+  value: {{ toJson $credits.packs | quote }}
 {{- end }}
 {{- if $logging.libraryLevels }}
 - name: LIBRARY_LOG_LEVELS

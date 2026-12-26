@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% macro price(amount) %}{{ currency }} {{ "{:,.2f}".format(amount / 100) }}{% endmacro %}
+{% block corner %}<form method="post" action="/credits/sign-out"><button type="submit" class="quiet">Sign out</button></form>{% endblock %}
+{% block content %}
+      <section>
+        <h1>Credits left</h1>
+        <p class="balance" id="balance">{{ "{:,}".format(status.balance) }}</p>
+        <dl class="costs dimmed">
+          {% for tool, cost in costs %}
+          <div><dt>{{ tool.replace("_", " ")|capitalize }}</dt><dd>{{ "{:,}".format(cost) }} per call</dd></div>
+          {% endfor %}
+        </dl>
+      </section>
+      {% if status.recharge %}
+      <section>
+        <h2>Automatic top-up</h2>
+        {% if status.recharge.refused %}
+        <p class="bad" id="recharge">Stopped. Your saved card could not be charged. To start again, top up below and choose automatic top-up.</p>
+        {% else %}
+        <p id="recharge">On. When fewer than {{ "{:,}".format(status.recharge.below) }} credits are left, your saved card is charged {{ price(status.recharge.pack.amount) }} for {{ "{:,}".format(status.recharge.pack.credits) }} credits, at most {{ max_recharges }} times in 24 hours.</p>
+        {% endif %}
+        <p class="dimmed">Stripe keeps the card. We never see it.</p>
+        <form method="post" action="/credits/forget-card"><button type="submit" class="quiet">Turn off and remove card</button></form>
+      </section>
+      {% endif %}
+      <section>
+        <h2>Top up</h2>
+        <form method="post" action="/credits/top-up">
+          <fieldset>
+            <legend>How many credits?</legend>
+            {% for pack in packs %}
+            <label class="pack">{% if loop.first %}<input type="radio" name="pack" value="{{ pack.credits }}" required checked />{% else %}<input type="radio" name="pack" value="{{ pack.credits }}" required />{% endif %} {{ "{:,}".format(pack.credits) }} credits <span class="price">{{ price(pack.amount) }}</span></label>
+            {% endfor %}
+          </fieldset>
+          <label class="check"><input type="checkbox" name="recharge" /> <span>Save my card and buy the same again automatically when credits run low, at most {{ max_recharges }} times in 24 hours</span></label>
+          <label class="below">Top up when fewer than <input type="number" name="below" value="{{ below }}" inputmode="numeric" /> credits are left</label>
+          <button type="submit">Continue to payment</button>
+        </form>
+      </section>
+{% endblock %}

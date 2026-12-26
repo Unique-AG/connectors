@@ -91,6 +91,36 @@ mcpConfig:
     keepResultsBusinessDays: null
     # JOBS_RESULTS_TIMEZONE. The time zone those business days end in. App default: Europe/Zurich.
     resultsTimezone: null
+  # Prepaid credits per OAuth client, sold through Stripe on /credits. The README says how.
+  credits:
+    # CREDITS_ENABLED. true needs the secrets CREDITS_ACCOUNT_KEY, STRIPE_SECRET_KEY and
+    # STRIPE_WEBHOOK_SECRET, and egress to api.stripe.com.
+    enabled: false
+    # STRIPE_MODE. test takes Stripe's test cards and moves no money; live takes real ones.
+    stripeMode: test
+    # CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. It replaces the
+    # app default, {research_network: 100, research_lead: 25}, and a tool it leaves out is free:
+    # with {} every tool is.
+    toolCosts: null
+    # CREDITS_STARTING_CREDITS. What each of auth.clients starts with, once. App default: 5000.
+    startingCredits: null
+    # CREDITS_SIGN_UP_CREDITS. What a client that signs itself up starts with. Anyone can, as
+    # often as they like, so more than 0 gives research away. App default: 0.
+    signUpCredits: null
+    # CREDITS_SELF_REGISTRATION. Whether anyone may sign up on /credits. App default: true.
+    selfRegistration: null
+    # CREDITS_SELF_REGISTERED_MAX_RUNNING_JOBS, for each such client. App default: 2.
+    selfRegisteredMaxRunningJobs: null
+    # CREDITS_CURRENCY, a lower-case code with cents, such as chf. App default: chf.
+    currency: ""
+    # CREDITS_PACKS, rendered as JSON: what is sold, each {credits, amount}, the amount in cents.
+    # App default: 1,000 credits for 10.00, 5,000 for 50.00 and 20,000 for 200.00.
+    packs: []
+    # CREDITS_RECHARGE_BELOW. The balance the page suggests to top up under. App default: 500.
+    rechargeBelow: null
+    # CREDITS_MAX_RECHARGES_PER_DAY. How often one client's saved card is charged automatically
+    # within 24 hours. App default: 5.
+    maxRechargesPerDay: null
   logging:
     # LOG_LEVEL, the level of referrals-mcp's own loggers.
     level: info
@@ -121,7 +151,8 @@ env:
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
 
 # MCP_AUTH_CLIENT_SECRET__<ALIAS> for each client, MCP_AUTH_TOKEN_SIGNING_KEY and, through the API
-# gateway, UPSTREAM_API_KEY: in extraEnvSecrets or as secretKeyRef entries here. See the README.
+# gateway, UPSTREAM_API_KEY, and with credits on CREDITS_ACCOUNT_KEY, STRIPE_SECRET_KEY and
+# STRIPE_WEBHOOK_SECRET: in extraEnvSecrets or as secretKeyRef entries here. See the README.
 envVars: []
 
 # MCP tasks live in this pod's memory: one replica, and a rollout never runs two pods at once.
