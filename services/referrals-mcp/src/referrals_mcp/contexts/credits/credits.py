@@ -3,6 +3,7 @@ from collections.abc import Callable
 import logging
 import time
 from typing import ClassVar
+import uuid
 from weakref import WeakValueDictionary
 
 from pydantic import BaseModel
@@ -26,6 +27,7 @@ from referrals_mcp.upstream import StripeEvent
 from referrals_mcp.upstream import StripeRefusedError
 
 _LOGGER = logging.getLogger(__name__)
+_SETTLE_INTERVAL_SECONDS = 60
 
 
 class Credits:
@@ -49,6 +51,7 @@ class Credits:
         keys: AccountKeys,
         settings: CreditSettings,
         page_url: str,
+        longest_call_seconds: float,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self._store: CreditStore = store
@@ -57,6 +60,12 @@ class Credits:
         self._settings: CreditSettings = settings
         self._page_url: str = page_url
         self._clock: Callable[[], float] = clock
+        self._longest_call_seconds: float = longest_call_seconds
+        # The charges to close and whether to give each back, until the database has done it.
+        self._ended: dict[str, bool] = {}
+        # A background task's charge and end are told by different calls, in either order.
+        self._task_charges: dict[str, str] = {}
+        self._task_ends: dict[str, bool] = {}
         self._recharges: set[asyncio.Task[None]] = set()
         # Stripe refuses a charge while the same one is under way, so an account's take turns,
         # and removing its card waits for one under way.
@@ -65,16 +74,18 @@ class Credits:
     def cost(self, tool: str) -> int:
         return self._settings.tool_costs.get(tool, 0)
 
-    async def spend(self, client_id: str, cost: int) -> None:
-        """Takes the `cost` of a call before it runs. Tops up from the saved card first when too
-        few credits are left, and in the background when the call leaves few.
+    async def spend(self, client_id: str, cost: int) -> str:
+        """Takes the `cost` of a call before it runs, and returns the id of the charge, to `end`
+        when the call does. Tops up from the saved card first when too few credits are left, and
+        in the background when the call leaves few.
         """
         key = self._keys.account_key(client_id)
         await self._open(key)
-        account = await self._store.spend(key, cost)
+        charge = uuid.uuid4().hex
+        account = await self._store.spend(key, cost, charge_id=charge, now=self._clock())
         if account is None:
             await self._recharge(key, needed=cost)
-            account = await self._store.spend(key, cost)
+            account = await self._store.spend(key, cost, charge_id=charge, now=self._clock())
         if account is None:
             raise NotEnoughCreditsError(
                 cost=cost, left=(await self._account(key)).balance, page_url=self._page_url
@@ -83,10 +94,62 @@ class Credits:
             task = asyncio.create_task(self._recharge(key, needed=0))
             self._recharges.add(task)
             task.add_done_callback(self._recharges.discard)
+        return charge
 
-    async def give_back(self, client_id: str, cost: int) -> None:
-        """Returns the `cost` of a call that failed."""
-        await self._store.give_back(self._keys.account_key(client_id), cost)
+    async def end(self, charge: str, *, give_back: bool) -> None:
+        """Closes the charge of a call that ended, giving its cost back when it failed. When the
+        database cannot do it now, `settle` does later, so this never fails the call.
+        """
+        self.end_later(charge, give_back=give_back)
+        await self._close(charge)
+
+    def end_later(self, charge: str, *, give_back: bool) -> None:
+        """Leaves it to `settle`, for a call that cannot wait as it is being cancelled."""
+        self._ended[charge] = give_back
+
+    async def start_task(self, task_id: str, charge: str) -> None:
+        """Leaves the charge of a call that became a background task to the task's end."""
+        if task_id in self._task_ends:
+            await self.end(charge, give_back=self._task_ends.pop(task_id))
+        else:
+            self._task_charges[task_id] = charge
+
+    async def end_task(self, task_id: str, *, give_back: bool) -> None:
+        if task_id in self._task_charges:
+            await self.end(self._task_charges.pop(task_id), give_back=give_back)
+        else:
+            self._task_ends[task_id] = give_back
+
+    async def settle(self) -> None:
+        """Closes the charges the database could not close before, and gives back those of calls
+        whose end no server recorded, as when it stopped: older than any call takes.
+        """
+        for charge in list(self._ended):
+            await self._close(charge)
+        for charge in await self._store.charges_opened_before(
+            self._clock() - self._longest_call_seconds
+        ):
+            if charge not in self._ended:
+                await self.end(charge, give_back=True)
+
+    async def settle_periodically(self) -> None:
+        while True:
+            await asyncio.sleep(_SETTLE_INTERVAL_SECONDS)
+            try:
+                await self.settle()
+            except Exception:
+                _LOGGER.warning("Could not settle the open charges", exc_info=True)
+
+    async def _close(self, charge: str) -> None:
+        give_back = self._ended.get(charge)
+        if give_back is None:
+            return
+        try:
+            await self._store.close_charge(charge, give_back=give_back)
+        except Exception:
+            _LOGGER.warning("Could not close a charge, trying again later", exc_info=True)
+        else:
+            _ = self._ended.pop(charge, None)
 
     async def left(self, client_id: str) -> CreditsLeft:
         key = self._keys.account_key(client_id)
@@ -99,8 +162,12 @@ class Credits:
         )
 
     async def finish(self) -> None:
-        """Waits for the automatic top-ups under way, before Stripe's client closes."""
+        """Waits for the automatic top-ups under way, before Stripe's client closes, and closes
+        the charges still to close.
+        """
         _ = await asyncio.gather(*self._recharges, return_exceptions=True)
+        for charge in list(self._ended):
+            await self._close(charge)
 
     # The credits page
 

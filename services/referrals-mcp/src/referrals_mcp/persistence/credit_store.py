@@ -6,6 +6,7 @@ import uuid
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
+from sqlalchemy import delete
 from sqlalchemy import func
 from sqlalchemy import select
 from sqlalchemy import update
@@ -14,6 +15,7 @@ from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from referrals_mcp.persistence.database import Database
+from referrals_mcp.persistence.models import ChargeRow
 from referrals_mcp.persistence.models import CreditAccountRow
 from referrals_mcp.persistence.models import TopUpRow
 
@@ -100,9 +102,11 @@ class CreditStore:
             row = await session.get(CreditAccountRow, key)
             return None if row is None else CreditAccount.model_validate(row)
 
-    async def spend(self, key: str, cost: int) -> CreditAccount | None:
-        """Takes `cost` off the balance, or returns None and takes nothing when fewer are
-        left.
+    async def spend(
+        self, key: str, cost: int, *, charge_id: str, now: float
+    ) -> CreditAccount | None:
+        """Takes `cost` off the balance and records it as the open charge `charge_id`, or returns
+        None and takes nothing when fewer are left.
         """
         async with self._database.begin() as session:
             row = (
@@ -113,14 +117,43 @@ class CreditStore:
                     .returning(CreditAccountRow)
                 )
             ).scalar_one_or_none()
-            return None if row is None else CreditAccount.model_validate(row)
+            if row is None:
+                return None
+            session.add(
+                ChargeRow(
+                    id=charge_id,
+                    account_key=key,
+                    cost=cost,
+                    created_at=datetime.fromtimestamp(now, UTC),
+                )
+            )
+            return CreditAccount.model_validate(row)
 
-    async def give_back(self, key: str, cost: int) -> None:
+    async def close_charge(self, charge_id: str, *, give_back: bool) -> None:
+        """Closes an open charge, giving its cost back or not. One closed before stays as it was,
+        so this can be tried again when its outcome is unknown.
+        """
         async with self._database.begin() as session:
-            _ = await session.execute(
-                update(CreditAccountRow)
-                .where(CreditAccountRow.key == key)
-                .values(balance=CreditAccountRow.balance + cost)
+            closed = (
+                await session.execute(
+                    delete(ChargeRow)
+                    .where(ChargeRow.id == charge_id)
+                    .returning(ChargeRow.account_key, ChargeRow.cost)
+                )
+            ).one_or_none()
+            if closed is not None and give_back:
+                key, cost = closed
+                _ = await session.execute(
+                    update(CreditAccountRow)
+                    .where(CreditAccountRow.key == key)
+                    .values(balance=CreditAccountRow.balance + cost)
+                )
+
+    async def charges_opened_before(self, cutoff: float) -> list[str]:
+        async with self._database() as session:
+            before = datetime.fromtimestamp(cutoff, UTC)
+            return list(
+                await session.scalars(select(ChargeRow.id).where(ChargeRow.created_at < before))
             )
 
     async def begin_top_up(

@@ -30,6 +30,7 @@ from referrals_mcp.contexts import CreditSettings
 from referrals_mcp.contexts import CreditsLeft
 from referrals_mcp.mcp import CreditServing
 from referrals_mcp.mcp import http_app
+from referrals_mcp.persistence import CreditStore
 from referrals_mcp.persistence import Persistence
 from referrals_mcp.upstream import open_stripe
 from referrals_mcp.upstream import StripeEvent
@@ -452,6 +453,116 @@ class TestSpending:
         assert ("Search web" in page) is offered
 
 
+class TestWhenAChargeCannotBeClosed:
+    @pytest.fixture
+    async def account(self, persistence: Persistence) -> AsyncIterator[Credits]:
+        """The credits as another server sees them, two hours on."""
+        async with open_stripe(stripe_settings()) as stripe:
+            yield Credits(
+                store=persistence.credit_store,
+                stripe=stripe,
+                keys=AccountKeys("a" * 40),
+                settings=credit_settings(),
+                page_url=f"{BASE_URL}/credits",
+                longest_call_seconds=3605,
+                clock=lambda: time.time() + 7200,
+            )
+
+    @pytest.fixture
+    def closing_fails(self, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+        with monkeypatch.context() as broken:
+            broken.setattr(CreditStore, "close_charge", AsyncMock(side_effect=OSError))
+            yield
+
+    @pytest.mark.usefixtures("closing_fails")
+    async def test_a_failed_call_still_gives_its_own_error(
+        self, client: HttpClient, *, shop: Shop, space: FakeSpace
+    ) -> None:
+        space.message_errors = [400]
+
+        failed = await research(client)
+
+        assert "OSError" not in error_text(failed)
+        assert failed.is_error
+        assert shop.balance == 150
+
+    @pytest.mark.usefixtures("closing_fails")
+    async def test_a_result_is_given_all_the_same(self, client: HttpClient) -> None:
+        assert status(await research(client)).status == "done"
+
+    @pytest.mark.parametrize(("give_back", "left"), [(True, 250), (False, 240)])
+    async def test_closes_it_as_the_call_ended_once_the_database_is_back(
+        self, account: Credits, *, monkeypatch: pytest.MonkeyPatch, give_back: bool, left: int
+    ) -> None:
+        charge = await account.spend(CLIENT_ID, 10)
+        with monkeypatch.context() as broken:
+            broken.setattr(CreditStore, "close_charge", AsyncMock(side_effect=OSError))
+            await account.end(charge, give_back=give_back)
+            await account.settle()
+        assert (await account.left(CLIENT_ID)).left == 240
+
+        await account.settle()
+        await account.settle()
+
+        assert (await account.left(CLIENT_ID)).left == left
+
+    async def test_another_server_gives_back_what_a_stopped_one_left_open(
+        self,
+        client: HttpClient,
+        *,
+        shop: Shop,
+        space: FakeSpace,
+        account: Credits,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        space.message_errors = [400]
+        with monkeypatch.context() as broken:
+            broken.setattr(CreditStore, "close_charge", AsyncMock(side_effect=OSError))
+            _ = await research(client)
+        assert shop.balance == 150
+
+        await account.settle()
+        await account.settle()
+
+        assert shop.balance == 250
+
+    async def test_a_charge_closed_or_still_running_is_left_alone(
+        self, client: HttpClient, *, shop: Shop, account: Credits
+    ) -> None:
+        _ = await research(client)
+        _ = await account.spend(CLIENT_ID, 10)
+
+        await account.settle()
+
+        assert shop.balance == 140
+
+    @pytest.mark.parametrize("ends_first", [True, False])
+    @pytest.mark.parametrize(("failed", "left"), [(True, 250), (False, 240)])
+    async def test_a_task_closes_its_charge_whichever_is_told_first(
+        self, account: Credits, *, ends_first: bool, failed: bool, left: int
+    ) -> None:
+        charge = await account.spend(CLIENT_ID, 10)
+        if ends_first:
+            await account.end_task("task", give_back=failed)
+            await account.start_task("task", charge)
+        else:
+            await account.start_task("task", charge)
+            await account.end_task("task", give_back=failed)
+
+        assert (await account.left(CLIENT_ID)).left == left
+
+    @pytest.mark.parametrize("fails", [True, False])
+    async def test_no_background_task_leaves_a_charge_open(
+        self, shop: Shop, *, space: FakeSpace, fails: bool
+    ) -> None:
+        space.message_errors = [400] if fails else []
+
+        async with calling_as(shop.http, shop.tokens()) as client:
+            _ = await research(client)
+
+        assert await shop.persistence.credit_store.charges_opened_before(time.time() + 1) == []
+
+
 class TestSigningUp:
     async def test_a_new_client_connects_with_the_id_and_secret_it_was_shown(
         self, shop: Shop
@@ -743,6 +854,7 @@ class TestToppingUpAutomatically:
                 keys=AccountKeys("a" * 40),
                 settings=credit_settings(),
                 page_url=f"{BASE_URL}/credits",
+                longest_call_seconds=3600,
             )
             key = await account.open(CLIENT_ID)
             bought = await store.begin_top_up(

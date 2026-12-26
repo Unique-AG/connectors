@@ -478,7 +478,9 @@ marked `PROVISIONAL` in `contexts/credits/credits.py` and `mcp/credits/routes.py
 - **Spending.** `CREDITS_TOOL_COSTS` prices each tool. A middleware takes the cost before the call
   runs and refuses the call when too few credits are left. A call that ends in an error gives its
   credits back. A research that fails later, under the job id its call returned, does not, nor does
-  one the client cancels. Tools without a price stay usable at zero, so a client can still collect
+  one the client cancels. Each charge is recorded with the balance and closed when its call ends.
+  One the database could not close is tried again every minute, and one no server closed, as after
+  a restart, is given back an hour after the longest a research may run. Tools without a price stay usable at zero, so a client can still collect
   what it paid for. What a research used and what is left are in its result and
   in the progress card, and what is left is above the map and in `get_credits`. A refusal gives the
   model the line to end its answer with, link included.

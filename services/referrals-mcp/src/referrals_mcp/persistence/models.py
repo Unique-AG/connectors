@@ -76,6 +76,21 @@ class CreditAccountRow(Base):
     recharge_refused: Mapped[bool] = mapped_column(Boolean)
 
 
+class ChargeRow(Base):
+    """What one call took off a balance, kept until the call's end is recorded. One left behind
+    was never recorded, as when the database or the server failed, and is given back.
+    """
+
+    __tablename__: str = "credit_charges"
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    account_key: Mapped[str] = mapped_column(
+        Text, ForeignKey("credit_accounts.key", ondelete="CASCADE")
+    )
+    cost: Mapped[int] = mapped_column(BigInteger)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class TopUpRow(Base):
     """One purchase of credits. Stripe is given its id and nothing else of ours, and it is what
     makes a payment count once, however often Stripe reports it.
