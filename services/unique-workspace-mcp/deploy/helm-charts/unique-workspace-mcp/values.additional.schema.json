@@ -1,0 +1,8 @@
+{
+  "$comment": "mcp-scaffold-commit: 01cc17ed9456, timestamp: 2026-12-26T16:15:05+00:00",
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Unique Workspace MCP Values",
+  "description": "Values for the Unique Workspace MCP Helm chart. A Python FastMCP server on the base chart. Exposure uses base chart Gateway API routes (no custom Ingress).",
+  "type": "object",
+  "properties": {}
+}

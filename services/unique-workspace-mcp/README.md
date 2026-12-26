@@ -1,0 +1,58 @@
+# unique-workspace-mcp
+
+An MCP server that gives an AI client two things from Unique, as the signed-in user:
+
+- **The knowledge base as a file system.** `ls`, `tree`, `find`, `stat`, `read_file`,
+  `write_file`, `mkdir`, `move`, `copy`, `delete`, `upload_file`, `download_file`.
+- **Every space the user can open as a subagent.** Each space is a tool of its own, `ask_…`,
+  described by the space's own description. `list_spaces` and `ask_space` reach the rest, and
+  `get_space_answer` picks up an answer that took longer than a call.
+
+It also ships a skill, `skill://unique-workspace-mcp/SKILL.md`, that tells the client how to use
+the two together.
+
+## Who it acts for
+
+Users sign in with Zitadel. Each call to Unique carries the user id and company id of the token, so
+Unique applies that user's own permissions. The server holds no access of its own beyond the
+optional gateway app key.
+
+## Spaces
+
+The list of tools is built per user when the client asks for it: pinned spaces first, then the last
+used, up to `SPACES_MAX_TOOLS`. Drafts are left out. A call to `ask_…` becomes a call to the one
+`ask_space` tool, because a background task can only run a tool the server had when it started.
+
+A client that supports the tasks extension (`io.modelcontextprotocol/tasks`) gets a background task
+with progress, and cancelling it stops the space. Any other client waits up to
+`SPACES_WAIT_SECONDS`, then gets a `chat_id` for `get_space_answer`.
+
+A space that needs the user's approval waits for it in Unique. `SPACES_AUTO_APPROVE=true` turns
+that off.
+
+## Uploads and downloads
+
+MCP has no released standard for moving files. `upload_file` and `download_file` return a link to
+this server, `/files/<ticket>`, and the bytes stream through it to or from Unique. The link opens a
+small upload page in a browser and works with `curl` in a shell.
+
+The ticket is encrypted and holds the user, the one file it is for and nothing else. Until it
+expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use it, more than once.
+
+## Limits
+
+- Unique has no copy, so `copy` reads and stores each file again, at most 200 per call.
+- Unique cannot move a folder to the root, and files cannot be stored there.
+- File versions are not exposed.
+- Background tasks are kept in memory: run one replica. A restart ends them, but the chat stays in
+  Unique.
+
+## Run it locally
+
+```bash
+uv sync
+cp .env.example .env   # set LOCAL_COMPANY_ID, LOCAL_USER_ID and UPSTREAM_*
+uv run unique-workspace-mcp
+```
+
+It serves on `http://127.0.0.1:8000/mcp`. `uv run poe ci` runs every check.

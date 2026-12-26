@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Upload to Unique</title>
+    <style nonce="{{ nonce }}">
+      :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+      body { max-width: 32rem; margin: 15vh auto; padding: 0 1.25rem; }
+      h1 { font-size: 1.375rem; }
+      code { overflow-wrap: anywhere; }
+      form { display: grid; gap: 1rem; margin-top: 1.5rem; }
+      input, button { font: inherit; }
+      button { justify-self: start; min-height: 2.75rem; padding: 0 1.25rem; }
+    </style>
+  </head>
+  <body>
+    <h1>Upload a file to Unique</h1>
+    <p>It is stored as <code>{{ path }}</code>.</p>
+    <form>
+      <label for="file">File</label>
+      <input id="file" type="file" required />
+      <button>Upload</button>
+    </form>
+    <p id="status" role="status"></p>
+    <script nonce="{{ nonce }}">
+      const form = document.querySelector("form");
+      const status = document.querySelector("#status");
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const button = form.querySelector("button");
+        button.disabled = true;
+        status.textContent = "Uploading…";
+        try {
+          const response = await fetch(location.href, {
+            method: "PUT",
+            body: form.querySelector("input").files[0],
+          });
+          const answer = await response.json();
+          status.textContent = response.ok ? `Stored as ${answer.path}.` : answer.error;
+          button.disabled = response.ok;
+        } catch {
+          status.textContent = "The upload was interrupted. Try again.";
+          button.disabled = false;
+        }
+      });
+    </script>
+  </body>
+</html>
