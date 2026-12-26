@@ -1,8 +1,7 @@
 """Every space of the signed-in user as a tool of its own, over the one `ask_space` tool.
 
-Which spaces there are differs by user and changes while the server runs, but a background task
-can only run a tool the server had when it started. So a space's tool is only a name and a
-description: a call to it becomes a call to `ask_space` before anything else sees it.
+Which spaces there are differs by user and changes while the server runs. So a space's tool is only
+a name and a description: a call to it becomes a call to `ask_space` before anything else sees it.
 """
 
 from collections.abc import Sequence
@@ -22,9 +21,9 @@ from unique_workspace_mcp import contexts
 from unique_workspace_mcp.mcp.dependencies import get_spaces
 from unique_workspace_mcp.mcp.dependencies import get_user
 from unique_workspace_mcp.mcp.dependencies import upstream_of
+from unique_workspace_mcp.mcp.space_tasks import ASK_SPACE
 
 _LOGGER = logging.getLogger(__name__)
-_ASK_SPACE = "ask_space"
 
 
 class SpaceToolsMiddleware(Middleware):
@@ -39,7 +38,7 @@ class SpaceToolsMiddleware(Middleware):
         call_next: CallNext[mt.ListToolsRequest, Sequence[Tool]],
     ) -> Sequence[Tool]:
         tools = await call_next(context)
-        ask_space = next((tool for tool in tools if tool.name == _ASK_SPACE), None)
+        ask_space = next((tool for tool in tools if tool.name == ASK_SPACE), None)
         if ask_space is None:
             return tools
         ctx = _fastmcp_context(context)
@@ -59,7 +58,7 @@ class SpaceToolsMiddleware(Middleware):
         call_next: CallNext[mt.CallToolRequestParams, ToolResult],
     ) -> ToolResult:
         name = context.message.name
-        if not name.startswith(contexts.TOOL_PREFIX) or name == _ASK_SPACE:
+        if not name.startswith(contexts.TOOL_PREFIX) or name == ASK_SPACE:
             return await call_next(context)
         return await call_next(_asking(context, name))
 
@@ -77,7 +76,7 @@ class SpaceLookupMiddleware(Middleware):
     ) -> ToolResult:
         name = (context.message.arguments or {}).get("space_id")
         if (
-            context.message.name != _ASK_SPACE
+            context.message.name != ASK_SPACE
             or not isinstance(name, str)
             or not name.startswith(contexts.TOOL_PREFIX)
         ):
@@ -97,7 +96,7 @@ def _asking(
     context: MiddlewareContext[mt.CallToolRequestParams], space_id: str
 ) -> MiddlewareContext[mt.CallToolRequestParams]:
     arguments = {**(context.message.arguments or {}), "space_id": space_id}
-    message = context.message.model_copy(update={"name": _ASK_SPACE, "arguments": arguments})
+    message = context.message.model_copy(update={"name": ASK_SPACE, "arguments": arguments})
     return context.copy(message=message)
 
 

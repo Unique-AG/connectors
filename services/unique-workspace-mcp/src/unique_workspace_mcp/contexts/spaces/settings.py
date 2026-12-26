@@ -22,6 +22,5 @@ class SpaceSettings(BaseSettings):
     poll_seconds: float = Field(default=2, ge=0, le=60)
     # For a client without tasks: how long a call waits before it hands back a chat to check on.
     wait_seconds: float = Field(default=45, ge=0, le=600)
-    # For a task: how long one answer may take.
+    # For a task: after this long it ends with a chat to check on.
     max_run_seconds: float = Field(default=3600, gt=0, le=86_400)
-    max_running_tasks: int = Field(default=50, ge=1)

@@ -105,30 +105,25 @@ async def wait_for_answer(
             failed_reads = 0
         except UpstreamError as error:
             failed_reads += 1
-            lasting = error.status_code is not None and error.status_code < 500
-            if lasting or failed_reads == _MOST_FAILED_READS:
+            if error.is_lasting or failed_reads == _MOST_FAILED_READS:
                 raise
         waited = time.monotonic() - started
-        if turn.answer is not None:
-            return SpaceReply(
-                status="done",
-                chat_id=chat_id,
-                message_id=turn.question_id,
-                answer=turn.answer.text,
-                sources=_sources(turn.answer),
-                steps=turn.steps,
-            )
+        reply = _reply(turn, chat_id=chat_id, message_id=message_id)
+        if reply.status == "done":
+            return reply
         await on_progress(int(waited), _progress_note(turn, int(waited)))
         if waited >= seconds:
-            return SpaceReply(
-                status="running",
-                chat_id=chat_id,
-                message_id=message_id or turn.question_id,
-                answer=None,
-                sources=[],
-                steps=turn.steps,
-            )
+            return reply
         await asyncio.sleep(poll_seconds)
+
+
+async def look_at(
+    upstream: Upstream, question: Question, *, waited: float
+) -> tuple[SpaceReply, str]:
+    """Where the space stands with the question right now, and a note on its progress."""
+    turn = await _read_turn(upstream, question.chat_id, question.message_id)
+    reply = _reply(turn, chat_id=question.chat_id, message_id=question.message_id)
+    return reply, _progress_note(turn, int(waited))
 
 
 async def stop(upstream: Upstream, question: Question) -> None:
@@ -159,11 +154,11 @@ async def _read_turn(upstream: Upstream, chat_id: str, message_id: str | None) -
         return Turn(question_id=None, steps=0, note=None, answer=None)
     question = questions[-1]
     parts = [message for message in messages if _answers(message, question.id)]
-    if any(
-        part.user_aborted_at is not None or part.turn_interruption_reason
-        for part in [*parts, question]
-    ):
-        raise SpaceAnswerError("The space was stopped before it finished its answer.")
+    turn = [*parts, question]
+    if any(part.user_aborted_at is not None for part in turn):
+        raise SpaceStoppedError("The space was stopped before it finished its answer.")
+    if any(part.turn_interruption_reason for part in turn):
+        raise SpaceAnswerError("The space was interrupted before it finished its answer.")
     steps = [part for part in parts if part.segment_kind == "PROCESS"]
     notes = [part.text for part in sorted(steps, key=_position) if (part.text or "").strip()]
     return Turn(
@@ -191,6 +186,17 @@ async def _messages(upstream: Upstream, chat_id: str) -> list[Message]:
         messages += page.messages
         if len(page.messages) < _PAGE_SIZE:
             return messages
+
+
+def _reply(turn: Turn, *, chat_id: str, message_id: str | None) -> SpaceReply:
+    return SpaceReply(
+        status="running" if turn.answer is None else "done",
+        chat_id=chat_id,
+        message_id=message_id or turn.question_id,
+        answer=None if turn.answer is None else turn.answer.text,
+        sources=[] if turn.answer is None else _sources(turn.answer),
+        steps=turn.steps,
+    )
 
 
 def _progress_note(turn: Turn, waited: int) -> str:
@@ -296,3 +302,7 @@ class SpaceReply(BaseModel):
 
 class SpaceAnswerError(Exception):
     """The space gave no usable answer."""
+
+
+class SpaceStoppedError(SpaceAnswerError):
+    """The user stopped the space, in Unique or by cancelling the task."""

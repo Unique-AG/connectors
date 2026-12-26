@@ -3,7 +3,6 @@
 from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager
 from contextlib import asynccontextmanager
-from datetime import timedelta
 from importlib.metadata import version
 from pathlib import Path
 
@@ -11,7 +10,6 @@ from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 from fastmcp.server.providers import FileSystemProvider
 from fastmcp.skills.provider import SkillsDirectoryProvider
-from fastmcp_tasks import TasksExtension
 import httpx2
 from mcp_configs import RateLimitSettings
 from mcp_observability import access_token_subject
@@ -21,6 +19,7 @@ from mcp_observability import RateLimitMiddleware
 from mcp_observability import validate_trace_declarations
 
 from unique_workspace_mcp import contexts
+from unique_workspace_mcp.mcp.space_tasks import SpaceTasks
 from unique_workspace_mcp.mcp.space_tools import SpaceLookupMiddleware
 from unique_workspace_mcp.mcp.space_tools import SpaceToolsMiddleware
 from unique_workspace_mcp.mcp.transfer_routes import mount_transfer_routes
@@ -98,15 +97,7 @@ def create_server(
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
     mcp.add_provider(SkillsDirectoryProvider(_HERE.parent / "skills"))
-    # In memory, so a task lives and is asked about on one replica, and a restart ends it. The
-    # chat stays in Unique. A result is kept for as long as the longest run, and an hour more.
-    mcp.add_extension(
-        TasksExtension(
-            url="memory://",
-            execution_ttl=timedelta(seconds=spaces.max_run_seconds + 3600),
-            concurrency=spaces.max_running_tasks,
-        )
-    )
+    mcp.add_extension(SpaceTasks(spaces, upstreams=lambda: opened[-1]))
     mount_transfer_routes(mcp, links, lambda: opened[-1])
     mount_ops_routes(mcp)
     validate_trace_declarations()

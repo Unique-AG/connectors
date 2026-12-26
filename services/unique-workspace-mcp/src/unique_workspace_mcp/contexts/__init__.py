@@ -23,6 +23,7 @@ from unique_workspace_mcp.contexts.files import show_tree
 from unique_workspace_mcp.contexts.files import store_file
 from unique_workspace_mcp.contexts.files import Tree
 from unique_workspace_mcp.contexts.spaces import ask
+from unique_workspace_mcp.contexts.spaces import look_at
 from unique_workspace_mcp.contexts.spaces import Question
 from unique_workspace_mcp.contexts.spaces import Source
 from unique_workspace_mcp.contexts.spaces import Space
@@ -30,6 +31,7 @@ from unique_workspace_mcp.contexts.spaces import SpaceAnswerError
 from unique_workspace_mcp.contexts.spaces import SpaceDirectory
 from unique_workspace_mcp.contexts.spaces import SpaceReply
 from unique_workspace_mcp.contexts.spaces import SpaceSettings
+from unique_workspace_mcp.contexts.spaces import SpaceStoppedError
 from unique_workspace_mcp.contexts.spaces import stop
 from unique_workspace_mcp.contexts.spaces import TOOL_PREFIX
 from unique_workspace_mcp.contexts.spaces import wait_for_answer
@@ -60,6 +62,7 @@ __all__ = [
     "SpaceDirectory",
     "SpaceReply",
     "SpaceSettings",
+    "SpaceStoppedError",
     "TOOL_PREFIX",
     "TransferSettings",
     "Tree",
@@ -73,6 +76,7 @@ __all__ = [
     "in_one_piece",
     "list_folder",
     "locate_file",
+    "look_at",
     "make_folder",
     "move_entry",
     "read_file",

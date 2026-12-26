@@ -22,10 +22,12 @@ unique-api it is configured with. It calls unique-api inside the cluster, not th
 
 The list of tools is built per user when the client asks for it: pinned spaces first, then the last
 used, up to `SPACES_MAX_TOOLS`. Drafts are left out. A call to `ask_…` becomes a call to the one
-`ask_space` tool, because a background task can only run a tool the server had when it started.
+`ask_space` tool.
 
 A client that supports the tasks extension (`io.modelcontextprotocol/tasks`) gets a background task
-with progress, and cancelling it asks Unique to stop the space. Any other client waits up to
+with progress, and cancelling it asks Unique to stop the space. The task id names the
+chat and message in Unique, and every check reads them there, so any replica can answer and a restart
+loses nothing. Any other client waits up to
 `SPACES_WAIT_SECONDS`, then gets a `chat_id` and `message_id` for `get_space_answer`.
 
 A space that needs the user's approval waits for it in Unique. `SPACES_AUTO_APPROVE=true` turns
@@ -46,8 +48,13 @@ expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use 
   folders per call, and at most 100 of either directly in one folder.
 - Unique cannot move a folder to the root, and files cannot be stored there.
 - File versions are not exposed.
-- Background tasks are kept in memory: run one replica. A restart ends them, but the chat stays in
-  Unique.
+
+## Replicas
+
+Every request can go to any replica: sign-ins are in Postgres, transfer links and task ids carry
+their own state, and chats and answers are in Unique. Two things are per replica: the list of a
+user's spaces, kept for `SPACES_CACHE_SECONDS`, and the rate limit, so N replicas allow N times the
+calls.
 
 ## Run it locally
 

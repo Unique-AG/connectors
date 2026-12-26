@@ -1,4 +1,5 @@
 import asyncio
+import base64
 from typing import cast
 
 from fastmcp import Client
@@ -6,7 +7,13 @@ from fastmcp import FastMCP
 from fastmcp.client.transports import FastMCPTransport
 from fastmcp.exceptions import ToolError
 from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]  # its signature takes dict[str, Any]
+from fastmcp_tasks.client_models import CancelTaskRequest
+from fastmcp_tasks.client_models import ClientGetTaskResult
+from fastmcp_tasks.client_models import GetTaskRequest
+from fastmcp_tasks.client_models import GetTaskRequestParams
 import httpx2
+from mcp.shared.exceptions import MCPError
+import mcp_types as mt
 import pytest
 
 from tests.conftest import CallTool
@@ -33,6 +40,30 @@ async def space_tools(client: Client[FastMCPTransport]) -> list[str]:
         for tool in await client.list_tools()
         if tool.name.startswith("ask_") and tool.name != "ask_space"
     ]
+
+
+async def start_task(server: FastMCP) -> str:
+    async with Client(server) as client:
+        (name,) = await space_tools(client)
+        return (await call_tool_task(client, name, {"message": "Hello"})).task_id
+
+
+async def get_task(client: Client[FastMCPTransport], task_id: str) -> ClientGetTaskResult:
+    """As a client does that knows the task by its id only."""
+    request = GetTaskRequest(params=GetTaskRequestParams(task_id=task_id))
+    return await client.session.send_request(request, ClientGetTaskResult)
+
+
+@pytest.fixture
+def replicas(
+    unique: FakeUnique, upstream_settings: UpstreamSettings, persistence: Persistence
+) -> tuple[FastMCP, FastMCP]:
+    """Two servers that share nothing but Unique and the database."""
+    transport = httpx2.MockTransport(unique)
+    return (
+        build_server(upstream_settings, persistence, transport),
+        build_server(upstream_settings, persistence, transport),
+    )
 
 
 @pytest.fixture
@@ -152,35 +183,107 @@ async def test_a_space_runs_as_a_background_task_that_reports_its_progress(
     (name,) = await space_tools(client)
 
     task = await call_tool_task(client, name, {"message": "Hello"})
-    async with asyncio.timeout(10):
-        while "Searching the reports" not in ((await task.status()).status_message or ""):
-            await asyncio.sleep(0.02)
-        ((chat_id, (question,)),) = unique.chats.items()
-        ids = f"[chat_id: {chat_id}, message_id: {question['id']}]"
-        assert ids in ((await task.status()).status_message or "")
-        unique.answer_after = 0
-        result = await task.result()
+    working = await task.status()
+    unique.answer_after = 0
+    result = await task.result()
 
+    assert working.status == "working"
+    assert (working.status_message or "").startswith("Searching the reports (1 step, ")
     assert result.structured_content is not None
     assert result.structured_content["answer"] == "Re: Hello"
+    assert len(unique.sent("POST", "/space/message")) == 1
 
 
 @pytest.mark.usefixtures("research")
-async def test_cancelling_the_task_stops_the_space(
-    slow_server: FastMCP, unique: FakeUnique
+async def test_another_replica_goes_on_with_a_task(
+    replicas: tuple[FastMCP, FastMCP], unique: FakeUnique
 ) -> None:
-    async with Client(slow_server) as client:
-        (name,) = await space_tools(client)
-        task = await call_tool_task(client, name, {"message": "Hello"})
-        async with asyncio.timeout(10):
-            while not unique.chats or not next(iter(unique.chats.values())):
-                await asyncio.sleep(0.02)
-            await task.cancel()
-            while not unique.stopped:
-                await asyncio.sleep(0.02)
+    unique.answer_after = 1_000_000
+    started_on, asked_later = replicas
+    task_id = await start_task(started_on)
+
+    async with Client(asked_later) as client:
+        working = await get_task(client, task_id)
+        unique.answer_after = 0
+        done = await get_task(client, task_id)
+
+    assert (working.status, done.status) == ("working", "completed")
+    assert done.result is not None
+    assert cast(Json, done.result["structuredContent"])["answer"] == "Re: Hello"
+
+
+@pytest.mark.usefixtures("research")
+async def test_another_replica_cancels_a_task_and_stops_the_space(
+    replicas: tuple[FastMCP, FastMCP], unique: FakeUnique
+) -> None:
+    unique.answer_after = 1_000_000
+    started_on, asked_later = replicas
+    task_id = await start_task(started_on)
+
+    async with Client(asked_later) as client:
+        request = CancelTaskRequest(params=GetTaskRequestParams(task_id=task_id))
+        _ = await client.session.send_request(request, mt.Result)
+        cancelled = await get_task(client, task_id)
 
     (question,) = next(iter(unique.chats.values()))
     assert unique.stopped == [question["id"]]
+    assert cancelled.status == "cancelled"
+
+
+@pytest.mark.usefixtures("research")
+async def test_a_task_goes_on_when_unique_fails_and_ends_when_it_refuses(
+    server: FastMCP, client: Client[FastMCPTransport], unique: FakeUnique
+) -> None:
+    unique.answer_after = 1_000_000
+    task_id = await start_task(server)
+    (chat_id,) = unique.chats
+    read = f"GET /space/chat/{chat_id}/messages"
+
+    unique.failing[read] = 500
+    unreachable = await get_task(client, task_id)
+    unique.failing[read] = 403
+    refused = await get_task(client, task_id)
+
+    assert (unreachable.status, refused.status) == ("working", "completed")
+    assert refused.result is not None
+    assert refused.result["isError"] is True
+
+
+@pytest.mark.usefixtures("research")
+async def test_a_task_that_takes_too_long_ends_with_a_chat_to_check_on(
+    unique: FakeUnique, upstream_settings: UpstreamSettings, persistence: Persistence
+) -> None:
+    unique.answer_after = 1_000_000
+    server = build_server(
+        upstream_settings,
+        persistence,
+        httpx2.MockTransport(unique),
+        spaces=fake_space_settings().model_copy(update={"max_run_seconds": 0}),
+    )
+    async with Client(server) as client:
+        (name,) = await space_tools(client)
+        result = await (await call_tool_task(client, name, {"message": "Hello"})).result()
+
+    assert result.structured_content is not None
+    assert result.structured_content["status"] == "running"
+    assert [result.structured_content["chat_id"]] == list(unique.chats)
+
+
+@pytest.mark.parametrize(
+    "state",
+    [
+        "nope",
+        '{"chat_id": "../../folder", "message_id": "m", "created_at": "2026-12-01T10:00:00Z"}',
+        '{"chat_id": "c", "message_id": "m", "created_at": "2026-12-01T10:00:00"}',
+    ],
+)
+async def test_there_is_no_task_behind_an_id_that_is_not_ours(
+    client: Client[FastMCPTransport], unique: FakeUnique, *, state: str
+) -> None:
+    with pytest.raises(MCPError, match="not found"):
+        _ = await get_task(client, base64.urlsafe_b64encode(state.encode()).decode())
+
+    assert not unique.requests
 
 
 async def test_stops_a_message_cancelled_while_it_is_being_sent(

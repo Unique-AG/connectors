@@ -52,7 +52,6 @@ def fake_space_settings() -> contexts.SpaceSettings:
         poll_seconds=0,
         wait_seconds=30,
         max_run_seconds=30,
-        max_running_tasks=5,
     )
 
 

@@ -36,6 +36,15 @@ class UpstreamError(ToolError):
         super().__init__(message)
         self.status_code: int | None = status_code
 
+    @property
+    def is_lasting(self) -> bool:
+        """Whether asking again gives the same answer. The retries are over by then."""
+        return (
+            self.status_code is not None
+            and self.status_code < 500
+            and self.status_code != HTTPStatus.TOO_MANY_REQUESTS
+        )
+
 
 class Upstream:
     """unique-api as one user, whose permissions Unique applies to every call.

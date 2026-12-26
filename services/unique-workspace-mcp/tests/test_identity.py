@@ -1,8 +1,14 @@
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
+from fastmcp import Client
 from fastmcp import FastMCP
+from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.server.auth import StaticTokenVerifier
+from fastmcp_tasks import call_tool_task  # pyright: ignore[reportUnknownVariableType]  # its signature takes dict[str, Any]
+from fastmcp_tasks.client_models import ClientGetTaskResult
+from fastmcp_tasks.client_models import GetTaskRequest
+from fastmcp_tasks.client_models import GetTaskRequestParams
 import httpx2
 from mcp_configs import RateLimitSettings
 from mcp_configs import ServerSettings
@@ -107,3 +113,49 @@ async def test_counts_a_call_to_an_unknown_space_before_asking_unique(
 
         assert "Rate limit exceeded" in await post("anna", "tools/call", **unknown)
         assert len(unique.requests) == asked
+
+
+async def test_reads_a_task_as_whoever_asks_for_it(
+    signed_in_server: FastMCP, server_settings: ServerSettings, unique: FakeUnique
+) -> None:
+    unique.answer_after = 1_000_000
+    space_id = unique.add_space("Research")
+    app = http_app(signed_in_server, server_settings)
+
+    def signed_in(token: str) -> Client[StreamableHttpTransport]:
+        def http_client(
+            headers: dict[str, str] | None = None,
+            timeout: httpx2.Timeout | None = None,
+            auth: httpx2.Auth | None = None,
+            *,
+            follow_redirects: bool = True,
+        ) -> httpx2.AsyncClient:
+            transport = httpx2.ASGITransport(app=app)
+            return httpx2.AsyncClient(
+                transport=transport,
+                headers=headers,
+                timeout=timeout,
+                auth=auth,
+                follow_redirects=follow_redirects,
+            )
+
+        return Client(
+            StreamableHttpTransport(
+                f"{server_settings.base_url}/mcp", auth=token, httpx_client_factory=http_client
+            )
+        )
+
+    async with app.router.lifespan_context(app):
+        async with signed_in("anna") as anna:
+            task = await call_tool_task(
+                anna, "ask_space", {"space_id": space_id, "message": "Hello"}
+            )
+        unique.requests.clear()
+        async with signed_in("ben") as ben:
+            request = GetTaskRequest(params=GetTaskRequestParams(task_id=task.task_id))
+            _ = await ben.session.send_request(request, ClientGetTaskResult)
+
+    assert {
+        (request.headers["x-company-id"], request.headers["x-user-id"])
+        for request in unique.requests
+    } == {("company-b", "user-ben")}

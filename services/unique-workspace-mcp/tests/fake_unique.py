@@ -289,7 +289,9 @@ class FakeUnique:
                 question,
                 _segment(question, index=0, kind="PROCESS", text="Searching the reports"),
             ]
-            if question is not messages[-1] or self._reads[chat_id] > self.answer_after:
+            if question["id"] in self.stopped:
+                turns[-2] = question | {"userAbortedAt": "2026-12-01T10:00:00Z"}
+            elif question is not messages[-1] or self._reads[chat_id] > self.answer_after:
                 answer = _segment(question, index=1, kind="ANSWER", text=f"Re: {question['text']}")
                 answer["references"] = [
                     {"name": "q3.pdf", "url": "https://example.com/q3", "sequenceNumber": 1}
