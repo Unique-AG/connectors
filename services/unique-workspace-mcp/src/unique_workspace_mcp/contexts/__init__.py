@@ -23,6 +23,7 @@ from unique_workspace_mcp.contexts.files import show_tree
 from unique_workspace_mcp.contexts.files import store_file
 from unique_workspace_mcp.contexts.files import Tree
 from unique_workspace_mcp.contexts.spaces import ask
+from unique_workspace_mcp.contexts.spaces import Question
 from unique_workspace_mcp.contexts.spaces import Source
 from unique_workspace_mcp.contexts.spaces import Space
 from unique_workspace_mcp.contexts.spaces import SpaceAnswerError
@@ -52,6 +53,7 @@ __all__ = [
     "Listing",
     "Matches",
     "MissingPathError",
+    "Question",
     "Source",
     "Space",
     "SpaceAnswerError",

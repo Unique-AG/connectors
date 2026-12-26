@@ -67,7 +67,7 @@ async def ask_space(
                     settings.max_run_seconds if ctx.is_background_task else settings.wait_seconds
                 ),
                 poll_seconds=settings.poll_seconds,
-                on_progress=partial(_report, ctx),
+                on_progress=partial(_report, ctx, question=question),
             )
         except asyncio.CancelledError:
             # Nobody is left to read the answer, so the space must not go on working on it.
@@ -75,5 +75,8 @@ async def ask_space(
             raise
 
 
-async def _report(ctx: Context, waited: int, note: str) -> None:
+async def _report(ctx: Context, waited: int, note: str, *, question: contexts.Question) -> None:
+    if ctx.is_background_task:
+        # A restart loses the task, but get_space_answer still finds the answer by these.
+        note = f"{note} [chat_id: {question.chat_id}, message_id: {question.message_id}]"
     await ctx.report_progress(waited, message=note)

@@ -1,6 +1,7 @@
 """The Unique spaces a user can open, each asked as a subagent."""
 
 from unique_workspace_mcp.contexts.spaces.conversation import ask
+from unique_workspace_mcp.contexts.spaces.conversation import Question
 from unique_workspace_mcp.contexts.spaces.conversation import Source
 from unique_workspace_mcp.contexts.spaces.conversation import SpaceAnswerError
 from unique_workspace_mcp.contexts.spaces.conversation import SpaceReply
@@ -13,6 +14,7 @@ from unique_workspace_mcp.contexts.spaces.settings import SpaceSettings
 
 __all__ = [
     "TOOL_PREFIX",
+    "Question",
     "Source",
     "Space",
     "SpaceAnswerError",

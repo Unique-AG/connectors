@@ -32,7 +32,8 @@ async def copy(
     """Copy a file, or a folder with everything in it, like `cp -r`. Nothing is ever replaced.
 
     Each copy is a new file that Unique makes searchable again. A folder may hold at most 200
-    files and folders. Check `failed`: a copied folder can miss single files.
+    files and folders in all, and at most 100 of either directly in one folder. Check
+    `failed`: a copied folder can miss single files.
     """
 
     async def on_progress(done: int, total: int) -> None:

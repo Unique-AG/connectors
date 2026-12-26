@@ -12,6 +12,7 @@ from unique_workspace_mcp.contexts.files.errors import MissingPathError
 from unique_workspace_mcp.contexts.files.locate import file_named
 from unique_workspace_mcp.contexts.files.locate import files_called
 from unique_workspace_mcp.contexts.files.locate import folder_at
+from unique_workspace_mcp.contexts.files.locate import locate_file
 from unique_workspace_mcp.contexts.files.locate import normalized
 from unique_workspace_mcp.contexts.files.locate import split
 from unique_workspace_mcp.contexts.files.models import Entry
@@ -46,12 +47,19 @@ async def store_file(
     kind = mime_type or guessed_type(place.name)
     details = {"key": place.key, "title": place.name, "mimeType": kind}
     target = await _upsert(upstream, {"input": details, "scopeId": place.folder.scope_id})
+    # Unique picks the file by its key alone, so another can have taken the key since the check.
+    if (
+        target.id != place.replaces
+        if place.replaces is not None
+        else await _holds_bytes(upstream, target.id)
+    ):
+        raise _replaced_meanwhile(path)
     try:
         if target.write_url is None or target.read_url is None:
             raise UpstreamError("Unique gave no place to upload the file to.")
         await upstream.store_file(target.write_url, body, mime_type=kind, byte_size=byte_size)
         # The second call tells Unique the bytes are there, and starts making them searchable.
-        _ = await _upsert(
+        finished = await _upsert(
             upstream,
             {
                 "input": {**details, "byteSize": byte_size},
@@ -59,6 +67,8 @@ async def store_file(
                 "fileUrl": target.read_url,
             },
         )
+        if finished.id != target.id:
+            raise _replaced_meanwhile(path)
     except BaseException:
         if place.replaces is None:
             await _discard(upstream, target.id)
@@ -114,15 +124,32 @@ async def _upsert(upstream: Upstream, body: dict[str, object]) -> UploadTarget:
 
 
 async def _discard(upstream: Upstream, content_id: str) -> None:
-    """Removes the empty file a failed upload leaves, without hiding why the upload failed."""
+    """Removes the empty file a failed upload leaves, without hiding why the upload failed. One that
+    holds bytes was finished by another upload.
+    """
     try:
+        if await _holds_bytes(upstream, content_id):
+            return
         _ = await upstream.request("DELETE", f"/content/{content_id}", _DELETED)
+    except MissingPathError:
+        return
     except UpstreamError:
         _LOGGER.warning(
             "Could not remove the empty file of a failed upload",
             extra={"content_id": content_id},
             exc_info=True,
         )
+
+
+async def _holds_bytes(upstream: Upstream, content_id: str) -> bool:
+    return bool((await locate_file(upstream, content_id)).info.byte_size)
+
+
+def _replaced_meanwhile(path: str) -> FileSystemError:
+    return FileSystemError(
+        f"Another file took the place of {normalized(path)} during the upload. Look at the folder "
+        "before you try again."
+    )
 
 
 class Place(BaseModel):

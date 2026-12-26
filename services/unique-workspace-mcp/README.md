@@ -42,7 +42,8 @@ expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use 
 
 ## Limits
 
-- Unique has no copy, so `copy` reads and stores each file again, at most 200 per call.
+- Unique has no copy, so `copy` reads and stores each file again, at most 200 files and
+  folders per call, and at most 100 of either directly in one folder.
 - Unique cannot move a folder to the root, and files cannot be stored there.
 - File versions are not exposed.
 - Background tasks are kept in memory: run one replica. A restart ends them, but the chat stays in

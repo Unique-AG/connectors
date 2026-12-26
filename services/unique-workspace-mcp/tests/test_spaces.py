@@ -155,6 +155,9 @@ async def test_a_space_runs_as_a_background_task_that_reports_its_progress(
     async with asyncio.timeout(10):
         while "Searching the reports" not in ((await task.status()).status_message or ""):
             await asyncio.sleep(0.02)
+        ((chat_id, (question,)),) = unique.chats.items()
+        ids = f"[chat_id: {chat_id}, message_id: {question['id']}]"
+        assert ids in ((await task.status()).status_message or "")
         unique.answer_after = 0
         result = await task.result()
 

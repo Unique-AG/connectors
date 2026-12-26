@@ -138,7 +138,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Copy a file, or a folder with everything in it, like `cp -r`. Nothing is ever replaced.\n\nEach copy is a new file that Unique makes searchable again. A folder may hold at most 200\nfiles and folders. Check `failed`: a copied folder can miss single files.",
+    "description": "Copy a file, or a folder with everything in it, like `cp -r`. Nothing is ever replaced.\n\nEach copy is a new file that Unique makes searchable again. A folder may hold at most 200\nfiles and folders in all, and at most 100 of either directly in one folder. Check\n`failed`: a copied folder can miss single files.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {

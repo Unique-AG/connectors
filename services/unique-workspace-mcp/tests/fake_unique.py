@@ -27,6 +27,7 @@ class FakeUnique:
         self.requests: list[httpx2.Request] = []
         self.failing: dict[str, int] = {}
         self.preparing: int = 0
+        self.before: dict[str, Callable[[], object]] = {}
         self.held: dict[str, asyncio.Event] = {}
         self.stopped: list[str] = []
         self.answer_after: int = 1
@@ -62,6 +63,8 @@ class FakeUnique:
         for method, pattern, answer in self._routes:
             match = re.fullmatch(pattern, path)
             if match is not None and method == request.method:
+                if (happens := self.before.pop(f"{method} {path}", None)) is not None:
+                    _ = happens()
                 status = self.failing.get(f"{method} {path}")
                 if status is not None:
                     return httpx2.Response(status, json={"message": "internal detail"})

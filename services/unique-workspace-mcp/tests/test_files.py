@@ -151,6 +151,42 @@ class TestReading:
 
 
 class TestWriting:
+    @pytest.mark.parametrize("replacing", [True, False])
+    async def test_leaves_a_file_alone_that_takes_the_name_during_the_upload(
+        self, call_tool: CallTool, unique: FakeUnique, *, replacing: bool
+    ) -> None:
+        _ = unique.add_folder("/A")
+        if replacing:
+            _ = unique.add_file("/A/a.txt", b"old")
+
+        def another_takes_the_name() -> None:
+            unique.files.clear()
+            _ = unique.add_file("/A/a.txt", b"another file")
+
+        unique.before["POST /content/upsert"] = another_takes_the_name
+
+        with pytest.raises(ToolError, match="Another file took the place of /A/a.txt"):
+            await call_tool("write_file", path="/A/a.txt", text="new", overwrite=replacing)
+
+        (other,) = unique.files
+        assert unique.stored[other] == b"another file"
+
+    async def test_a_failed_upload_removes_no_file_another_upload_finished(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        _ = unique.add_folder("/A")
+        unique.failing["PUT /upload"] = 500
+
+        def another_finishes() -> None:
+            next(iter(unique.files.values()))["byteSize"] = 12
+
+        unique.before["PUT /upload"] = another_finishes
+
+        with pytest.raises(ToolError):
+            await call_tool("write_file", path="/A/a.txt", text="new")
+
+        assert len(unique.files) == 1
+
     async def test_writes_a_new_file(self, call_tool: CallTool, unique: FakeUnique) -> None:
         _ = unique.add_folder("/A")
 
