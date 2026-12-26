@@ -89,6 +89,11 @@ async def store_file(
         if place.replaces is None:
             await _discard(upstream, target.id)
         raise
+    if place.replaces is None and await _is_gone(upstream, target.id):
+        raise FileSystemError(
+            f"{normalized(path)} was removed right after the upload, maybe because another upload "
+            "of the same name failed. Upload it again."
+        )
     return Entry(
         kind="file",
         id=target.id,
@@ -155,6 +160,21 @@ async def _discard(upstream: Upstream, content_id: str) -> None:
             extra={"content_id": content_id},
             exc_info=True,
         )
+
+
+async def _is_gone(upstream: Upstream, content_id: str) -> bool:
+    """Two uploads of one new name share the file, so the cleanup of a failed one can remove it
+    while the other finishes.
+    """
+    try:
+        _ = await locate_file(upstream, content_id)
+    except MissingPathError:
+        return True
+    except UpstreamError:
+        _LOGGER.warning(
+            "Could not check on an uploaded file", extra={"content_id": content_id}, exc_info=True
+        )
+    return False
 
 
 async def _is_finished(upstream: Upstream, content_id: str) -> bool:

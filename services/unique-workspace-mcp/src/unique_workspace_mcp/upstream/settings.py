@@ -18,7 +18,8 @@ class UpstreamSettings(BaseSettings):
 
     api_url: AnyHttpUrl
     # Unique answers an upload with a write URL on its public host. Set this to the ingestion
-    # service's own upload URL when the pod cannot reach that host.
+    # service's own upload URL when the pod cannot reach that host. Over http://, the file and its
+    # upload key are only as private as the network in between, as with `api_url`.
     upload_url: AnyHttpUrl | None = None
     timeout_seconds: float = Field(default=30, gt=0, le=120)
     # Between two chunks of a file, not for the whole transfer.

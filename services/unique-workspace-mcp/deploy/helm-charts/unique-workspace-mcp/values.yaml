@@ -27,7 +27,8 @@ env:
 #   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID, which restricts sign-in to one
 #   organisation (see packages/mcp-architecture/guides/auth.md).
 # - UPSTREAM_API_URL: unique-api's URL inside the cluster. Its network policy must let this
-#   service in. UPSTREAM_UPLOAD_URL: node-ingestion's /scoped/upload, for the same reason.
+#   service in. UPSTREAM_UPLOAD_URL: node-ingestion's /scoped/upload, for the same reason. Both are
+#   plain HTTP inside the cluster, so encrypting that traffic is up to the cluster's network.
 # - TRANSFER_LINK_SECRET, from a secret. It encrypts the upload and download links.
 # The route needs /mcp, the sign-in paths and /files/*, whose requests carry whole files, so raise
 # the gateway's body limit and timeouts to match TRANSFER_MAX_UPLOAD_BYTES.

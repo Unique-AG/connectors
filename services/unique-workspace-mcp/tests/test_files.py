@@ -200,6 +200,17 @@ class TestWriting:
 
         assert len(unique.files) == 1
 
+    async def test_says_when_the_cleanup_of_another_upload_removed_the_file(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        _ = unique.add_folder("/A")
+        unique.before["PUT /upload"] = lambda: unique.before.update(
+            {"POST /content/info": unique.files.clear}
+        )
+
+        with pytest.raises(ToolError, match="removed right after the upload"):
+            await call_tool("write_file", path="/A/a.txt", text="new")
+
     async def test_writes_a_new_file(self, call_tool: CallTool, unique: FakeUnique) -> None:
         _ = unique.add_folder("/A")
 
