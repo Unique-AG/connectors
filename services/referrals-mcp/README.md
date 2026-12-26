@@ -330,8 +330,8 @@ off by default, since the company's Unique deployment pays for each search.
 
 Left out, the engine and the crawler are the Unique deployment's defaults. It only accepts those it
 has turned on (`ACTIVE_SEARCH_ENGINES` and `ACTIVE_INHOUSE_CRAWLERS` of assistants-core), and the
-refusal of another says so. The MCP cannot list them. The crawler only runs for an engine that does not return the
-pages' text itself.
+refusal of another says so. The MCP cannot list them. The crawler only runs for an engine that
+does not return the pages' text itself.
 
 - A caller chooses an engine and a crawler by name only. Their full configs also take an endpoint,
   headers and a proxy to call, which would let a caller send requests from inside Unique, so

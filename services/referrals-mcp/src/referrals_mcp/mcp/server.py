@@ -81,6 +81,11 @@ WEB_SEARCH_INSTRUCTIONS = (
     "a crawler in it only when the user asks for one."
 )
 
+WEB_SEARCH_CREDIT_INSTRUCTIONS = (
+    " Each web search uses credits too, and the last line of its result says how many: report "
+    "them the same way."
+)
+
 
 class CreditServing(BaseModel):
     """What a server that charges credits needs. `stripe_transport` stands in for Stripe in the
@@ -122,6 +127,8 @@ def create_server(
         charging = _without_price(charging, "search_web")
     if charging is not None:
         instructions += CREDIT_INSTRUCTIONS
+        if web_search.enabled:
+            instructions += WEB_SEARCH_CREDIT_INSTRUCTIONS
     pages: CreditPages | None = None
     if charging is not None:
         assert isinstance(auth, StaticClientAuthProvider), "only signed-in clients have credits"

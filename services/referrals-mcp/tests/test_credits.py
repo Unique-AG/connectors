@@ -385,6 +385,47 @@ class TestSpending:
 
         assert shop.balance == left
 
+    async def test_a_web_search_says_what_it_used(
+        self, client: HttpClient, space: FakeSpace
+    ) -> None:
+        space.search = {
+            "object": "web-search.search",
+            "engine": "google",
+            "query": "",
+            "results": [],
+        }
+
+        result = await client.call_tool("search_web", {"query": "Example"})
+
+        assert last_line(result).startswith("This call used 5 credits. 245 credits left.")
+
+    @pytest.mark.parametrize("settings", [credit_settings(tool_costs={"search_web": 1000})])
+    async def test_refuses_a_web_search_the_credits_do_not_cover_before_it_runs(
+        self, client: HttpClient, *, shop: Shop, space: FakeSpace
+    ) -> None:
+        refused = await client.call_tool("search_web", {"query": "Example"}, raise_on_error=False)
+
+        assert "this call costs 1000 and 250 are left" in error_text(refused).replace(",", "")
+        assert space.requests == []
+        assert shop.balance == 250
+
+    @pytest.mark.parametrize("offered", [True, False])
+    def test_the_instructions_mention_a_web_search_s_credits_only_when_it_is_offered(
+        self, upstream_settings: UpstreamSettings, *, offered: bool
+    ) -> None:
+        server = build_server(
+            upstream_settings,
+            FakeSpace().transport(),
+            auth=client_auth_settings(),
+            charging=CreditServing(
+                settings=credit_settings(), stripe=stripe_settings(), base_url=BASE_URL
+            ),
+            web_search=offered,
+        )
+
+        assert "Each research uses prepaid credits" in (server.instructions or "")
+        assert ("Each web search uses credits too" in (server.instructions or "")) is offered
+
     @pytest.mark.parametrize("offered", [True, False])
     def test_the_page_prices_a_web_search_only_when_it_is_offered(
         self, upstream_settings: UpstreamSettings, server_settings: ServerSettings, *, offered: bool
