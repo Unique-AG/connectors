@@ -17,8 +17,9 @@ from referrals_mcp.upstream import Upstream
 # Listed only by a server with web search turned on.
 @tool(
     title="Search the Web",
+    # Not read-only: a search may use credits, and each one again.
     annotations=ToolAnnotations(
-        read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),
     # Sent once, as text: with structured content too, the pages would pass a host's limit.
     output_schema=None,
