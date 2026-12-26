@@ -48,6 +48,8 @@ class UploadTicket(BaseModel):
     kind: Literal["upload"] = "upload"
     user: UniqueUser
     path: str
+    # The folder at the path when the link was made. Another there now can have other readers.
+    folder_id: str
     mime_type: str | None
     # The id of the one file it may replace: the one there when the user agreed to that.
     replaces: str | None

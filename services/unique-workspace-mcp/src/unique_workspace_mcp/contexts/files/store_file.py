@@ -36,12 +36,17 @@ async def store_file(
     byte_size: int,
     mime_type: str | None,
     overwrite: bool,
+    folder_id: str | None = None,
     replaces: str | None = None,
 ) -> Entry:
-    """Stores the bytes as the file at `path`, whose folder must exist. With `replaces`, only the
-    file with that id is overwritten.
+    """Stores the bytes as the file at `path`, whose folder must exist. With `folder_id` and
+    `replaces`, only in that folder and over that file.
     """
     place = await check_place(upstream, path, overwrite=overwrite)
+    if folder_id is not None and place.folder.id != folder_id:
+        raise FileSystemError(
+            f"The folder of {normalized(path)} is not the one this link is for. Ask for a new link."
+        )
     if replaces is not None and place.replaces != replaces:
         raise FileSystemError(
             f"The file this link replaces is no longer at {normalized(path)}. Ask for a new link."

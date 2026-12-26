@@ -73,6 +73,7 @@ def mount_transfer_routes(
                 byte_size=byte_size,
                 mime_type=ticket.mime_type,
                 overwrite=ticket.replaces is not None,
+                folder_id=ticket.folder_id,
                 replaces=ticket.replaces,
             )
         except contexts.FileSystemError as error:

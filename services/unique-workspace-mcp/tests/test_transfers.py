@@ -157,6 +157,21 @@ async def test_an_upload_link_replaces_only_the_file_that_was_there(
     assert "no longer at /A/a.txt" in answer.text
 
 
+async def test_an_upload_link_is_for_the_folder_it_was_made_for(
+    call_tool: CallTool, unique: FakeUnique, browser: TestClient
+) -> None:
+    folder = unique.add_folder("/A")
+    url = await link(call_tool, "upload_file", path="/A/a.txt")
+    unique.folders[folder]["name"] = "Moved away"
+    _ = unique.add_folder("/A")
+
+    answer = browser.put(url, content=b"private")
+
+    assert answer.status_code == 409
+    assert "not the one this link is for" in answer.text
+    assert unique.files == {}
+
+
 async def test_refuses_a_link_to_a_place_that_cannot_take_a_file(call_tool: CallTool) -> None:
     with pytest.raises(ToolError, match="no folder /Nope"):
         await call_tool("upload_file", path="/Nope/a.txt")
