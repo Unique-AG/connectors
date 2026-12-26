@@ -8,7 +8,7 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
-    "fastmcp==4.2.10",
+    "fastmcp==4.2.11",
     "httpx2==2.18.1",
     "mcp-auth==0.1.0",
     "mcp-configs==0.1.0",
