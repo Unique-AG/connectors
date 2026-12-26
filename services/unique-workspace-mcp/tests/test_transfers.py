@@ -147,11 +147,14 @@ async def test_an_upload_link_replaces_only_the_file_that_was_there(
     assert unique.stored[file] == b"new"
 
     del unique.files[file]
+    assert browser.put(url, content=b"late").status_code == 409
+    assert unique.files == {}
+
     other = unique.add_file("/A/a.txt", b"another file")
     answer = browser.put(url, content=b"late")
 
     assert (answer.status_code, unique.stored[other]) == (409, b"another file")
-    assert "Another file is at /A/a.txt now" in answer.text
+    assert "no longer at /A/a.txt" in answer.text
 
 
 async def test_refuses_a_link_to_a_place_that_cannot_take_a_file(call_tool: CallTool) -> None:

@@ -42,8 +42,10 @@ async def store_file(
     file with that id is overwritten.
     """
     place = await check_place(upstream, path, overwrite=overwrite)
-    if replaces is not None and place.replaces not in {None, replaces}:
-        raise FileSystemError(f"Another file is at {normalized(path)} now. Ask for a new link.")
+    if replaces is not None and place.replaces != replaces:
+        raise FileSystemError(
+            f"The file this link replaces is no longer at {normalized(path)}. Ask for a new link."
+        )
     kind = mime_type or guessed_type(place.name)
     details = {"key": place.key, "title": place.name, "mimeType": kind}
     target = await _upsert(upstream, {"input": details, "scopeId": place.folder.scope_id})
