@@ -240,8 +240,8 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = "==2.1.10" },
     { name = "starlette", specifier = "==1.11.2" },
     { name = "tenacity", specifier = "==9.2.1" },
-    { name = "unique-sdk", specifier = "==2026.52.0" },
-    { name = "unique-toolkit", extras = ["monitoring", "otel"], specifier = "==2026.52.0" },
+    { name = "unique-sdk", specifier = "==2026.52.1" },
+    { name = "unique-toolkit", extras = ["monitoring", "otel"], specifier = "==2026.52.1" },
     { name = "uvicorn", extras = ["standard"], specifier = "==0.58.0" },
 ]
 
@@ -3364,7 +3364,7 @@ wheels = [
 
 [[package]]
 name = "unique-sdk"
-version = "2026.52.0"
+version = "2026.52.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -3376,14 +3376,14 @@ dependencies = [
     { name = "tiktoken" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ad/b7/bb4ace5024da791a46a2a44ecb9400bf7413e7fcc30a265df3b098f5fdc5/unique_sdk-2026.52.0.tar.gz", hash = "sha256:5f8f1877fc4cb226cc4b0ac449dd280e0521d00067337cf3f3a8c13954d2194f", size = 269090, upload-time = "2026-12-18T13:40:59.935Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6e/f6/6a71bfcfb7da693e86e838d6f4addc3126a232e77ced44859d25c24f7be1/unique_sdk-2026.52.1.tar.gz", hash = "sha256:d59fde1255c8362ad18c09b981d9c6267d704e69351dd18fceec2dd83898b437", size = 269083, upload-time = "2026-12-22T10:28:48.838Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/24/fd/ac6e991db67593379ebc681517daa13a4acbf851de785f2e37e6ed03f80d/unique_sdk-2026.52.0-py3-none-any.whl", hash = "sha256:0920f1d16277b9c8fbe9e8edeef03264d2f3fa409a9c2a77982c67615c5ffdc1", size = 322826, upload-time = "2026-12-18T13:40:58.833Z" },
+    { url = "https://files.pythonhosted.org/packages/be/28/4a9fd4ad01dacff635ea4fb35696cfafcb5783f64d4f0b44800ccff6b503/unique_sdk-2026.52.1-py3-none-any.whl", hash = "sha256:62a834a076e2ed484c96745af1d7fc01ec1cb143a55a45b8d35fe1fc4d721664", size = 322827, upload-time = "2026-12-22T10:28:47.316Z" },
 ]
 
 [[package]]
 name = "unique-toolkit"
-version = "2026.52.0"
+version = "2026.52.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -3416,9 +3416,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "unique-sdk" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/c8/47/4bcc5a87f1d1a22328931d16b1288271ceea3beb0115d73351bc423545a9/unique_toolkit-2026.52.0.tar.gz", hash = "sha256:9062d13c812b45d7e708b284ac37fd707def58f0b4df5a8bfc6d760cee07a5a2", size = 4635311, upload-time = "2026-12-18T13:41:00.484Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/e7/43/be605b923d6fe403a9972593e46e613431c83d66f9af2926f4c6e59c6308/unique_toolkit-2026.52.1.tar.gz", hash = "sha256:f707cbe525c0d5c5a0a7bfa0b6ad0334b3444e85713c0c6fa82222c1e4200c62", size = 4635461, upload-time = "2026-12-22T10:28:56.366Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7a/47/d4b8f7ba9150728a4f634bc87f91520a00bcf72467a2fac2ed2453f75eb6/unique_toolkit-2026.52.0-py3-none-any.whl", hash = "sha256:593cefb6d098bdb941d5f832353abcbb280fe6f8a2706db8e8fa6881590af664", size = 4857664, upload-time = "2026-12-18T13:40:58.899Z" },
+    { url = "https://files.pythonhosted.org/packages/86/07/4d3f4a8fbec2e85afd6462700f37b0d0457e813220b888147c9816c9bc88/unique_toolkit-2026.52.1-py3-none-any.whl", hash = "sha256:930aad7b24f6b3b3ebbf851e02cfb6c6b3aedb2665c60abf798fde9e20a422fb", size = 4857802, upload-time = "2026-12-22T10:28:53.804Z" },
 ]
 
 [package.optional-dependencies]
