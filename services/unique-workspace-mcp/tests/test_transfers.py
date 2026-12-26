@@ -168,7 +168,7 @@ async def test_an_upload_link_is_for_the_folder_it_was_made_for(
     answer = browser.put(url, content=b"private")
 
     assert answer.status_code == 409
-    assert "not the one this link is for" in answer.text
+    assert "no longer the folder this file was meant for" in answer.text
     assert unique.files == {}
 
 

@@ -17,6 +17,7 @@ class Folder(BaseModel):
     id: str | None
     name: str
     path: str
+    parent_id: str | None = None
 
     @property
     def scope_id(self) -> str:

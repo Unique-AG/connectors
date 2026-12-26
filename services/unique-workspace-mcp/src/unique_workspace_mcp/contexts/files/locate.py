@@ -70,7 +70,7 @@ async def folder_at(upstream: Upstream, path: str) -> Folder | None:
     # Under a user's home folder, Unique can answer a missing path with the folder above it.
     if await path_of(upstream, info.id) != path:
         return None
-    return Folder(id=info.id, name=info.name, path=path)
+    return Folder(id=info.id, name=info.name, path=path, parent_id=info.parent_id)
 
 
 async def file_named(upstream: Upstream, folder: Folder, name: str) -> StoredFile | None:

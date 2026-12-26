@@ -1,3 +1,4 @@
+import contextlib
 from typing import cast
 
 from fastmcp.exceptions import ToolError
@@ -354,6 +355,34 @@ class TestCopying:
         assert (copied["files"], copied["failed"]) == (2, [])
         assert {"/C/a.txt", "/C/Sub/", "/C/Sub/b.txt", "/A/Sub/b.txt"} <= set(unique.paths())
 
+    async def test_copies_a_file_only_into_the_folder_chosen(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        file = unique.add_file("/A/a.txt", b"private")
+        chosen = unique.add_folder("/B")
+        unique.before[f"GET /content/{file}/file"] = lambda: _replace_folder(unique, chosen, "/B")
+
+        with pytest.raises(ToolError, match="no longer the folder"):
+            await call_tool("copy", source="/A/a.txt", destination=chosen)
+
+        assert list(unique.files) == [file]
+
+    @pytest.mark.parametrize("request_line", ["POST /folder", "GET /content/{file}/file"])
+    async def test_copies_a_folder_only_into_the_folder_chosen(
+        self, call_tool: CallTool, unique: FakeUnique, request_line: str
+    ) -> None:
+        file = unique.add_file("/A/a.txt", b"private")
+        chosen = unique.add_folder("/B")
+        unique.before[request_line.format(file=file)] = lambda: _replace_folder(
+            unique, chosen, "/B"
+        )
+
+        with contextlib.suppress(ToolError):
+            copied = await call_tool("copy", source="/A", destination=chosen)
+            assert copied["files"] == 0
+
+        assert list(unique.files) == [file]
+
     async def test_refuses_to_copy_a_folder_into_itself(
         self, call_tool: CallTool, unique: FakeUnique
     ) -> None:
@@ -361,6 +390,11 @@ class TestCopying:
 
         with pytest.raises(ToolError, match="into itself"):
             await call_tool("copy", source="/A", destination="/A/Sub")
+
+
+def _replace_folder(unique: FakeUnique, folder_id: str, path: str) -> None:
+    unique.folders[folder_id]["name"] = "Moved away"
+    _ = unique.add_folder(path)
 
 
 class TestDeleting:

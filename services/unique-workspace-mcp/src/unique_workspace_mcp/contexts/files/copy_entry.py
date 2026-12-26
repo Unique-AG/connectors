@@ -7,7 +7,8 @@ from unique_workspace_mcp.contexts.files.errors import FileSystemError
 from unique_workspace_mcp.contexts.files.knowledge_base import files_in
 from unique_workspace_mcp.contexts.files.knowledge_base import folders_in
 from unique_workspace_mcp.contexts.files.locate import locate
-from unique_workspace_mcp.contexts.files.make_folder import make_folder
+from unique_workspace_mcp.contexts.files.locate import split
+from unique_workspace_mcp.contexts.files.make_folder import make_folder_in
 from unique_workspace_mcp.contexts.files.models import Entry
 from unique_workspace_mcp.contexts.files.models import Folder
 from unique_workspace_mcp.contexts.files.models import join
@@ -36,25 +37,34 @@ async def copy_entry(
     if path == copied.path:
         raise FileSystemError(f"{path} is already there. Give the copy another name.")
     if isinstance(copied, StoredFile):
-        return Copied(entry=await _copy_file(upstream, copied, path), files=1, failed=[])
+        return Copied(
+            entry=await _copy_file(upstream, copied, folder=folder, name=name), files=1, failed=[]
+        )
     if copied.id is None:
         raise FileSystemError("The root cannot be copied.")
     # Read in full first, so a folder that is too large is refused before anything is written.
     plan = await _plan(upstream, copied)
-    created = await make_folder(upstream, path)
+    created = await make_folder_in(upstream, folder, name)
+    # The new folder for each copied one, by the path of the copied one.
+    copies = {copied.path: created}
     for below in plan.folders:
-        _ = await make_folder(upstream, path + below.path.removeprefix(copied.path))
+        parent = copies[split(below.path)[0]]
+        copies[below.path] = await make_folder_in(upstream, parent, below.name)
     failed: list[str] = []
     for done, file in enumerate(plan.files, start=1):
         try:
-            _ = await _copy_file(upstream, file, path + file.path.removeprefix(copied.path))
+            _ = await _copy_file(upstream, file, folder=copies[file.folder.path], name=file.name)
         except (FileSystemError, UpstreamError) as error:
             failed.append(f"{file.path}: {error}")
         await on_progress(done, len(plan.files))
-    return Copied(entry=created, files=len(plan.files) - len(failed), failed=failed)
+    return Copied(
+        entry=Entry(kind="folder", id=created.scope_id, name=created.name, path=created.path),
+        files=len(plan.files) - len(failed),
+        failed=failed,
+    )
 
 
-async def _copy_file(upstream: Upstream, file: StoredFile, path: str) -> Entry:
+async def _copy_file(upstream: Upstream, file: StoredFile, *, folder: Folder, name: str) -> Entry:
     async with upstream.open_file(file.id) as response:
         length = response.headers.get("Content-Length")
         byte_size = int(length) if length is not None else file.info.byte_size
@@ -62,11 +72,12 @@ async def _copy_file(upstream: Upstream, file: StoredFile, path: str) -> Entry:
             raise FileSystemError(f"Unique does not say how large {file.path} is.")
         return await store_file(
             upstream,
-            path,
+            join(folder.path, name),
             response.aiter_bytes(),
             byte_size=byte_size,
             mime_type=file.info.mime_type,
             overwrite=False,
+            folder_id=folder.id,
         )
 
 

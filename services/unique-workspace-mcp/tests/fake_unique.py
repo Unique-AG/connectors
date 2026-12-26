@@ -155,7 +155,15 @@ class FakeUnique:
         return httpx2.Response(200, json={"folderPath": self.path_of(folder_id)})
 
     def _create_folders(self, _: httpx2.Request, body: Json) -> httpx2.Response:
-        ids = [self.add_folder(path) for path in cast(list[str], body["paths"])]
+        paths = cast(
+            list[str],
+            body.get("paths")
+            or [
+                f"{self.path_of(cast(str, body['parentScopeId']))}/{name}"
+                for name in cast(list[str], body["relativePaths"])
+            ],
+        )
+        ids = [self.add_folder(path) for path in paths]
         return httpx2.Response(201, json={"createdFolders": [self.folders[key] for key in ids]})
 
     def _move_folder(self, _: httpx2.Request, body: Json, folder_id: str) -> httpx2.Response:

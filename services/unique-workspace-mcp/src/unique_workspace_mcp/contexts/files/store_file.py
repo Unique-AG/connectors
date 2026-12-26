@@ -45,7 +45,8 @@ async def store_file(
     place = await check_place(upstream, path, overwrite=overwrite)
     if folder_id is not None and place.folder.id != folder_id:
         raise FileSystemError(
-            f"The folder of {normalized(path)} is not the one this link is for. Ask for a new link."
+            f"{place.folder.path} is no longer the folder this file was meant for. Look at it, "
+            "then start again."
         )
     if replaces is not None and place.replaces != replaces:
         raise FileSystemError(
