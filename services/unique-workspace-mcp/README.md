@@ -14,8 +14,9 @@ the two together.
 ## Who it acts for
 
 Users sign in with Zitadel. Each call to Unique carries the user id and company id of the token, so
-Unique applies that user's own permissions. The server holds no access of its own beyond the
-optional gateway app key.
+Unique applies that user's own permissions. The server holds no access of its own and is
+tied to no company: one deployment serves every company of the environment whose Zitadel and
+unique-api it is configured with. It calls unique-api inside the cluster, not the public API.
 
 ## Spaces
 
@@ -51,7 +52,8 @@ expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use 
 
 ```bash
 uv sync
-cp .env.example .env   # set LOCAL_COMPANY_ID, LOCAL_USER_ID and UPSTREAM_*
+cp .env.example .env   # set ZITADEL_*, UPSTREAM_API_URL, TRANSFER_LINK_SECRET and DATABASE_URL
+uv run alembic upgrade head
 uv run unique-workspace-mcp
 ```
 

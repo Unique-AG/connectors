@@ -4,11 +4,10 @@ import httpx2
 from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import BaseModel
-from pydantic import SecretStr
 from pydantic import TypeAdapter
 import pytest
 
-from tests.offline_server import LOCAL_USER
+from tests.offline_server import SIGNED_IN
 from unique_workspace_mcp.contexts import in_one_piece
 from unique_workspace_mcp.upstream import open_upstream
 from unique_workspace_mcp.upstream import UniqueUser
@@ -43,7 +42,7 @@ async def request(
     settings: UpstreamSettings, answers: Answers, method: str = "GET", *, path: str = "/things"
 ) -> Thing:
     async with open_upstream(settings, httpx2.MockTransport(answers)) as upstreams:
-        upstream = upstreams.of(LOCAL_USER)
+        upstream = upstreams.of(SIGNED_IN)
         return await upstream.request(method, path, THING)
 
 
@@ -58,7 +57,7 @@ async def test_parses_the_body_into_the_model(settings: UpstreamSettings) -> Non
     assert await request(settings, Answers(200)) == Thing(name="anvil")
 
 
-async def test_names_the_user_and_the_app_on_every_request(settings: UpstreamSettings) -> None:
+async def test_names_the_user_on_every_request(settings: UpstreamSettings) -> None:
     answers = Answers(200)
 
     await request(settings, answers)
@@ -66,8 +65,7 @@ async def test_names_the_user_and_the_app_on_every_request(settings: UpstreamSet
     headers = answers.requests[0].headers
     assert headers["x-company-id"] == "company-1"
     assert headers["x-user-id"] == "user-1"
-    assert headers["x-app-id"] == "dummy-app"
-    assert headers["Authorization"] == "Bearer dummy-api-key"
+    assert "Authorization" not in headers
     assert "x-service-id" not in headers
 
 
@@ -75,18 +73,18 @@ async def test_no_cookie_of_one_user_reaches_another(settings: UpstreamSettings)
     answers = Answers(200, 200, headers={"Set-Cookie": "session=one"})
 
     async with open_upstream(settings, httpx2.MockTransport(answers)) as upstreams:
-        await upstreams.of(LOCAL_USER).request("GET", "/things", THING)
+        await upstreams.of(SIGNED_IN).request("GET", "/things", THING)
         other = UniqueUser(company_id="company-2", user_id="user-2")
         await upstreams.of(other).request("GET", "/things", THING)
 
     assert "Cookie" not in answers.requests[1].headers
 
 
-async def test_stores_a_file_without_the_user_or_the_app_key(settings: UpstreamSettings) -> None:
+async def test_stores_a_file_without_the_user(settings: UpstreamSettings) -> None:
     answers = Answers(201)
 
     async with open_upstream(settings, httpx2.MockTransport(answers)) as upstreams:
-        await upstreams.of(LOCAL_USER).store_file(
+        await upstreams.of(SIGNED_IN).store_file(
             "https://storage.example.com/blob?sig=x",
             in_one_piece(b"abc"),
             mime_type="text/plain",
@@ -95,7 +93,7 @@ async def test_stores_a_file_without_the_user_or_the_app_key(settings: UpstreamS
 
     sent = answers.requests[0]
     assert sent.headers["Content-Length"] == "3"
-    assert not {"Authorization", "x-user-id", "x-app-id"} & set(sent.headers)
+    assert not {"x-company-id", "x-user-id"} & set(sent.headers)
 
 
 async def test_uploads_to_the_configured_host_with_the_key_unique_gave(
@@ -105,7 +103,7 @@ async def test_uploads_to_the_configured_host_with_the_key_unique_gave(
     answers = Answers(201)
 
     async with open_upstream(inside, httpx2.MockTransport(answers)) as upstreams:
-        await upstreams.of(LOCAL_USER).store_file(
+        await upstreams.of(SIGNED_IN).store_file(
             "https://gateway.example.com/scoped/ingestion/upload?key=k1",
             in_one_piece(b"abc"),
             mime_type="text/plain",
@@ -113,13 +111,6 @@ async def test_uploads_to_the_configured_host_with_the_key_unique_gave(
         )
 
     assert str(answers.requests[0].url) == "http://ingestion:8080/upload?key=k1"
-
-
-def test_an_app_key_is_only_sent_over_https() -> None:
-    with pytest.raises(ValueError, match="only sent over https"):
-        UpstreamSettings(
-            api_url=AnyHttpUrl("http://unique-api"), app_id="app", api_key=SecretStr("key")
-        )
 
 
 async def test_retries_a_rate_limit_until_it_succeeds(settings: UpstreamSettings) -> None:
@@ -174,9 +165,9 @@ async def test_logs_the_error_body_but_does_not_return_it(
     with pytest.raises(UpstreamError) as error:
         await request(settings, answers)
 
-    assert str(error.value) == "400 Bad Request for GET https://api.example.com/public/chat/things"
+    assert str(error.value) == "400 Bad Request for GET http://unique-api/things"
     assert [record.getMessage() for record in caplog.records] == [
-        '400 Bad Request for GET https://api.example.com/public/chat/things: {"detail":"internal"}'
+        '400 Bad Request for GET http://unique-api/things: {"detail":"internal"}'
     ]
 
 
@@ -184,7 +175,7 @@ async def test_resends_the_body_of_a_rate_limited_write(settings: UpstreamSettin
     answers = Answers(429, 200)
 
     async with open_upstream(settings, httpx2.MockTransport(answers)) as upstreams:
-        upstream = upstreams.of(LOCAL_USER)
+        upstream = upstreams.of(SIGNED_IN)
         await upstream.request("POST", "/things", THING, json={"name": "anvil"})
 
     assert [sent.read() for sent in answers.requests] == [b'{"name":"anvil"}'] * 2

@@ -22,7 +22,6 @@ from unique_workspace_mcp import contexts
 from unique_workspace_mcp.mcp.dependencies import get_spaces
 from unique_workspace_mcp.mcp.dependencies import get_user
 from unique_workspace_mcp.mcp.dependencies import upstream_of
-from unique_workspace_mcp.upstream import UpstreamError
 
 _LOGGER = logging.getLogger(__name__)
 _ASK_SPACE = "ask_space"
@@ -41,15 +40,14 @@ class SpaceToolsMiddleware(Middleware):
     ) -> Sequence[Tool]:
         tools = await call_next(context)
         ask_space = next((tool for tool in tools if tool.name == _ASK_SPACE), None)
-        ctx = _fastmcp_context(context)
-        # Listed outside a request, as the architecture check does, there is no user.
-        if ask_space is None or ctx.request_context is None:
+        if ask_space is None:
             return tools
+        ctx = _fastmcp_context(context)
         try:
-            user = get_user(ctx)
+            user = get_user()
             spaces = await get_spaces(ctx).offered(upstream_of(ctx, user), user)
-        except UpstreamError:
-            # The file tools still work, and list_spaces tells the user what went wrong.
+        except ToolError:
+            # No user, or Unique failed. list_spaces tells the client which.
             _LOGGER.warning("Listed the tools without the user's spaces", exc_info=True)
             return tools
         return [*tools, *(_space_tool(ask_space, space) for space in spaces)]
@@ -64,7 +62,7 @@ class SpaceToolsMiddleware(Middleware):
         if not name.startswith(contexts.TOOL_PREFIX) or name == _ASK_SPACE:
             return await call_next(context)
         ctx = _fastmcp_context(context)
-        user = get_user(ctx)
+        user = get_user()
         space = await get_spaces(ctx).named(upstream_of(ctx, user), user, tool_name=name)
         if space is None:
             raise ToolError(

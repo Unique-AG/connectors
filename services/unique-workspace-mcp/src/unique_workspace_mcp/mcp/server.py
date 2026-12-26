@@ -25,7 +25,6 @@ from unique_workspace_mcp.mcp.space_tools import SpaceToolsMiddleware
 from unique_workspace_mcp.mcp.transfer_routes import mount_transfer_routes
 from unique_workspace_mcp.persistence import Persistence
 from unique_workspace_mcp.upstream import open_upstream
-from unique_workspace_mcp.upstream import UniqueUser
 from unique_workspace_mcp.upstream import Upstreams
 from unique_workspace_mcp.upstream import UpstreamSettings
 
@@ -49,16 +48,11 @@ def create_server(
     transport: httpx2.AsyncBaseTransport | None = None,
     *,
     auth: AuthProvider | None,
-    local_user: UniqueUser | None,
     rate_limit: RateLimitSettings | None,
     links: contexts.Links,
     spaces: contexts.SpaceSettings,
 ) -> FastMCP:
-    """Build the server. `open_persistence` opens every store, so the tests can open their own.
-    `local_user` is whom a server without sign-in acts for.
-    """
-    if auth is not None and local_user is not None:
-        raise ValueError("A server that signs users in acts for them, never for a local user")
+    """Build the server. `open_persistence` opens every store, so the tests can open their own."""
     opened: list[Upstreams] = []
 
     @asynccontextmanager
@@ -68,7 +62,6 @@ def create_server(
             try:
                 yield {
                     "upstreams": upstreams,
-                    "local_user": local_user,
                     "links": links,
                     "spaces": contexts.SpaceDirectory(spaces),
                     "space_settings": spaces,

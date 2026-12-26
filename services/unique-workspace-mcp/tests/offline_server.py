@@ -25,7 +25,7 @@ from unique_workspace_mcp.persistence import Persistence
 from unique_workspace_mcp.upstream import UniqueUser
 from unique_workspace_mcp.upstream import UpstreamSettings
 
-LOCAL_USER = UniqueUser(company_id="company-1", user_id="user-1")
+SIGNED_IN = UniqueUser(company_id="company-1", user_id="user-1")
 
 
 def fake_upstream_settings() -> UpstreamSettings:
@@ -33,9 +33,7 @@ def fake_upstream_settings() -> UpstreamSettings:
     Retries never wait.
     """
     return UpstreamSettings(
-        api_url=AnyHttpUrl("https://api.example.com/public/chat"),
-        app_id="dummy-app",
-        api_key=SecretStr("dummy-api-key"),
+        api_url=AnyHttpUrl("http://unique-api"),
         upload_url=None,
         timeout_seconds=30,
         transfer_timeout_seconds=30,
@@ -96,7 +94,6 @@ def build_server(
         open_persistence,
         upstream_transport,
         auth=auth,
-        local_user=LOCAL_USER if auth is None else None,
         rate_limit=None,
         links=fake_links(),
         spaces=spaces or fake_space_settings(),

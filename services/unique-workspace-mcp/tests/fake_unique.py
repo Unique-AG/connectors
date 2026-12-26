@@ -56,7 +56,7 @@ class FakeUnique:
     async def __call__(self, request: httpx2.Request) -> httpx2.Response:
         body = await request.aread()
         self.requests.append(request)
-        path = request.url.path.removeprefix("/public/chat")
+        path = request.url.path
         for method, pattern, answer in self._routes:
             match = re.fullmatch(pattern, path)
             if match is not None and method == request.method:

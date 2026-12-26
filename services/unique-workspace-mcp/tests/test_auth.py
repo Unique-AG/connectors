@@ -13,8 +13,6 @@ from pydantic import SecretStr
 import pytest
 
 from tests.offline_server import build_server
-from unique_workspace_mcp.mcp import AuthMode
-from unique_workspace_mcp.mcp import AuthSettings
 from unique_workspace_mcp.mcp import create_auth
 from unique_workspace_mcp.mcp import http_app
 from unique_workspace_mcp.mcp import run_server
@@ -66,7 +64,6 @@ def zitadel() -> ZitadelSettings:
 def test_users_sign_in_with_the_zitadel_identity_scopes(server_settings: ServerSettings) -> None:
     auth = create_auth(zitadel=zitadel(), server=server_settings, store=MemoryStore())
 
-    assert auth is not None
     assert auth.required_scopes == ["openid", "profile", "urn:zitadel:iam:user:resourceowner"]
 
 
@@ -117,26 +114,6 @@ def test_a_server_that_signs_users_in_serves_beyond_loopback(
     )
 
     assert hosts == ["0.0.0.0"]
-
-
-def test_a_deployment_that_sets_no_mode_signs_users_in() -> None:
-    assert AuthSettings.model_construct().mode is AuthMode.ZITADEL
-
-
-def test_without_zitadel_no_one_signs_in_and_the_server_stays_on_loopback(
-    *,
-    upstream_settings: UpstreamSettings,
-    persistence: Persistence,
-    upstream_transport: httpx2.MockTransport,
-    server_settings: ServerSettings,
-) -> None:
-    auth = create_auth(zitadel=None, server=server_settings, store=None)
-
-    assert auth is None
-    with pytest.raises(RuntimeError, match="has no auth provider"):
-        run_server(
-            build_server(upstream_settings, persistence, upstream_transport, auth=auth), DEPLOYED
-        )
 
 
 class _RecordingStore(PostgreSQLStore):

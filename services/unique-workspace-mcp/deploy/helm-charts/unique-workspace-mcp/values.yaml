@@ -18,8 +18,6 @@ env:
   PORT: "8000"
   LOG_LEVEL: info
   LOGS_DIAGNOSTICS_DATA_POLICY: conceal
-  # none serves without sign-in, on loopback only: HOST must then be a loopback address, not 0.0.0.0.
-  MCP_AUTH_MODE: zitadel
   # The CloudNativePG CA, mounted below. Without it, the system trust store verifies.
   DB_SSL_ROOT_CERT: /etc/postgresql-ca/ca.crt
 
@@ -28,8 +26,8 @@ env:
 # - ZITADEL_BASE_URL and ZITADEL_CLIENT_ID, and ZITADEL_JWT_SIGNING_KEY from a secret. Optional:
 #   ZITADEL_CLIENT_SECRET, from a secret, and ZITADEL_ORG_ID, which restricts sign-in to one
 #   organisation (see packages/mcp-architecture/guides/auth.md).
-# - UPSTREAM_API_URL: unique-api, whose network policy must let this service in. Through the
-#   gateway instead, also UPSTREAM_APP_ID, and UPSTREAM_API_KEY from a secret.
+# - UPSTREAM_API_URL: unique-api's URL inside the cluster. Its network policy must let this
+#   service in. UPSTREAM_UPLOAD_URL: node-ingestion's /scoped/upload, for the same reason.
 # - TRANSFER_LINK_SECRET, from a secret. It encrypts the upload and download links.
 # The route needs /mcp, the sign-in paths and /files/*, whose requests carry whole files, so raise
 # the gateway's body limit and timeouts to match TRANSFER_MAX_UPLOAD_BYTES.

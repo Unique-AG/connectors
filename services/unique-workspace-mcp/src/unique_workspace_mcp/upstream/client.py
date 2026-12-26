@@ -121,7 +121,7 @@ class Upstream:
         self, write_url: str, body: AsyncIterable[bytes], *, mime_type: str, byte_size: int
     ) -> None:
         """Writes the bytes to the URL Unique gave for them. The URL itself is the permission, so
-        neither the user nor the app key is sent to the storage host.
+        the user is not sent to the storage host.
         """
         request = self._http.build_request(
             "PUT",
@@ -174,17 +174,13 @@ class Upstreams:
         self._retry_policy: RetryPolicy = retry_policy
 
     def of(self, user: UniqueUser) -> Upstream:
-        settings = self._settings
         # Never `x-service-id`: the space routes refuse it.
         headers = {
             "x-company-id": user.company_id,
             "x-user-id": user.user_id,
             "x-api-version": _API_VERSION,
         }
-        if settings.api_key is not None and settings.app_id is not None:
-            headers["Authorization"] = f"Bearer {settings.api_key.get_secret_value()}"
-            headers["x-app-id"] = settings.app_id
-        return Upstream(settings, self._http, self._retry_policy, headers=headers)
+        return Upstream(self._settings, self._http, self._retry_policy, headers=headers)
 
 
 def _checked(path: str) -> str:

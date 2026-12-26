@@ -8,14 +8,11 @@ from mcp_configs import ZitadelSettings
 
 
 def create_auth(
-    *, zitadel: ZitadelSettings | None, server: ServerSettings, store: AsyncKeyValue | None
-) -> OIDCProxy | None:
-    """Signs users in with Zitadel, keeping the sign-ins encrypted in `store`; None without Zitadel.
+    *, zitadel: ZitadelSettings, server: ServerSettings, store: AsyncKeyValue
+) -> OIDCProxy:
+    """Signs users in with Zitadel, keeping the sign-ins encrypted in `store`.
     Changing the salt or ZITADEL_JWT_SIGNING_KEY signs every user out.
     """
-    if zitadel is None:
-        return None
-    assert store is not None, "Zitadel sign-in needs a store for its sign-ins"
     return create_zitadel_oidc_proxy(
         zitadel=zitadel,
         base_url=server.base_url,

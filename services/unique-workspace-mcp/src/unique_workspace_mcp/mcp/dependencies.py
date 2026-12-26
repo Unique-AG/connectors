@@ -16,14 +16,11 @@ from unique_workspace_mcp.upstream import Upstreams
 _COMPANY_CLAIM = "urn:zitadel:iam:user:resourceowner:id"
 
 
-def get_user(ctx: Context = CurrentContext()) -> UniqueUser:
-    """Who signed in. Only a server without sign-in has a local user, for development."""
+def get_user() -> UniqueUser:
+    """Who signed in, of whichever company. The token names both."""
     token = get_access_token()
     if token is None:
-        local = cast(UniqueUser | None, ctx.lifespan_context["local_user"])
-        if local is None:
-            raise ToolError("Sign in to Unique first.")
-        return local
+        raise ToolError("Sign in to Unique first.")
     claims = cast(dict[str, object], token.claims)
     user_id, company_id = claims.get("sub"), claims.get(_COMPANY_CLAIM)
     if not isinstance(user_id, str) or not isinstance(company_id, str):

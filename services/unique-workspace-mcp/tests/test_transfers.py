@@ -11,7 +11,7 @@ from starlette.testclient import TestClient
 from tests.conftest import CallTool
 from tests.fake_unique import FakeUnique
 from tests.offline_server import fake_links
-from tests.offline_server import LOCAL_USER
+from tests.offline_server import SIGNED_IN
 from unique_workspace_mcp import contexts
 from unique_workspace_mcp.mcp import http_app
 
@@ -76,7 +76,7 @@ def test_the_link_acts_as_the_user_who_asked_for_it(
     unique: FakeUnique, browser: TestClient
 ) -> None:
     file = unique.add_file("/A/a.txt", b"a")
-    other = LOCAL_USER.model_copy(update={"user_id": "user-2"})
+    other = SIGNED_IN.model_copy(update={"user_id": "user-2"})
     url = fake_links().issue(contexts.DownloadTicket(user=other, content_id=file)).url
 
     assert (browser.get(url)).status_code == 200
