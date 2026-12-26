@@ -91,6 +91,10 @@ mcpConfig:
     keepResultsBusinessDays: null
     # JOBS_RESULTS_TIMEZONE. The time zone those business days end in. App default: Europe/Zurich.
     resultsTimezone: null
+  webSearch:
+    # WEB_SEARCH_ENABLED. true offers search_web, a web search through Unique's own, with the
+    # engines and crawlers turned on there. The company's Unique deployment pays for each search.
+    enabled: false
   # Prepaid credits per OAuth client, sold through Stripe on /credits. The README says how.
   credits:
     # CREDITS_ENABLED. true needs the secrets CREDITS_ACCOUNT_KEY, STRIPE_SECRET_KEY and
@@ -99,8 +103,8 @@ mcpConfig:
     # STRIPE_MODE. test takes Stripe's test cards and moves no money; live takes real ones.
     stripeMode: test
     # CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. It replaces the
-    # app default, {research_network: 100, research_lead: 25}, and a tool it leaves out is free:
-    # with {} every tool is.
+    # app default, {research_network: 100, research_lead: 25, search_web: 5}, and a tool it leaves
+    # out is free: with {} every tool is.
     toolCosts: null
     # CREDITS_STARTING_CREDITS. What each of auth.clients starts with, once. App default: 5000.
     startingCredits: null

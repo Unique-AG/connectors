@@ -13,12 +13,22 @@ from referrals_mcp.contexts import Credits
 from referrals_mcp.contexts import CreditsLeft
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.mcp.progress import ProgressBoard
+from referrals_mcp.upstream import Upstream
+from referrals_mcp.upstream import Upstreams
 
 _LOGGER = logging.getLogger(__name__)
 
 
 def get_jobs(ctx: Context = CurrentContext()) -> Jobs:
     return cast(Jobs, ctx.lifespan_context["jobs"])
+
+
+def get_upstream(ctx: Context = CurrentContext()) -> Upstream:
+    """Unique as the pool's first user, for a call that belongs to no job and keeps nothing in
+    a user's files.
+    """
+    upstreams = cast(Upstreams, ctx.lifespan_context["upstreams"])
+    return upstreams.of(upstreams.pool[0])
 
 
 def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:

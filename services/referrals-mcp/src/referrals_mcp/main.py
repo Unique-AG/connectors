@@ -16,6 +16,7 @@ from referrals_mcp.contexts import CreditSettings
 from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.contexts import WebSearchSettings
 from referrals_mcp.mcp import AuthMode
 from referrals_mcp.mcp import AuthSettings
 from referrals_mcp.mcp import ClientAuthSettings
@@ -64,6 +65,7 @@ def main(transport: httpx2.AsyncBaseTransport | None = None) -> None:
         open_persistence=partial(open_persistence, persistence),
         jobs=jobs,
         network=from_environment(NetworkSettings),
+        web_search=WebSearchSettings(),
         auth=auth,
         # Without sign-in the server is on loopback, and its job ids last as long as the process.
         handle_key=Fernet.generate_key()

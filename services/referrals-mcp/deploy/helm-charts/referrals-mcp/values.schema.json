@@ -2787,6 +2787,18 @@
           },
           "additionalProperties": false
         },
+        "webSearch": {
+          "type": "object",
+          "description": "Web search through Unique's own, for search_web.",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "default": false,
+              "description": "WEB_SEARCH_ENABLED. Offers search_web. The company's Unique deployment pays for each search."
+            }
+          },
+          "additionalProperties": false
+        },
         "credits": {
           "type": "object",
           "description": "Prepaid credits per OAuth client, sold through Stripe on /credits.",

@@ -28,6 +28,7 @@ _KEEP = {
     ("/space/chat/{chatId}/messages", "get"),
     ("/space/chat/{chatId}", "delete"),
     ("/content/{id}/file", "get"),
+    ("/web-search-api/search", "post"),
 }
 _SCHEMA_REF = "#/components/schemas/"
 _HEADER = """\
@@ -109,6 +110,9 @@ def trim(dumped: Json) -> Json:
     for parameter in cast(list[Json], file["parameters"]):
         if parameter["name"] == "chatId":
             parameter["required"] = False
+    # Nest lists the header as required; only Unique's own sandbox sends it.
+    del cast(Json, paths["/web-search-api/search"]["post"])["parameters"]
+    _narrow_search(schemas["SearchWebRequestDto"])
 
     used = _referenced(paths, schemas)
     return {
@@ -124,6 +128,17 @@ def _drop_properties(schema: Json, names: tuple[str, ...]) -> None:
     properties = cast(Json, schema["properties"])
     for name in names:
         del properties[name]
+
+
+def _narrow_search(schema: Json) -> None:
+    """Leaves only the names in the engine's and the crawler's free-form configs, which also take
+    an endpoint, headers and a proxy to call, so the client cannot send those.
+    """
+    properties = cast(dict[str, Json], schema["properties"])
+    properties["fetchSize"]["type"] = "integer"
+    for config, name in (("searchEngineConfig", "engine"), ("crawlerConfig", "crawler")):
+        properties[config]["properties"] = {name: {"type": "string"}}
+        properties[config]["required"] = [name]
 
 
 def _referenced(node: object, schemas: dict[str, Json]) -> set[str]:

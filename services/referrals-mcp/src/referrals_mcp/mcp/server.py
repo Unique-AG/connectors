@@ -28,6 +28,7 @@ from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.contexts import WebSearchSettings
 from referrals_mcp.mcp.auth import StaticClientAuthProvider
 from referrals_mcp.mcp.credits import CreditPages
 from referrals_mcp.mcp.credits import CREDITS_PATH
@@ -75,6 +76,11 @@ CREDIT_INSTRUCTIONS = (
     "credits, end your answer with the line the refusal provides, link included."
 )
 
+WEB_SEARCH_INSTRUCTIONS = (
+    " search_web searches the web for anything else, such as a company's news. Name an engine or "
+    "a crawler in it only when the user asks for one."
+)
+
 
 class CreditServing(BaseModel):
     """What a server that charges credits needs. `stripe_transport` stands in for Stripe in the
@@ -96,6 +102,7 @@ def create_server(
     open_persistence: Callable[[], AbstractAsyncContextManager[Persistence]],
     jobs: JobSettings,
     network: NetworkSettings,
+    web_search: WebSearchSettings,
     auth: AuthProvider | None,
     handle_key: bytes,
     client_caps: Mapping[str, int],
@@ -108,6 +115,13 @@ def create_server(
     free and nobody signs up. `sweep` runs in the background
     while the server serves, so the tests can sweep when they choose instead.
     """
+    instructions = INSTRUCTIONS
+    if web_search.enabled:
+        instructions += WEB_SEARCH_INSTRUCTIONS
+    elif charging is not None:
+        charging = _without_price(charging, "search_web")
+    if charging is not None:
+        instructions += CREDIT_INSTRUCTIONS
     pages: CreditPages | None = None
     if charging is not None:
         assert isinstance(auth, StaticClientAuthProvider), "only signed-in clients have credits"
@@ -147,6 +161,7 @@ def create_server(
             try:
                 yield {
                     "jobs": running,
+                    "upstreams": upstreams,
                     "progress": ProgressBoard(),
                     "credits": None if opened is None else opened[0],
                 }
@@ -158,7 +173,7 @@ def create_server(
     mcp = FastMCP(
         name="Referrals MCP",
         version=version("referrals-mcp"),
-        instructions=INSTRUCTIONS if charging is None else INSTRUCTIONS + CREDIT_INSTRUCTIONS,
+        instructions=instructions,
         # Only a ToolError's message reaches the client; any other error shows the tool's name.
         mask_error_details=True,
         # Replaces FastMCP's per-call log lines, which can quote the input.
@@ -188,12 +203,21 @@ def create_server(
         )
     )
     mount_ops_routes(mcp)
+    if not web_search.enabled:
+        _ = mcp.disable(names={"search_web"})
     if pages is None:
         _ = mcp.disable(names={"get_credits"})
     else:
         pages.mount(mcp)
     validate_trace_declarations()
     return mcp
+
+
+def _without_price(charging: CreditServing, tool: str) -> CreditServing:
+    """So the credits page lists no price for a tool the server does not offer."""
+    costs = {name: cost for name, cost in charging.settings.tool_costs.items() if name != tool}
+    settings = charging.settings.model_copy(update={"tool_costs": costs})
+    return charging.model_copy(update={"settings": settings})
 
 
 @asynccontextmanager

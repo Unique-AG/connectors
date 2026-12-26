@@ -14,6 +14,7 @@ and returns the space's answer as structured output:
 | `get_lead_details` | One person of a finished network, with their sources |
 | `show_progress` | Shows the user a research's progress while it runs, in an MCP App |
 | `show_network` | Shows the user a finished network as a map, in the same MCP App |
+| `search_web` | Searches the web with the engine and crawler the caller chooses, when [turned on](#web-search) |
 
 ## How a request runs
 
@@ -313,6 +314,38 @@ ids, kinds, ages and the names of the arguments. An error from Unique is logged 
 message, which quotes the start of its body, and the body may echo the request. Neither is a
 failed space answer's message, which may quote the space.
 
+## Web search
+
+With `WEB_SEARCH_ENABLED=true` the MCP offers `search_web`, which runs Unique's own web search
+(`POST /web-search-api/search`) and returns the pages found, in one call rather than as a job. It is
+off by default, since the company's Unique deployment pays for each search.
+
+| Argument | What it chooses |
+|---|---|
+| `query` | What to search for, up to 300 characters |
+| `engine` | `google`, `brave`, `perplexity`, `firecrawl`, `aws`, `bing`, `vertexai` or `custom_api`, the endpoint the deployment has set up |
+| `crawler` | `basic`, `firecrawl`, `jina` or `tavily`, which reads the pages found. Choosing one turns `include_content` on |
+| `include_content` | Whether to return the pages' text too |
+| `max_results` | 1 to 20 pages, 10 by default |
+
+Left out, the engine and the crawler are the Unique deployment's defaults. It only accepts those it
+has turned on (`ACTIVE_SEARCH_ENGINES` and `ACTIVE_INHOUSE_CRAWLERS` of assistants-core), and the
+refusal of another says so. The MCP cannot list them. The crawler only runs for an engine that does not return the
+pages' text itself.
+
+- A caller chooses an engine and a crawler by name only. Their full configs also take an endpoint,
+  headers and a proxy to call, which would let a caller send requests from inside Unique, so
+  `refresh-spec` cuts them out of the client.
+- A search runs as the pool's first user, takes no lease and opens no chat, so a space's web search
+  settings do not apply to it. Unique still records it in its audit log.
+- A page's text is cut at 10,000 characters, or less when many pages share the 100,000 a result may
+  hold, and `content_cut` says so.
+- One search has `UPSTREAM_TIMEOUT_SECONDS` to answer, and the Unique MCP Hub stops waiting after 30
+  seconds, so reading many slow pages may fail. Ask for fewer then.
+- The query, the pages and Unique's error text are never logged. With [credits](#credits), a search
+  costs 5 by default and a failed one nothing. A deployment that sets `CREDITS_TOOL_COSTS` itself has
+  to price `search_web` there, or it is free.
+
 ## How the MCP calls Unique
 
 It calls unique-api at `UPSTREAM_API_URL` as the pool users `UPSTREAM_USER_IDS` of the company
@@ -339,7 +372,8 @@ It needs unique-api 2026.44.0 or later: earlier releases refuse the chat's `visi
 
 It calls API version `2026-03-01` through a client generated from
 `src/referrals_mcp/upstream/openapi.yml`, unique-api's spec trimmed to the four space
-operations a job uses and `GET /content/{id}/file`, which reads the network's result file.
+operations a job uses, `GET /content/{id}/file`, which reads the network's result file, and
+`POST /web-search-api/search`.
 The codegen refuses that route's binary response, so `upstream/content.py` declares it by hand
 and the client parses the file as JSON. Besides the trimming, the operations' `security` is dropped (inside the
 cluster the API trusts `x-company-id` and `x-user-id`), `CreateSpaceMessageRequestDto` loses

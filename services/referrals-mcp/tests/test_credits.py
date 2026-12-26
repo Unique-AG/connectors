@@ -369,6 +369,47 @@ class TestSpending:
         assert last_line(details).startswith("This call used 3 credits. 247 credits left.")
         assert shop.balance == 247
 
+    @pytest.mark.parametrize(("search_status", "left"), [(200, 245), (422, 250)])
+    async def test_a_web_search_costs_credits_unless_it_fails(
+        self, client: HttpClient, *, shop: Shop, space: FakeSpace, search_status: int, left: int
+    ) -> None:
+        space.search = {
+            "object": "web-search.search",
+            "engine": "google",
+            "query": "",
+            "results": [],
+        }
+        space.search_status = search_status
+
+        _ = await client.call_tool("search_web", {"query": "Example"}, raise_on_error=False)
+
+        assert shop.balance == left
+
+    @pytest.mark.parametrize("offered", [True, False])
+    def test_the_page_prices_a_web_search_only_when_it_is_offered(
+        self, upstream_settings: UpstreamSettings, server_settings: ServerSettings, *, offered: bool
+    ) -> None:
+        server = build_server(
+            upstream_settings,
+            FakeSpace().transport(),
+            auth=client_auth_settings(),
+            charging=CreditServing(
+                settings=credit_settings(), stripe=stripe_settings(), base_url=BASE_URL
+            ),
+            web_search=offered,
+        )
+
+        with TestClient(http_app(server, server_settings), base_url=BASE_URL) as http:
+            _ = http.post(
+                "/credits/sign-in",
+                data={"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
+                headers={"Origin": BASE_URL},
+            )
+            page = http.get("/credits").text
+
+        assert "Research network" in page
+        assert ("Search web" in page) is offered
+
 
 class TestSigningUp:
     async def test_a_new_client_connects_with_the_id_and_secret_it_was_shown(

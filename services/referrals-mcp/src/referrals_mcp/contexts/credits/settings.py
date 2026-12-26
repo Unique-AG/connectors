@@ -31,7 +31,7 @@ class CreditSettings(BaseSettings):
     # What a call of each tool costs. One not named is free, and works without credits, so a
     # client that ran out still collects what it paid for.
     tool_costs: dict[str, Annotated[int, Field(ge=0)]] = Field(
-        default_factory=lambda: {"research_network": 100, "research_lead": 25}
+        default_factory=lambda: {"research_network": 100, "research_lead": 25, "search_web": 5}
     )
     # What a client registered by hand in MCP_AUTH_CLIENTS starts with, once.
     starting_credits: int = Field(default=5000, ge=0)

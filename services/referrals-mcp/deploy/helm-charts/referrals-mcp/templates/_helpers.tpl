@@ -17,6 +17,7 @@ other value when not null, so 0 and false still render.
 {{- $network := $config.network | default dict }}
 {{- $jobs := $config.jobs | default dict }}
 {{- $logging := $config.logging | default dict }}
+{{- $webSearch := $config.webSearch | default dict }}
 {{- $credits := $config.credits | default dict }}
 {{- $signIn := dict }}
 {{- if ne ($auth.mode | default "client") "none" }}
@@ -54,6 +55,7 @@ other value when not null, so 0 and false still render.
   (list $jobs.sweepIntervalSeconds "JOBS_SWEEP_INTERVAL_SECONDS")
   (list $jobs.keepResultsBusinessDays "JOBS_KEEP_RESULTS_BUSINESS_DAYS")
   (list $jobs.resultsTimezone "JOBS_RESULTS_TIMEZONE")
+  (list $webSearch.enabled "WEB_SEARCH_ENABLED")
   (list $credits.enabled "CREDITS_ENABLED")
   (list $credits.startingCredits "CREDITS_STARTING_CREDITS")
   (list $credits.signUpCredits "CREDITS_SIGN_UP_CREDITS")

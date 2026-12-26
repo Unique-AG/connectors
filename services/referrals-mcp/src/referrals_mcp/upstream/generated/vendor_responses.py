@@ -22,6 +22,18 @@ class ReferenceDto(BaseModel):
     sequence_number: float = Field(..., alias="sequenceNumber")
 
 
+class SearchWebResultDto(BaseModel):
+    url: str = Field(..., description="The URL of the website.")
+    title: str = Field(..., description="The title of the website.")
+    snippet: str = Field(
+        ..., description="A short description of the content found on this website."
+    )
+    content: str = Field(
+        ...,
+        description="Full page content. Empty unless includeContent=true and the engine requires scraping (or the engine itself returned content).",
+    )
+
+
 class MessageDto(BaseModel):
     id: str = Field(..., description="The ID of the message")
     role: str
@@ -42,6 +54,13 @@ class MessageDto(BaseModel):
     )
     segment_kind: str | None = Field(..., alias="segmentKind")
     references: list[ReferenceDto] | None = None
+
+
+class SearchWebResponseDto(BaseModel):
+    engine: str = Field(
+        ..., description="Name of the search engine that produced the results (e.g. Google)."
+    )
+    results: list[SearchWebResultDto]
 
 
 class GetSpaceMessagesResultDto(BaseModel):
