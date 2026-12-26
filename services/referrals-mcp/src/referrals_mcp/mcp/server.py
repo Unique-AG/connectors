@@ -127,7 +127,7 @@ def create_server(
         charging = _without_price(charging, "search_web")
     if charging is not None:
         instructions += CREDIT_INSTRUCTIONS
-        if web_search.enabled:
+        if charging.settings.tool_costs.get("search_web"):
             instructions += WEB_SEARCH_CREDIT_INSTRUCTIONS
     longest_task = timedelta(seconds=network.max_run_seconds + 3600)
     pages: CreditPages | None = None

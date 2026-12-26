@@ -400,6 +400,22 @@ class TestSpending:
 
         assert last_line(result).startswith("This call used 5 credits. 245 credits left.")
 
+    async def test_a_web_search_says_what_it_used_even_when_the_balance_cannot_be_read(
+        self, client: HttpClient, *, space: FakeSpace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        space.search = {
+            "object": "web-search.search",
+            "engine": "google",
+            "query": "",
+            "results": [],
+        }
+
+        with monkeypatch.context() as broken:
+            broken.setattr(Credits, "left", AsyncMock(side_effect=OSError))
+            result = await client.call_tool("search_web", {"query": "Example"})
+
+        assert last_line(result) == "This call used 5 credits."
+
     @pytest.mark.parametrize("settings", [credit_settings(tool_costs={"search_web": 1000})])
     async def test_refuses_a_web_search_the_credits_do_not_cover_before_it_runs(
         self, client: HttpClient, *, shop: Shop, space: FakeSpace
@@ -410,22 +426,25 @@ class TestSpending:
         assert space.requests == []
         assert shop.balance == 250
 
-    @pytest.mark.parametrize("offered", [True, False])
-    def test_the_instructions_mention_a_web_search_s_credits_only_when_it_is_offered(
-        self, upstream_settings: UpstreamSettings, *, offered: bool
+    @pytest.mark.parametrize(("offered", "cost"), [(True, 5), (True, 0), (False, 5)])
+    def test_the_instructions_mention_a_web_search_s_credits_only_when_it_uses_some(
+        self, upstream_settings: UpstreamSettings, *, offered: bool, cost: int
     ) -> None:
         server = build_server(
             upstream_settings,
             FakeSpace().transport(),
             auth=client_auth_settings(),
             charging=CreditServing(
-                settings=credit_settings(), stripe=stripe_settings(), base_url=BASE_URL
+                settings=credit_settings(tool_costs={"search_web": cost}),
+                stripe=stripe_settings(),
+                base_url=BASE_URL,
             ),
             web_search=offered,
         )
 
         assert "Each research uses prepaid credits" in (server.instructions or "")
-        assert ("Each web search uses credits too" in (server.instructions or "")) is offered
+        mentioned = "Each web search uses credits too" in (server.instructions or "")
+        assert mentioned is (offered and cost > 0)
 
     @pytest.mark.parametrize("offered", [True, False])
     def test_the_page_prices_a_web_search_only_when_it_is_offered(

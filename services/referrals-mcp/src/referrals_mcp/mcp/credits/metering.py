@@ -17,8 +17,8 @@ from referrals_mcp.mcp.dependencies import paying_client
 
 class CreditsMiddleware(Middleware):
     """Charges each tool call its cost before it runs, refuses one the client has too few
-    credits for, and adds a line to the result with what is left. A call that fails costs
-    nothing; one the client cancels keeps its cost, since the research had begun.
+    credits for, and adds a line to the result with what it used and what is left. A call that
+    fails costs nothing; one the client cancels keeps its cost, since the research had begun.
 
     A call that runs as a background task is charged when it starts, and `refunded_when_failed`
     closes the charge from there.
@@ -55,11 +55,10 @@ class CreditsMiddleware(Middleware):
         await charged.end(charge, give_back=result.is_error)
         if result.is_error:
             return result
-        left = await credits_left(ctx)
-        if left is None:
-            return result
-        line = f"This call used {cost:,} credits. {left.left:,} credits left."
-        if left.low:
-            line += f" Top up at {left.top_up_url}"
+        line = f"This call used {cost:,} credits."
+        if (left := await credits_left(ctx)) is not None:
+            line += f" {left.left:,} credits left."
+            if left.low:
+                line += f" Top up at {left.top_up_url}"
         result.content = [*result.content, mt.TextContent(type="text", text=line)]
         return result

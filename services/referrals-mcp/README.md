@@ -3,7 +3,7 @@
 Researches the referral network around a person in public web sources, for an MCP client that
 cannot run web searches itself. It runs each request in a preconfigured Unique space,
 `NETWORK_SPACE_ID`, which has web search and the `remy-referral-network-research` skill turned on,
-and returns the space's answer as structured output:
+and returns the space's answer as structured output. Only `search_web` runs without a space:
 
 | Tool | What it does |
 |---|---|
@@ -19,7 +19,7 @@ and returns the space's answer as structured output:
 ## How a request runs
 
 A network takes from several minutes to a few hours, longer than an MCP client waits
-for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every request is a job:
+for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every research is a job:
 
 1. The tool asks the space in a new chat and waits up to `JOBS_WAIT_SECONDS`. If the space has
    not answered by then, the call returns `status: running` and a `job_id`.
@@ -340,8 +340,10 @@ does not return the pages' text itself.
   settings do not apply to it. Unique still records it in its audit log.
 - A page's text is cut at 10,000 characters, or less when many pages share the 100,000 a result may
   hold, and `content_cut` says so.
-- One search has `UPSTREAM_TIMEOUT_SECONDS` to answer, and the Unique MCP Hub stops waiting after 30
-  seconds, so reading many slow pages may fail. Ask for fewer then.
+- Each attempt of a search has `UPSTREAM_TIMEOUT_SECONDS` to answer, and `UPSTREAM_RETRY_*` may add
+  more attempts, while the Unique MCP Hub stops waiting after 30 seconds. So reading many slow pages
+  may fail: ask for fewer then. A search that ends after the caller stopped waiting keeps its cost,
+  and its pages cannot be fetched later, as a job's result can.
 - The query, the pages and Unique's error text are never logged. With [credits](#credits), a search
   costs 5 by default and a failed one nothing. A deployment that sets `CREDITS_TOOL_COSTS` itself has
   to price `search_web` there, or it is free.
