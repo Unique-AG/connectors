@@ -1,3 +1,4 @@
+from collections import Counter
 from http import HTTPStatus
 import logging
 from typing import ClassVar, Literal
@@ -27,7 +28,32 @@ type SearchEngine = Literal[
 type Crawler = Literal["basic", "firecrawl", "jina", "tavily"]
 
 
-async def search_web(*, upstream: Upstream, request: WebSearchRequest) -> WebSearchResults:
+class WebSearches:
+    """The searches of this server, which hold one client to so many at once. They all run as
+    one of Unique's users, so without a limit one client could take the others' share.
+    """
+
+    def __init__(self, *, upstream: Upstream, max_running_per_client: int) -> None:
+        self._upstream: Upstream = upstream
+        self._max_running: int = max_running_per_client
+        self._running: Counter[str] = Counter()
+
+    async def search(self, request: WebSearchRequest, *, client_key: str) -> WebSearchResults:
+        if self._running[client_key] >= self._max_running:
+            raise WebSearchError(
+                f"{self._max_running} web searches are already running, the most at once, so this "
+                "one did not run. Try again when one of them has finished."
+            )
+        self._running[client_key] += 1
+        try:
+            return await _search_web(upstream=self._upstream, request=request)
+        finally:
+            self._running[client_key] -= 1
+            if not self._running[client_key]:
+                del self._running[client_key]
+
+
+async def _search_web(*, upstream: Upstream, request: WebSearchRequest) -> WebSearchResults:
     """Only names the engine and the crawler. Their configs also take an endpoint, headers and
     a proxy to call, which a caller from outside must never set.
     """

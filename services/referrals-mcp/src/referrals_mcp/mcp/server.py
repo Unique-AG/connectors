@@ -28,6 +28,7 @@ from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.contexts import WebSearches
 from referrals_mcp.contexts import WebSearchSettings
 from referrals_mcp.mcp.auth import StaticClientAuthProvider
 from referrals_mcp.mcp.credits import CreditPages
@@ -171,7 +172,12 @@ def create_server(
             try:
                 yield {
                     "jobs": running,
-                    "upstreams": upstreams,
+                    # A search belongs to no job and keeps nothing in a user's files, so the
+                    # pool's first user runs them all.
+                    "searches": WebSearches(
+                        upstream=upstreams.of(upstreams.pool[0]),
+                        max_running_per_client=web_search.max_running_per_client,
+                    ),
                     "progress": ProgressBoard(),
                     "credits": None if opened is None else opened[0],
                 }

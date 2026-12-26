@@ -338,6 +338,8 @@ does not return the pages' text itself.
   `refresh-spec` cuts them out of the client.
 - A search runs as the pool's first user, takes no lease and opens no chat, so a space's web search
   settings do not apply to it. Unique still records it in its audit log.
+- One client runs at most `WEB_SEARCH_MAX_RUNNING_PER_CLIENT` searches at once on a server, 5 by
+  default; one more is refused. The caps on running researches do not count them.
 - A page's text is cut at 10,000 characters, or less when many pages share the 100,000 a result may
   hold, and `content_cut` says so.
 - Each attempt of a search has `UPSTREAM_TIMEOUT_SECONDS` to answer, and `UPSTREAM_RETRY_*` may add
@@ -496,7 +498,8 @@ marked `PROVISIONAL` in `contexts/credits/credits.py` and `mcp/credits/routes.py
 - **Automatic top-ups.** When the client ticks the box, Stripe keeps the card, and the same pack is
   bought again whenever the balance falls under the client's threshold, or a call needs more than is
   left. A refused card stops them until the client pays again; `CREDITS_MAX_RECHARGES_PER_DAY`
-  caps them. Removing the card deletes the customer at Stripe.
+  caps them. One is bought before the call runs, so it stays, with its credits, when that call then
+  fails. Removing the card deletes the customer at Stripe.
 
 Who a client is stays unknown here. The database names an account by an HMAC of the client id under
 `CREDITS_ACCOUNT_KEY` and holds a balance, the purchases and Stripe's opaque customer and card ids.

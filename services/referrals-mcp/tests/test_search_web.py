@@ -1,14 +1,20 @@
 """search_web end to end, from the tool to Unique's web search."""
 
+import asyncio
 import io
 import json
 from typing import cast
 
 from fastmcp.client.client import CallToolResult
+import httpx2
 from mcp_types import TextContent
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 import pytest
 
+from referrals_mcp.contexts import WebSearchError
+from referrals_mcp.contexts import WebSearches
+from referrals_mcp.contexts import WebSearchRequest
+from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
 from tests.calls import error_text
 from tests.offline_server import build_server
@@ -214,3 +220,61 @@ async def test_is_offered_only_when_turned_on(
     assert "search_web" not in tools
     assert result.is_error
     assert space.requests == []
+
+
+class SlowSearch:
+    """Answers no search until `answers` is set."""
+
+    def __init__(self) -> None:
+        self.answers: asyncio.Event = asyncio.Event()
+        self.asked: int = 0
+
+    async def __call__(self, _request: httpx2.Request) -> httpx2.Response:
+        self.asked += 1
+        _ = await self.answers.wait()
+        return httpx2.Response(200, json=found(page()))
+
+    async def until_asked(self, times: int) -> None:
+        async with asyncio.timeout(5):
+            while self.asked < times:
+                await asyncio.sleep(0.01)
+
+
+async def test_refuses_a_client_one_search_too_many_at_once(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    slow = SlowSearch()
+
+    async with PollingClient(build_server(upstream_settings, httpx2.MockTransport(slow))) as client:
+        running = [asyncio.create_task(search(client)) for _ in range(5)]
+        await slow.until_asked(5)
+        refused = await search(client)
+        slow.answers.set()
+        results = await asyncio.gather(*running)
+        after = await search(client)
+
+    assert error_text(refused) == (
+        "5 web searches are already running, the most at once, so this one did not run. "
+        "Try again when one of them has finished."
+    )
+    assert not any(result.is_error for result in [*results, after])
+    assert slow.asked == 6
+
+
+async def test_one_client_s_searches_leave_another_s_alone(
+    upstream_settings: UpstreamSettings,
+) -> None:
+    slow = SlowSearch()
+    request = WebSearchRequest(query="Example Widgets", max_results=1)
+
+    async with open_upstream(upstream_settings, httpx2.MockTransport(slow)) as upstreams:
+        searches = WebSearches(upstream=upstreams.of(POOL[0]), max_running_per_client=1)
+        first = asyncio.create_task(searches.search(request, client_key="one"))
+        await slow.until_asked(1)
+        with pytest.raises(WebSearchError):
+            _ = await searches.search(request, client_key="one")
+        other = asyncio.create_task(searches.search(request, client_key="other"))
+        await slow.until_asked(2)
+        slow.answers.set()
+
+        assert (await first).engine == (await other).engine == "google"

@@ -29,9 +29,9 @@ from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.searches import Crawler
-from referrals_mcp.contexts.searches import search_web
 from referrals_mcp.contexts.searches import SearchEngine
 from referrals_mcp.contexts.searches import WebSearchError
+from referrals_mcp.contexts.searches import WebSearches
 from referrals_mcp.contexts.searches import WebSearchRequest
 from referrals_mcp.contexts.searches import WebSearchResults
 from referrals_mcp.contexts.searches import WebSearchSettings
@@ -73,5 +73,5 @@ __all__ = [
     "WebSearchRequest",
     "WebSearchResults",
     "WebSearchSettings",
-    "search_web",
+    "WebSearches",
 ]

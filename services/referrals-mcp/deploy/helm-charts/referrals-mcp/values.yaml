@@ -95,6 +95,9 @@ mcpConfig:
     # WEB_SEARCH_ENABLED. true offers search_web, a web search through Unique's own, with the
     # engines and crawlers turned on there. The company's Unique deployment pays for each search.
     enabled: false
+    # WEB_SEARCH_MAX_RUNNING_PER_CLIENT. How many searches one OAuth client runs at once. App
+    # default: 5.
+    maxRunningPerClient: null
   # Prepaid credits per OAuth client, sold through Stripe on /credits. The README says how.
   credits:
     # CREDITS_ENABLED. true needs the secrets CREDITS_ACCOUNT_KEY, STRIPE_SECRET_KEY and

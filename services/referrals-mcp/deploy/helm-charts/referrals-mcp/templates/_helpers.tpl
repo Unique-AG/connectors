@@ -56,6 +56,7 @@ other value when not null, so 0 and false still render.
   (list $jobs.keepResultsBusinessDays "JOBS_KEEP_RESULTS_BUSINESS_DAYS")
   (list $jobs.resultsTimezone "JOBS_RESULTS_TIMEZONE")
   (list $webSearch.enabled "WEB_SEARCH_ENABLED")
+  (list $webSearch.maxRunningPerClient "WEB_SEARCH_MAX_RUNNING_PER_CLIENT")
   (list $credits.enabled "CREDITS_ENABLED")
   (list $credits.startingCredits "CREDITS_STARTING_CREDITS")
   (list $credits.signUpCredits "CREDITS_SIGN_UP_CREDITS")

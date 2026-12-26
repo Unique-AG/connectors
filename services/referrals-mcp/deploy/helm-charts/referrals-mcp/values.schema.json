@@ -2795,6 +2795,14 @@
               "type": "boolean",
               "default": false,
               "description": "WEB_SEARCH_ENABLED. Offers search_web. The company's Unique deployment pays for each search."
+            },
+            "maxRunningPerClient": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "description": "WEB_SEARCH_MAX_RUNNING_PER_CLIENT. How many searches one OAuth client runs at once. App default: 5.",
+              "minimum": 1
             }
           },
           "additionalProperties": false

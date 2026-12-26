@@ -9,9 +9,9 @@ from mcp_types import ToolAnnotations
 from pydantic import Field
 
 from referrals_mcp import contexts
-from referrals_mcp.mcp.dependencies import get_upstream
+from referrals_mcp.mcp.dependencies import get_client
+from referrals_mcp.mcp.dependencies import get_searches
 from referrals_mcp.mcp.inputs.person import LongLine
-from referrals_mcp.upstream import Upstream
 
 
 # Listed only by a server with web search turned on.
@@ -55,7 +55,8 @@ async def search_web(
     max_results: Annotated[
         int, Field(ge=1, le=20, description="How many pages to return at most.")
     ] = 10,
-    upstream: Upstream = Depends(get_upstream),
+    searches: contexts.WebSearches = Depends(get_searches),
+    client: contexts.ClientScope = Depends(get_client),
 ) -> ToolResult:
     """Search the web and get the pages found, each with its title, address and a snippet, and
     with its text when include_content is set.
@@ -76,7 +77,7 @@ async def search_web(
         max_results=max_results,
     )
     try:
-        found = await contexts.search_web(upstream=upstream, request=request)
+        found = await searches.search(request, client_key=client.key)
     except contexts.WebSearchError as error:
         raise ToolError(str(error)) from None
     return ToolResult(content=found.model_dump_json(exclude_none=True))
