@@ -20,7 +20,8 @@ subagents. Both act as the signed-in user, with that user's access and nothing m
 `find` looks at names only. To find something by what a document says, ask a space that has the
 folder, or use the search of the Unique knowledge base MCP when it is connected.
 
-Every tool takes an id in place of a path. Prefer the id once you have it: it survives a rename,
+An id works in place of the path of whatever exists already. Only `mkdir`, `write_file` and
+`upload_file` need a path. Prefer the id once you have it: it survives a rename,
 and two files can share a path.
 
 ## Read, write and transfer

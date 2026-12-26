@@ -53,7 +53,7 @@ async def store_file(
     if (
         target.id != place.replaces
         if place.replaces is not None
-        else await _holds_bytes(upstream, target.id)
+        else await _is_finished(upstream, target.id)
     ):
         raise _replaced_meanwhile(path)
     try:
@@ -61,14 +61,22 @@ async def store_file(
             raise UpstreamError("Unique gave no place to upload the file to.")
         await upstream.store_file(target.write_url, body, mime_type=kind, byte_size=byte_size)
         # The second call tells Unique the bytes are there, and starts making them searchable.
-        finished = await _upsert(
-            upstream,
-            {
-                "input": {**details, "byteSize": byte_size},
-                "scopeId": place.folder.scope_id,
-                "fileUrl": target.read_url,
-            },
-        )
+        try:
+            finished = await _upsert(
+                upstream,
+                {
+                    "input": {**details, "byteSize": byte_size},
+                    "scopeId": place.folder.scope_id,
+                    "fileUrl": target.read_url,
+                },
+            )
+        except UpstreamError as error:
+            if place.replaces is None:
+                raise
+            raise FileSystemError(
+                f"The new content of {normalized(path)} was sent, but Unique did not confirm it. "
+                "The old content may be gone. Upload the file again."
+            ) from error
         if finished.id != target.id:
             raise _replaced_meanwhile(path)
     except BaseException:
@@ -126,11 +134,11 @@ async def _upsert(upstream: Upstream, body: dict[str, object]) -> UploadTarget:
 
 
 async def _discard(upstream: Upstream, content_id: str) -> None:
-    """Removes the empty file a failed upload leaves, without hiding why the upload failed. One that
-    holds bytes was finished by another upload.
+    """Removes the empty file a failed upload leaves, without hiding why the upload failed. A
+    finished one is another upload's.
     """
     try:
-        if await _holds_bytes(upstream, content_id):
+        if await _is_finished(upstream, content_id):
             return
         _ = await upstream.request("DELETE", f"/content/{content_id}", _DELETED)
     except MissingPathError:
@@ -143,8 +151,12 @@ async def _discard(upstream: Upstream, content_id: str) -> None:
         )
 
 
-async def _holds_bytes(upstream: Upstream, content_id: str) -> bool:
-    return bool((await locate_file(upstream, content_id)).info.byte_size)
+async def _is_finished(upstream: Upstream, content_id: str) -> bool:
+    """Whether an upload completed the file. Until then it has no size and stays queued, while a
+    finished empty file moves on.
+    """
+    info = (await locate_file(upstream, content_id)).info
+    return bool(info.byte_size) or info.ingestion_state not in {None, "QUEUED"}
 
 
 def _replaced_meanwhile(path: str) -> FileSystemError:

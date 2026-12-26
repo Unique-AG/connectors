@@ -151,9 +151,10 @@ class TestReading:
 
 
 class TestWriting:
+    @pytest.mark.parametrize("content", [b"another file", b""])
     @pytest.mark.parametrize("replacing", [True, False])
     async def test_leaves_a_file_alone_that_takes_the_name_during_the_upload(
-        self, call_tool: CallTool, unique: FakeUnique, *, replacing: bool
+        self, call_tool: CallTool, unique: FakeUnique, *, replacing: bool, content: bytes
     ) -> None:
         _ = unique.add_folder("/A")
         if replacing:
@@ -161,7 +162,7 @@ class TestWriting:
 
         def another_takes_the_name() -> None:
             unique.files.clear()
-            _ = unique.add_file("/A/a.txt", b"another file")
+            _ = unique.add_file("/A/a.txt", content)
 
         unique.before["POST /content/upsert"] = another_takes_the_name
 
@@ -169,7 +170,18 @@ class TestWriting:
             await call_tool("write_file", path="/A/a.txt", text="new", overwrite=replacing)
 
         (other,) = unique.files
-        assert unique.stored[other] == b"another file"
+        assert unique.stored[other] == content
+
+    async def test_says_when_a_replacement_was_sent_but_not_confirmed(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        file = unique.add_file("/A/a.txt", b"old")
+        unique.before["PUT /upload"] = lambda: unique.failing.update({"POST /content/upsert": 500})
+
+        with pytest.raises(ToolError, match="old content may be gone"):
+            await call_tool("write_file", path="/A/a.txt", text="new", overwrite=True)
+
+        assert list(unique.files) == [file]
 
     async def test_a_failed_upload_removes_no_file_another_upload_finished(
         self, call_tool: CallTool, unique: FakeUnique
