@@ -18,3 +18,4 @@ ChatId = Annotated[
         description="The chat_id a space's reply gave.",
     ),
 ]
+MessageId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]+$", max_length=128)]

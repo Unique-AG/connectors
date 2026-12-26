@@ -14,7 +14,10 @@ from tests.conftest import Json
 from tests.fake_unique import FakeUnique
 from tests.offline_server import build_server
 from tests.offline_server import fake_space_settings
+from tests.offline_server import SIGNED_IN
+from unique_workspace_mcp import contexts
 from unique_workspace_mcp.persistence import Persistence
+from unique_workspace_mcp.upstream import open_upstream
 from unique_workspace_mcp.upstream import UpstreamSettings
 
 
@@ -125,6 +128,17 @@ async def test_goes_on_in_the_same_chat(
     assert len(unique.sent("POST", "/space/chat")) == 1
 
 
+async def test_finds_a_space_by_its_name_or_its_description(
+    call_tool: CallTool, unique: FakeUnique
+) -> None:
+    _ = unique.add_space("Alpha", explanation="Beta")
+
+    async def found(query: str) -> int:
+        return len(cast(list[Json], (await call_tool("list_spaces", query=query))["spaces"]))
+
+    assert [await found(query) for query in ("alpha", "BETA", "Alpha Beta")] == [1, 1, 0]
+
+
 async def test_says_when_a_space_is_gone(call_tool: CallTool) -> None:
     with pytest.raises(ToolError, match="Call list_spaces"):
         await call_tool("ask_gone_12345678", message="Hello")
@@ -164,6 +178,52 @@ async def test_cancelling_the_task_stops_the_space(
 
     (question,) = next(iter(unique.chats.values()))
     assert unique.stopped == [question["id"]]
+
+
+async def test_stops_a_message_cancelled_while_it_is_being_sent(
+    unique: FakeUnique, upstream_settings: UpstreamSettings, *, research: str
+) -> None:
+    unique.held["POST /space/message"] = asyncio.Event()
+    async with open_upstream(upstream_settings, httpx2.MockTransport(unique)) as upstreams:
+        asking = asyncio.create_task(
+            contexts.ask(
+                upstreams.of(SIGNED_IN),
+                space_id=research,
+                message="Hello",
+                chat_id=None,
+                settings=fake_space_settings(),
+            )
+        )
+        async with asyncio.timeout(10):
+            while not unique.sent("POST", "/space/message"):
+                await asyncio.sleep(0)
+            _ = asking.cancel()
+            await asyncio.sleep(0)
+            unique.held["POST /space/message"].set()
+            with pytest.raises(asyncio.CancelledError):
+                _ = await asking
+
+    (question,) = next(iter(unique.chats.values()))
+    assert unique.stopped == [question["id"]]
+
+
+async def test_gives_the_answer_to_the_message_that_was_asked(
+    slow_server: FastMCP, *, research: str
+) -> None:
+    async with PollingClient(slow_server) as client:
+        first = (
+            await client.call_tool("ask_space", {"space_id": research, "message": "One"})
+        ).structured_content
+        assert first is not None
+        ids = {key: first[key] for key in ("chat_id", "message_id")}
+        _ = await client.call_tool(
+            "ask_space", {"space_id": research, "message": "Two", "chat_id": ids["chat_id"]}
+        )
+
+        reply = (await client.call_tool("get_space_answer", ids)).structured_content
+
+    assert reply is not None
+    assert (reply["answer"], reply["message_id"]) == ("Re: One", ids["message_id"])
 
 
 @pytest.mark.usefixtures("research")

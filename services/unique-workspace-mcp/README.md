@@ -25,8 +25,8 @@ used, up to `SPACES_MAX_TOOLS`. Drafts are left out. A call to `ask_…` becomes
 `ask_space` tool, because a background task can only run a tool the server had when it started.
 
 A client that supports the tasks extension (`io.modelcontextprotocol/tasks`) gets a background task
-with progress, and cancelling it stops the space. Any other client waits up to
-`SPACES_WAIT_SECONDS`, then gets a `chat_id` for `get_space_answer`.
+with progress, and cancelling it asks Unique to stop the space. Any other client waits up to
+`SPACES_WAIT_SECONDS`, then gets a `chat_id` and `message_id` for `get_space_answer`.
 
 A space that needs the user's approval waits for it in Unique. `SPACES_AUTO_APPROVE=true` turns
 that off.

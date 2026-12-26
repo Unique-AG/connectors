@@ -35,9 +35,14 @@ async def store_file(
     byte_size: int,
     mime_type: str | None,
     overwrite: bool,
+    replaces: str | None = None,
 ) -> Entry:
-    """Stores the bytes as the file at `path`, whose folder must exist."""
+    """Stores the bytes as the file at `path`, whose folder must exist. With `replaces`, only the
+    file with that id is overwritten.
+    """
     place = await check_place(upstream, path, overwrite=overwrite)
+    if replaces is not None and place.replaces not in {None, replaces}:
+        raise FileSystemError(f"Another file is at {normalized(path)} now. Ask for a new link.")
     kind = mime_type or guessed_type(place.name)
     details = {"key": place.key, "title": place.name, "mimeType": kind}
     target = await _upsert(upstream, {"input": details, "scopeId": place.folder.scope_id})
@@ -55,7 +60,7 @@ async def store_file(
             },
         )
     except BaseException:
-        if not place.exists:
+        if place.replaces is None:
             await _discard(upstream, target.id)
         raise
     return Entry(
@@ -83,11 +88,11 @@ async def check_place(upstream: Upstream, path: str, *, overwrite: bool) -> Plac
     if existing is not None:
         if not overwrite:
             raise FileSystemError(f"{wanted} already exists. Set overwrite to replace it.")
-        return Place(folder=folder, name=name, key=existing.info.key, exists=True)
+        return Place(folder=folder, name=name, key=existing.info.key, replaces=existing.id)
     # Unique matches an upload by key, so a file renamed away from this name would be overwritten.
     taken = {info.key for info in await files_called(upstream, folder, name)}
     return Place(
-        folder=folder, name=name, key=_free_key(name) if name in taken else name, exists=False
+        folder=folder, name=name, key=_free_key(name) if name in taken else name, replaces=None
     )
 
 
@@ -121,9 +126,11 @@ async def _discard(upstream: Upstream, content_id: str) -> None:
 
 
 class Place(BaseModel):
-    """Where a file goes: `key` is what Unique matches the upload by, `name` what people see."""
+    """Where a file goes: `key` is what Unique matches the upload by, `name` what people see, and
+    `replaces` the id of the file already there.
+    """
 
     folder: Folder
     name: str
     key: str
-    exists: bool
+    replaces: str | None

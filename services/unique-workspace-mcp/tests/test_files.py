@@ -65,6 +65,14 @@ class TestLookingAround:
         assert names(everywhere, "files") == ["/Finance/Reports/2025/old.txt"]
         assert names(elsewhere, "files") == []
 
+    async def test_finds_a_renamed_file_by_its_new_name_only(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        _ = unique.add_file("/Legal/new.txt", b"", key="before.txt")
+
+        assert names(await call_tool("find", name="before"), "files") == []
+        assert names(await call_tool("find", name="new"), "files") == ["/Legal/new.txt"]
+
     @pytest.mark.parametrize("path", ["/Nope", "/Finance/nope.txt", "/Nope/q3.txt"])
     async def test_says_when_nothing_is_there(self, call_tool: CallTool, path: str) -> None:
         with pytest.raises(ToolError, match=f"no file or folder at {path}"):
@@ -86,6 +94,31 @@ class TestReading:
 
         assert (first["text"], first["source"], first["total_chars"]) == ("Grüezi", "file", 15)
         assert (rest["text"], rest["next_offset"]) == (" mitenand", None)
+
+    @pytest.mark.parametrize(
+        ("content", "mime_type"),
+        [
+            ("Zürich".encode(), "text/plain"),
+            ("Zürich".encode("utf-8-sig"), "text/plain; charset=utf-8"),
+            ("Zürich".encode("utf-16"), "text/plain"),
+            ("Zürich".encode("utf-16"), "text/plain; charset=utf-16"),
+            ("Zürich".encode("latin-1"), 'text/csv; charset="ISO-8859-1"'),
+        ],
+    )
+    async def test_reads_a_text_file_in_its_own_encoding(
+        self, call_tool: CallTool, unique: FakeUnique, *, content: bytes, mime_type: str
+    ) -> None:
+        _ = unique.add_file("/A/a.txt", content, mime_type=mime_type)
+
+        assert (await call_tool("read_file", path="/A/a.txt"))["text"] == "Zürich"
+
+    async def test_refuses_an_encoding_it_does_not_know(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        _ = unique.add_file("/A/a.txt", b"a", mime_type="text/plain; charset=klingon")
+
+        with pytest.raises(ToolError, match="encoding this service cannot read, klingon"):
+            await call_tool("read_file", path="/A/a.txt")
 
     async def test_reads_a_document_as_the_text_unique_extracted(
         self, call_tool: CallTool, unique: FakeUnique
@@ -212,6 +245,16 @@ class TestMoving:
         _ = await call_tool("move", source="/A/Sub", destination="/B/New")
 
         assert unique.paths() == ["/A/", "/B/", "/B/New/", "/B/New/a.txt"]
+
+    async def test_says_where_a_folder_is_when_only_the_rename_failed(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        folder = unique.add_folder("/A/Sub")
+        _ = unique.add_folder("/B")
+        unique.failing[f"PATCH /folder/{folder}"] = 500
+
+        with pytest.raises(ToolError, match=f"moved to /B/Sub, but .* by its id {folder}"):
+            await call_tool("move", source="/A/Sub", destination="/B/New")
 
     @pytest.mark.parametrize(
         ("source", "destination", "reason"),

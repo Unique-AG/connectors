@@ -21,6 +21,7 @@ from mcp_observability import RateLimitMiddleware
 from mcp_observability import validate_trace_declarations
 
 from unique_workspace_mcp import contexts
+from unique_workspace_mcp.mcp.space_tools import SpaceLookupMiddleware
 from unique_workspace_mcp.mcp.space_tools import SpaceToolsMiddleware
 from unique_workspace_mcp.mcp.transfer_routes import mount_transfer_routes
 from unique_workspace_mcp.persistence import Persistence
@@ -76,9 +77,8 @@ def create_server(
         # An unexpected error, such as a database error with its SQL, reaches the client as the
         # tool's name alone. A ToolError still reaches it as raised.
         mask_error_details=True,
-        # The caller's access token redacted from every line, one line per tool call, which
-        # replaces FastMCP's per-call lines that can quote the input, and the call metrics. Only
-        # the space tools go before them, so a space counts as `ask_space`.
+        # Before the observability, so a space counts as `ask_space`. The lookup comes last, so
+        # the rate limit counts a call before Unique is asked.
         middleware=[
             SpaceToolsMiddleware(),
             *observability_mcp_middleware(),
@@ -87,6 +87,7 @@ def create_server(
                 if rate_limit is not None
                 else []
             ),
+            SpaceLookupMiddleware(),
         ],
         lifespan=lifespan,
         # None serves on loopback only. `run_server` refuses anything else.

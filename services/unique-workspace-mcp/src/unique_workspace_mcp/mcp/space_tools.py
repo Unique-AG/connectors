@@ -29,7 +29,7 @@ _ASK_SPACE = "ask_space"
 
 class SpaceToolsMiddleware(Middleware):
     """Goes before the metrics middleware, which would otherwise count every space of every
-    company under a name of its own.
+    company under a name of its own. `SpaceLookupMiddleware` finds the space.
     """
 
     @override
@@ -61,6 +61,27 @@ class SpaceToolsMiddleware(Middleware):
         name = context.message.name
         if not name.startswith(contexts.TOOL_PREFIX) or name == _ASK_SPACE:
             return await call_next(context)
+        return await call_next(_asking(context, name))
+
+
+class SpaceLookupMiddleware(Middleware):
+    """Puts the space's id where `SpaceToolsMiddleware` left its tool's name. Goes after the rate
+    limit, since a name nobody has costs a read of the user's spaces.
+    """
+
+    @override
+    async def on_call_tool(
+        self,
+        context: MiddlewareContext[mt.CallToolRequestParams],
+        call_next: CallNext[mt.CallToolRequestParams, ToolResult],
+    ) -> ToolResult:
+        name = (context.message.arguments or {}).get("space_id")
+        if (
+            context.message.name != _ASK_SPACE
+            or not isinstance(name, str)
+            or not name.startswith(contexts.TOOL_PREFIX)
+        ):
+            return await call_next(context)
         ctx = _fastmcp_context(context)
         user = get_user()
         space = await get_spaces(ctx).named(upstream_of(ctx, user), user, tool_name=name)
@@ -69,9 +90,15 @@ class SpaceToolsMiddleware(Middleware):
                 "This space is gone, was renamed, or is no longer shared with you. Call "
                 "list_spaces for the current ones."
             )
-        arguments = {**(context.message.arguments or {}), "space_id": space.id}
-        message = context.message.model_copy(update={"name": _ASK_SPACE, "arguments": arguments})
-        return await call_next(context.copy(message=message))
+        return await call_next(_asking(context, space.id))
+
+
+def _asking(
+    context: MiddlewareContext[mt.CallToolRequestParams], space_id: str
+) -> MiddlewareContext[mt.CallToolRequestParams]:
+    arguments = {**(context.message.arguments or {}), "space_id": space_id}
+    message = context.message.model_copy(update={"name": _ASK_SPACE, "arguments": arguments})
+    return context.copy(message=message)
 
 
 def _fastmcp_context[T](context: MiddlewareContext[T]) -> Context:
@@ -96,7 +123,7 @@ def _space_tool(ask_space: Tool, space: contexts.Space) -> Tool:
                 f"Ask the Unique space “{space.name}” as a subagent. {about}\n\n"
                 "It works on the message with its own tools and knowledge, as the signed-in user, "
                 "and can take minutes. When status is `running`, call get_space_answer with the "
-                "chat_id until it is `done`."
+                "chat_id and message_id until it is `done`."
             ),
             "parameters": {
                 **parameters,

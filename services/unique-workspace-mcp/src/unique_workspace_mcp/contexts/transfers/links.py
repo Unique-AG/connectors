@@ -10,7 +10,6 @@ from cryptography.fernet import InvalidToken
 from pydantic import BaseModel
 from pydantic import Field
 from pydantic import TypeAdapter
-from pydantic import ValidationError
 
 from unique_workspace_mcp.contexts.transfers.settings import TransferSettings
 from unique_workspace_mcp.upstream import UniqueUser
@@ -40,7 +39,8 @@ class Links:
     def open(self, sealed: str) -> UploadTicket | DownloadTicket:
         try:
             return _TICKET.validate_json(self._cipher.decrypt(sealed, ttl=self.ttl_seconds))
-        except (InvalidToken, ValidationError) as error:
+        # A ValueError when the ticket is not ASCII, or not one of these models.
+        except (InvalidToken, ValueError) as error:
             raise ExpiredLinkError from error
 
 
@@ -49,7 +49,8 @@ class UploadTicket(BaseModel):
     user: UniqueUser
     path: str
     mime_type: str | None
-    overwrite: bool
+    # The id of the one file it may replace: the one there when the user agreed to that.
+    replaces: str | None
 
 
 class DownloadTicket(BaseModel):

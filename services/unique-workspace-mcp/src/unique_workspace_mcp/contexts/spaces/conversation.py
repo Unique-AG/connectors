@@ -7,6 +7,7 @@ import logging
 import time
 from typing import Literal
 
+import anyio
 from pydantic import BaseModel
 from pydantic import Field
 from pydantic import TypeAdapter
@@ -30,6 +31,7 @@ _PAGE_SIZE = 1000
 _LONGEST_TITLE = 80
 _LONGEST_NOTE = 200
 _MOST_FAILED_READS = 5
+_STOP_SECONDS = 10
 
 
 async def ask(
@@ -39,8 +41,8 @@ async def ask(
     message: str,
     chat_id: str | None,
     settings: SpaceSettings,
-) -> str:
-    """Sends `message` to the space, in a new chat unless one is given. Returns the chat's id."""
+) -> Question:
+    """Sends `message` to the space, in a new chat unless one is given."""
     if chat_id is None:
         opened = await upstream.request(
             "POST",
@@ -54,35 +56,52 @@ async def ask(
             },
         )
         chat_id = opened.id
-    _ = await upstream.request(
-        "POST",
-        "/space/message",
-        _SENT,
-        json={
-            "chatId": chat_id,
-            "assistantId": space_id,
-            "text": message,
-            "autoApproveElicitation": settings.auto_approve,
-        },
+    sending = asyncio.ensure_future(
+        upstream.request(
+            "POST",
+            "/space/message",
+            _SENT,
+            json={
+                "chatId": chat_id,
+                "assistantId": space_id,
+                "text": message,
+                "autoApproveElicitation": settings.auto_approve,
+            },
+        )
     )
-    return chat_id
+    try:
+        sent = await asyncio.shield(sending)
+    except asyncio.CancelledError:
+        # Unique may have the message already, and only its answer names what to stop.
+        with anyio.move_on_after(_STOP_SECONDS, shield=True):
+            try:
+                sent = await sending
+            except UpstreamError:
+                _LOGGER.warning("A cancelled message was not sent", exc_info=True)
+            else:
+                await stop(upstream, Question(chat_id=chat_id, message_id=sent.id))
+        raise
+    return Question(chat_id=chat_id, message_id=sent.id)
 
 
 async def wait_for_answer(
     upstream: Upstream,
     chat_id: str,
+    message_id: str | None,
     *,
     seconds: float,
     poll_seconds: float,
     on_progress: OnProgress,
 ) -> SpaceReply:
-    """The answer to the chat's latest message, or where the space stands after `seconds`."""
+    """The answer to the message, or where the space stands with it after `seconds`. Without a
+    `message_id`, the chat's latest message.
+    """
     started = time.monotonic()
     failed_reads = 0
     turn = Turn(question_id=None, steps=0, note=None, answer=None)
     while True:
         try:
-            turn = await _read_turn(upstream, chat_id)
+            turn = await _read_turn(upstream, chat_id, message_id)
             failed_reads = 0
         except UpstreamError as error:
             failed_reads += 1
@@ -94,6 +113,7 @@ async def wait_for_answer(
             return SpaceReply(
                 status="done",
                 chat_id=chat_id,
+                message_id=turn.question_id,
                 answer=turn.answer.text,
                 sources=_sources(turn.answer),
                 steps=turn.steps,
@@ -101,28 +121,40 @@ async def wait_for_answer(
         await on_progress(int(waited), _progress_note(turn, int(waited)))
         if waited >= seconds:
             return SpaceReply(
-                status="running", chat_id=chat_id, answer=None, sources=[], steps=turn.steps
+                status="running",
+                chat_id=chat_id,
+                message_id=message_id or turn.question_id,
+                answer=None,
+                sources=[],
+                steps=turn.steps,
             )
         await asyncio.sleep(poll_seconds)
 
 
-async def stop(upstream: Upstream, chat_id: str) -> None:
-    """Stops the space's work on the chat's latest message. A failure is logged, not raised: it
-    must not hide why the work was stopped.
+async def stop(upstream: Upstream, question: Question) -> None:
+    """Asks Unique to stop the space's work on the question, even while the caller is cancelled. A
+    failure is logged, not raised: it must not hide why the work was stopped.
     """
-    try:
-        turn = await _read_turn(upstream, chat_id)
-        if turn.question_id is not None and turn.answer is None:
-            _ = await upstream.request(
-                "POST", f"/message/{turn.question_id}/stop", _SENT, json={"chatId": chat_id}
-            )
-    except UpstreamError, SpaceAnswerError:
-        _LOGGER.warning("Could not stop a space", extra={"chat_id": chat_id}, exc_info=True)
+    chat_id, message_id = question.chat_id, question.message_id
+    with anyio.move_on_after(_STOP_SECONDS, shield=True) as limit:
+        try:
+            if (await _read_turn(upstream, chat_id, message_id)).answer is None:
+                _ = await upstream.request(
+                    "POST", f"/message/{message_id}/stop", _SENT, json={"chatId": chat_id}
+                )
+        except UpstreamError, SpaceAnswerError:
+            _LOGGER.warning("Could not stop a space", extra={"chat_id": chat_id}, exc_info=True)
+    if limit.cancelled_caught:
+        _LOGGER.warning("Could not stop a space in time", extra={"chat_id": chat_id})
 
 
-async def _read_turn(upstream: Upstream, chat_id: str) -> Turn:
+async def _read_turn(upstream: Upstream, chat_id: str, message_id: str | None) -> Turn:
     messages = await _messages(upstream, chat_id)
-    questions = [message for message in messages if message.role == "USER"]
+    questions = [
+        message
+        for message in messages
+        if message.role == "USER" and message_id in {None, message.id}
+    ]
     if not questions:
         return Turn(question_id=None, steps=0, note=None, answer=None)
     question = questions[-1]
@@ -221,8 +253,15 @@ def _sources(answer: Message) -> list[Source]:
     ]
 
 
+class Question(BaseModel):
+    """A message sent to a space, and the chat it is in."""
+
+    chat_id: str
+    message_id: str
+
+
 class Turn(BaseModel):
-    """The chat's latest message and how far the space is with it."""
+    """A message of the chat and how far the space is with it."""
 
     question_id: str | None
     steps: int
@@ -243,12 +282,13 @@ class SpaceReply(BaseModel):
 
     status: Literal["done", "running"] = Field(
         description="`done` with the answer. `running` when the space is still working: call "
-        "get_space_answer with chat_id until it is done."
+        "get_space_answer with chat_id and message_id until it is done."
     )
     chat_id: str = Field(
         description="The chat in Unique. Pass it with the next message to the same space to go on "
         "in the same conversation."
     )
+    message_id: str | None = Field(description="The message this is the answer to.")
     answer: str | None = Field(description="The space's answer. Null while it is running.")
     sources: list[Source] = Field(description="The sources the answer cites.")
     steps: int = Field(description="How many steps, such as a search, the space took so far.")

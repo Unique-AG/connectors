@@ -2,6 +2,7 @@
 one company. Built from the API's own contract, not recorded from it.
 """
 
+import asyncio
 from collections.abc import Callable
 import itertools
 import json
@@ -26,6 +27,7 @@ class FakeUnique:
         self.requests: list[httpx2.Request] = []
         self.failing: dict[str, int] = {}
         self.preparing: int = 0
+        self.held: dict[str, asyncio.Event] = {}
         self.stopped: list[str] = []
         self.answer_after: int = 1
         self._ids: itertools.count[int] = itertools.count(1)
@@ -64,7 +66,10 @@ class FakeUnique:
                 if status is not None:
                     return httpx2.Response(status, json={"message": "internal detail"})
                 payload = body if method == "PUT" else json.loads(body or b"{}")
-                return answer(request, payload, *match.groups())
+                response = answer(request, payload, *match.groups())
+                if (released := self.held.get(f"{method} {path}")) is not None:
+                    _ = await released.wait()
+                return response
         return httpx2.Response(404, json={"message": f"no route {request.method} {path}"})
 
     def add_folder(self, path: str) -> str:
@@ -267,17 +272,19 @@ class FakeUnique:
             return _missing()
         messages = self.chats[chat_id]
         self._reads[chat_id] += 1
-        question = messages[-1]
-        turn: list[Json] = [
-            _segment(question, index=0, kind="PROCESS", text="Searching the reports")
-        ]
-        if self._reads[chat_id] > self.answer_after:
-            answer = _segment(question, index=1, kind="ANSWER", text=f"Re: {question['text']}")
-            answer["references"] = [
-                {"name": "q3.pdf", "url": "https://example.com/q3", "sequenceNumber": 1}
+        turns: list[Json] = []
+        for question in messages:
+            turns += [
+                question,
+                _segment(question, index=0, kind="PROCESS", text="Searching the reports"),
             ]
-            turn.append(answer)
-        return httpx2.Response(200, json={"messages": [*messages, *turn]})
+            if question is not messages[-1] or self._reads[chat_id] > self.answer_after:
+                answer = _segment(question, index=1, kind="ANSWER", text=f"Re: {question['text']}")
+                answer["references"] = [
+                    {"name": "q3.pdf", "url": "https://example.com/q3", "sequenceNumber": 1}
+                ]
+                turns.append(answer)
+        return httpx2.Response(200, json={"messages": turns})
 
     def _stop(self, _: httpx2.Request, _body: Json, message_id: str) -> httpx2.Response:
         self.stopped.append(message_id)

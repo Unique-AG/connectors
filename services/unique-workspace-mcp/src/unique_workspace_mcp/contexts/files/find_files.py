@@ -10,6 +10,7 @@ from unique_workspace_mcp.contexts.files.knowledge_base import search_files
 from unique_workspace_mcp.contexts.files.locate import FOLDER_ID_PREFIX
 from unique_workspace_mcp.contexts.files.locate import locate_folder
 from unique_workspace_mcp.contexts.files.models import Entry
+from unique_workspace_mcp.contexts.files.models import shown_name
 from unique_workspace_mcp.upstream import Upstream
 
 
@@ -22,11 +23,13 @@ async def find_files(
     if folder.id is not None:
         wanted = {"and": [anywhere_in(folder.id), wanted]}
     page = await search_files(upstream, wanted, skip=offset, take=limit)
-    # A file of a chat is in no folder.
+    # A file of a chat is in no folder, and a renamed file still matches by its old key.
     stored = [
         (info, info.owner_id)
         for info in page.content_infos
-        if info.owner_id is not None and info.owner_id.startswith(FOLDER_ID_PREFIX)
+        if info.owner_id is not None
+        and info.owner_id.startswith(FOLDER_ID_PREFIX)
+        and name.casefold() in shown_name(info).casefold()
     ]
     folder_ids = sorted({folder_id for _, folder_id in stored})
     paths = dict(

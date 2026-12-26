@@ -17,6 +17,7 @@ from unique_workspace_mcp.upstream import ContentInfo
 from unique_workspace_mcp.upstream import FolderInfo
 from unique_workspace_mcp.upstream import FolderMove
 from unique_workspace_mcp.upstream import Upstream
+from unique_workspace_mcp.upstream import UpstreamError
 
 _FOLDER = TypeAdapter(FolderInfo)
 _MOVED = TypeAdapter(FolderMove)
@@ -102,14 +103,23 @@ async def _move_file(upstream: Upstream, file: StoredFile, *, folder: Folder, na
 
 
 async def _move_folder(upstream: Upstream, moved: Folder, *, folder: Folder, name: str) -> Entry:
-    if folder.path != split(moved.path)[0]:
+    relocated = folder.path != split(moved.path)[0]
+    if relocated:
         if folder.id is None:
             raise FileSystemError("Unique cannot move a folder to the root.")
         _ = await upstream.request(
             "POST", f"/folder/{moved.scope_id}/move", _MOVED, json={"newParentId": folder.id}
         )
     if name != moved.name:
-        _ = await upstream.request(
-            "PATCH", f"/folder/{moved.scope_id}", _FOLDER, json={"name": name}
-        )
+        try:
+            _ = await upstream.request(
+                "PATCH", f"/folder/{moved.scope_id}", _FOLDER, json={"name": name}
+            )
+        except UpstreamError as error:
+            if not relocated:
+                raise
+            raise FileSystemError(
+                f"{moved.path} was moved to {join(folder.path, moved.name)}, but could not be "
+                f"renamed to {name}. Rename it there, by its id {moved.scope_id}."
+            ) from error
     return Entry(kind="folder", id=moved.scope_id, name=name, path=join(folder.path, name))

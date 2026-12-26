@@ -42,7 +42,7 @@ async def list_spaces(
     spaces = [
         space
         for space in await directory.spaces(upstream, user)
-        if wanted in f"{space.name} {space.description}".casefold()
+        if wanted in space.name.casefold() or wanted in space.description.casefold()
     ]
     tools = {space.id for space in await directory.offered(upstream, user)}
     end = min(offset + limit, len(spaces))

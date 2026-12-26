@@ -157,7 +157,7 @@ async def test_does_not_resend_a_write_that_may_have_been_applied(
     assert len(answers.requests) == 1
 
 
-async def test_logs_the_error_body_but_does_not_return_it(
+async def test_neither_logs_nor_returns_the_error_body(
     settings: UpstreamSettings, caplog: pytest.LogCaptureFixture
 ) -> None:
     answers = Answers(400, body={"detail": "internal"})
@@ -167,7 +167,7 @@ async def test_logs_the_error_body_but_does_not_return_it(
 
     assert str(error.value) == "400 Bad Request for GET http://unique-api/things"
     assert [record.getMessage() for record in caplog.records] == [
-        '400 Bad Request for GET http://unique-api/things: {"detail":"internal"}'
+        "400 Bad Request for GET http://unique-api/things"
     ]
 
 
@@ -214,3 +214,17 @@ async def test_a_body_that_does_not_fit_the_model_is_an_upstream_error(
 async def test_refuses_anything_but_a_plain_path(settings: UpstreamSettings, path: str) -> None:
     with pytest.raises(ValueError, match="is not a path"):
         await request(settings, Answers(200), path=path)
+
+
+@pytest.mark.parametrize("retry_after", ["nan", "soon"])
+async def test_asks_again_for_a_file_whatever_the_wait_unique_names(
+    settings: UpstreamSettings, monkeypatch: pytest.MonkeyPatch, *, retry_after: str
+) -> None:
+    monkeypatch.setattr("unique_workspace_mcp.upstream.client._PREPARING_WAIT_SECONDS", 0.0)
+    answers = Answers(202, 200, headers={"Retry-After": retry_after})
+
+    async with (
+        open_upstream(settings, httpx2.MockTransport(answers)) as upstreams,
+        upstreams.of(SIGNED_IN).open_file("cont_1") as response,
+    ):
+        assert response.status_code == 200

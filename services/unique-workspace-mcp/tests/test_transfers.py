@@ -83,7 +83,7 @@ def test_the_link_acts_as_the_user_who_asked_for_it(
     assert {request.headers["x-user-id"] for request in unique.requests} == {"user-2"}
 
 
-@pytest.mark.parametrize("ticket", ["made-up", "gAAAAABmade-up"])
+@pytest.mark.parametrize("ticket", ["made-up", "gAAAAABmade-up", "%C3%A9"])
 def test_refuses_a_link_it_did_not_issue(browser: TestClient, ticket: str) -> None:
     assert (browser.get(f"/files/{ticket}")).status_code == 410
     assert (browser.put(f"/files/{ticket}", content=b"x")).status_code == 410
@@ -135,6 +135,23 @@ async def test_an_upload_link_replaces_nothing_unless_asked_to(
 
     assert answer.status_code == 409
     assert unique.stored[file] == b"came first"
+
+
+async def test_an_upload_link_replaces_only_the_file_that_was_there(
+    call_tool: CallTool, unique: FakeUnique, browser: TestClient
+) -> None:
+    file = unique.add_file("/A/a.txt", b"old")
+    url = await link(call_tool, "upload_file", path="/A/a.txt", overwrite=True)
+
+    assert browser.put(url, content=b"new").status_code == 201
+    assert unique.stored[file] == b"new"
+
+    del unique.files[file]
+    other = unique.add_file("/A/a.txt", b"another file")
+    answer = browser.put(url, content=b"late")
+
+    assert (answer.status_code, unique.stored[other]) == (409, b"another file")
+    assert "Another file is at /A/a.txt now" in answer.text
 
 
 async def test_refuses_a_link_to_a_place_that_cannot_take_a_file(call_tool: CallTool) -> None:

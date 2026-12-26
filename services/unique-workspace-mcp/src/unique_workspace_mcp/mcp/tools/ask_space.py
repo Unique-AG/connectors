@@ -3,7 +3,6 @@ from datetime import timedelta
 from functools import partial
 from typing import Annotated
 
-import anyio
 from fastmcp.dependencies import CurrentContext
 from fastmcp.dependencies import Depends
 from fastmcp.server.context import Context
@@ -20,8 +19,6 @@ from unique_workspace_mcp.mcp.errors import told_to_the_client
 from unique_workspace_mcp.mcp.inputs.spaces import ChatId
 from unique_workspace_mcp.mcp.inputs.spaces import SpaceId
 from unique_workspace_mcp.upstream import Upstream
-
-_STOP_SECONDS = 10
 
 
 @tool(
@@ -55,16 +52,17 @@ async def ask_space(
 
     Prefer the space's own `ask_…` tool when there is one; this one reaches every space of
     list_spaces. It can take minutes. When status is `running`, call get_space_answer with the
-    chat_id until it is `done`; never ask the same question again meanwhile.
+    chat_id and message_id until it is `done`; never ask the same question again meanwhile.
     """
     with told_to_the_client():
-        chat = await contexts.ask(
+        question = await contexts.ask(
             upstream, space_id=space_id, message=message, chat_id=chat_id, settings=settings
         )
         try:
             return await contexts.wait_for_answer(
                 upstream,
-                chat,
+                question.chat_id,
+                question.message_id,
                 seconds=(
                     settings.max_run_seconds if ctx.is_background_task else settings.wait_seconds
                 ),
@@ -73,8 +71,7 @@ async def ask_space(
             )
         except asyncio.CancelledError:
             # Nobody is left to read the answer, so the space must not go on working on it.
-            with anyio.move_on_after(_STOP_SECONDS, shield=True):
-                await contexts.stop(upstream, chat)
+            await contexts.stop(upstream, question)
             raise
 
 

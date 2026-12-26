@@ -72,7 +72,8 @@ def mount_transfer_routes(
                 request.stream(),
                 byte_size=byte_size,
                 mime_type=ticket.mime_type,
-                overwrite=ticket.overwrite,
+                overwrite=ticket.replaces is not None,
+                replaces=ticket.replaces,
             )
         except contexts.FileSystemError as error:
             return _refusal(HTTPStatus.CONFLICT, str(error))

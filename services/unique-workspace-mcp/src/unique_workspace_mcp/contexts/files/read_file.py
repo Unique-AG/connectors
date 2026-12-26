@@ -1,3 +1,6 @@
+from codecs import BOM_UTF16_BE
+from codecs import BOM_UTF16_LE
+from email.message import EmailMessage
 from http import HTTPStatus
 import re
 from typing import Literal
@@ -64,7 +67,22 @@ async def _stored_text(upstream: Upstream, file: StoredFile) -> str:
                 raise FileSystemError(
                     f"{file.path} is too large to read here. Create a download link instead."
                 )
-    return content.decode("utf-8-sig", errors="replace")
+    return _decoded(bytes(content), file)
+
+
+def _decoded(content: bytes, file: StoredFile) -> str:
+    declared = EmailMessage()
+    declared["Content-Type"] = file.info.mime_type or "text/plain"
+    charset = declared.get_content_charset()
+    if charset is None:
+        charset = "utf-16" if content.startswith((BOM_UTF16_LE, BOM_UTF16_BE)) else "utf-8"
+    try:
+        return content.decode(charset, errors="replace").removeprefix("\ufeff")
+    except LookupError:
+        raise FileSystemError(
+            f"{file.path} is in an encoding this service cannot read, {charset}. Create a "
+            "download link instead."
+        ) from None
 
 
 async def _extracted_text(upstream: Upstream, file: StoredFile) -> str:

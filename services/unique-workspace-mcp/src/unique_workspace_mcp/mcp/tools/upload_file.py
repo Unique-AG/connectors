@@ -47,9 +47,9 @@ async def upload_file(
     """
     with told_to_the_client():
         # Now, rather than once the bytes are on their way.
-        _ = await contexts.check_place(upstream, path, overwrite=overwrite)
+        place = await contexts.check_place(upstream, path, overwrite=overwrite)
     link = links.issue(
-        contexts.UploadTicket(user=user, path=path, mime_type=mime_type, overwrite=overwrite)
+        contexts.UploadTicket(user=user, path=path, mime_type=mime_type, replaces=place.replaces)
     )
     return TransferLink(
         url=link.url,

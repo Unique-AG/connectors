@@ -29,6 +29,6 @@ Destination = Annotated[
     ),
 ]
 Offset = Annotated[
-    int, Field(ge=0, le=100_000, description="Where to go on from: next_offset of the last page.")
+    int, Field(ge=0, description="Where to go on from: next_offset of the last page.")
 ]
 PageLimit = Annotated[int, Field(ge=1, le=100, description="How many to return at most.")]

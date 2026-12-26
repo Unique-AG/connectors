@@ -5,6 +5,7 @@ from http import HTTPStatus
 from http.cookiejar import CookieJar
 from http.cookiejar import DefaultCookiePolicy
 import logging
+import math
 import re
 from typing import cast
 
@@ -19,7 +20,6 @@ from unique_workspace_mcp.upstream.models import UniqueUser
 from unique_workspace_mcp.upstream.settings import UpstreamSettings
 
 _LOGGER = logging.getLogger(__name__)
-_LOGGED_BODY_CHARS = 200
 # unique-api answers each request at the version it names.
 _API_VERSION = "2026-03-01"
 # An id a client made up must not reach another route, such as `../space`.
@@ -193,6 +193,8 @@ def _preparing_wait(response: httpx2.Response) -> float:
     try:
         wait = float(response.headers.get("Retry-After", _PREPARING_WAIT_SECONDS))
     except ValueError:
+        wait = math.nan
+    if math.isnan(wait):
         wait = _PREPARING_WAIT_SECONDS
     return min(max(wait, 0), _LONGEST_PREPARING_WAIT_SECONDS)
 
@@ -202,11 +204,9 @@ def _status_error(error: httpx2.HTTPStatusError) -> UpstreamError:
     # A storage URL's query is a credential.
     url = error.request.url.copy_with(query=None)
     message = f"{response.status_code} {response.reason_phrase} for {error.request.method} {url}"
-    # The body may hold the upstream's internals, so only the server log sees it.
-    body = response.text[:_LOGGED_BODY_CHARS] if response.is_closed else ""
     # Looking a path up asks for a folder first, so a missing one is part of finding a file.
     missing = response.status_code == HTTPStatus.NOT_FOUND
-    _LOGGER.log(logging.INFO if missing else logging.WARNING, "%s: %s", message, body)
+    _LOGGER.log(logging.INFO if missing else logging.WARNING, message)
     return UpstreamError(message, status_code=response.status_code)
 
 

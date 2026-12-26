@@ -1,5 +1,3 @@
-# mcp-scaffold-commit: 01cc17ed9456, timestamp: 2026-12-26T16:15:05+00:00
-
 """Create kv_store, where the Zitadel sign-ins are kept.
 
 Revision ID: 0001_create_kv_store

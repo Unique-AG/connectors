@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastmcp import FastMCP
 from fastmcp.server.auth import AuthProvider
 import httpx2
+from mcp_configs import RateLimitSettings
 from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import SecretStr
@@ -78,6 +79,7 @@ def build_server(
     upstream_transport: httpx2.MockTransport,
     *,
     auth: AuthProvider | None = None,
+    rate_limit: RateLimitSettings | None = None,
     spaces: contexts.SpaceSettings | None = None,
 ) -> FastMCP:
     """Every client of the server shares `persistence`, as the server's clients share the real
@@ -88,13 +90,13 @@ def build_server(
     async def open_persistence() -> AsyncGenerator[Persistence]:
         yield persistence
 
-    # The calls made here carry no token for the rate limit to count them under.
     return create_server(
         upstream_settings,
         open_persistence,
         upstream_transport,
         auth=auth,
-        rate_limit=None,
+        # It needs `auth`: without a token there is nobody to count a call under.
+        rate_limit=rate_limit,
         links=fake_links(),
         spaces=spaces or fake_space_settings(),
     )

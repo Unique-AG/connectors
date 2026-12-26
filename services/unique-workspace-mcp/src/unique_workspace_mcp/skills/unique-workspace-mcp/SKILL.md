@@ -39,6 +39,7 @@ and two files can share a path.
   `overwrite`, which needs the user's word for that file.
 - `mkdir` creates the folders above a new one too.
 - `delete` cannot be undone here. Before `recursive`, show the user the folder's `tree` and ask.
+  Say that everything in the folder goes, also what the tree cut off or what was added since.
 - Moving a file to another folder changes who can see it. Say so when the folders differ in access.
 
 ## Delegate to a space
@@ -50,8 +51,8 @@ them all, and `ask_space` reaches those without a tool of their own.
 2. Put everything in the message: the goal, the facts, the file paths, the form of the answer. The
    space sees nothing of this conversation.
 3. Run it as a background task when the client can. Several spaces can work at once.
-4. When the reply says `running`, call `get_space_answer` with its `chat_id` until it is `done`.
-   Never send the question again: that starts a second run.
+4. When the reply says `running`, call `get_space_answer` with its `chat_id` and
+   `message_id` until it is `done`. Never send the question again: that starts a second run.
 5. To follow up, call the same tool with the `chat_id`.
 
 A space that stays `running` for long can be waiting for the user's approval in Unique. Tell the
