@@ -28,6 +28,8 @@ from referrals_mcp.contexts import Handles
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.contexts import WebSearches
+from referrals_mcp.contexts import WebSearchSettings
 from referrals_mcp.mcp.auth import StaticClientAuthProvider
 from referrals_mcp.mcp.credits import CreditPages
 from referrals_mcp.mcp.credits import CREDITS_PATH
@@ -75,6 +77,16 @@ CREDIT_INSTRUCTIONS = (
     "credits, end your answer with the line the refusal provides, link included."
 )
 
+WEB_SEARCH_INSTRUCTIONS = (
+    " search_web searches the web for anything else, such as a company's news. Name an engine or "
+    "a crawler in it only when the user asks for one."
+)
+
+WEB_SEARCH_CREDIT_INSTRUCTIONS = (
+    " Each web search uses credits too, and the last line of its result says how many: report "
+    "them the same way."
+)
+
 
 class CreditServing(BaseModel):
     """What a server that charges credits needs. `stripe_transport` stands in for Stripe in the
@@ -96,6 +108,7 @@ def create_server(
     open_persistence: Callable[[], AbstractAsyncContextManager[Persistence]],
     jobs: JobSettings,
     network: NetworkSettings,
+    web_search: WebSearchSettings,
     auth: AuthProvider | None,
     handle_key: bytes,
     client_caps: Mapping[str, int],
@@ -108,6 +121,18 @@ def create_server(
     free and nobody signs up. `sweep` runs in the background
     while the server serves, so the tests can sweep when they choose instead.
     """
+    instructions = INSTRUCTIONS
+    if web_search.enabled:
+        instructions += WEB_SEARCH_INSTRUCTIONS
+        if charging is not None and "search_web" not in charging.settings.tool_costs:
+            # Forgotten, it would let anyone who signs up search at the company's expense.
+            raise RuntimeError("CREDITS_TOOL_COSTS must price search_web; 0 makes it free")
+    elif charging is not None:
+        charging = _without_price(charging, "search_web")
+    if charging is not None:
+        instructions += CREDIT_INSTRUCTIONS
+        if charging.settings.tool_costs.get("search_web"):
+            instructions += WEB_SEARCH_CREDIT_INSTRUCTIONS
     longest_task = timedelta(seconds=network.max_run_seconds + 3600)
     pages: CreditPages | None = None
     if charging is not None:
@@ -150,6 +175,12 @@ def create_server(
             try:
                 yield {
                     "jobs": running,
+                    # A search belongs to no job and keeps nothing in a user's files, so the
+                    # pool's first user runs them all.
+                    "searches": WebSearches(
+                        upstream=upstreams.of(upstreams.pool[0]),
+                        max_running_per_client=web_search.max_running_per_client,
+                    ),
                     "progress": ProgressBoard(),
                     "credits": None if opened is None else opened[0],
                 }
@@ -161,7 +192,7 @@ def create_server(
     mcp = FastMCP(
         name="Referrals MCP",
         version=version("referrals-mcp"),
-        instructions=INSTRUCTIONS if charging is None else INSTRUCTIONS + CREDIT_INSTRUCTIONS,
+        instructions=instructions,
         # Only a ToolError's message reaches the client; any other error shows the tool's name.
         mask_error_details=True,
         # Replaces FastMCP's per-call log lines, which can quote the input.
@@ -191,12 +222,21 @@ def create_server(
         )
     )
     mount_ops_routes(mcp)
+    if not web_search.enabled:
+        _ = mcp.disable(names={"search_web"})
     if pages is None:
         _ = mcp.disable(names={"get_credits"})
     else:
         pages.mount(mcp)
     validate_trace_declarations()
     return mcp
+
+
+def _without_price(charging: CreditServing, tool: str) -> CreditServing:
+    """So the credits page lists no price for a tool the server does not offer."""
+    costs = {name: cost for name, cost in charging.settings.tool_costs.items() if name != tool}
+    settings = charging.settings.model_copy(update={"tool_costs": costs})
+    return charging.model_copy(update={"settings": settings})
 
 
 @asynccontextmanager

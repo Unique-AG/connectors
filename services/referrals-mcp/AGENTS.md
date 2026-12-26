@@ -31,5 +31,7 @@ space. The [README](README.md) says how it works and why. A change keeps these r
 - A tool never returns the space's own failure text, which may name people.
 - Never log a client id, an account key, one of Stripe's ids, an amount or a balance, and never
   send Stripe a client id or an account key.
+- `search_web` passes on only the names of the engine and the crawler. Never let a caller set the
+  rest of their configs, which take an endpoint, headers and a proxy to call.
 - A tool that costs credits is priced in `CREDITS_TOOL_COSTS` only; `CreditsMiddleware` charges it.
   One that runs as a background task gives its cost back through `refunded_when_failed`.

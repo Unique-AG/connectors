@@ -14,6 +14,8 @@ research_network answers with the network below around the person asked about, r
 with one of its leads. As the real space does, the answer is the skill's JSON alone, with the
 best ranked leads without their sources, and the result file holds everyone with theirs. A last
 name of "Nobody" answers `not_found`, and of "Twins" `needs_choice`.
+
+With WEB_SEARCH_ENABLED=true, search_web finds two made-up pages.
 """
 
 import argparse
@@ -165,6 +167,24 @@ def _answer_json(block: dict[str, object]) -> str:
     )
 
 
+def _search(asked: dict[str, object]) -> dict[str, object]:
+    engine = asked.get("searchEngineConfig")
+    return {
+        "object": "web-search.search",
+        "engine": _JSON.validate_python(engine)["engine"] if engine else "google",
+        "query": asked["query"],
+        "results": [
+            {
+                "url": f"https://{site}.example/article",
+                "title": f"{asked['query']} (mock, {site})",
+                "snippet": "A made-up page.",
+                "content": "The made-up page's text." if asked.get("includeContent") else "",
+            }
+            for site in ("times", "register")
+        ],
+    }
+
+
 class MockSpace:
     """unique-api's space routes, answering each question `seconds` after it was asked, after
     `steps` research steps.
@@ -194,6 +214,8 @@ class MockSpace:
             chat_id, question = str(body["chatId"]), str(body["text"])
             self._chats[chat_id] = (self._clock(), self._answer(question))
             return httpx2.Response(201, json=_message(f"{chat_id}_q", "USER", question, done=True))
+        if request.method == "POST" and path.endswith("/web-search-api/search"):
+            return httpx2.Response(200, json=_search(_JSON.validate_json(request.content)))
         if request.method == "GET" and (listed := _MESSAGES.search(path)):
             return httpx2.Response(200, json=self._messages(listed["chat_id"]))
         if request.method == "DELETE" and (chat := _CHAT.search(path)):

@@ -354,7 +354,9 @@ class TestSpending:
 
         assert shop.balance == 250
 
-    @pytest.mark.parametrize("settings", [credit_settings(tool_costs={"get_lead_details": 3})])
+    @pytest.mark.parametrize(
+        "settings", [credit_settings(tool_costs={"get_lead_details": 3, "search_web": 0})]
+    )
     async def test_every_tool_can_be_given_a_cost(self, client: HttpClient, shop: Shop) -> None:
         job = status(await research(client))
         assert job.network is not None
@@ -369,6 +371,107 @@ class TestSpending:
 
         assert last_line(details).startswith("This call used 3 credits. 247 credits left.")
         assert shop.balance == 247
+
+    @pytest.mark.parametrize(("search_status", "left"), [(200, 245), (422, 250)])
+    async def test_a_web_search_costs_credits_unless_it_fails(
+        self, client: HttpClient, *, shop: Shop, space: FakeSpace, search_status: int, left: int
+    ) -> None:
+        space.search = {
+            "object": "web-search.search",
+            "engine": "google",
+            "query": "",
+            "results": [],
+        }
+        space.search_status = search_status
+
+        _ = await client.call_tool("search_web", {"query": "Example"}, raise_on_error=False)
+
+        assert shop.balance == left
+
+    async def test_a_web_search_says_what_it_used(
+        self, client: HttpClient, space: FakeSpace
+    ) -> None:
+        space.search = {
+            "object": "web-search.search",
+            "engine": "google",
+            "query": "",
+            "results": [],
+        }
+
+        result = await client.call_tool("search_web", {"query": "Example"})
+
+        assert last_line(result).startswith("This call used 5 credits. 245 credits left.")
+
+    async def test_a_web_search_says_what_it_used_even_when_the_balance_cannot_be_read(
+        self, client: HttpClient, *, space: FakeSpace, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        space.search = {
+            "object": "web-search.search",
+            "engine": "google",
+            "query": "",
+            "results": [],
+        }
+
+        with monkeypatch.context() as broken:
+            broken.setattr(Credits, "left", AsyncMock(side_effect=OSError))
+            result = await client.call_tool("search_web", {"query": "Example"})
+
+        assert last_line(result) == "This call used 5 credits."
+
+    @pytest.mark.parametrize("settings", [credit_settings(tool_costs={"search_web": 1000})])
+    async def test_refuses_a_web_search_the_credits_do_not_cover_before_it_runs(
+        self, client: HttpClient, *, shop: Shop, space: FakeSpace
+    ) -> None:
+        refused = await client.call_tool("search_web", {"query": "Example"}, raise_on_error=False)
+
+        assert "this call costs 1000 and 250 are left" in error_text(refused).replace(",", "")
+        assert space.requests == []
+        assert shop.balance == 250
+
+    @pytest.mark.parametrize(("offered", "cost"), [(True, 5), (True, 0), (False, 5)])
+    def test_the_instructions_mention_a_web_search_s_credits_only_when_it_uses_some(
+        self, upstream_settings: UpstreamSettings, *, offered: bool, cost: int
+    ) -> None:
+        server = build_server(
+            upstream_settings,
+            FakeSpace().transport(),
+            auth=client_auth_settings(),
+            charging=CreditServing(
+                settings=credit_settings(tool_costs={"search_web": cost}),
+                stripe=stripe_settings(),
+                base_url=BASE_URL,
+            ),
+            web_search=offered,
+        )
+
+        assert "Each research uses prepaid credits" in (server.instructions or "")
+        mentioned = "Each web search uses credits too" in (server.instructions or "")
+        assert mentioned is (offered and cost > 0)
+
+    @pytest.mark.parametrize("offered", [True, False])
+    def test_the_page_prices_a_web_search_only_when_it_is_offered(
+        self, upstream_settings: UpstreamSettings, server_settings: ServerSettings, *, offered: bool
+    ) -> None:
+        server = build_server(
+            upstream_settings,
+            FakeSpace().transport(),
+            auth=client_auth_settings(),
+            charging=CreditServing(
+                settings=credit_settings(), stripe=stripe_settings(), base_url=BASE_URL
+            ),
+            web_search=offered,
+        )
+
+        with TestClient(http_app(server, server_settings), base_url=BASE_URL) as http:
+            _ = http.post(
+                "/credits/sign-in",
+                data={"client_id": CLIENT_ID, "client_secret": CLIENT_SECRET},
+                headers={"Origin": BASE_URL},
+            )
+            page = http.get("/credits").text
+
+        assert "Research network" in page
+        assert ("Search web" in page) is offered
 
 
 class TestWhenAChargeCannotBeClosed:
@@ -717,7 +820,11 @@ class TestToppingUpAutomatically:
 
     @pytest.mark.parametrize(
         "settings",
-        [credit_settings(max_recharges_per_day=2, tool_costs={"research_network": 1000})],
+        [
+            credit_settings(
+                max_recharges_per_day=2, tool_costs={"research_network": 1000, "search_web": 0}
+            )
+        ],
     )
     async def test_stops_at_the_most_a_day_allows(self, client: HttpClient, shop: Shop) -> None:
         _ = shop.buy(1000, recharge="on", below="1")
@@ -980,6 +1087,29 @@ class TestSettings:
         with pytest.raises(ValidationError):
             _ = credit_settings(account_key=None)
 
+    @pytest.mark.parametrize("offered", [True, False])
+    def test_a_web_search_on_offer_needs_a_price(
+        self, upstream_settings: UpstreamSettings, *, offered: bool
+    ) -> None:
+        def build() -> FastMCP:
+            return build_server(
+                upstream_settings,
+                FakeSpace().transport(),
+                auth=client_auth_settings(),
+                charging=CreditServing(
+                    settings=credit_settings(tool_costs={"research_network": 1}),
+                    stripe=stripe_settings(),
+                    base_url=BASE_URL,
+                ),
+                web_search=offered,
+            )
+
+        if offered:
+            with pytest.raises(RuntimeError, match="must price search_web"):
+                _ = build()
+        else:
+            assert build().name == "Referrals MCP"
+
     def test_refuses_to_start_with_a_cost_for_a_tool_there_is_not(
         self, upstream_settings: UpstreamSettings, server_settings: ServerSettings
     ) -> None:
@@ -988,7 +1118,7 @@ class TestSettings:
             FakeSpace().transport(),
             auth=client_auth_settings(),
             charging=CreditServing(
-                settings=credit_settings(tool_costs={"reserch_network": 1}),
+                settings=credit_settings(tool_costs={"reserch_network": 1, "search_web": 0}),
                 stripe=stripe_settings(),
                 base_url=BASE_URL,
             ),
