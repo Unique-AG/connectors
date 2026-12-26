@@ -1,0 +1,11 @@
+# mcp-scaffold-commit: 01cc17ed9456, timestamp: 2026-12-26T16:15:05+00:00
+apiVersion: v2
+name: unique-workspace-mcp
+description: "Unique's knowledge base as a file system, and every Unique space a user can open as a subagent tool."
+type: application
+version: 0.0.0
+appVersion: 0.0.0
+dependencies:
+  - name: base
+    repository: oci://ghcr.io/unique-ag/helm
+    version: 0.1.0-ae375d

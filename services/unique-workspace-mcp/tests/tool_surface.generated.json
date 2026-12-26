@@ -1,0 +1,1576 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Ask any Unique space as a subagent: it works on the message with its own tools and knowledge,\nas the signed-in user, and answers.\n\nPrefer the space's own `ask_\u2026` tool when there is one; this one reaches every space of\nlist_spaces. It can take minutes. When status is `running`, call get_space_answer with the\nchat_id and message_id until it is `done`; never ask the same question again meanwhile.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "chat_id": {
+          "anyOf": [
+            {
+              "description": "The chat_id a space's reply gave.",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The chat_id of an earlier reply, to go on in that conversation."
+        },
+        "message": {
+          "description": "What to ask, with everything the space needs to know: it sees nothing of this conversation.",
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "space_id": {
+          "description": "The space's id, from list_spaces.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "space_id",
+        "message"
+      ],
+      "type": "object"
+    },
+    "name": "ask_space",
+    "outputSchema": {
+      "description": "What a space answered, or where to look for its answer.",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The space's answer. Null while it is running."
+        },
+        "chat_id": {
+          "description": "The chat in Unique. Pass it with the next message to the same space to go on in the same conversation.",
+          "type": "string"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The message this is the answer to."
+        },
+        "sources": {
+          "description": "The sources the answer cites.",
+          "items": {
+            "description": "A source the answer cites.",
+            "properties": {
+              "number": {
+                "description": "The number the answer cites it by.",
+                "type": "integer"
+              },
+              "title": {
+                "description": "Its title.",
+                "type": "string"
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where it can be opened. Null when it has no address."
+              }
+            },
+            "required": [
+              "number",
+              "title",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "status": {
+          "description": "`done` with the answer. `running` when the space is still working: call get_space_answer with chat_id and message_id until it is done.",
+          "enum": [
+            "done",
+            "running"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "description": "How many steps, such as a search, the space took so far.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "chat_id",
+        "message_id",
+        "answer",
+        "sources",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "title": "Ask a Unique Space"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Copy a file, or a folder with everything in it, like `cp -r`. Nothing is ever replaced.\n\nEach copy is a new file that Unique makes searchable again. A folder may hold at most 200\nfiles and folders in all, and at most 100 of either directly in one folder. Check\n`failed`: a copied folder can miss single files.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "destination": {
+          "description": "An existing folder to put it into under its own name, or the full new path with the new name. A folder's id works too.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "destination"
+      ],
+      "type": "object"
+    },
+    "name": "copy",
+    "outputSchema": {
+      "description": "What was copied, and what was not.",
+      "properties": {
+        "entry": {
+          "description": "The new file or folder.",
+          "properties": {
+            "id": {
+              "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+              "type": "string"
+            },
+            "ingestion_state": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+            },
+            "kind": {
+              "description": "Whether this is a folder or a file.",
+              "enum": [
+                "folder",
+                "file"
+              ],
+              "type": "string"
+            },
+            "mime_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A file's type. Null for a folder."
+            },
+            "modified_at": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "When it was last changed."
+            },
+            "name": {
+              "description": "The name, the last part of the path.",
+              "type": "string"
+            },
+            "path": {
+              "description": "The full path from the root.",
+              "type": "string"
+            },
+            "size_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "A file's size. Null for a folder or when it is unknown."
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "name",
+            "path"
+          ],
+          "type": "object"
+        },
+        "failed": {
+          "description": "Each file that was not copied, with the reason. Empty when all were.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "files": {
+          "description": "How many files were copied.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "entry",
+        "files",
+        "failed"
+      ],
+      "type": "object"
+    },
+    "title": "Copy a File or Folder"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Delete a file, or a folder. These tools cannot bring it back.\n\nOnly delete what the user asked for by name. Before a recursive delete, show the user what the\nfolder holds and ask them to confirm.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "recursive": {
+          "default": false,
+          "description": "Whether to delete a folder with everything in it.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "delete",
+    "outputSchema": {
+      "description": "What was deleted.",
+      "properties": {
+        "id": {
+          "description": "The id it had.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The path it had.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "id"
+      ],
+      "type": "object"
+    },
+    "title": "Delete a File or Folder"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Get a link to download a file as it is stored, whatever its type or size.\n\nWith a shell, fetch it with the returned command. Without one, give the user the link. The\nlink works for this one file, as the signed-in user, until it expires, so show it to nobody\nelse. To read a file's text here, use read_file.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "download_file",
+    "outputSchema": {
+      "description": "A link that moves one file, for as long as it is valid.",
+      "properties": {
+        "command": {
+          "description": "The same from a shell. Replace LOCAL_FILE with the path on that machine.",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "When the link stops working.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "max_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest file the link takes. Null for a download."
+        },
+        "url": {
+          "description": "The link. In a browser it works on its own.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "expires_at",
+        "command",
+        "max_bytes"
+      ],
+      "type": "object"
+    },
+    "title": "Download a File"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Find files whose name contains some text, in a folder and everything below it.\n\nIt looks at names only, not at what the files say, and finds no folders: use tree for those.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "How many to return at most.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "name": {
+          "description": "Part of the file's name.",
+          "maxLength": 255,
+          "minLength": 1,
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Where to go on from: next_offset of the last page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "default": "/",
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    },
+    "name": "find",
+    "outputSchema": {
+      "description": "One page of the files whose name matches.",
+      "properties": {
+        "files": {
+          "description": "The matching files.",
+          "items": {
+            "description": "A file or folder of the knowledge base.",
+            "properties": {
+              "id": {
+                "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+                "type": "string"
+              },
+              "ingestion_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+              },
+              "kind": {
+                "description": "Whether this is a folder or a file.",
+                "enum": [
+                  "folder",
+                  "file"
+                ],
+                "type": "string"
+              },
+              "mime_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A file's type. Null for a folder."
+              },
+              "modified_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "When it was last changed."
+              },
+              "name": {
+                "description": "The name, the last part of the path.",
+                "type": "string"
+              },
+              "path": {
+                "description": "The full path from the root.",
+                "type": "string"
+              },
+              "size_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A file's size. Null for a folder or when it is unknown."
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "name",
+              "path"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as offset for the next page. Null on the last one."
+        }
+      },
+      "required": [
+        "files",
+        "next_offset"
+      ],
+      "type": "object"
+    },
+    "title": "Find Files by Name"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Wait for the answer of a space that was still running, by the ids its reply gave.\n\nCall it again while status is `running`. A space that stays there for long may be waiting for\nthe user's approval in Unique: tell them to open the chat there.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "chat_id": {
+          "description": "The chat_id a space's reply gave.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The message_id the reply gave. Left out, the chat's latest message counts."
+        }
+      },
+      "required": [
+        "chat_id"
+      ],
+      "type": "object"
+    },
+    "name": "get_space_answer",
+    "outputSchema": {
+      "description": "What a space answered, or where to look for its answer.",
+      "properties": {
+        "answer": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The space's answer. Null while it is running."
+        },
+        "chat_id": {
+          "description": "The chat in Unique. Pass it with the next message to the same space to go on in the same conversation.",
+          "type": "string"
+        },
+        "message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The message this is the answer to."
+        },
+        "sources": {
+          "description": "The sources the answer cites.",
+          "items": {
+            "description": "A source the answer cites.",
+            "properties": {
+              "number": {
+                "description": "The number the answer cites it by.",
+                "type": "integer"
+              },
+              "title": {
+                "description": "Its title.",
+                "type": "string"
+              },
+              "url": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Where it can be opened. Null when it has no address."
+              }
+            },
+            "required": [
+              "number",
+              "title",
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "status": {
+          "description": "`done` with the answer. `running` when the space is still working: call get_space_answer with chat_id and message_id until it is done.",
+          "enum": [
+            "done",
+            "running"
+          ],
+          "type": "string"
+        },
+        "steps": {
+          "description": "How many steps, such as a search, the space took so far.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "status",
+        "chat_id",
+        "message_id",
+        "answer",
+        "sources",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "title": "Get a Space's Answer"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the Unique spaces the signed-in user can open, with what each is for.\n\nMany of them are tools of their own already, named in `tool`. Use this to find the others, and\nask them with ask_space.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 50,
+          "description": "How many to return at most.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Where to go on from: next_offset of the last page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "query": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only spaces whose name or description contains this."
+        }
+      },
+      "type": "object"
+    },
+    "name": "list_spaces",
+    "outputSchema": {
+      "description": "One page of the user's spaces.",
+      "properties": {
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as offset for the next page. Null on the last one."
+        },
+        "spaces": {
+          "description": "Pinned spaces first, then the last used.",
+          "items": {
+            "description": "A Unique space.",
+            "properties": {
+              "description": {
+                "description": "What it is for, as its owner describes it. Empty when they did not.",
+                "type": "string"
+              },
+              "id": {
+                "description": "The space's id, for ask_space.",
+                "type": "string"
+              },
+              "name": {
+                "description": "The space's name.",
+                "type": "string"
+              },
+              "tool": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The space's own tool. Null when it has none: use ask_space."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "tool"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "spaces",
+        "next_offset"
+      ],
+      "type": "object"
+    },
+    "title": "List Unique Spaces"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List what is directly in a folder of Unique's knowledge base, folders first, like `ls -l`.\n\nStart here, or with tree, when you do not know where something is. The root `/` holds only\nfolders. You see what the signed-in user may see.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 100,
+          "description": "How many to return at most.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Where to go on from: next_offset of the last page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "default": "/",
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "ls",
+    "outputSchema": {
+      "description": "One page of a folder.",
+      "properties": {
+        "entries": {
+          "description": "Its folders, then its files.",
+          "items": {
+            "description": "A file or folder of the knowledge base.",
+            "properties": {
+              "id": {
+                "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+                "type": "string"
+              },
+              "ingestion_state": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+              },
+              "kind": {
+                "description": "Whether this is a folder or a file.",
+                "enum": [
+                  "folder",
+                  "file"
+                ],
+                "type": "string"
+              },
+              "mime_type": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A file's type. Null for a folder."
+              },
+              "modified_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "When it was last changed."
+              },
+              "name": {
+                "description": "The name, the last part of the path.",
+                "type": "string"
+              },
+              "path": {
+                "description": "The full path from the root.",
+                "type": "string"
+              },
+              "size_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "A file's size. Null for a folder or when it is unknown."
+              }
+            },
+            "required": [
+              "kind",
+              "id",
+              "name",
+              "path"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as offset for the next page. Null on the last one."
+        },
+        "path": {
+          "description": "The folder that was listed.",
+          "type": "string"
+        },
+        "total": {
+          "description": "How many folders and files it holds in all.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "entries",
+        "total",
+        "next_offset"
+      ],
+      "type": "object"
+    },
+    "title": "List a Folder"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Create a folder and any missing folder above it, like `mkdir -p`. An existing one is returned\nas it is. A new folder gets the access rights of the folder it is in.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The full path from the root, e.g. `/Finance/Reports/q3.pdf`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "mkdir",
+    "outputSchema": {
+      "description": "A file or folder of the knowledge base.",
+      "properties": {
+        "id": {
+          "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+          "type": "string"
+        },
+        "ingestion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+        },
+        "kind": {
+          "description": "Whether this is a folder or a file.",
+          "enum": [
+            "folder",
+            "file"
+          ],
+          "type": "string"
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's type. Null for a folder."
+        },
+        "modified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it was last changed."
+        },
+        "name": {
+          "description": "The name, the last part of the path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The full path from the root.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's size. Null for a folder or when it is unknown."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "title": "Create a Folder"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Move or rename a file or folder, like `mv`. It keeps its id, and nothing is ever replaced.\n\nMoving can change who has access, since access comes with the folder. Unique cannot move a\nfolder to the root.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "destination": {
+          "description": "An existing folder to put it into under its own name, or the full new path with the new name. A folder's id works too.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "source": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "destination"
+      ],
+      "type": "object"
+    },
+    "name": "move",
+    "outputSchema": {
+      "description": "A file or folder of the knowledge base.",
+      "properties": {
+        "id": {
+          "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+          "type": "string"
+        },
+        "ingestion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+        },
+        "kind": {
+          "description": "Whether this is a folder or a file.",
+          "enum": [
+            "folder",
+            "file"
+          ],
+          "type": "string"
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's type. Null for a folder."
+        },
+        "modified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it was last changed."
+        },
+        "name": {
+          "description": "The name, the last part of the path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The full path from the root.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's size. Null for a folder or when it is unknown."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "title": "Move or Rename"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read a file's text. A text file comes as it is stored; a document such as a PDF or a Word\nfile comes as the text Unique extracted from it, without layout or images.\n\nWhen next_offset is not null there is more: call again with it. For the file itself, use\ndownload_file.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "max_chars": {
+          "default": 20000,
+          "description": "How many characters to return at most.",
+          "maximum": 100000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "The character to start at: next_offset of the last part.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "read_file",
+    "outputSchema": {
+      "description": "Part of a file's text.",
+      "properties": {
+        "id": {
+          "description": "The file's id.",
+          "type": "string"
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as offset to read on. Null once the end is reached."
+        },
+        "path": {
+          "description": "The file's path.",
+          "type": "string"
+        },
+        "source": {
+          "description": "`file` for a text file's own content, `extracted` for the text Unique took out of a document such as a PDF, without its layout.",
+          "enum": [
+            "file",
+            "extracted"
+          ],
+          "type": "string"
+        },
+        "text": {
+          "description": "The text from the requested offset.",
+          "type": "string"
+        },
+        "total_chars": {
+          "description": "How many characters the whole text has.",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "path",
+        "id",
+        "source",
+        "text",
+        "total_chars",
+        "next_offset"
+      ],
+      "type": "object"
+    },
+    "title": "Read a File"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Show one file's or folder's path, id, size, type and state.\n\nUse it to turn an id into a path, or to see whether an uploaded file is searchable yet.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "stat",
+    "outputSchema": {
+      "description": "A file or folder of the knowledge base.",
+      "properties": {
+        "id": {
+          "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+          "type": "string"
+        },
+        "ingestion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+        },
+        "kind": {
+          "description": "Whether this is a folder or a file.",
+          "enum": [
+            "folder",
+            "file"
+          ],
+          "type": "string"
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's type. Null for a folder."
+        },
+        "modified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it was last changed."
+        },
+        "name": {
+          "description": "The name, the last part of the path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The full path from the root.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's size. Null for a folder or when it is unknown."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "title": "Show File or Folder Details"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Draw a folder of the knowledge base and what is below it, like `tree`.\n\nUse it to get an overview. On a large knowledge base, leave the files out or start at a\nfolder. A large tree is cut at the deepest level first, and says so.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "default": 2,
+          "description": "How many levels to open.",
+          "maximum": 6,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "include_files": {
+          "default": true,
+          "description": "Whether to show files too, not only folders.",
+          "type": "boolean"
+        },
+        "max_entries": {
+          "default": 300,
+          "description": "How many files and folders to show at most.",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "default": "/",
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "name": "tree",
+    "outputSchema": {
+      "description": "A folder and what is below it.",
+      "properties": {
+        "path": {
+          "description": "The folder at the top.",
+          "type": "string"
+        },
+        "tree": {
+          "description": "The tree as text. A name ending in `/` is a folder.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "Whether a folder that was opened holds more than is shown. List that folder for the rest.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "tree",
+        "truncated"
+      ],
+      "type": "object"
+    },
+    "title": "Show a Folder Tree"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Get a link to upload a file of any type or size to a path in the knowledge base.\n\nWith a shell, send the file with the returned command. Without one, give the user the link:\nit opens a page where they pick the file. The bytes never pass through this conversation. The\nlink works for this one path, as the signed-in user, until it expires, so show it to nobody\nelse. Afterwards, stat shows whether the file arrived and is searchable.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "mime_type": {
+          "anyOf": [
+            {
+              "pattern": "^[\\w.+-]+/[\\w.+-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The file's type, e.g. `application/pdf`. Left out, it follows from the name in the path."
+        },
+        "overwrite": {
+          "default": false,
+          "description": "Whether to replace a file that is already at the path.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "The full path from the root, e.g. `/Finance/Reports/q3.pdf`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "upload_file",
+    "outputSchema": {
+      "description": "A link that moves one file, for as long as it is valid.",
+      "properties": {
+        "command": {
+          "description": "The same from a shell. Replace LOCAL_FILE with the path on that machine.",
+          "type": "string"
+        },
+        "expires_at": {
+          "description": "When the link stops working.",
+          "format": "date-time",
+          "type": "string"
+        },
+        "max_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The largest file the link takes. Null for a download."
+        },
+        "url": {
+          "description": "The link. In a browser it works on its own.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "expires_at",
+        "command",
+        "max_bytes"
+      ],
+      "type": "object"
+    },
+    "title": "Upload a File"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Write a text file, such as Markdown, CSV or JSON, into an existing folder.\n\nIt writes the whole file: to change one, read it first, then write it back with overwrite. For\na file that already exists somewhere, or is not text, use upload_file instead.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "overwrite": {
+          "default": false,
+          "description": "Whether to replace a file that is already at the path.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "The full path from the root, e.g. `/Finance/Reports/q3.pdf`.",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "description": "The file's whole new content.",
+          "maxLength": 1000000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "text"
+      ],
+      "type": "object"
+    },
+    "name": "write_file",
+    "outputSchema": {
+      "description": "A file or folder of the knowledge base.",
+      "properties": {
+        "id": {
+          "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+          "type": "string"
+        },
+        "ingestion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+        },
+        "kind": {
+          "description": "Whether this is a folder or a file.",
+          "enum": [
+            "folder",
+            "file"
+          ],
+          "type": "string"
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's type. Null for a folder."
+        },
+        "modified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it was last changed."
+        },
+        "name": {
+          "description": "The name, the last part of the path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The full path from the root.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's size. Null for a folder or when it is unknown."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "title": "Write a Text File"
+  }
+]

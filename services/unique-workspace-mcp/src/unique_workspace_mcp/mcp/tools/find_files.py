@@ -1,0 +1,36 @@
+from typing import Annotated
+
+from fastmcp.dependencies import Depends
+from fastmcp.tools import tool
+from mcp_types import ToolAnnotations
+from pydantic import Field
+
+from unique_workspace_mcp import contexts
+from unique_workspace_mcp.mcp.dependencies import get_upstream
+from unique_workspace_mcp.mcp.errors import told_to_the_client
+from unique_workspace_mcp.mcp.inputs.paths import Offset
+from unique_workspace_mcp.mcp.inputs.paths import PageLimit
+from unique_workspace_mcp.mcp.inputs.paths import Target
+from unique_workspace_mcp.upstream import Upstream
+
+
+@tool(
+    title="Find Files by Name",
+    annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False),
+)
+async def find(
+    *,
+    name: Annotated[
+        str, Field(min_length=1, max_length=255, description="Part of the file's name.")
+    ],
+    path: Target = "/",
+    offset: Offset = 0,
+    limit: PageLimit = 50,
+    upstream: Upstream = Depends(get_upstream),
+) -> contexts.Matches:
+    """Find files whose name contains some text, in a folder and everything below it.
+
+    It looks at names only, not at what the files say, and finds no folders: use tree for those.
+    """
+    with told_to_the_client():
+        return await contexts.find_files(upstream, name, target=path, offset=offset, limit=limit)

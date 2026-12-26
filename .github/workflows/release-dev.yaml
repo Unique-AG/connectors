@@ -20,6 +20,7 @@ on:
           - sharepoint-connector
           - swiss-registry-mcp
           - teams-mcp
+          - unique-workspace-mcp
           - world-check-mcp
 
 permissions:
