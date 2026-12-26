@@ -348,7 +348,7 @@ does not return the pages' text itself.
   and its pages cannot be fetched later, as a job's result can.
 - The query, the pages and Unique's error text are never logged. With [credits](#credits), a search
   costs 5 by default and a failed one nothing. A deployment that sets `CREDITS_TOOL_COSTS` itself has
-  to price `search_web` there, or it is free.
+  to price `search_web` there, with 0 to make it free, or the server does not start.
 
 ## How the MCP calls Unique
 

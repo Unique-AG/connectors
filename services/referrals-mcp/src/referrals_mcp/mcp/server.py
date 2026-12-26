@@ -124,6 +124,9 @@ def create_server(
     instructions = INSTRUCTIONS
     if web_search.enabled:
         instructions += WEB_SEARCH_INSTRUCTIONS
+        if charging is not None and "search_web" not in charging.settings.tool_costs:
+            # Forgotten, it would let anyone who signs up search at the company's expense.
+            raise RuntimeError("CREDITS_TOOL_COSTS must price search_web; 0 makes it free")
     elif charging is not None:
         charging = _without_price(charging, "search_web")
     if charging is not None:

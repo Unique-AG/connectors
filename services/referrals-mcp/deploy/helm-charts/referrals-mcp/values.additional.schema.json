@@ -238,7 +238,7 @@
                 "type": "integer",
                 "minimum": 0
               },
-              "description": "CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. Replaces the app default; a tool left out is free, so with {} every tool is."
+              "description": "CREDITS_TOOL_COSTS, rendered as JSON: tool name to the credits a call costs. Replaces the app default; a tool left out is free. With webSearch.enabled it has to price search_web, with 0 to make it free."
             },
             "startingCredits": {
               "type": ["integer", "null"],

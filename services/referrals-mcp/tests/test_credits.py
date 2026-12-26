@@ -354,7 +354,9 @@ class TestSpending:
 
         assert shop.balance == 250
 
-    @pytest.mark.parametrize("settings", [credit_settings(tool_costs={"get_lead_details": 3})])
+    @pytest.mark.parametrize(
+        "settings", [credit_settings(tool_costs={"get_lead_details": 3, "search_web": 0})]
+    )
     async def test_every_tool_can_be_given_a_cost(self, client: HttpClient, shop: Shop) -> None:
         job = status(await research(client))
         assert job.network is not None
@@ -818,7 +820,11 @@ class TestToppingUpAutomatically:
 
     @pytest.mark.parametrize(
         "settings",
-        [credit_settings(max_recharges_per_day=2, tool_costs={"research_network": 1000})],
+        [
+            credit_settings(
+                max_recharges_per_day=2, tool_costs={"research_network": 1000, "search_web": 0}
+            )
+        ],
     )
     async def test_stops_at_the_most_a_day_allows(self, client: HttpClient, shop: Shop) -> None:
         _ = shop.buy(1000, recharge="on", below="1")
@@ -1081,6 +1087,29 @@ class TestSettings:
         with pytest.raises(ValidationError):
             _ = credit_settings(account_key=None)
 
+    @pytest.mark.parametrize("offered", [True, False])
+    def test_a_web_search_on_offer_needs_a_price(
+        self, upstream_settings: UpstreamSettings, *, offered: bool
+    ) -> None:
+        def build() -> FastMCP:
+            return build_server(
+                upstream_settings,
+                FakeSpace().transport(),
+                auth=client_auth_settings(),
+                charging=CreditServing(
+                    settings=credit_settings(tool_costs={"research_network": 1}),
+                    stripe=stripe_settings(),
+                    base_url=BASE_URL,
+                ),
+                web_search=offered,
+            )
+
+        if offered:
+            with pytest.raises(RuntimeError, match="must price search_web"):
+                _ = build()
+        else:
+            assert build().name == "Referrals MCP"
+
     def test_refuses_to_start_with_a_cost_for_a_tool_there_is_not(
         self, upstream_settings: UpstreamSettings, server_settings: ServerSettings
     ) -> None:
@@ -1089,7 +1118,7 @@ class TestSettings:
             FakeSpace().transport(),
             auth=client_auth_settings(),
             charging=CreditServing(
-                settings=credit_settings(tool_costs={"reserch_network": 1}),
+                settings=credit_settings(tool_costs={"reserch_network": 1, "search_web": 0}),
                 stripe=stripe_settings(),
                 base_url=BASE_URL,
             ),
