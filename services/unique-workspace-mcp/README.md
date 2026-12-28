@@ -19,6 +19,11 @@ It also ships skills that tell the client how to use them: `unique-search`, `uni
 `unique-spaces`, `unique-schedules`, `unique-memory` and the overview `unique-workspace-mcp`. They are served as `skill://<name>/SKILL.md`,
 and by the tool `read_skill` for a client that does not load skills itself.
 
+This is an experiment that runs only in the Azure LAB subscription. It has no Helm chart and no
+releases. `kb-mcp` stays the production server for the knowledge base: it is read-only and has the
+admin limits this one lacks. Whether the overlap in `search` and `read_file` stays is to be decided
+before this service leaves the lab.
+
 ## Who it acts for
 
 Users sign in with Zitadel. Each call to Unique carries the user id and company id of the token, so
