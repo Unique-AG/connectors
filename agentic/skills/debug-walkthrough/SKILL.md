@@ -22,7 +22,10 @@ The scripts are in `scripts/` next to this file. `references/example-plan.json` 
 - Every frame of the video that shows code or values is an unedited screenshot. Zoom, boxes, captions and narration only point at what the screenshot already shows. Never draw a value, never retype code into a slide, never cut a screenshot together from two stops.
 - Every number or value in a caption or in narration was read in the debugger at that stop. If you did not see it, do not say it.
 - The video and the PR comment say what was added afterwards: zoom, boxes, captions and the narration voice.
-- Never use bare `git stash`. `plan.py swap` changes only the plan's compare files and refuses to touch a file with uncommitted work.
+- Never use bare `git stash`. `plan.py swap` changes only the plan's compare files. It checks all of them before it writes any, and it refuses to touch a file with uncommitted work.
+- Run the walkthrough in its own worktree, and do not edit files there while it runs. A save between a check and a capture can make a screenshot show code that is not what its label says.
+- `plan.py breakpoints <side>` refuses to print breakpoints unless the working tree holds exactly that side. This is what ties each screenshot to its revision. Do not work around it.
+- Look at every screenshot for secrets and private data before you build the video: tokens, keys, cookies, email addresses, customer names. Check the Variables view and the terminal too, not only the watch values. Retake any screenshot that shows one, with that view collapsed.
 - Narration uses macOS `say`, which runs on the machine. Do not send the script to a cloud voice service unless the user asks for one.
 - Posting the video on a PR publishes it. Ask before you post, unless the user already asked for it.
 
@@ -95,7 +98,7 @@ Do not watch `token` or `await store.get(token)`.
 bash $S/vscode-web.sh ~/debug-walkthroughs/<ticket>/state   # run in the background; prints the URL
 ```
 
-1. Open the URL in a new Orca browser tab and note the page id.
+1. Open the URL in a new Orca browser tab, putting the contents of the token file after `?tkn=`, and note the page id.
 2. Ask the user to trust the workspace. Restricted Mode blocks the debugger and DebugMCP.
 3. Reload the tab once after the extensions are installed.
 4. Then run:
@@ -132,7 +135,7 @@ At each stop:
 bash $S/vscode-ui.sh shot <page> ~/debug-walkthroughs/<ticket>/captures/before-<n>-<stop-id>.png
 ```
 
-Look at each screenshot before you go on. The stopped line, the Variables view and the Watch values must all be readable.
+Look at each screenshot before you go on. The stopped line, the Variables view and the Watch values must all be readable, and nothing secret may be visible.
 
 For an "effect" stop:
 1. Capture the screenshot.
@@ -159,7 +162,7 @@ Copy `references/example-storyboard.json`. `references/storyboard.md` describes 
 - an intro;
 - one scene per screenshot;
 - a short "now the fix" scene;
-- an outro that puts the two outcomes side by side.
+- an outro that puts the two outcomes side by side. The builder adds the disclosure line to it.
 
 Box coordinates are pixels in the screenshot. Measure them on the image; do not guess them.
 
@@ -174,10 +177,11 @@ bash $S/render.sh video/ <ticket>-walkthrough.mp4 "<snapshot times>"
 3. renders the video;
 4. compresses it under GitHub's 10 MB limit.
 
-Open the snapshots and check three things:
+Open the snapshots and check four things:
 - each box sits on the value it names;
 - the captions fit;
-- no caption covers the code.
+- no caption covers the code;
+- no secret or private value is visible anywhere in the frame.
 
 Fix the storyboard, then rebuild. `dead_stretch` warnings on still screenshots are expected.
 

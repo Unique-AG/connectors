@@ -1,10 +1,6 @@
 #!/usr/bin/env bash
-# Drives the browser VS Code tab through Orca's browser so its screenshots are readable in a video.
-# usage:
-#   vscode-ui.sh layout <page>            1920x1080 viewport, Run and Debug view open
-#   vscode-ui.sh watch <page> <expr>...   add watch expressions to the Watch view
-#   vscode-ui.sh shot <page> <out.png>    widen the side bar so watch values are not cut off, then screenshot
-# <page> is the Orca browser page id of the VS Code tab. Set ORCA to pick the Orca CLI executable.
+# Drives the browser VS Code tab (an Orca page id) so its screenshots read well in a video. ORCA picks the CLI.
+# usage: vscode-ui.sh layout <page> | watch <page> <expr>... | shot <page> <out.png>
 set -euo pipefail
 
 O="${ORCA:-${ORCA_CLI_COMMAND:-orca}}"

@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Starts VS Code in the browser on the repository, with DebugMCP and the test extensions installed.
-# usage: vscode-web.sh <state-dir> [port]
-# Prints the URL to open. Run it in the background: it stays in the foreground while VS Code serves.
-# DebugMCP's MCP endpoint is http://localhost:3001 once a window is open on the repository.
+# Serves VS Code in the browser on the repository with DebugMCP (http://localhost:3001) and test extensions.
+# usage: vscode-web.sh <state-dir> [port]   (blocks while serving; run it in the background)
 set -euo pipefail
 
 STATE="${1:?usage: vscode-web.sh <state-dir> [port]}"
@@ -28,7 +26,7 @@ install_extensions() {
   echo "extensions installed; reload the VS Code tab once so DebugMCP starts" >&2
 }
 
-echo "http://127.0.0.1:$PORT/?tkn=$(cat "$TOKEN_FILE")"
+echo "VS Code: http://127.0.0.1:$PORT/?tkn=<contents of $TOKEN_FILE>"
 install_extensions &
 exec code serve-web --host 127.0.0.1 --port "$PORT" --connection-token-file "$TOKEN_FILE" \
   --accept-server-license-terms --disable-telemetry --default-folder "$ROOT"

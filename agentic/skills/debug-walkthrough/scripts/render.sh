@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
-# Lints, snapshots and renders a HyperFrames project, then compresses it under GitHub's 10 MB video limit.
-# usage: render.sh <project-dir> <out.mp4> [snapshot-times]
-#   snapshot-times: comma-separated seconds, as printed by build_video.py. The PNGs land in
-#   <project-dir>/../snapshots so you can look at them before you trust the render.
+# Lints, snapshots (to <project>/../snapshots) and renders a HyperFrames project under GitHub's 10 MB limit.
+# usage: render.sh <project-dir> <out.mp4> [snapshot-times printed by build_video.py]
 set -euo pipefail
 
 PROJECT="${1:?usage: render.sh <project-dir> <out.mp4> [snapshot-times]}"
@@ -30,6 +28,6 @@ fi
 npx -y "$HF" render -o "$RAW" 2>&1 | tail -2
 ffmpeg -hide_banner -loglevel error -y -i "$RAW" -c:v libx264 -preset slow -crf 30 -pix_fmt yuv420p \
   -movflags +faststart -c:a aac -b:a 96k "$OUT"
-size=$(stat -f %z "$OUT" 2>/dev/null || stat -c %s "$OUT")
+size=$(wc -c <"$OUT" | tr -d " ")
 echo "$OUT $((size / 1024 / 1024)) MB"
 [[ "$size" -lt 10000000 ]] || echo "over 10 MB: GitHub will refuse it; raise -crf or shorten scenes" >&2

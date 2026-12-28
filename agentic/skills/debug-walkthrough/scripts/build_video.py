@@ -1,12 +1,6 @@
 #!/usr/bin/env python3
-"""Writes a HyperFrames project from a storyboard and real debugger screenshots.
-
-usage: build_video.py <storyboard.json> <captures-dir> <project-dir> [--voice NAME] [--silent]
-
-The screenshots are shown unaltered. Zoom, boxes, captions and narration only point at what is
-already in them. Narration uses macOS `say`, so it never leaves the machine; pass --silent to skip it.
-See references/storyboard.md for the storyboard format.
-"""
+"""Writes a HyperFrames project from a storyboard and unaltered debugger screenshots.
+Format and options: references/storyboard.md. Narration runs locally through macOS `say`."""
 
 import argparse
 import hashlib
@@ -23,6 +17,14 @@ W, H = 1920, 1080
 CAPTION_TOP = 930
 VO_LEAD = 0.5
 VO_TAIL = 1.0
+LAST_EVENT_HOLD = 1.5
+ZOOM_END = 2.0
+DISCLOSURE = "Debugger screenshots are unedited · zoom, boxes{} and captions were added"
+GSAP = (
+    '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js" '
+    'integrity="sha384-XmJ9SoHtVOHoQUcKvFAzVXwdkKo1Ie3bhmSoIAkcdsHGaIrVJIkmozyq0FJeb/Ly" '
+    'crossorigin="anonymous"></script>'
+)
 COLOURS = {"red": "#FF5D5D", "green": "#3FB950", "amber": "#E3B341", "blue": "#58A6FF"}
 
 BASE_CSS = """
@@ -40,6 +42,7 @@ BASE_CSS = """
 .cap .t2 { font-family: 'JetBrains Mono', monospace; font-size: 28px; color: #9BA1A6; }
 .red { color: #FF5D5D; } .green { color: #3FB950; } .amber { color: #E3B341; } .blue { color: #58A6FF; }
 .line { position: absolute; left: 160px; font-weight: 700; letter-spacing: -0.025em; white-space: nowrap; }
+.note { position: absolute; left: 160px; top: 1000px; font-size: 26px; color: #9BA1A6; }
 .tag { position: absolute; left: 160px; font-family: 'JetBrains Mono', monospace; font-size: 30px; color: #9BA1A6; }
 """
 
@@ -137,28 +140,45 @@ def shot(scene: dict, badges: dict, captures: pathlib.Path, dur: float) -> str:
     return wrap(sid, body, script)
 
 
-def words(scene: dict, dur: float) -> str:
+def word_times(scene: dict) -> list[float]:
+    """Entry i is when line i appears (entry 0 is unused: line 0 shows from frame 0); the last is the tag."""
+    count = len(scene["lines"])
+    times = scene.get("times") or [0.3 + i * 0.9 for i in range(count + 1)]
+    return times if len(times) > count else [*times, times[-1] + 0.9]
+
+
+def last_event(scene: dict) -> float:
+    if scene["type"] == "words":
+        return word_times(scene)[len(scene["lines"])]
+    box_times = [box[5] for box in scene.get("boxes", [])]
+    return max([ZOOM_END if scene.get("focus") else 0.5, *box_times])
+
+
+def words(scene: dict, dur: float, disclosure: str | None) -> str:
     sid = scene["id"]
     lines = scene["lines"]
-    times = scene.get("times") or [0.3 + i * 0.9 for i in range(len(lines) + 1)]
+    times = word_times(scene)
     rows, tweens, top = [], [], 300
     for i, line in enumerate(lines):
         size = line.get("size", 64 if i == 0 else 48)
         rows.append(
             f'      <div class="line" id="{sid}-l{i}" style="top:{top}px;font-size:{size}px">{rich(line["text"])}</div>'
         )
-        if (
-            i > 0
-        ):  # the first line is visible from frame 0, so the film never opens on an empty frame
+        if i > 0:
             tweens.append(
                 f"      tl.fromTo('#{sid}-l{i}', {{ opacity: 0, filter: 'blur(8px)' }}, "
                 f"{{ opacity: 1, filter: 'blur(0px)', duration: 0.2, ease: 'power3.out' }}, {times[i]});"
             )
         top += round(size * 1.8)
-    tag_at = times[len(lines)] if len(times) > len(lines) else times[-1] + 0.9
+    tag_at = times[len(lines)]
+    note = (
+        f'\n      <div class="note" id="{sid}-note">{html.escape(disclosure)}</div>'
+        if disclosure
+        else ""
+    )
     body = f"""    <div id="{sid}-stage" data-hold>
 {chr(10).join(rows)}
-      <div class="tag" id="{sid}-tag" style="top:{top + 60}px">{rich(scene.get("tag", ""))}</div>
+      <div class="tag" id="{sid}-tag" style="top:{top + 60}px">{rich(scene.get("tag", ""))}</div>{note}
     </div>"""
     script = (
         "\n".join(tweens)
@@ -228,20 +248,26 @@ def main() -> None:
                 project / "assets" / "captures" / scene["image"],
             )
 
+    assert scenes[-1]["type"] == "words", (
+        "the last scene must be a words scene: it carries the disclosure"
+    )
     lengths = (
         {} if args.silent else narrate(scenes, project / "assets" / "vo", args.voice)
     )
+    disclosure = DISCLOSURE.format(", narration (macOS say)" if lengths else "")
     start = 0.0
     hosts, snapshot_at = [], []
     for scene in scenes:
         sid = scene["id"]
-        dur = scene.get("seconds", 6)
+        dur = max(
+            scene.get("seconds", 6), math.ceil(last_event(scene) + LAST_EVENT_HOLD)
+        )
         if sid in lengths:
             dur = max(dur, math.ceil(lengths[sid] + VO_LEAD + VO_TAIL))
         content = (
             shot(scene, board["badges"], args.captures, dur)
             if scene["type"] == "shot"
-            else words(scene, dur)
+            else words(scene, dur, disclosure if scene is scenes[-1] else None)
         )
         (project / "compositions" / f"{sid}.html").write_text(content)
         hosts.append(
@@ -287,7 +313,7 @@ def main() -> None:
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width={W}, height={H}" />
-    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    {GSAP}
     <style>
       * {{ margin: 0; padding: 0; box-sizing: border-box; }}
       html, body {{ margin: 0; width: {W}px; height: {H}px; overflow: hidden; background: #0D1117; }}

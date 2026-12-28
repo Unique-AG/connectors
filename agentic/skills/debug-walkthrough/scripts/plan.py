@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Turns a debug plan into breakpoints, a VS Code launch config, and the before/after code swap.
-
 usage:
   plan.py check <plan.json>                 validate the plan and resolve every stop on both sides
   plan.py launch <plan.json>                add or replace the plan's config in .vscode/launch.json
@@ -9,6 +8,7 @@ usage:
 """
 
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -39,18 +39,64 @@ def load(plan_path: str) -> dict:
     return plan
 
 
-def side_text(plan: dict, root: pathlib.Path, rel: str, side: str) -> str:
-    """A compare file at that side's revision; any other file at the 'after' revision."""
+def verify_revisions(plan: dict, root: pathlib.Path) -> None:
+    for rev in (plan["compare"]["before"], plan["compare"].get("after", "HEAD")):
+        found = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+            check=False,
+            cwd=root,
+            capture_output=True,
+        )
+        if found.returncode != 0:
+            sys.exit(f"revision {rev!r} does not exist")
+
+
+def side_text(plan: dict, root: pathlib.Path, rel: str, side: str) -> str | None:
+    """A compare file at that side's revision, any other file at 'after'; None if absent there."""
     compare = plan["compare"]
     rev = (
         compare["before"]
         if side == "before" and rel in compare["files"]
         else compare.get("after", "HEAD")
     )
-    return git("show", f"{rev}:{plan['workspace']}/{rel}", cwd=root)
+    shown = subprocess.run(
+        ["git", "show", f"{rev}:{plan['workspace']}/{rel}"],
+        check=False,
+        cwd=root,
+        capture_output=True,
+        text=True,
+    )
+    return shown.stdout if shown.returncode == 0 else None
 
 
-def resolve(stop: dict, text: str) -> int:
+def tree_text(plan: dict, root: pathlib.Path, rel: str) -> str | None:
+    path = root / plan["workspace"] / rel
+    return path.read_text() if path.exists() else None
+
+
+def verify_tree(plan: dict, root: pathlib.Path, side: str | None) -> None:
+    """Breakpoint lines come from git, so the working tree must hold exactly those files."""
+    compare_files = plan["compare"]["files"]
+    for rel in sorted({stop["file"] for stop in plan["stops"]} - set(compare_files)):
+        if tree_text(plan, root, rel) != side_text(plan, root, rel, "after"):
+            raise ValueError(
+                f"{rel} differs from compare.after in the working tree: "
+                "check out compare.after and commit or set aside local edits"
+            )
+    if side is None:
+        return
+    for rel in compare_files:
+        if tree_text(plan, root, rel) != side_text(plan, root, rel, side):
+            raise ValueError(
+                f"{rel} is not at {side}: run 'plan.py swap <plan> {side}' first"
+            )
+
+
+def resolve(stop: dict, text: str | None) -> int:
+    if text is None:
+        raise ValueError(
+            f"stop {stop['id']}: {stop['file']} does not exist on this side"
+        )
     lines = text.splitlines()
     start = 0
     if "in" in stop:
@@ -141,14 +187,51 @@ def launch_config(plan: dict) -> dict:
     sys.exit(f"unknown runner {test['runner']!r}: use vitest or pytest")
 
 
+def strip_jsonc(text: str) -> str:
+    """Drops the comments and trailing commas VS Code allows in launch.json."""
+    out: list[str] = []
+    i, in_string = 0, False
+    while i < len(text):
+        c = text[i]
+        if in_string:
+            out.append(text[i : i + 2] if c == "\\" else c)
+            i += 2 if c == "\\" else 1
+            in_string = c != '"'
+            continue
+        if text.startswith("//", i):
+            end = text.find("\n", i)
+            i = len(text) if end < 0 else end
+            continue
+        if text.startswith("/*", i):
+            end = text.find("*/", i + 2)
+            i = len(text) if end < 0 else end + 2
+            continue
+        if c in "}]":
+            last = len(out) - 1
+            while last >= 0 and out[last].isspace():
+                last -= 1
+            if last >= 0 and out[last] == ",":
+                del out[last]
+        in_string = c == '"'
+        out.append(c)
+        i += 1
+    return "".join(out)
+
+
 def write_launch(plan: dict, root: pathlib.Path) -> str:
     path = root / ".vscode" / "launch.json"
     path.parent.mkdir(exist_ok=True)
-    data = (
-        json.loads(path.read_text())
-        if path.exists()
-        else {"version": "0.2.0", "configurations": []}
-    )
+    data = {"version": "0.2.0", "configurations": []}
+    if path.exists():
+        original = path.read_text()
+        plain = strip_jsonc(original)
+        data = json.loads(plain)
+        if plain != original:
+            backup = path.with_name("launch.json.bak")
+            backup.write_text(original)
+            print(
+                f"launch.json had comments, which JSON cannot keep; the original is in {backup}"
+            )
     config = launch_config(plan)
     data["configurations"] = [
         c for c in data["configurations"] if c.get("name") != config["name"]
@@ -158,15 +241,24 @@ def write_launch(plan: dict, root: pathlib.Path) -> str:
 
 
 def swap(plan: dict, root: pathlib.Path, side: str) -> None:
-    """Refuses to touch a file that holds neither side, so uncommitted work is never overwritten."""
+    """Checks every file before it writes any, and never overwrites one that holds neither side."""
+    verify_tree(plan, root, None)
+    targets = []
     for rel in plan["compare"]["files"]:
-        path = root / plan["workspace"] / rel
         sides = [side_text(plan, root, rel, s) for s in SIDES]
-        if path.read_text() not in sides:
-            sys.exit(
-                f"refusing to overwrite {path}: it matches neither side, so it holds uncommitted work"
+        if tree_text(plan, root, rel) not in sides:
+            raise ValueError(
+                f"refusing to overwrite {rel}: it matches neither side, so it holds uncommitted work"
             )
-        path.write_text(sides[SIDES.index(side)])
+        targets.append((root / plan["workspace"] / rel, sides[SIDES.index(side)]))
+    for path, text in targets:
+        if text is None:
+            path.unlink(missing_ok=True)
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f".{path.name}.debug-walkthrough")
+        tmp.write_text(text)
+        os.replace(tmp, path)
 
 
 def main() -> None:
@@ -177,8 +269,10 @@ def main() -> None:
     if command in ("breakpoints", "swap") and side not in SIDES:
         sys.exit(f"{command} needs a side: before or after")
     root = repo_root()
+    verify_revisions(plan, root)
     try:
         if command == "check":
+            verify_tree(plan, root, None)
             for s in SIDES:
                 for bp in breakpoints(plan, root, s):
                     print(
@@ -187,6 +281,7 @@ def main() -> None:
         elif command == "launch":
             print(write_launch(plan, root))
         elif command == "breakpoints":
+            verify_tree(plan, root, side)
             print(json.dumps(breakpoints(plan, root, side), indent=2))
         elif command == "swap":
             swap(plan, root, side)
