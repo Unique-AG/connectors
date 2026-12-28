@@ -63,8 +63,8 @@ fi
 
 az acr show --name "${ACR}" --resource-group "${RG}" >/dev/null 2>&1 ||
   az acr create --name "${ACR}" --resource-group "${RG}" --sku Basic --output none
-az acr build --registry "${ACR}" --image "${IMAGE#*/}" --platform linux/amd64 \
-  --file "services/${NAME}/deploy/Dockerfile" .
+az acr run --registry "${ACR}" --file "services/${NAME}/deploy/lab-build.yaml" \
+  --set "tag=${IMAGE##*:}" --platform linux/amd64 .
 
 if az containerapp show --name "${NAME}" --resource-group "${RG}" >/dev/null 2>&1; then
   az containerapp update --name "${NAME}" --resource-group "${RG}" --image "${IMAGE}" \
