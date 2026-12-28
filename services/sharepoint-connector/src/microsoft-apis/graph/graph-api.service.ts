@@ -15,6 +15,7 @@ import { extractSitePathInfoFromWebUrl, type ManagedPath } from '../../utils/pat
 import { createSmeared, Smeared } from '../../utils/smeared';
 import { FileFilterService } from './file-filter.service';
 import { GraphClientFactory } from './graph-client.factory';
+import { retryTransientGraphErrors } from './graph-retry.util';
 import {
   DriveItem,
   GraphApiResponse,
@@ -635,7 +636,11 @@ export class GraphApiService {
   }
 
   private async makeRateLimitedRequest<T>(requestFn: () => Promise<T>): Promise<T> {
-    return await this.limiter.schedule(async () => await requestFn());
+    // Each attempt is scheduled on its own, so no limiter slot is held between attempts.
+    return await retryTransientGraphErrors(
+      () => this.limiter.schedule(async () => await requestFn()),
+      this.logger,
+    );
   }
 
   private async paginateGraphApiRequest<T>(

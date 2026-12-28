@@ -198,6 +198,27 @@ describe('TokenRefreshMiddleware', () => {
     expect(mockContext.response).toBe(expiredResponse);
   });
 
+  it('lets a failure of the resent request reach the caller', async () => {
+    const mockContext: Context = {
+      request: 'https://graph.microsoft.com/v1.0/me',
+      options: {},
+      middlewareControl: {} as never,
+    };
+    const expiredResponse = new Response(
+      JSON.stringify({ error: { code: 'InvalidAuthenticationToken' } }),
+      { status: 401 },
+    );
+    const networkFailure = new TypeError('fetch failed');
+
+    mockNextMiddleware.execute
+      .mockImplementationOnce(async (ctx: Context) => {
+        ctx.response = expiredResponse;
+      })
+      .mockRejectedValueOnce(networkFailure);
+
+    await expect(middleware.execute(mockContext)).rejects.toBe(networkFailure);
+  });
+
   it('throws error if next middleware is not set', async () => {
     const middlewareWithoutNext = new TokenRefreshMiddleware(mockAuthProvider as never);
     const mockContext: Context = {

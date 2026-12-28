@@ -429,12 +429,14 @@ The connector applies scenario-specific behavior to keep sync cycles stable whil
 | Scenario                           | Typical Cause                                              | Connector Behavior                                                         |
 | ---------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------- |
 | Authentication/configuration error | Invalid certificate, wrong tenant/app configuration        | Fail the current cycle early, log actionable error, require operator fix   |
-| Transient API/network error        | 429/5xx, temporary network failures                        | Retry with backoff up to retry limit, then skip affected item and continue |
+| Transient API/network error        | 429/5xx, temporary network failures                        | Retry the errors listed below, then pass the error on to the sync step     |
 | Permission denied (`403`)          | Missing site/library grant or group visibility restriction | Skip affected item/permission sync path and continue remaining work        |
 | Not found (`404`)                  | Item deleted/renamed or stale state                        | Treat as deleted where applicable and reconcile local state                |
 | Malformed/unsupported content      | Corrupt file or parser failure                             | Log item-level error, skip item, continue cycle                            |
 
 ### Retry Logic
+
+This section covers requests to Microsoft Graph and the SharePoint REST API.
 
 ```mermaid
 flowchart TB
@@ -442,24 +444,35 @@ flowchart TB
     Response -->|Yes| Continue["Continue Processing"]
     Response -->|No| CheckRetry{"Retryable<br/>error?"}
 
-    CheckRetry -->|Yes| Backoff["Exponential Backoff"]
-    Backoff --> RetryCount{"Retry<br/>count < max?"}
-    RetryCount -->|Yes| Request
-    RetryCount -->|No| Fail["Log Error<br/>Skip Item"]
+    CheckRetry -->|Yes| RetryCount{"Retries<br/>left?"}
+    RetryCount -->|Yes| Backoff["Wait"]
+    Backoff --> Request
+    RetryCount -->|No| Fail["Pass error to<br/>the sync step"]
 
     CheckRetry -->|No| Fail
 ```
 
 ### Retryable Errors
 
-| Error Code | Description         | Retry               |
-| ---------- | ------------------- | ------------------- |
-| 429        | Rate limited        | Yes (with backoff)  |
-| 500        | Server error        | Yes                 |
-| 502        | Bad gateway         | Yes                 |
-| 503        | Service unavailable | Yes                 |
-| 504        | Gateway timeout     | Yes                 |
-| 401        | Unauthorized        | Yes (refresh token) |
+| Error                                    | Microsoft Graph | SharePoint REST |
+| ---------------------------------------- | --------------- | --------------- |
+| 429, 503, 504                            | Yes (SDK)       | Yes             |
+| 500                                      | Yes (connector) | Yes (1)         |
+| 502                                      | Yes (connector) | Yes             |
+| No response: timeout or network failure  | Yes (connector) | Yes (2)         |
+| Connection lost while reading a response | Yes (3)         | Partly (4)      |
+| Expired token (401)                      | Once            | Once            |
+
+1. Not for the list attachments request, because SharePoint answers a list above the list view threshold with 500.
+2. For connection error codes such as `ECONNRESET` or `ETIMEDOUT`, and for a response headers timeout. A connect timeout (`UND_ERR_CONNECT_TIMEOUT`) is not retried, and neither is a proxy that refuses the tunnel or drops it while it is being opened (`UND_ERR_ABORTED`, `UND_ERR_PRX_CONN`). The list attachments request is not retried after a headers timeout, because one attempt can take 120 seconds.
+3. Not for file content downloads, whose body is read after the request has returned.
+4. Only when the connection drops, not on a body timeout. If the response states its length (`Content-Length`), the repeat succeeds only if the server answers with a matching range, even when none of the body had arrived. Without a stated length, it can also succeed when none of the body had arrived.
+
+Retry limits:
+
+- **Microsoft Graph, SDK retries:** up to 3 retries, waiting as long as the `Retry-After` header asks, up to about 180 seconds, or 3 to 8 seconds if there is none.
+- **Microsoft Graph, connector retries:** up to 2 retries, after 1 and 2 seconds. Each attempt counts against the Graph rate limit of the connector.
+- **SharePoint REST:** up to 4 retries, after 3, 6, 12 and 24 seconds, or after the time the `Retry-After` header asks for, up to 30 seconds.
 
 ### Non-Retryable Errors
 

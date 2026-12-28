@@ -21,6 +21,8 @@ import {
 import { elapsedMilliseconds, elapsedSeconds } from '../../../utils/timing.util';
 import { GraphApiErrorResponse, isGraphApiError } from '../types/sharepoint.types';
 
+const MAX_LOGGED_CAUSE_DEPTH = 5;
+
 export class MetricsMiddleware implements Middleware {
   private readonly logger = new Logger(this.constructor.name);
   private readonly shouldConcealLogs: boolean;
@@ -208,6 +210,11 @@ export class MetricsMiddleware implements Middleware {
       details.stack = error.stack;
     }
 
+    // fetch reports every network failure as "fetch failed"; only the causes say what happened.
+    if (error instanceof Error) {
+      details.cause = this.describeCause(error.cause);
+    }
+
     if (error instanceof GraphError) {
       return {
         ...details,
@@ -248,6 +255,18 @@ export class MetricsMiddleware implements Middleware {
     }
 
     return details;
+  }
+
+  // The depth limit also ends a cyclic chain.
+  private describeCause(cause: unknown, depth = 1): Record<string, unknown> | undefined {
+    if (!(cause instanceof Error) || depth > MAX_LOGGED_CAUSE_DEPTH) {
+      return undefined;
+    }
+    return {
+      name: cause.name,
+      code: 'code' in cause ? cause.code : undefined,
+      cause: this.describeCause(cause.cause, depth + 1),
+    };
   }
 
   private extractHeadersSafely(headers: unknown) {
