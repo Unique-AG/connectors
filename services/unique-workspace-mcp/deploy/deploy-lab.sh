@@ -22,6 +22,8 @@ ACR="uniqueworkspacemcpacr"
 POSTGRES="${NAME}-lab-pg"
 DATABASE="unique_workspace_mcp"
 DATABASE_USER="mcpadmin"
+# Sweden Central, where the lab is, had no capacity for this size.
+DATABASE_LOCATION="westeurope"
 SHARED_LOGS="law-lab-demo-001-shared"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
@@ -80,7 +82,7 @@ if az postgres flexible-server show --name "${POSTGRES}" --resource-group "${RG}
 else
   # 0.0.0.0 admits Azure's own addresses only.
   az postgres flexible-server create --name "${POSTGRES}" --resource-group "${RG}" \
-    --location "${LOCATION}" --tier Burstable --sku-name Standard_B1ms --storage-size 32 \
+    --location "${DATABASE_LOCATION}" --tier Burstable --sku-name Standard_B1ms --storage-size 32 \
     --version 17 --admin-user "${DATABASE_USER}" --admin-password "${DATABASE_PASSWORD}" \
     --public-access 0.0.0.0 --yes --output none
 fi
