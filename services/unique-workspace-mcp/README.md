@@ -56,6 +56,13 @@ their own state, and chats and answers are in Unique. Two things are per replica
 user's spaces, kept for `SPACES_CACHE_SECONDS`, and the rate limit, so N replicas allow N times the
 calls.
 
+## Outside the cluster
+
+With `UPSTREAM_SEND_ACCESS_TOKEN=true` and the gateway as `UPSTREAM_API_URL`, each call carries the
+signed-in user's own access token, and the gateway tells Unique who it is. The Zitadel application
+must issue its access tokens as JWT. `deploy/deploy-lab.sh` runs the service this way in the Azure
+LAB subscription, for demos against QA.
+
 ## Run it locally
 
 ```bash

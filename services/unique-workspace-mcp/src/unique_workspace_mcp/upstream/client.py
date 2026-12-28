@@ -59,12 +59,14 @@ class Upstream:
         http: httpx2.AsyncClient,
         retry_policy: RetryPolicy,
         *,
+        user: UniqueUser,
         headers: Mapping[str, str],
     ) -> None:
         self._settings: UpstreamSettings = settings
         self._http: httpx2.AsyncClient = http
         self._retry_policy: RetryPolicy = retry_policy
         self._headers: Mapping[str, str] = headers
+        self.user: UniqueUser = user
 
     async def request[T](
         self,
@@ -183,13 +185,21 @@ class Upstreams:
         self._retry_policy: RetryPolicy = retry_policy
 
     def of(self, user: UniqueUser) -> Upstream:
-        # Never `x-service-id`: the space routes refuse it.
-        headers = {
-            "x-company-id": user.company_id,
-            "x-user-id": user.user_id,
-            "x-api-version": _API_VERSION,
-        }
-        return Upstream(self._settings, self._http, self._retry_policy, headers=headers)
+        if self._settings.send_access_token:
+            if user.access_token is None:
+                raise UpstreamError("The sign-in has no access token for Unique. Sign in again.")
+            identity = {"Authorization": f"Bearer {user.access_token}"}
+        else:
+            user = user.model_copy(update={"access_token": None})
+            # Never `x-service-id`: the space routes refuse it.
+            identity = {"x-company-id": user.company_id, "x-user-id": user.user_id}
+        return Upstream(
+            self._settings,
+            self._http,
+            self._retry_policy,
+            user=user,
+            headers={**identity, "x-api-version": _API_VERSION},
+        )
 
 
 def _checked(path: str) -> str:

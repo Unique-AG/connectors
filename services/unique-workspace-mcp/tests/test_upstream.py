@@ -5,6 +5,7 @@ from mcp_configs import RetrySettings
 from pydantic import AnyHttpUrl
 from pydantic import BaseModel
 from pydantic import TypeAdapter
+from pydantic import ValidationError
 import pytest
 
 from tests.offline_server import SIGNED_IN
@@ -67,6 +68,44 @@ async def test_names_the_user_on_every_request(settings: UpstreamSettings) -> No
     assert headers["x-user-id"] == "user-1"
     assert "Authorization" not in headers
     assert "x-service-id" not in headers
+
+
+class TestThroughTheGateway:
+    @pytest.fixture
+    def settings(self, settings: UpstreamSettings) -> UpstreamSettings:
+        return settings.model_copy(update={"send_access_token": True})
+
+    async def test_sends_the_users_own_token_and_no_other_identity(
+        self, settings: UpstreamSettings
+    ) -> None:
+        answers = Answers(200)
+        user = SIGNED_IN.model_copy(update={"access_token": "dummy-token"})
+
+        async with open_upstream(settings, httpx2.MockTransport(answers)) as upstreams:
+            await upstreams.of(user).request("GET", "/things", THING)
+
+        headers = answers.requests[0].headers
+        assert headers["Authorization"] == "Bearer dummy-token"
+        assert not {"x-company-id", "x-user-id"} & set(headers)
+
+    async def test_refuses_a_sign_in_without_a_token(self, settings: UpstreamSettings) -> None:
+        answers = Answers()
+
+        with pytest.raises(UpstreamError, match="Sign in again"):
+            await request(settings, answers)
+
+        assert answers.requests == []
+
+    def test_refuses_to_send_the_token_unencrypted(self) -> None:
+        with pytest.raises(ValidationError, match="https://"):
+            _ = UpstreamSettings(api_url=AnyHttpUrl("http://gateway"), send_access_token=True)
+
+
+async def test_keeps_no_token_where_it_is_not_sent(settings: UpstreamSettings) -> None:
+    user = SIGNED_IN.model_copy(update={"access_token": "dummy-token"})
+
+    async with open_upstream(settings, httpx2.MockTransport(Answers())) as upstreams:
+        assert upstreams.of(user).user == SIGNED_IN
 
 
 async def test_no_cookie_of_one_user_reaches_another(settings: UpstreamSettings) -> None:

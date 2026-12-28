@@ -16,6 +16,8 @@ class UniqueUser(BaseModel):
 
     company_id: str
     user_id: str
+    # The user's own sign-in at Zitadel, kept only where the upstream is reached with it.
+    access_token: str | None = Field(default=None, repr=False)
 
 
 class _Answer(BaseModel):

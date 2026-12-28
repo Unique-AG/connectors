@@ -1,22 +1,27 @@
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from mcp_configs import RetrySettings
 from mcp_configs import shared_config
 from pydantic import AnyHttpUrl
 from pydantic import Field
+from pydantic import model_validator
 from pydantic_settings import BaseSettings
 from pydantic_settings import SettingsConfigDict
 
 
 class UpstreamSettings(BaseSettings):
-    """unique-api, called inside the cluster of the environment this service is deployed to.
+    """unique-api of one environment. No key is sent, and any company can be served.
 
-    It trusts `x-company-id` and `x-user-id`, so no key is sent and any company can be served.
+    Inside the environment's cluster it trusts `x-company-id` and `x-user-id`. From elsewhere it is
+    reached through the environment's gateway, which takes both from the user's access token.
     """
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("UPSTREAM_")
 
     api_url: AnyHttpUrl
+    # Sends the user's Zitadel access token, for `api_url` at the gateway. The sign-in application
+    # must issue its access tokens as JWT.
+    send_access_token: bool = False
     # Unique answers an upload with a write URL on its public host. Set this to the ingestion
     # service's own upload URL when the pod cannot reach that host. Over http://, the file and its
     # upload key are only as private as the network in between, as with `api_url`.
@@ -26,3 +31,9 @@ class UpstreamSettings(BaseSettings):
     transfer_timeout_seconds: float = Field(default=120, gt=0, le=600)
     # Read from UPSTREAM_RETRY_*, with the defaults every MCP shares.
     retry: RetrySettings = Field(default_factory=RetrySettings)
+
+    @model_validator(mode="after")
+    def _keeps_the_token_private(self) -> Self:
+        if self.send_access_token and self.api_url.scheme != "https":
+            raise ValueError("UPSTREAM_SEND_ACCESS_TOKEN needs an https:// UPSTREAM_API_URL")
+        return self

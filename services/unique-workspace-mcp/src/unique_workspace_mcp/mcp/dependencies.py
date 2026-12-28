@@ -25,7 +25,7 @@ def get_user() -> UniqueUser:
     user_id, company_id = claims.get("sub"), claims.get(_COMPANY_CLAIM)
     if not isinstance(user_id, str) or not isinstance(company_id, str):
         raise ToolError("The sign-in does not name a Unique user and company. Sign in again.")
-    return UniqueUser(company_id=company_id, user_id=user_id)
+    return UniqueUser(company_id=company_id, user_id=user_id, access_token=token.token)
 
 
 def get_upstream(ctx: Context = CurrentContext(), user: UniqueUser = Depends(get_user)) -> Upstream:

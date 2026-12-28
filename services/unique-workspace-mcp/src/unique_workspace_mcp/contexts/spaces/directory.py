@@ -28,18 +28,18 @@ class SpaceDirectory:
 
     def __init__(self, settings: SpaceSettings) -> None:
         self._settings: SpaceSettings = settings
-        self._kept: dict[UniqueUser, _Kept] = {}
+        self._kept: dict[tuple[str, str], _Kept] = {}
 
     async def spaces(self, upstream: Upstream, user: UniqueUser) -> list[Space]:
         """The user's spaces without the drafts, pinned ones first, then the last used."""
-        kept = self._kept.get(user)
+        kept = self._kept.get(_key(user))
         now = time.monotonic()
         if kept is not None and now - kept.at < self._settings.cache_seconds:
             return kept.spaces
         spaces = await _read_spaces(upstream)
         if len(self._kept) >= _MOST_CACHED_USERS:
             self._kept.clear()
-        self._kept[user] = _Kept(at=now, spaces=spaces)
+        self._kept[_key(user)] = _Kept(at=now, spaces=spaces)
         return spaces
 
     async def offered(self, upstream: Upstream, user: UniqueUser) -> list[Space]:
@@ -53,8 +53,13 @@ class SpaceDirectory:
                 if space.tool_name == tool_name:
                     return space
             # Another replica can have listed a space this one has not read yet.
-            _ = self._kept.pop(user, None)
+            _ = self._kept.pop(_key(user), None)
         return None
+
+
+def _key(user: UniqueUser) -> tuple[str, str]:
+    """Without the access token, which changes while the user stays the same."""
+    return user.company_id, user.user_id
 
 
 async def _read_spaces(upstream: Upstream) -> list[Space]:

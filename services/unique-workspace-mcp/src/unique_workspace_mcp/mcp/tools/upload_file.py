@@ -8,11 +8,9 @@ from pydantic import Field
 from unique_workspace_mcp import contexts
 from unique_workspace_mcp.mcp.dependencies import get_links
 from unique_workspace_mcp.mcp.dependencies import get_upstream
-from unique_workspace_mcp.mcp.dependencies import get_user
 from unique_workspace_mcp.mcp.errors import told_to_the_client
 from unique_workspace_mcp.mcp.inputs.paths import NewPath
 from unique_workspace_mcp.mcp.responses.transfers import TransferLink
-from unique_workspace_mcp.upstream import UniqueUser
 from unique_workspace_mcp.upstream import Upstream
 
 
@@ -35,7 +33,6 @@ async def upload_file(
         bool, Field(description="Whether to replace a file that is already at the path.")
     ] = False,
     upstream: Upstream = Depends(get_upstream),
-    user: UniqueUser = Depends(get_user),
     links: contexts.Links = Depends(get_links),
 ) -> TransferLink:
     """Get a link to upload a file of any type or size to a path in the knowledge base.
@@ -50,7 +47,7 @@ async def upload_file(
         place = await contexts.check_place(upstream, path, overwrite=overwrite)
     link = links.issue(
         contexts.UploadTicket(
-            user=user,
+            user=upstream.user,
             path=path,
             folder_id=place.folder.scope_id,
             mime_type=mime_type,
