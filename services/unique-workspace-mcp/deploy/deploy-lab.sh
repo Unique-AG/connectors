@@ -98,24 +98,56 @@ az role assignment create --role AcrPull --assignee-principal-type ServicePrinci
   --scope "$(az acr show --name "${ACR}" --resource-group "${RG}" --query id --output tsv)" \
   --output none
 
-az containerapp create --name "${NAME}" --resource-group "${RG}" --environment "${ENVIRONMENT}" \
-  --image "${IMAGE}" --registry-server "${ACR}.azurecr.io" --registry-identity "${IDENTITY_ID}" \
-  --user-assigned "${IDENTITY_ID}" --ingress external --target-port 8000 \
-  --cpu 0.5 --memory 1Gi --min-replicas 1 --max-replicas 2 \
-  --command "/bin/sh" --args "-c" "alembic upgrade head && exec unique-workspace-mcp" \
-  --secrets \
-  "database-url=postgresql://${DATABASE_USER}:${DATABASE_PASSWORD}@${POSTGRES}.postgres.database.azure.com:5432/${DATABASE}?sslmode=verify-full" \
-  "jwt-signing-key=$(openssl rand -hex 32)" \
-  "transfer-link-secret=$(openssl rand -hex 32)" \
-  --env-vars \
-  HOST=0.0.0.0 \
-  "MCP_BASE_URL=${BASE_URL}" \
-  ZITADEL_BASE_URL=https://id.qa.unique.app \
-  "ZITADEL_CLIENT_ID=${ZITADEL_CLIENT_ID}" \
-  ZITADEL_JWT_SIGNING_KEY=secretref:jwt-signing-key \
-  UPSTREAM_API_URL=https://gateway.qa.unique.app/chat-gen2/public \
-  UPSTREAM_SEND_ACCESS_TOKEN=true \
-  TRANSFER_LINK_SECRET=secretref:transfer-link-secret \
-  DATABASE_URL=secretref:database-url \
+# A file, since the CLI takes `-c` for an option of its own. It holds secrets, so only this user
+# can read it, and it is gone once the script ends.
+DEFINITION="$(mktemp -d)"
+trap 'rm -rf "${DEFINITION}"' EXIT
+cat >"${DEFINITION}/app.yaml" <<YAML
+location: ${LOCATION}
+identity:
+  type: UserAssigned
+  userAssignedIdentities:
+    ${IDENTITY_ID}: {}
+properties:
+  managedEnvironmentId: $(az containerapp env show --name "${ENVIRONMENT}" \
+    --resource-group "${RG}" --query id --output tsv)
+  configuration:
+    ingress:
+      external: true
+      targetPort: 8000
+    registries:
+      - server: ${ACR}.azurecr.io
+        identity: ${IDENTITY_ID}
+    secrets:
+      - name: database-url
+        value: postgresql://${DATABASE_USER}:${DATABASE_PASSWORD}@${POSTGRES}.postgres.database.azure.com:5432/${DATABASE}?sslmode=verify-full
+      - name: jwt-signing-key
+        value: "$(openssl rand -hex 32)"
+      - name: transfer-link-secret
+        value: "$(openssl rand -hex 32)"
+  template:
+    scale:
+      minReplicas: 1
+      maxReplicas: 2
+    containers:
+      - name: ${NAME}
+        image: ${IMAGE}
+        command: ["/bin/sh", "-c", "alembic upgrade head && exec unique-workspace-mcp"]
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - {name: HOST, value: 0.0.0.0}
+          - {name: MCP_BASE_URL, value: "${BASE_URL}"}
+          - {name: ZITADEL_BASE_URL, value: "https://id.qa.unique.app"}
+          - {name: ZITADEL_CLIENT_ID, value: "${ZITADEL_CLIENT_ID}"}
+          - {name: ZITADEL_JWT_SIGNING_KEY, secretRef: jwt-signing-key}
+          - {name: UPSTREAM_API_URL, value: "https://gateway.qa.unique.app/chat-gen2/public"}
+          - {name: UPSTREAM_SEND_ACCESS_TOKEN, value: "true"}
+          - {name: UPSTREAM_APP_URL, value: "https://next.qa.unique.app"}
+          - {name: TRANSFER_LINK_SECRET, secretRef: transfer-link-secret}
+          - {name: DATABASE_URL, secretRef: database-url}
+YAML
+az containerapp create --name "${NAME}" --resource-group "${RG}" --yaml "${DEFINITION}/app.yaml" \
   --output none
 echo "Deployed ${BASE_URL}/mcp"
