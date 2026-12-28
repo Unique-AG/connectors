@@ -1,4 +1,4 @@
-"""What the tools call: the knowledge base as files, transfer links, spaces and memory."""
+"""What the tools call: knowledge base files, transfer links, spaces, schedules and memory."""
 
 from unique_workspace_mcp.contexts.files import check_place
 from unique_workspace_mcp.contexts.files import Copied
@@ -35,6 +35,12 @@ from unique_workspace_mcp.contexts.memory import MemorySwitch
 from unique_workspace_mcp.contexts.memory import read_memory
 from unique_workspace_mcp.contexts.memory import UserMemoryError
 from unique_workspace_mcp.contexts.memory import write_memory
+from unique_workspace_mcp.contexts.schedules import change_scheduled_task
+from unique_workspace_mcp.contexts.schedules import create_scheduled_task
+from unique_workspace_mcp.contexts.schedules import delete_scheduled_task
+from unique_workspace_mcp.contexts.schedules import list_scheduled_tasks
+from unique_workspace_mcp.contexts.schedules import ScheduledTask
+from unique_workspace_mcp.contexts.schedules import ScheduleError
 from unique_workspace_mcp.contexts.spaces import ask
 from unique_workspace_mcp.contexts.spaces import look_at
 from unique_workspace_mcp.contexts.spaces import Question
@@ -56,6 +62,12 @@ from unique_workspace_mcp.contexts.transfers import TransferSettings
 from unique_workspace_mcp.contexts.transfers import UploadTicket
 
 __all__ = [
+    "list_scheduled_tasks",
+    "delete_scheduled_task",
+    "create_scheduled_task",
+    "change_scheduled_task",
+    "ScheduledTask",
+    "ScheduleError",
     "write_memory",
     "read_memory",
     "memory_switch",

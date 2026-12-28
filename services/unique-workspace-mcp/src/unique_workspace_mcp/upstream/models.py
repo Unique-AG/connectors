@@ -118,6 +118,24 @@ class UserDetails(_Answer):
     email: str | None = None
 
 
+class ScheduledTaskInfo(_Answer):
+    id: str
+    name: str | None = None
+    cron_expression: str
+    timezone: str | None = None
+    assistant_id: str | None = None
+    assistant_name: str | None = None
+    chat_id: str | None = None
+    prompt: str
+    enabled: bool
+    last_run_at: datetime | None = None
+    blocked_reason: str | None = None
+
+
+class ScheduledTaskInfos(_Answer):
+    data: list[ScheduledTaskInfo]
+
+
 class ContextMemory(_Answer):
     document: str
 

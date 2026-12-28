@@ -46,3 +46,11 @@ def get_spaces(ctx: Context = CurrentContext()) -> SpaceDirectory:
 
 def get_space_settings(ctx: Context = CurrentContext()) -> SpaceSettings:
     return cast(SpaceSettings, ctx.lifespan_context["space_settings"])
+
+
+async def require_space(
+    directory: SpaceDirectory, upstream: Upstream, *, user: UniqueUser, space_id: str
+) -> None:
+    """Unique takes any space of the company, and blocks each run the user has no access for."""
+    if all(space.id != space_id for space in await directory.spaces(upstream, user)):
+        raise ToolError(f"The user has no space {space_id}. list_spaces shows theirs.")

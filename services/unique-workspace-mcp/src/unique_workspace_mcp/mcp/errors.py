@@ -13,6 +13,7 @@ def told_to_the_client() -> Generator[None]:
         yield
     except (
         contexts.FileSystemError,
+        contexts.ScheduleError,
         contexts.SpaceAnswerError,
         contexts.UserMemoryError,
     ) as error:

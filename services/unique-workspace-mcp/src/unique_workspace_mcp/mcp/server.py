@@ -42,7 +42,8 @@ INSTRUCTIONS = (
     "says what it is for; list_spaces and ask_space reach the others. A space sees nothing of "
     "this conversation, so give it all it needs. It can take minutes: run it as a background "
     "task where the client can, else call get_space_answer until it is done. Memory: read_memory "
-    "and write_memory, only while the user and their company have it on."
+    "and write_memory, only while the user and their company have it on. Scheduled tasks: a space "
+    "works on a prompt at set times with create_scheduled_task, then pause, change or delete it."
 )
 _HERE = Path(__file__).parent
 

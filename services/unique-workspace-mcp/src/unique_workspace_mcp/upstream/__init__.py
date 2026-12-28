@@ -15,7 +15,6 @@ from unique_workspace_mcp.upstream.models import ContentVersions
 from unique_workspace_mcp.upstream.models import ContextMemory
 from unique_workspace_mcp.upstream.models import CreatedFolders
 from unique_workspace_mcp.upstream.models import Deleted
-from unique_workspace_mcp.upstream.models import EvaluatedFlags
 from unique_workspace_mcp.upstream.models import FailedFolder
 from unique_workspace_mcp.upstream.models import FolderDeletion
 from unique_workspace_mcp.upstream.models import FolderInfo
@@ -25,6 +24,8 @@ from unique_workspace_mcp.upstream.models import FolderPath
 from unique_workspace_mcp.upstream.models import Message
 from unique_workspace_mcp.upstream.models import MessagePage
 from unique_workspace_mcp.upstream.models import Reference
+from unique_workspace_mcp.upstream.models import ScheduledTaskInfo
+from unique_workspace_mcp.upstream.models import ScheduledTaskInfos
 from unique_workspace_mcp.upstream.models import SearchHit
 from unique_workspace_mcp.upstream.models import SearchHits
 from unique_workspace_mcp.upstream.models import SentMessage
@@ -38,7 +39,8 @@ from unique_workspace_mcp.upstream.settings import UpstreamSettings
 
 __all__ = [
     "UserSettings",
-    "EvaluatedFlags",
+    "ScheduledTaskInfo",
+    "ScheduledTaskInfos",
     "ContextMemory",
     "Chat",
     "ContentChunk",

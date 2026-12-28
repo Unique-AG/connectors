@@ -16,6 +16,7 @@ and whether memory is on. "My files" and "my folder" mean the home folder.
 | to see which files and folders there are | `ls`, `tree`, `find` | skill `unique-files` |
 | to read, write, move or delete files | `read_file`, `write_file`, `upload_file` | skill `unique-files` |
 | a job done by one of their assistants | the space's `ask_…` tool | skill `unique-spaces` |
+| something done regularly, at set times | `create_scheduled_task` | skill `unique-schedules` |
 | something remembered, changed or forgotten about them | `read_memory` | skill `unique-memory` |
 
 When `whoami` shows memory as `on`, call `read_memory` once too, and fit tone and depth to it. When

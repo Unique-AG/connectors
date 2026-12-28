@@ -28,7 +28,9 @@ class FakeUnique:
         self.versions: dict[str, list[Json]] = {}
         self.homes: dict[str, str] = {}
         self.memory: str = "---\nturn_count: 7\n---\n\n## Identity\n- Ada"
+        self.schedules: dict[str, Json] = {}
         self.memory_flag: bool = True
+        self.schedules_flag: bool = True
         self.user_metadata: Json = {}
         self.requests: list[httpx2.Request] = []
         self.failing: dict[str, int] = {}
@@ -61,6 +63,10 @@ class FakeUnique:
             ("GET", r"/users/([\w-]+)", self._user),
             ("GET", r"/context-memory", self._read_memory),
             ("PATCH", r"/context-memory", self._write_memory),
+            ("GET", r"/scheduled-tasks", self._list_schedules),
+            ("POST", r"/scheduled-tasks", self._create_schedule),
+            ("PATCH", r"/scheduled-tasks/(\w+)", self._change_schedule),
+            ("DELETE", r"/scheduled-tasks/(\w+)", self._delete_schedule),
             ("POST", r"/users-service", self._user_settings),
             ("POST", r"/flags-service", self._flags),
             ("GET", r"/space", self._list_spaces),
@@ -313,13 +319,35 @@ class FakeUnique:
         self.memory = cast(str, body["document"])
         return httpx2.Response(200, json={"document": self.memory})
 
+    def _list_schedules(self, _: httpx2.Request, _body: Json) -> httpx2.Response:
+        return httpx2.Response(200, json={"data": list(self.schedules.values())})
+
+    def _create_schedule(self, _: httpx2.Request, body: Json) -> httpx2.Response:
+        task_id = f"task_t{next(self._ids)}"
+        self.schedules[task_id] = {"id": task_id, "assistantName": "Research", **body}
+        return httpx2.Response(201, json=self.schedules[task_id])
+
+    def _change_schedule(self, _: httpx2.Request, body: Json, task_id: str) -> httpx2.Response:
+        if task_id not in self.schedules:
+            return _missing()
+        self.schedules[task_id] |= body
+        return httpx2.Response(200, json=self.schedules[task_id])
+
+    def _delete_schedule(self, _: httpx2.Request, _body: Json, task_id: str) -> httpx2.Response:
+        if self.schedules.pop(task_id, None) is None:
+            return _missing()
+        return httpx2.Response(200, json={"id": task_id, "deleted": True})
+
     def _user_settings(self, _: httpx2.Request, _body: Json) -> httpx2.Response:
         user = {"userMetadata": self.user_metadata}
         return httpx2.Response(200, json={"data": {"currentUserWithConfiguration": user}})
 
     def _flags(self, _: httpx2.Request, _body: Json) -> httpx2.Response:
-        key = "FEATURE_FLAG_ENABLE_CONTEXT_MEMORY_UN_22033"
-        flags = [{"key": key, "enabled": self.memory_flag}, {"key": "OTHER", "enabled": True}]
+        flags = [
+            {"key": "FEATURE_FLAG_ENABLE_CONTEXT_MEMORY_UN_22033", "enabled": self.memory_flag},
+            {"key": "FEATURE_FLAG_ENABLE_SCHEDULED_TASKS_UN_24104", "enabled": self.schedules_flag},
+            {"key": "OTHER", "enabled": True},
+        ]
         return httpx2.Response(200, json={"data": {"evaluateFlags": flags}})
 
     def _put_bytes(self, request: httpx2.Request, body: bytes) -> httpx2.Response:

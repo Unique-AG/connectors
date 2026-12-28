@@ -1,6 +1,6 @@
 # unique-workspace-mcp
 
-An MCP server that gives an AI client three things from Unique, as the signed-in user:
+An MCP server that gives an AI client four things from Unique, as the signed-in user:
 
 - **The knowledge base, searchable and as a file system.** `search` finds passages by meaning and
   by words, in everything or below one folder. Around it are `ls`, `tree`, `find`, `stat`, `read_file`,
@@ -10,11 +10,13 @@ An MCP server that gives an AI client three things from Unique, as the signed-in
 - **Every space the user can open as a subagent.** Each space is a tool of its own, `ask_…`,
   described by the space's own description. `list_spaces` and `ask_space` reach the rest, and
   `get_space_answer` picks up an answer that took longer than a call.
+- **Scheduled tasks:** a prompt a space gets at set times. `list_scheduled_tasks`,
+  `create_scheduled_task`, `update_scheduled_task`, which also pauses, and `delete_scheduled_task`.
 - **What Unique remembers about the user**, while memory is switched on: `read_memory` and
   `write_memory`.
 
 It also ships skills that tell the client how to use them: `unique-search`, `unique-files`,
-`unique-spaces`, `unique-memory` and the overview `unique-workspace-mcp`. They are served as `skill://<name>/SKILL.md`,
+`unique-spaces`, `unique-schedules`, `unique-memory` and the overview `unique-workspace-mcp`. They are served as `skill://<name>/SKILL.md`,
 and by the tool `read_skill` for a client that does not load skills itself.
 
 ## Who it acts for
@@ -45,6 +47,12 @@ that off.
 folder ids. Files uploaded to a chat are left out. With `UPSTREAM_APP_URL`, each passage links to its
 file in Unique. It has no counterpart to `kb-mcp`'s `content_metadata`, which lists the fields a
 `metadata_filter` can use.
+
+## Scheduled tasks
+
+Unique saves a task even when it will never run: with the company's feature flag off, or in a space
+the user cannot open. The tools check both first. The flag needs `UPSTREAM_FEATURE_FLAGS_URL`;
+without it, tasks can be saved and say that their company's flag is unknown.
 
 ## Memory
 

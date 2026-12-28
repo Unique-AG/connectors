@@ -269,6 +269,185 @@
   },
   {
     "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Have a Unique space work on a prompt again and again, at set times, as the signed-in user.\n\nIt runs in Unique, also while this client is closed, until it is paused or deleted, and each\nrun costs tokens. Before you call this, tell the user the space, the times and the prompt, and\nget their yes. Read the skill `unique-schedules` first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "chat_id": {
+          "anyOf": [
+            {
+              "description": "The chat_id a space's reply gave.",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A chat of that space every run goes on in. Left out, each opens one."
+        },
+        "cron": {
+          "description": "When to run, in the user's local time: minute, hour, day of month, month, day of week. `0 9 * * 1-5` is every weekday at 9:00, `0 8 L * *` the last day of each month.",
+          "maxLength": 100,
+          "pattern": "^\\s*[0-9A-Za-z*,/-]+(\\s+[0-9A-Za-z*,/-]+){4}\\s*$",
+          "type": "string"
+        },
+        "enabled": {
+          "default": true,
+          "description": "False creates it paused.",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "A short label, e.g. `Daily sales report`.",
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "prompt": {
+          "description": "What the space is told on each run, with everything it needs to know: it sees nothing of this conversation.",
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "space_id": {
+          "description": "The space's id, from list_spaces.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        "timezone": {
+          "description": "The user's time zone by its IANA name, e.g. `Europe/Zurich`. Ask when unsure.",
+          "maxLength": 64,
+          "pattern": "^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "space_id",
+        "prompt",
+        "cron",
+        "timezone"
+      ],
+      "type": "object"
+    },
+    "name": "create_scheduled_task",
+    "outputSchema": {
+      "description": "A prompt a space gets on a schedule.",
+      "properties": {
+        "chat_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The chat every run goes on in. Null when each run opens a new one."
+        },
+        "cron": {
+          "description": "When it runs: minute, hour, day of month, month, day of week.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "False while it is paused.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The task's id.",
+          "type": "string"
+        },
+        "last_run_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it last ran."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its label. Null when it has none."
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What keeps it from running, or may. Tell the user."
+        },
+        "prompt": {
+          "description": "What the space is told on each run.",
+          "type": "string"
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The space that gets the prompt."
+        },
+        "space_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "That space's name."
+        },
+        "timezone": {
+          "description": "The time zone `cron` is in.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "cron",
+        "timezone",
+        "space_id",
+        "space_name",
+        "prompt",
+        "chat_id",
+        "enabled",
+        "last_run_at",
+        "problem"
+      ],
+      "type": "object"
+    },
+    "title": "Create a Scheduled Task"
+  },
+  {
+    "annotations": {
       "destructiveHint": true,
       "openWorldHint": false,
       "readOnlyHint": false
@@ -314,6 +493,43 @@
       "type": "object"
     },
     "title": "Delete a File or Folder"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Delete a scheduled task for good. Ask the user before, naming the task.\n\nTo stop it for a while, pause it with update_scheduled_task instead.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "description": "The task's id, from list_scheduled_tasks.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "name": "delete_scheduled_task",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "type": "object",
+      "x-fastmcp-wrap-result": true
+    },
+    "title": "Delete a Scheduled Task"
   },
   {
     "annotations": {
@@ -648,6 +864,138 @@
       "type": "object"
     },
     "title": "Get a Space's Answer"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the user's scheduled tasks in Unique: prompts a space gets at set times.\n\nIt shows the paused ones too, and what keeps a task from running.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "list_scheduled_tasks",
+    "outputSchema": {
+      "properties": {
+        "result": {
+          "items": {
+            "description": "A prompt a space gets on a schedule.",
+            "properties": {
+              "chat_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The chat every run goes on in. Null when each run opens a new one."
+              },
+              "cron": {
+                "description": "When it runs: minute, hour, day of month, month, day of week.",
+                "type": "string"
+              },
+              "enabled": {
+                "description": "False while it is paused.",
+                "type": "boolean"
+              },
+              "id": {
+                "description": "The task's id.",
+                "type": "string"
+              },
+              "last_run_at": {
+                "anyOf": [
+                  {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When it last ran."
+              },
+              "name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its label. Null when it has none."
+              },
+              "problem": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "What keeps it from running, or may. Tell the user."
+              },
+              "prompt": {
+                "description": "What the space is told on each run.",
+                "type": "string"
+              },
+              "space_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The space that gets the prompt."
+              },
+              "space_name": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "That space's name."
+              },
+              "timezone": {
+                "description": "The time zone `cron` is in.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "cron",
+              "timezone",
+              "space_id",
+              "space_name",
+              "prompt",
+              "chat_id",
+              "enabled",
+              "last_run_at",
+              "problem"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "type": "object",
+      "x-fastmcp-wrap-result": true
+    },
+    "title": "List Scheduled Tasks"
   },
   {
     "annotations": {
@@ -1412,13 +1760,14 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "`unique-search` to answer from documents, `unique-files` to find, read, transfer and change files, `unique-spaces` to delegate to a space, `unique-memory` before changing what Unique remembers about the user, `unique-workspace-mcp` for an overview.",
+          "description": "`unique-search` to answer from documents, `unique-files` to find, read, transfer and change files, `unique-spaces` to delegate to a space, `unique-schedules` to have a space do something regularly, `unique-memory` before changing what Unique remembers about the user, `unique-workspace-mcp` for an overview.",
           "enum": [
             "unique-workspace-mcp",
             "unique-search",
             "unique-files",
             "unique-spaces",
-            "unique-memory"
+            "unique-memory",
+            "unique-schedules"
           ],
           "type": "string"
         }
@@ -1851,6 +2200,239 @@
       "type": "object"
     },
     "title": "Show a Folder Tree"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Pause, resume or change a scheduled task. What you leave out stays as it is.\n\nTo pause, pass `enabled: false` alone. `cron` and `timezone` go together. Get the user's yes\nfor anything that makes it run more often or do something else.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "chat_id": {
+          "anyOf": [
+            {
+              "description": "The chat_id a space's reply gave.",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A chat of the task's space every run goes on in."
+        },
+        "cron": {
+          "anyOf": [
+            {
+              "description": "When to run, in the user's local time: minute, hour, day of month, month, day of week. `0 9 * * 1-5` is every weekday at 9:00, `0 8 L * *` the last day of each month.",
+              "maxLength": 100,
+              "pattern": "^\\s*[0-9A-Za-z*,/-]+(\\s+[0-9A-Za-z*,/-]+){4}\\s*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "enabled": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "False pauses the task, true resumes it."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "description": "A short label, e.g. `Daily sales report`.",
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "new_chat_each_run": {
+          "default": false,
+          "description": "True stops going on in one chat: each run opens a new one.",
+          "type": "boolean"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "description": "What the space is told on each run, with everything it needs to know: it sees nothing of this conversation.",
+              "maxLength": 100000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "description": "The space's id, from list_spaces.",
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "task_id": {
+          "description": "The task's id, from list_scheduled_tasks.",
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        },
+        "timezone": {
+          "anyOf": [
+            {
+              "description": "The user's time zone by its IANA name, e.g. `Europe/Zurich`. Ask when unsure.",
+              "maxLength": 64,
+              "pattern": "^(UTC|[A-Za-z_]+(/[A-Za-z0-9_+-]+)+)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "task_id"
+      ],
+      "type": "object"
+    },
+    "name": "update_scheduled_task",
+    "outputSchema": {
+      "description": "A prompt a space gets on a schedule.",
+      "properties": {
+        "chat_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The chat every run goes on in. Null when each run opens a new one."
+        },
+        "cron": {
+          "description": "When it runs: minute, hour, day of month, month, day of week.",
+          "type": "string"
+        },
+        "enabled": {
+          "description": "False while it is paused.",
+          "type": "boolean"
+        },
+        "id": {
+          "description": "The task's id.",
+          "type": "string"
+        },
+        "last_run_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "When it last ran."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Its label. Null when it has none."
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What keeps it from running, or may. Tell the user."
+        },
+        "prompt": {
+          "description": "What the space is told on each run.",
+          "type": "string"
+        },
+        "space_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The space that gets the prompt."
+        },
+        "space_name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "That space's name."
+        },
+        "timezone": {
+          "description": "The time zone `cron` is in.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "cron",
+        "timezone",
+        "space_id",
+        "space_name",
+        "prompt",
+        "chat_id",
+        "enabled",
+        "last_run_at",
+        "problem"
+      ],
+      "type": "object"
+    },
+    "title": "Change, Pause or Resume a Scheduled Task"
   },
   {
     "annotations": {

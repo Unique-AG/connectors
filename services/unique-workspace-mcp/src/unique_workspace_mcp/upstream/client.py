@@ -17,6 +17,7 @@ from pydantic import TypeAdapter
 from pydantic import ValidationError
 from pydantic_core import to_json
 
+from unique_workspace_mcp.upstream.models import EvaluatedFlags
 from unique_workspace_mcp.upstream.models import GraphQLAnswer
 from unique_workspace_mcp.upstream.models import UniqueUser
 from unique_workspace_mcp.upstream.settings import UpstreamSettings
@@ -27,6 +28,8 @@ _API_VERSION = "2026-03-01"
 # An id a client made up must not reach another route, such as `../space`.
 _PATH = re.compile(r"(/[A-Za-z0-9_-]+)+")
 _GRAPHQL = TypeAdapter(GraphQLAnswer)
+_FLAGS = TypeAdapter(EvaluatedFlags)
+_FLAGS_QUERY = "query EvaluateFlags { evaluateFlags { key enabled } }"
 _PREPARING_ATTEMPTS = 10
 _PREPARING_WAIT_SECONDS = 3.0
 _LONGEST_PREPARING_WAIT_SECONDS = 15.0
@@ -94,6 +97,13 @@ class Upstream:
     @property
     def has_user_settings(self) -> bool:
         return None not in (self._settings.user_settings_url, self._settings.feature_flags_url)
+
+    async def flag_is_on(self, key: str) -> bool | None:
+        """Whether a feature is on for the user's company. None when this server is not told."""
+        if self._settings.feature_flags_url is None:
+            return None
+        flags = await self.query("flags", _FLAGS_QUERY, _FLAGS)
+        return any(flag.key == key and flag.enabled for flag in flags.evaluate_flags)
 
     async def query[T](
         self,
