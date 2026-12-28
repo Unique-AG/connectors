@@ -314,8 +314,8 @@ export class ScopeManagementService {
     });
     this.logger.log(`${logPrefix} Created ${scopes.length} scopes`);
 
-    // Must precede marking: when a folder moves back, its old scope still holds the unique
-    // pending-delete id that the scope of the path it left is about to get.
+    // Clear first, so that marking can reuse these pending-delete ids. It needs the same id for
+    // another scope when a SharePoint folder is renamed and later renamed back.
     const clearedScopes = await this.clearPendingDeleteExternalIds(
       scopes,
       allPathsWithParents,
