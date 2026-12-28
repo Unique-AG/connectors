@@ -1,4 +1,4 @@
-"""What the tools call: the knowledge base as files, transfer links, and spaces."""
+"""What the tools call: the knowledge base as files, transfer links, spaces and memory."""
 
 from unique_workspace_mcp.contexts.files import check_place
 from unique_workspace_mcp.contexts.files import Copied
@@ -13,17 +13,28 @@ from unique_workspace_mcp.contexts.files import find_files
 from unique_workspace_mcp.contexts.files import Findings
 from unique_workspace_mcp.contexts.files import in_one_piece
 from unique_workspace_mcp.contexts.files import list_folder
+from unique_workspace_mcp.contexts.files import list_versions
 from unique_workspace_mcp.contexts.files import Listing
 from unique_workspace_mcp.contexts.files import locate_file
+from unique_workspace_mcp.contexts.files import look_around
 from unique_workspace_mcp.contexts.files import make_folder
 from unique_workspace_mcp.contexts.files import Matches
 from unique_workspace_mcp.contexts.files import MissingPathError
 from unique_workspace_mcp.contexts.files import move_entry
 from unique_workspace_mcp.contexts.files import read_file
+from unique_workspace_mcp.contexts.files import restore_version
 from unique_workspace_mcp.contexts.files import search_contents
 from unique_workspace_mcp.contexts.files import show_tree
 from unique_workspace_mcp.contexts.files import store_file
+from unique_workspace_mcp.contexts.files import Surroundings
 from unique_workspace_mcp.contexts.files import Tree
+from unique_workspace_mcp.contexts.files import Versions
+from unique_workspace_mcp.contexts.memory import memory_switch
+from unique_workspace_mcp.contexts.memory import MemoryProfile
+from unique_workspace_mcp.contexts.memory import MemorySwitch
+from unique_workspace_mcp.contexts.memory import read_memory
+from unique_workspace_mcp.contexts.memory import UserMemoryError
+from unique_workspace_mcp.contexts.memory import write_memory
 from unique_workspace_mcp.contexts.spaces import ask
 from unique_workspace_mcp.contexts.spaces import look_at
 from unique_workspace_mcp.contexts.spaces import Question
@@ -45,6 +56,17 @@ from unique_workspace_mcp.contexts.transfers import TransferSettings
 from unique_workspace_mcp.contexts.transfers import UploadTicket
 
 __all__ = [
+    "write_memory",
+    "read_memory",
+    "memory_switch",
+    "UserMemoryError",
+    "MemorySwitch",
+    "MemoryProfile",
+    "Versions",
+    "restore_version",
+    "list_versions",
+    "Surroundings",
+    "look_around",
     "Copied",
     "Deletion",
     "DownloadTicket",

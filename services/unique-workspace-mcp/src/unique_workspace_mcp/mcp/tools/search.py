@@ -36,8 +36,8 @@ async def search(
         ),
     ] = None,
     limit: Annotated[
-        int, Field(ge=1, le=100, description="How many passages to return at most.")
-    ] = 20,
+        int, Field(ge=1, le=200, description="How many passages to return at most.")
+    ] = 50,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.Findings:
     """Search what the files say, by meaning and by words, and get the passages that fit best.

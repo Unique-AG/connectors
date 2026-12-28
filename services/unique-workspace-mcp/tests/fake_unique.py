@@ -25,6 +25,11 @@ class FakeUnique:
         self.passages: list[Json] = []
         self.spaces: list[Json] = []
         self.chats: dict[str, list[Json]] = {}
+        self.versions: dict[str, list[Json]] = {}
+        self.homes: dict[str, str] = {}
+        self.memory: str = "---\nturn_count: 7\n---\n\n## Identity\n- Ada"
+        self.memory_flag: bool = True
+        self.user_metadata: Json = {}
         self.requests: list[httpx2.Request] = []
         self.failing: dict[str, int] = {}
         self.preparing: int = 0
@@ -47,10 +52,17 @@ class FakeUnique:
             ("POST", r"/content/upsert", self._upsert),
             ("POST", r"/content/search", self._content_search),
             ("POST", r"/search/search", self._search),
+            ("GET", r"/content/(\w+)/versions", self._list_versions),
+            ("POST", r"/content/versions/(\w+)/restore", self._restore),
             ("GET", r"/content/(\w+)/file", self._content_file),
             ("PATCH", r"/content/(\w+)", self._patch_content),
             ("DELETE", r"/content/(\w+)", self._delete_content),
             ("PUT", r"/upload", self._put_bytes),
+            ("GET", r"/users/([\w-]+)", self._user),
+            ("GET", r"/context-memory", self._read_memory),
+            ("PATCH", r"/context-memory", self._write_memory),
+            ("POST", r"/users-service", self._user_settings),
+            ("POST", r"/flags-service", self._flags),
             ("GET", r"/space", self._list_spaces),
             ("POST", r"/space/chat", self._create_chat),
             ("POST", r"/space/message", self._create_message),
@@ -152,6 +164,8 @@ class FakeUnique:
 
     def _folder_info(self, request: httpx2.Request, _: Json) -> httpx2.Response:
         wanted = request.url.params["folderPath"]
+        if (home := self.homes.get(wanted)) is not None:
+            return httpx2.Response(200, json=self.folders[home])
         for key, folder in self.folders.items():
             if self.path_of(key) == wanted:
                 return httpx2.Response(200, json=folder)
@@ -225,9 +239,9 @@ class FakeUnique:
             case "isNotNull":
                 return True
             case "contains":
-                return value in actual
+                return re.search(value, actual) is not None
             case "notContains":
-                return value not in actual
+                return re.search(value, actual) is None
             case other:
                 raise AssertionError(f"unknown operator {other}")
 
@@ -252,9 +266,61 @@ class FakeUnique:
             content_id = f"cont_c{next(self._ids)}"
             found = {"id": content_id, "ownerId": body["scopeId"], "ingestionState": "QUEUED"}
             self.files[content_id] = found
+        elif body.get("fileUrl") and body.get("versioningEnabled") and "byteSize" in found:
+            self._archive(found)
         found |= given
         url = f"{WRITE_URL}?key={found['id']}"
         return httpx2.Response(201, json={**found, "writeUrl": url, "readUrl": f"{url}&read=1"})
+
+    def _archive(self, file: Json) -> None:
+        kept = self.versions.setdefault(cast(str, file["id"]), [])
+        kept.insert(
+            0,
+            {
+                "id": f"contv_v{next(self._ids)}",
+                "versionNumber": len(kept) + 1,
+                "archivedAt": "2026-12-01T10:00:00Z",
+                **{field: file[field] for field in ("title", "key", "byteSize", "ownerId")},
+            },
+        )
+
+    def _list_versions(self, request: httpx2.Request, _: Json, content_id: str) -> httpx2.Response:
+        skip, take = int(request.url.params["skip"]), int(request.url.params["take"])
+        found = self.versions.get(content_id, [])[skip : skip + take]
+        return httpx2.Response(200, json={"data": found})
+
+    def _restore(self, _: httpx2.Request, _body: Json, version_id: str) -> httpx2.Response:
+        content_id, version = next(
+            (content_id, version)
+            for content_id, versions in self.versions.items()
+            for version in versions
+            if version["id"] == version_id
+        )
+        file = self.files[content_id]
+        self._archive(file)
+        file |= {field: version[field] for field in ("byteSize", "ownerId")}
+        return httpx2.Response(201, json=file)
+
+    def _user(self, _: httpx2.Request, _body: Json, user_id: str) -> httpx2.Response:
+        return httpx2.Response(
+            200, json={"id": user_id, "displayName": "Ada Example", "email": "ada@example.com"}
+        )
+
+    def _read_memory(self, _: httpx2.Request, _body: Json) -> httpx2.Response:
+        return httpx2.Response(200, json={"document": self.memory})
+
+    def _write_memory(self, _: httpx2.Request, body: Json) -> httpx2.Response:
+        self.memory = cast(str, body["document"])
+        return httpx2.Response(200, json={"document": self.memory})
+
+    def _user_settings(self, _: httpx2.Request, _body: Json) -> httpx2.Response:
+        user = {"userMetadata": self.user_metadata}
+        return httpx2.Response(200, json={"data": {"currentUserWithConfiguration": user}})
+
+    def _flags(self, _: httpx2.Request, _body: Json) -> httpx2.Response:
+        key = "FEATURE_FLAG_ENABLE_CONTEXT_MEMORY_UN_22033"
+        flags = [{"key": key, "enabled": self.memory_flag}, {"key": "OTHER", "enabled": True}]
+        return httpx2.Response(200, json={"data": {"evaluateFlags": flags}})
 
     def _put_bytes(self, request: httpx2.Request, body: bytes) -> httpx2.Response:
         self.stored[request.url.params["key"]] = body

@@ -13,7 +13,8 @@ A user who is "looking for a file" usually means one in Unique, not on their com
 | --- | --- |
 | nothing yet | `tree` with `depth: 2`, without files if the knowledge base is large |
 | the folder | `ls` |
-| part of the file's name | `find`, on the closest folder you know |
+| words from the file's name | `find`, on the closest folder you know. All words must match, in any order |
+| that it is "mine" | `ls` on the home folder from `whoami` |
 | what it says | `search` |
 | its id | `stat`, for its path |
 
@@ -23,6 +24,7 @@ Prefer the id once you have it: it survives a rename, and two files can share a 
 ## Read, write and transfer
 
 - `read_file` for what a file says. A PDF or Word file comes as extracted text, without layout.
+  `[p.3]` marks what comes from page 3. For part of a long file, give `from_page` and `to_page`.
 - `write_file` for text you wrote yourself. It replaces the whole file, so read it first.
 - `upload_file` and `download_file` for everything else. They return a link, not the file:
   - With a shell, run the returned `command` with your local path in place of `LOCAL_FILE`.
@@ -36,9 +38,14 @@ Prefer the id once you have it: it survives a rename, and two files can share a 
 
 - `move` and `copy` never replace anything. `write_file` and `upload_file` do so only with
   `overwrite`, which needs the user's word for that file.
+- What an overwrite replaces is kept. `list_versions` shows the earlier versions, and
+  `restore_version` brings one back. Ask first, naming the version's date and size. The current
+  content becomes a version too, and the file returns to the folder the version was in.
 - `move` also renames: give the full new path.
 - `mkdir` creates the folders above a new one too.
-- `delete` cannot be undone here. Before `recursive`, show the user the folder's `tree` and ask.
+- `delete` cannot be undone here: `restore_version` needs the file. Before `recursive`, show the user the folder's `tree` and ask.
   Say that everything in the folder goes, also what the tree cut off or what was added since.
 - Moving a file to another folder changes who can see it. Say so when the folders differ in access.
+- Save what only the user should see in their home folder. Leave the folder `user-memory` in it
+  alone: Unique keeps the user's memory there, and only the memory tools may change it.
 - The root holds only folders. A file always needs one.

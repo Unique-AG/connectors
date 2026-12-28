@@ -36,6 +36,8 @@ def fake_upstream_settings() -> UpstreamSettings:
     return UpstreamSettings(
         api_url=AnyHttpUrl("http://unique-api"),
         upload_url=None,
+        user_settings_url=AnyHttpUrl("http://unique/users-service"),
+        feature_flags_url=AnyHttpUrl("http://unique/flags-service"),
         timeout_seconds=30,
         transfer_timeout_seconds=30,
         retry=RetrySettings(max_attempts=3, max_wait_seconds=0, statuses=frozenset({429, 503})),

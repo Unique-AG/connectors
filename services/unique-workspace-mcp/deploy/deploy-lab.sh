@@ -24,6 +24,9 @@ DATABASE="unique_workspace_mcp"
 DATABASE_USER="mcpadmin"
 # Sweden Central, where the lab is, had no capacity for this size.
 DATABASE_LOCATION="westeurope"
+GATEWAY="https://gateway.qa.unique.app"
+USER_SETTINGS_URL="${GATEWAY}/scope-management/graphql"
+FEATURE_FLAGS_URL="${GATEWAY}/theme/graphql"
 SHARED_LOGS="law-lab-demo-001-shared"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
@@ -70,7 +73,9 @@ az acr run --registry "${ACR}" --file "services/${NAME}/deploy/lab-build.yaml" \
 
 if az containerapp show --name "${NAME}" --resource-group "${RG}" >/dev/null 2>&1; then
   az containerapp update --name "${NAME}" --resource-group "${RG}" --image "${IMAGE}" \
-    --set-env-vars "ZITADEL_CLIENT_ID=${ZITADEL_CLIENT_ID}" --output none
+    --set-env-vars "ZITADEL_CLIENT_ID=${ZITADEL_CLIENT_ID}" \
+    "UPSTREAM_USER_SETTINGS_URL=${USER_SETTINGS_URL}" \
+    "UPSTREAM_FEATURE_FLAGS_URL=${FEATURE_FLAGS_URL}" --output none
   echo "Updated ${BASE_URL}/mcp"
   exit 0
 fi
@@ -136,8 +141,10 @@ cat >"${DEFINITION}/app.json" <<JSON
             {"name": "ZITADEL_BASE_URL", "value": "https://id.qa.unique.app"},
             {"name": "ZITADEL_CLIENT_ID", "value": "${ZITADEL_CLIENT_ID}"},
             {"name": "ZITADEL_JWT_SIGNING_KEY", "secretRef": "jwt-signing-key"},
-            {"name": "UPSTREAM_API_URL", "value": "https://gateway.qa.unique.app/chat-gen2/public"},
+            {"name": "UPSTREAM_API_URL", "value": "${GATEWAY}/chat-gen2/public"},
             {"name": "UPSTREAM_SEND_ACCESS_TOKEN", "value": "true"},
+            {"name": "UPSTREAM_USER_SETTINGS_URL", "value": "${USER_SETTINGS_URL}"},
+            {"name": "UPSTREAM_FEATURE_FLAGS_URL", "value": "${FEATURE_FLAGS_URL}"},
             {"name": "UPSTREAM_APP_URL", "value": "https://next.qa.unique.app"},
             {"name": "TRANSFER_LINK_SECRET", "secretRef": "transfer-link-secret"},
             {"name": "DATABASE_URL", "secretRef": "database-url"}

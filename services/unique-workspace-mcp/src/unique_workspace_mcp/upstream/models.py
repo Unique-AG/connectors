@@ -99,6 +99,51 @@ class ContentText(_Answer):
     chunks: list[ContentChunk] = Field(default_factory=list)
 
 
+class ContentVersion(_Answer):
+    id: str
+    version_number: int
+    title: str | None = None
+    key: str
+    byte_size: int | None = None
+    owner_id: str
+    archived_at: datetime
+
+
+class ContentVersions(_Answer):
+    data: list[ContentVersion]
+
+
+class UserDetails(_Answer):
+    display_name: str | None = None
+    email: str | None = None
+
+
+class ContextMemory(_Answer):
+    document: str
+
+
+class GraphQLAnswer(_Answer):
+    data: dict[str, object] | None = None
+    errors: list[object] = []
+
+
+class EvaluatedFlag(_Answer):
+    key: str
+    enabled: bool
+
+
+class EvaluatedFlags(_Answer):
+    evaluate_flags: list[EvaluatedFlag]
+
+
+class ConfiguredUser(_Answer):
+    user_metadata: dict[str, object]
+
+
+class UserSettings(_Answer):
+    current_user_with_configuration: ConfiguredUser
+
+
 class SearchHit(_Answer):
     """A passage of a file that fits a search. Its `id` is the file's."""
 

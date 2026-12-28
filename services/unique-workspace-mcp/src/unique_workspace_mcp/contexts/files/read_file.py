@@ -2,6 +2,7 @@ from codecs import BOM_UTF16_BE
 from codecs import BOM_UTF16_LE
 from email.message import EmailMessage
 from http import HTTPStatus
+import math
 from typing import Literal
 
 from pydantic import BaseModel
@@ -12,6 +13,7 @@ from unique_workspace_mcp.contexts.files.errors import FileSystemError
 from unique_workspace_mcp.contexts.files.knowledge_base import without_index_notes
 from unique_workspace_mcp.contexts.files.locate import locate_file
 from unique_workspace_mcp.contexts.files.models import StoredFile
+from unique_workspace_mcp.upstream import ContentChunk
 from unique_workspace_mcp.upstream import ContentText
 from unique_workspace_mcp.upstream import Upstream
 from unique_workspace_mcp.upstream import UpstreamError
@@ -31,15 +33,45 @@ _TEXT_TYPES = frozenset(
 _CONTENTS = TypeAdapter(list[ContentText])
 
 
-async def read_file(upstream: Upstream, target: str, *, offset: int, max_chars: int) -> FileText:
+async def read_file(
+    upstream: Upstream,
+    target: str,
+    *,
+    offset: int,
+    max_chars: int,
+    from_page: int | None = None,
+    to_page: int | None = None,
+) -> FileText:
     """The file's text from `offset`: a text file as it is stored, any other as the text Unique
-    extracted from it.
+    extracted from it, of the chosen pages only.
     """
     file = await locate_file(upstream, target)
+    first, last = from_page or 1, to_page or math.inf
+    if last < first:
+        raise FileSystemError("to_page comes before from_page.")
+    by_page = from_page is not None or to_page is not None
+    last_page = None
     if _is_text(file.info.mime_type):
+        if by_page:
+            raise _no_pages(file)
         source, text = "file", await _stored_text(upstream, file)
     else:
-        source, text = "extracted", await _extracted_text(upstream, file)
+        chunks = await _extracted_chunks(upstream, file)
+        last_page = max((_last_page(chunk) for chunk in chunks), default=0) or None
+        if by_page:
+            if last_page is None:
+                raise _no_pages(file)
+            chunks = [
+                chunk
+                for chunk in chunks
+                if _first_page(chunk) and _first_page(chunk) <= last and _last_page(chunk) >= first
+            ]
+            if not chunks:
+                raise FileSystemError(
+                    f"{file.path} has no text on these pages. Its last page with text is "
+                    f"{last_page}."
+                )
+        source, text = "extracted", "\n".join(map(_with_pages, chunks))
     end = min(offset + max_chars, len(text))
     return FileText(
         path=file.path,
@@ -48,6 +80,7 @@ async def read_file(upstream: Upstream, target: str, *, offset: int, max_chars: 
         text=text[offset:end],
         total_chars=len(text),
         next_offset=end if end < len(text) else None,
+        last_page=last_page,
     )
 
 
@@ -83,7 +116,7 @@ def _decoded(content: bytes, file: StoredFile) -> str:
         ) from None
 
 
-async def _extracted_text(upstream: Upstream, file: StoredFile) -> str:
+async def _extracted_chunks(upstream: Upstream, file: StoredFile) -> list[ContentChunk]:
     no_text = FileSystemError(
         f"Unique has no text for {file.path} (ingestion state: "
         f"{file.info.ingestion_state or 'unknown'}). Create a download link to get the file itself."
@@ -102,7 +135,29 @@ async def _extracted_text(upstream: Upstream, file: StoredFile) -> str:
     )
     if not chunks:
         raise no_text
-    return "\n".join(without_index_notes(chunk.text) for chunk in chunks)
+    return chunks
+
+
+def _first_page(chunk: ContentChunk) -> int:
+    """0 without a page: a file such as a Word document can have none."""
+    return max(chunk.start_page or 0, 0)
+
+
+def _last_page(chunk: ContentChunk) -> int:
+    return max(chunk.end_page or 0, _first_page(chunk))
+
+
+def _with_pages(chunk: ContentChunk) -> str:
+    text, first, last = without_index_notes(chunk.text), _first_page(chunk), _last_page(chunk)
+    if not first:
+        return text
+    return f"[p.{first}-{last}] {text}" if last > first else f"[p.{first}] {text}"
+
+
+def _no_pages(file: StoredFile) -> FileSystemError:
+    return FileSystemError(
+        f"{file.path} has no page numbers. Read it without from_page and to_page."
+    )
 
 
 class FileText(BaseModel):
@@ -112,10 +167,14 @@ class FileText(BaseModel):
     id: str = Field(description="The file's id.")
     source: Literal["file", "extracted"] = Field(
         description="`file` for a text file's own content, `extracted` for the text Unique took "
-        "out of a document such as a PDF, without its layout."
+        "out of a document such as a PDF, without its layout. `[p.3]` or `[p.3-4]` marks the pages "
+        "a part is from."
     )
     text: str = Field(description="The text from the requested offset.")
     total_chars: int = Field(description="How many characters the whole text has.")
     next_offset: int | None = Field(
         description="Pass it as offset to read on. Null once the end is reached."
+    )
+    last_page: int | None = Field(
+        description="The last page that has text. Null when the file has no page numbers."
     )

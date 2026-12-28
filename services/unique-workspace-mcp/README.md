@@ -1,16 +1,20 @@
 # unique-workspace-mcp
 
-An MCP server that gives an AI client two things from Unique, as the signed-in user:
+An MCP server that gives an AI client three things from Unique, as the signed-in user:
 
 - **The knowledge base, searchable and as a file system.** `search` finds passages by meaning and
   by words, in everything or below one folder. Around it are `ls`, `tree`, `find`, `stat`, `read_file`,
-  `write_file`, `mkdir`, `move`, `copy`, `delete`, `upload_file`, `download_file`.
+  `write_file`, `mkdir`, `move`, `copy`, `delete`, `upload_file`, `download_file`, `list_versions` and
+  `restore_version`. `whoami` tells the client where it is: the user's home folder, the top folders
+  and the spaces.
 - **Every space the user can open as a subagent.** Each space is a tool of its own, `ask_…`,
   described by the space's own description. `list_spaces` and `ask_space` reach the rest, and
   `get_space_answer` picks up an answer that took longer than a call.
+- **What Unique remembers about the user**, while memory is switched on: `read_memory` and
+  `write_memory`.
 
 It also ships skills that tell the client how to use them: `unique-search`, `unique-files`,
-`unique-spaces` and the overview `unique-workspace-mcp`. They are served as `skill://<name>/SKILL.md`,
+`unique-spaces`, `unique-memory` and the overview `unique-workspace-mcp`. They are served as `skill://<name>/SKILL.md`,
 and by the tool `read_skill` for a client that does not load skills itself.
 
 ## Who it acts for
@@ -42,6 +46,15 @@ folder ids. Files uploaded to a chat are left out. With `UPSTREAM_APP_URL`, each
 file in Unique. It has no counterpart to `kb-mcp`'s `content_metadata`, which lists the fields a
 `metadata_filter` can use.
 
+## Memory
+
+A company can switch memory off with a feature flag, and a user in their settings. unique-api
+enforces neither and creates a profile on the first read, so this server checks both before every
+call. It asks the two services Unique's web app asks, set with `UPSTREAM_USER_SETTINGS_URL` and
+`UPSTREAM_FEATURE_FLAGS_URL`. Without both, or when one does not answer, memory is left alone.
+
+Unique's chat also has a switch per space. It does not apply here, because no space is involved.
+
 ## Uploads and downloads
 
 MCP has no released standard for moving files. `upload_file` and `download_file` return a link to
@@ -56,7 +69,7 @@ expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use 
 - Unique has no copy, so `copy` reads and stores each file again, at most 200 files and
   folders per call, and at most 100 of either directly in one folder.
 - Unique cannot move a folder to the root, and files cannot be stored there.
-- File versions are not exposed.
+- Only files stored with versioning have earlier versions. Uploads through this server turn it on.
 
 ## Replicas
 

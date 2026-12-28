@@ -21,14 +21,20 @@ from unique_workspace_mcp.upstream import Upstream
 async def find(
     *,
     name: Annotated[
-        str, Field(min_length=1, max_length=255, description="Part of the file's name.")
+        str,
+        Field(
+            min_length=1,
+            max_length=100,
+            description="Words or parts of words from the file's name, such as `annual 2025`. All "
+            "must be in it, in any order and either case.",
+        ),
     ],
     path: Target = "/",
     offset: Offset = 0,
     limit: PageLimit = 50,
     upstream: Upstream = Depends(get_upstream),
 ) -> contexts.Matches:
-    """Find files whose name contains some text, in a folder and everything below it.
+    """Find files by words of their name, in a folder and everything below it.
 
     It looks at names only and finds no folders. Use search for what the files say, and tree for
     folders.

@@ -12,7 +12,7 @@ description: How to search a Unique knowledge base with the search tool and answ
 | a question or a topic | `search` |
 | a file and want its whole text | `read_file` |
 | a file and a question about it | `search` with the file as `path` |
-| part of a file's name | `find` |
+| words from a file's name | `find` |
 | "which files are in …" | `ls` or `tree` |
 
 ## Write the query
@@ -45,14 +45,15 @@ need a `value`, which is ignored.
 ## Read on
 
 A passage is cut out of its file. Before you rely on a number, a condition or an exception, open the
-file with `read_file` and the passage's `id`. It returns the text in order; go on with
-`next_offset`.
+file with `read_file` and the passage's `id`, and `from_page` and `to_page` around the passage's page. It
+returns the text in order; go on with `next_offset`.
 
 ## Cite
 
 - After each claim, name the file and the page: `[q3.pdf, p. 12](link)`. Take `link` unchanged from
   the result. Without a link, write the path instead.
 - Cite only passages this conversation returned. Never make up a link or a page.
+- A page is the position in the file, which can differ from the number printed on it.
 - If the host's own instructions ask for another form of citation, follow those.
 
 ## When nothing fits

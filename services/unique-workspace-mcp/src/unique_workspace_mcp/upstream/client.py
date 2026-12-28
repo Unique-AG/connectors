@@ -7,7 +7,7 @@ from http.cookiejar import DefaultCookiePolicy
 import logging
 import math
 import re
-from typing import cast
+from typing import cast, Literal
 
 from fastmcp.exceptions import ToolError
 import httpx2
@@ -15,7 +15,9 @@ from mcp_openapi.retry import RetryAfterPolicy
 from mcp_openapi.retry import RetryPolicy
 from pydantic import TypeAdapter
 from pydantic import ValidationError
+from pydantic_core import to_json
 
+from unique_workspace_mcp.upstream.models import GraphQLAnswer
 from unique_workspace_mcp.upstream.models import UniqueUser
 from unique_workspace_mcp.upstream.settings import UpstreamSettings
 
@@ -24,6 +26,7 @@ _LOGGER = logging.getLogger(__name__)
 _API_VERSION = "2026-03-01"
 # An id a client made up must not reach another route, such as `../space`.
 _PATH = re.compile(r"(/[A-Za-z0-9_-]+)+")
+_GRAPHQL = TypeAdapter(GraphQLAnswer)
 _PREPARING_ATTEMPTS = 10
 _PREPARING_WAIT_SECONDS = 3.0
 _LONGEST_PREPARING_WAIT_SECONDS = 15.0
@@ -86,15 +89,36 @@ class Upstream:
         request = self._http.build_request(
             method, _checked(path), params=params, json=json, headers=self._headers
         )
-        content = await self._send(request)
-        try:
-            return adapter.validate_json(content)
-        except ValidationError as error:
-            problems = "; ".join(
-                f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
-                for problem in error.errors()
-            )
-            raise UpstreamError(f"Unexpected response: {problems}") from error
+        return _parsed(await self._send(request), adapter)
+
+    @property
+    def has_user_settings(self) -> bool:
+        return None not in (self._settings.user_settings_url, self._settings.feature_flags_url)
+
+    async def query[T](
+        self,
+        service: Literal["users", "flags"],
+        document: str,
+        adapter: TypeAdapter[T],
+        *,
+        variables: Mapping[str, str] | None = None,
+    ) -> T:
+        """Asks a GraphQL service of Unique what unique-api does not tell, and parses `data`."""
+        url = {"users": self._settings.user_settings_url, "flags": self._settings.feature_flags_url}
+        address = url[service]
+        if address is None:
+            raise UpstreamError(f"This server is not connected to Unique's {service} service.")
+        request = self._http.build_request(
+            "POST",
+            str(address),
+            json={"query": document, "variables": dict(variables or {})},
+            headers=self._headers,
+        )
+        answer = _parsed(await self._send(request), _GRAPHQL)
+        if answer.errors or answer.data is None:
+            _LOGGER.warning("Unique's GraphQL service refused", extra={"service": service})
+            raise UpstreamError(f"Unique's {service} service refused the request.")
+        return _parsed(to_json(answer.data), adapter)
 
     @asynccontextmanager
     async def open_file(self, content_id: str) -> AsyncGenerator[httpx2.Response]:
@@ -208,6 +232,17 @@ class Upstreams:
             user=user,
             headers={**identity, "x-api-version": _API_VERSION},
         )
+
+
+def _parsed[T](content: bytes, adapter: TypeAdapter[T]) -> T:
+    try:
+        return adapter.validate_json(content)
+    except ValidationError as error:
+        problems = "; ".join(
+            f"{'.'.join(map(str, problem['loc'])) or 'body'}: {problem['msg']}"
+            for problem in error.errors()
+        )
+        raise UpstreamError(f"Unexpected response: {problems}") from error
 
 
 def _checked(path: str) -> str:

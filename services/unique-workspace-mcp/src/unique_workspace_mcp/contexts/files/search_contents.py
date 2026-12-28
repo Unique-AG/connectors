@@ -1,5 +1,3 @@
-import asyncio
-from http import HTTPStatus
 from typing import ClassVar, Literal
 
 from pydantic import BaseModel
@@ -10,7 +8,7 @@ from pydantic import ValidationError
 
 from unique_workspace_mcp.contexts.files.errors import FileSystemError
 from unique_workspace_mcp.contexts.files.knowledge_base import anywhere_in
-from unique_workspace_mcp.contexts.files.knowledge_base import path_of
+from unique_workspace_mcp.contexts.files.knowledge_base import paths_of
 from unique_workspace_mcp.contexts.files.knowledge_base import without_index_notes
 from unique_workspace_mcp.contexts.files.locate import FOLDER_ID_PREFIX
 from unique_workspace_mcp.contexts.files.locate import locate
@@ -20,7 +18,6 @@ from unique_workspace_mcp.contexts.files.models import StoredFile
 from unique_workspace_mcp.upstream import SearchHit
 from unique_workspace_mcp.upstream import SearchHits
 from unique_workspace_mcp.upstream import Upstream
-from unique_workspace_mcp.upstream import UpstreamError
 
 # About 25,000 tokens, so one search cannot fill the client's context.
 _MOST_CHARS = 100_000
@@ -58,14 +55,7 @@ async def search_contents(
 
     hits = (await upstream.request("POST", "/search/search", _HITS, json=request)).data
     shown = _fitting(hits)
-    folder_ids = sorted({folder_id for hit in shown if (folder_id := _folder_id(hit))})
-    paths = dict(
-        zip(
-            folder_ids,
-            await asyncio.gather(*(_path_if_visible(upstream, key) for key in folder_ids)),
-            strict=True,
-        )
-    )
+    paths = await paths_of(upstream, filter(None, map(_folder_id, shown)))
     return Findings(
         passages=[
             Passage(
@@ -99,16 +89,6 @@ def _folder_id(hit: SearchHit) -> str | None:
         return None
     folder_id = id_path.rpartition("/")[2]
     return folder_id if folder_id.startswith(FOLDER_ID_PREFIX) else None
-
-
-async def _path_if_visible(upstream: Upstream, folder_id: str) -> str | None:
-    """A file can be shared with a user who may not see its folder. The passage still counts."""
-    try:
-        return await path_of(upstream, folder_id)
-    except UpstreamError as error:
-        if error.status_code in {HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND}:
-            return None
-        raise
 
 
 class Passage(BaseModel):

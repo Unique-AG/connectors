@@ -11,5 +11,9 @@ def told_to_the_client() -> Generator[None]:
     """Passes on why a context refused. Any other error reaches the client as the tool's name."""
     try:
         yield
-    except (contexts.FileSystemError, contexts.SpaceAnswerError) as error:
+    except (
+        contexts.FileSystemError,
+        contexts.SpaceAnswerError,
+        contexts.UserMemoryError,
+    ) as error:
         raise ToolError(str(error)) from error

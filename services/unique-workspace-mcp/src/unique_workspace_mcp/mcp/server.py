@@ -29,18 +29,20 @@ from unique_workspace_mcp.upstream import Upstreams
 from unique_workspace_mcp.upstream import UpstreamSettings
 
 INSTRUCTIONS = (
-    "Unique's knowledge base as a file system, and every Unique space the signed-in user can open "
-    "as a subagent. "
+    "Unique's knowledge base as a file system, and every Unique space the signed-in user can "
+    "open as a subagent. Start: whoami shows who the user is, their home folder, the top "
+    "folders, their spaces and whether memory is on. Private results belong in the home folder. "
     "Skills: read_skill explains how to do each kind of job well. Read the one that fits first. "
     "Search: for a question about what documents say, search. It returns passages to cite. "
     "Files: ls, tree, find and stat to look around, read_file and write_file for text, mkdir, "
     "move, copy and delete to change things, upload_file and download_file for the files "
-    "themselves. A path starts at the root `/`. An id works for whatever exists already; mkdir, "
-    "write_file and upload_file take a path. "
-    "Spaces: each has a tool of its own, `ask_…`, whose description says what it is for; "
-    "list_spaces and ask_space reach the others. A space sees nothing of this conversation, so "
-    "give it all it needs. It can take minutes: run it as a background task where the client can, "
-    "else call get_space_answer until it is done."
+    "themselves, list_versions and restore_version to bring back what was overwritten. A path "
+    "starts at the root `/`. An id works for whatever exists already; mkdir, write_file and "
+    "upload_file take a path. Spaces: each has a tool of its own, `ask_…`, whose description "
+    "says what it is for; list_spaces and ask_space reach the others. A space sees nothing of "
+    "this conversation, so give it all it needs. It can take minutes: run it as a background "
+    "task where the client can, else call get_space_answer until it is done. Memory: read_memory "
+    "and write_memory, only while the user and their company have it on."
 )
 _HERE = Path(__file__).parent
 

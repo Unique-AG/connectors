@@ -24,8 +24,18 @@ from unique_workspace_mcp.contexts.files.show_tree import Tree
 from unique_workspace_mcp.contexts.files.store_file import check_place
 from unique_workspace_mcp.contexts.files.store_file import in_one_piece
 from unique_workspace_mcp.contexts.files.store_file import store_file
+from unique_workspace_mcp.contexts.files.surroundings import look_around
+from unique_workspace_mcp.contexts.files.surroundings import Surroundings
+from unique_workspace_mcp.contexts.files.versions import list_versions
+from unique_workspace_mcp.contexts.files.versions import restore_version
+from unique_workspace_mcp.contexts.files.versions import Versions
 
 __all__ = [
+    "Versions",
+    "restore_version",
+    "list_versions",
+    "Surroundings",
+    "look_around",
     "Copied",
     "Deletion",
     "Entry",

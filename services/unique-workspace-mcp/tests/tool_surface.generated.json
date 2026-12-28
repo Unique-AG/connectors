@@ -380,7 +380,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Find files whose name contains some text, in a folder and everything below it.\n\nIt looks at names only and finds no folders. Use search for what the files say, and tree for\nfolders.",
+    "description": "Find files by words of their name, in a folder and everything below it.\n\nIt looks at names only and finds no folders. Use search for what the files say, and tree for\nfolders.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -392,8 +392,8 @@
           "type": "integer"
         },
         "name": {
-          "description": "Part of the file's name.",
-          "maxLength": 255,
+          "description": "Words or parts of words from the file's name, such as `annual 2025`. All must be in it, in any order and either case.",
+          "maxLength": 100,
           "minLength": 1,
           "type": "string"
         },
@@ -749,6 +749,131 @@
       "type": "object"
     },
     "title": "List Unique Spaces"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the earlier versions of a file, for restore_version.\n\nFiles replaced with these tools have them. A file that was only ever replaced elsewhere may\nhave none.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "default": 20,
+          "description": "How many to return at most.",
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "default": 0,
+          "description": "Where to go on from: next_offset of the last page.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    },
+    "name": "list_versions",
+    "outputSchema": {
+      "description": "One page of a file's earlier versions.",
+      "properties": {
+        "id": {
+          "description": "The file's id.",
+          "type": "string"
+        },
+        "next_offset": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Pass it as offset for the next page. Null on the last one."
+        },
+        "path": {
+          "description": "The file's path.",
+          "type": "string"
+        },
+        "versions": {
+          "description": "The earlier versions, the newest first. The current one is not among them.",
+          "items": {
+            "description": "An earlier state of a file.",
+            "properties": {
+              "folder": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The folder it was in, where restoring puts the file back. Null when the user cannot see it."
+              },
+              "name": {
+                "description": "The file's name at the time.",
+                "type": "string"
+              },
+              "number": {
+                "description": "Counts up from the oldest.",
+                "type": "integer"
+              },
+              "replaced_at": {
+                "description": "When a newer version took its place.",
+                "format": "date-time",
+                "type": "string"
+              },
+              "size_bytes": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "Its size."
+              },
+              "version_id": {
+                "description": "For restore_version.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "version_id",
+              "number",
+              "name",
+              "folder",
+              "size_bytes",
+              "replaced_at"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "path",
+        "id",
+        "versions",
+        "next_offset"
+      ],
+      "type": "object"
+    },
+    "title": "List a File's Earlier Versions"
   },
   {
     "annotations": {
@@ -1126,10 +1251,23 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Read a file's text. A text file comes as it is stored; a document such as a PDF or a Word\nfile comes as the text Unique extracted from it, without layout or images.\n\nWhen next_offset is not null there is more: call again with it. For the file itself, use\ndownload_file.",
+    "description": "Read a file's text. A text file comes as it is stored; a document such as a PDF or a Word\nfile comes as the text Unique extracted from it, without layout or images.\n\nIn an extracted text, `[p.3]` marks what comes from page 3: the position in the file, not the\nnumber printed on the page. from_page and to_page read only those pages, plus what shares a\npart with them.\n\nWhen next_offset is not null there is more: call again with it. For the file itself, use\ndownload_file.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
+        "from_page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The first page to read, of a file with pages."
+        },
         "max_chars": {
           "default": 20000,
           "description": "How many characters to return at most.",
@@ -1148,6 +1286,19 @@
           "maxLength": 4096,
           "minLength": 1,
           "type": "string"
+        },
+        "to_page": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The last page to read."
         }
       },
       "required": [
@@ -1162,6 +1313,17 @@
         "id": {
           "description": "The file's id.",
           "type": "string"
+        },
+        "last_page": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The last page that has text. Null when the file has no page numbers."
         },
         "next_offset": {
           "anyOf": [
@@ -1179,7 +1341,7 @@
           "type": "string"
         },
         "source": {
-          "description": "`file` for a text file's own content, `extracted` for the text Unique took out of a document such as a PDF, without its layout.",
+          "description": "`file` for a text file's own content, `extracted` for the text Unique took out of a document such as a PDF, without its layout. `[p.3]` or `[p.3-4]` marks the pages a part is from.",
           "enum": [
             "file",
             "extracted"
@@ -1201,11 +1363,44 @@
         "source",
         "text",
         "total_chars",
-        "next_offset"
+        "next_offset",
+        "last_page"
       ],
       "type": "object"
     },
     "title": "Read a File"
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read the profile Unique keeps of the signed-in user: who they are, how they like answers,\nwhat they work on.\n\nWorks only while memory is switched on, which whoami shows. Fit tone, depth and examples to it.\nIt is personal: keep it out of files, messages to spaces and other tools.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "read_memory",
+    "outputSchema": {
+      "description": "What Unique remembers about the user.",
+      "properties": {
+        "text": {
+          "description": "The whole profile, as Markdown.",
+          "type": "string"
+        },
+        "version": {
+          "description": "For write_memory.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "version"
+      ],
+      "type": "object"
+    },
+    "title": "Read What Unique Remembers About Me"
   },
   {
     "annotations": {
@@ -1217,12 +1412,13 @@
       "additionalProperties": false,
       "properties": {
         "name": {
-          "description": "`unique-search` to answer from documents, `unique-files` to find, read, transfer and change files, `unique-spaces` to delegate to a space, `unique-workspace-mcp` for an overview.",
+          "description": "`unique-search` to answer from documents, `unique-files` to find, read, transfer and change files, `unique-spaces` to delegate to a space, `unique-memory` before changing what Unique remembers about the user, `unique-workspace-mcp` for an overview.",
           "enum": [
             "unique-workspace-mcp",
             "unique-search",
             "unique-files",
-            "unique-spaces"
+            "unique-spaces",
+            "unique-memory"
           ],
           "type": "string"
         }
@@ -1249,6 +1445,118 @@
   },
   {
     "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Make an earlier version of a file its content again. Ask the user before.\n\nThe current content becomes a version itself. The file keeps its name, but goes back to the\nfolder it was in at the time, which can change who sees it: compare the version's folder first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "The path from the root, e.g. `/Finance/Reports/q3.pdf`, or the id another tool gave (`scope_\u2026` for a folder, `cont_\u2026` for a file).",
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        },
+        "version_id": {
+          "description": "The version_id from list_versions.",
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "version_id"
+      ],
+      "type": "object"
+    },
+    "name": "restore_version",
+    "outputSchema": {
+      "description": "A file or folder of the knowledge base.",
+      "properties": {
+        "id": {
+          "description": "The Unique id, `scope_\u2026` for a folder and `cont_\u2026` for a file. Every tool takes it in place of a path.",
+          "type": "string"
+        },
+        "ingestion_state": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How far Unique is with making a file searchable: FINISHED once it is, a state starting with FAILED when it could not. Null for a folder."
+        },
+        "kind": {
+          "description": "Whether this is a folder or a file.",
+          "enum": [
+            "folder",
+            "file"
+          ],
+          "type": "string"
+        },
+        "mime_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's type. Null for a folder."
+        },
+        "modified_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When it was last changed."
+        },
+        "name": {
+          "description": "The name, the last part of the path.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The full path from the root.",
+          "type": "string"
+        },
+        "size_bytes": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A file's size. Null for a folder or when it is unknown."
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "name",
+        "path"
+      ],
+      "type": "object"
+    },
+    "title": "Restore an Earlier Version"
+  },
+  {
+    "annotations": {
       "openWorldHint": false,
       "readOnlyHint": true
     },
@@ -1257,9 +1565,9 @@
       "additionalProperties": false,
       "properties": {
         "limit": {
-          "default": 20,
+          "default": 50,
           "description": "How many passages to return at most.",
-          "maximum": 100,
+          "maximum": 200,
           "minimum": 1,
           "type": "integer"
         },
@@ -1625,6 +1933,116 @@
   },
   {
     "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Show who is signed in, their home folder, the top folders and their spaces.\n\nCall it once at the start of any work in Unique. What only the user should see belongs in their\nhome folder; \"my files\" and \"my folder\" mean it too.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "name": "whoami",
+    "outputSchema": {
+      "description": "The signed-in user, where their files are, and which spaces they have.",
+      "properties": {
+        "email": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's email address."
+        },
+        "home_folder": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The path of the user's private folder, which other users cannot see. Null when they have none yet."
+        },
+        "memory": {
+          "description": "Whether read_memory and write_memory work. The company and the user can each switch memory off in Unique. `unavailable`: this server could not find out.",
+          "enum": [
+            "on",
+            "off_for_company",
+            "off_by_user",
+            "unavailable"
+          ],
+          "type": "string"
+        },
+        "more_spaces": {
+          "description": "How many more there are. List them with list_spaces.",
+          "type": "integer"
+        },
+        "more_top_folders": {
+          "description": "How many more there are. List them with ls.",
+          "type": "integer"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The user's name."
+        },
+        "spaces": {
+          "description": "The spaces with a tool, pinned and recent first.",
+          "items": {
+            "description": "A space with a tool of its own.",
+            "properties": {
+              "name": {
+                "description": "The space's name.",
+                "type": "string"
+              },
+              "tool": {
+                "description": "The tool that asks it.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "tool"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "top_folders": {
+          "description": "The paths of the folders at the root.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "email",
+        "home_folder",
+        "top_folders",
+        "more_top_folders",
+        "spaces",
+        "more_spaces",
+        "memory"
+      ],
+      "type": "object"
+    },
+    "title": "Show Who and Where I Am in Unique"
+  },
+  {
+    "annotations": {
       "destructiveHint": true,
       "openWorldHint": false,
       "readOnlyHint": false
@@ -1740,5 +2158,53 @@
       "type": "object"
     },
     "title": "Write a Text File"
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": false
+    },
+    "description": "Replace the profile Unique keeps of the signed-in user.\n\nOnly when the user asks to remember, change or forget something, and after they agreed to the\nexact change. Never store secrets, or personal data of anyone but the user. Read the skill\n`unique-memory` first.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "expected_version": {
+          "description": "The version from the read_memory this change is based on.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The whole new profile with every section, from its first `## ` heading.",
+          "maxLength": 100000,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "expected_version"
+      ],
+      "type": "object"
+    },
+    "name": "write_memory",
+    "outputSchema": {
+      "description": "What Unique remembers about the user.",
+      "properties": {
+        "text": {
+          "description": "The whole profile, as Markdown.",
+          "type": "string"
+        },
+        "version": {
+          "description": "For write_memory.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "version"
+      ],
+      "type": "object"
+    },
+    "title": "Change What Unique Remembers About Me"
   }
 ]

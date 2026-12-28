@@ -15,10 +15,17 @@ _SKILLS = Path(__file__).parents[2] / "skills"
 async def read_skill(
     *,
     name: Annotated[
-        Literal["unique-workspace-mcp", "unique-search", "unique-files", "unique-spaces"],
+        Literal[
+            "unique-workspace-mcp",
+            "unique-search",
+            "unique-files",
+            "unique-spaces",
+            "unique-memory",
+        ],
         Field(
             description="`unique-search` to answer from documents, `unique-files` to find, read, "
             "transfer and change files, `unique-spaces` to delegate to a space, "
+            "`unique-memory` before changing what Unique remembers about the user, "
             "`unique-workspace-mcp` for an overview."
         ),
     ],

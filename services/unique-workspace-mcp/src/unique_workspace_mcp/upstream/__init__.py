@@ -10,8 +10,12 @@ from unique_workspace_mcp.upstream.models import ContentInfo
 from unique_workspace_mcp.upstream.models import ContentLookup
 from unique_workspace_mcp.upstream.models import ContentPage
 from unique_workspace_mcp.upstream.models import ContentText
+from unique_workspace_mcp.upstream.models import ContentVersion
+from unique_workspace_mcp.upstream.models import ContentVersions
+from unique_workspace_mcp.upstream.models import ContextMemory
 from unique_workspace_mcp.upstream.models import CreatedFolders
 from unique_workspace_mcp.upstream.models import Deleted
+from unique_workspace_mcp.upstream.models import EvaluatedFlags
 from unique_workspace_mcp.upstream.models import FailedFolder
 from unique_workspace_mcp.upstream.models import FolderDeletion
 from unique_workspace_mcp.upstream.models import FolderInfo
@@ -28,15 +32,22 @@ from unique_workspace_mcp.upstream.models import SpaceInfo
 from unique_workspace_mcp.upstream.models import SpacePage
 from unique_workspace_mcp.upstream.models import UniqueUser
 from unique_workspace_mcp.upstream.models import UploadTarget
+from unique_workspace_mcp.upstream.models import UserDetails
+from unique_workspace_mcp.upstream.models import UserSettings
 from unique_workspace_mcp.upstream.settings import UpstreamSettings
 
 __all__ = [
+    "UserSettings",
+    "EvaluatedFlags",
+    "ContextMemory",
     "Chat",
     "ContentChunk",
     "ContentInfo",
     "ContentLookup",
     "ContentPage",
     "ContentText",
+    "ContentVersion",
+    "ContentVersions",
     "CreatedFolders",
     "Deleted",
     "FailedFolder",
@@ -55,6 +66,7 @@ __all__ = [
     "SpacePage",
     "UniqueUser",
     "UploadTarget",
+    "UserDetails",
     "Upstream",
     "UpstreamError",
     "UpstreamSettings",

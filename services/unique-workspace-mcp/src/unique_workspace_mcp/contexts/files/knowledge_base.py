@@ -1,6 +1,10 @@
 """The calls to Unique's folder and content routes that several file operations share."""
 
+import asyncio
+from collections.abc import Iterable
+from http import HTTPStatus
 import re
+import unicodedata
 
 from pydantic import TypeAdapter
 
@@ -8,11 +12,13 @@ from unique_workspace_mcp.upstream import ContentPage
 from unique_workspace_mcp.upstream import FolderPage
 from unique_workspace_mcp.upstream import FolderPath
 from unique_workspace_mcp.upstream import Upstream
+from unique_workspace_mcp.upstream import UpstreamError
 
 # The largest page both routes serve.
 PAGE_SIZE = 100
 # Notes for the search index, which are not part of the document.
 _INDEX_NOTES = re.compile(r"<\|(info|document)\|>.*?<\|/\1\|>", re.DOTALL)
+_REGEX_CHARACTERS = frozenset(".^$*+?()[]{}|\\")
 _FOLDER_PAGE = TypeAdapter(FolderPage)
 _FOLDER_PATH = TypeAdapter(FolderPath)
 _CONTENT_PAGE = TypeAdapter(ContentPage)
@@ -65,13 +71,64 @@ def anywhere_in(folder_id: str) -> dict[str, object]:
     return {"path": ["folderIdPath"], "operator": "contains", "value": folder_id}
 
 
-def named(name: str, *, operator: str = "equals") -> dict[str, object]:
+def named(name: str) -> dict[str, object]:
     return {
         "or": [
-            {"path": ["title"], "operator": operator, "value": name},
-            {"path": ["key"], "operator": operator, "value": name},
+            {"path": ["title"], "operator": "equals", "value": name},
+            {"path": ["key"], "operator": "equals", "value": name},
         ]
     }
+
+
+def name_contains(words: list[str]) -> dict[str, object]:
+    """Names with every word, in any order and either case."""
+    patterns = [_any_case(word) for word in words]
+    return {
+        "or": [
+            {
+                "and": [
+                    {"path": [field], "operator": "contains", "value": pattern}
+                    for pattern in patterns
+                ]
+            }
+            for field in ("title", "key")
+        ]
+    }
+
+
+def _any_case(word: str) -> str:
+    """Unique reads the value of `contains` as a case-sensitive regular expression. A letter such
+    as `ü` can be stored as one character or as `u` with a mark after it.
+    """
+    pattern = ""
+    for char in unicodedata.normalize("NFC", word):
+        whole = _either_case(char)
+        parts = unicodedata.normalize("NFD", char)
+        pattern += whole if parts == char else f"({whole}|{''.join(map(_either_case, parts))})"
+    return pattern
+
+
+def _either_case(char: str) -> str:
+    if char in _REGEX_CHARACTERS:
+        return f"\\{char}"
+    forms = {form for form in (char, char.lower(), char.upper()) if len(form) == 1}
+    return f"[{''.join(sorted(forms))}]" if len(forms) > 1 else char
+
+
+async def paths_of(upstream: Upstream, folder_ids: Iterable[str]) -> dict[str, str | None]:
+    """Each folder's path, or None where the user may not see the folder."""
+    wanted = sorted(set(folder_ids))
+    paths = await asyncio.gather(*(_path_if_visible(upstream, key) for key in wanted))
+    return dict(zip(wanted, paths, strict=True))
+
+
+async def _path_if_visible(upstream: Upstream, folder_id: str) -> str | None:
+    try:
+        return await path_of(upstream, folder_id)
+    except UpstreamError as error:
+        if error.status_code in {HTTPStatus.FORBIDDEN, HTTPStatus.NOT_FOUND}:
+            return None
+        raise
 
 
 def without_index_notes(text: str) -> str:

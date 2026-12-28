@@ -66,6 +66,19 @@ class TestLookingAround:
         assert names(everywhere, "files") == ["/Finance/Reports/2025/old.txt"]
         assert names(elsewhere, "files") == []
 
+    @pytest.mark.parametrize(
+        "name", ["ANNUAL 2025", "2025 annual", "über", "(final)", "u\u0308ber"]
+    )
+    async def test_finds_a_file_by_words_in_any_order_and_case(
+        self, call_tool: CallTool, unique: FakeUnique, name: str
+    ) -> None:
+        _ = unique.add_file("/Legal/Annual Übersicht 2025 (final).txt", b"x")
+        _ = unique.add_file("/Legal/Annual 2024 final.txt", b"x")
+
+        found = await call_tool("find", name=name)
+
+        assert names(found, "files") == ["/Legal/Annual Übersicht 2025 (final).txt"]
+
     async def test_finds_a_renamed_file_by_its_new_name_only(
         self, call_tool: CallTool, unique: FakeUnique
     ) -> None:
@@ -442,3 +455,99 @@ async def test_does_not_show_the_upstreams_own_error_text(
         await call_tool("ls")
 
     assert "internal detail" not in str(error.value)
+
+
+class TestPages:
+    @pytest.fixture(autouse=True)
+    def document(self, unique: FakeUnique) -> str:
+        content_id = unique.add_file("/A/q3.pdf", b"%PDF", mime_type="application/pdf")
+        unique.chunks[content_id] = [
+            {"text": "Intro", "order": 1, "startPage": 1, "endPage": 1},
+            {"text": "Revenue", "order": 2, "startPage": 2, "endPage": 3},
+            {"text": "Outlook", "order": 3, "startPage": 4, "endPage": 4},
+        ]
+        return content_id
+
+    async def test_marks_the_pages_and_names_the_last(self, call_tool: CallTool) -> None:
+        read = await call_tool("read_file", path="/A/q3.pdf")
+
+        assert read["text"] == "[p.1] Intro\n[p.2-3] Revenue\n[p.4] Outlook"
+        assert read["last_page"] == 4
+
+    @pytest.mark.parametrize(
+        ("pages", "text"),
+        [
+            ({"from_page": 3, "to_page": 3}, "[p.2-3] Revenue"),
+            ({"from_page": 3}, "[p.2-3] Revenue\n[p.4] Outlook"),
+            ({"to_page": 1}, "[p.1] Intro"),
+        ],
+    )
+    async def test_reads_only_the_chosen_pages(
+        self, call_tool: CallTool, pages: dict[str, int], text: str
+    ) -> None:
+        assert (await call_tool("read_file", path="/A/q3.pdf", **pages))["text"] == text
+
+    async def test_says_where_the_text_ends(self, call_tool: CallTool) -> None:
+        with pytest.raises(ToolError, match="last page with text is 4"):
+            await call_tool("read_file", path="/A/q3.pdf", from_page=9)
+
+    async def test_refuses_pages_the_wrong_way_round(self, call_tool: CallTool) -> None:
+        with pytest.raises(ToolError, match="to_page comes before from_page"):
+            await call_tool("read_file", path="/A/q3.pdf", from_page=3, to_page=2)
+
+    async def test_says_when_a_file_has_no_pages(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        content_id = unique.add_file("/A/memo.docx", b"PK", mime_type="application/msword")
+        unique.chunks[content_id] = [{"text": "Memo", "order": 1, "startPage": -1, "endPage": -1}]
+
+        assert (await call_tool("read_file", path="/A/memo.docx"))["text"] == "Memo"
+        with pytest.raises(ToolError, match="no page numbers"):
+            await call_tool("read_file", path="/A/memo.docx", from_page=1)
+
+
+class TestVersions:
+    async def test_keeps_what_an_upload_replaces_and_restores_it(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        content_id = unique.add_file("/A/note.md", b"one")
+        _ = await call_tool("write_file", path="/A/note.md", text="second", overwrite=True)
+
+        listed = await call_tool("list_versions", path="/A/note.md")
+        (old,) = cast(list[Json], listed["versions"])
+        restored = await call_tool(
+            "restore_version", path="/A/note.md", version_id=old["version_id"]
+        )
+
+        assert (old["number"], old["folder"], old["size_bytes"]) == (1, "/A", 3)
+        assert (restored["id"], restored["size_bytes"]) == (content_id, 3)
+        assert len(unique.versions[content_id]) == 2
+
+    async def test_pages_through_the_versions(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        _ = unique.add_file("/A/note.md", b"0")
+        for text in ("1", "2", "3"):
+            _ = await call_tool("write_file", path="/A/note.md", text=text, overwrite=True)
+
+        first = await call_tool("list_versions", path="/A/note.md", limit=2)
+        rest = await call_tool("list_versions", path="/A/note.md", limit=2, offset=2)
+
+        assert [version["number"] for version in cast(list[Json], first["versions"])] == [3, 2]
+        assert first["next_offset"] == 2
+        assert [version["number"] for version in cast(list[Json], rest["versions"])] == [1]
+        assert rest["next_offset"] is None
+
+    async def test_restores_no_version_of_another_file(
+        self, call_tool: CallTool, unique: FakeUnique
+    ) -> None:
+        other = unique.add_file("/A/other.md", b"one")
+        _ = unique.add_file("/A/note.md", b"one")
+        _ = await call_tool("write_file", path="/A/other.md", text="two", overwrite=True)
+
+        with pytest.raises(ToolError, match="has no version"):
+            await call_tool(
+                "restore_version", path="/A/note.md", version_id=unique.versions[other][0]["id"]
+            )
+
+        assert len(unique.versions[other]) == 1

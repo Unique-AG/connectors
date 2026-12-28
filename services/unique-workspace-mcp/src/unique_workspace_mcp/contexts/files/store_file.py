@@ -25,6 +25,8 @@ from unique_workspace_mcp.upstream import UpstreamError
 _LOGGER = logging.getLogger(__name__)
 _UPLOAD = TypeAdapter(UploadTarget)
 _DELETED = TypeAdapter(Deleted)
+# Unique then keeps what an upload replaces, for restore_version.
+_KEEP_VERSIONS = {"versioningEnabled": True}
 _DEFAULT_MIME_TYPE = "application/octet-stream"
 
 
@@ -54,7 +56,9 @@ async def store_file(
         )
     kind = mime_type or guessed_type(place.name)
     details = {"key": place.key, "title": place.name, "mimeType": kind}
-    target = await _upsert(upstream, {"input": details, "scopeId": place.folder.scope_id})
+    target = await _upsert(
+        upstream, {"input": details, "scopeId": place.folder.scope_id, **_KEEP_VERSIONS}
+    )
     # Unique picks the file by its key alone, so another can have taken the key since the check.
     if (
         target.id != place.replaces
@@ -74,6 +78,7 @@ async def store_file(
                     "input": {**details, "byteSize": byte_size},
                     "scopeId": place.folder.scope_id,
                     "fileUrl": target.read_url,
+                    **_KEEP_VERSIONS,
                 },
             )
         except UpstreamError as error:
