@@ -66,7 +66,7 @@ fi
 az acr show --name "${ACR}" --resource-group "${RG}" >/dev/null 2>&1 ||
   az acr create --name "${ACR}" --resource-group "${RG}" --sku Basic --output none
 az acr run --registry "${ACR}" --file "services/${NAME}/deploy/lab-build.yaml" \
-  --set "tag=${IMAGE##*:}" --platform linux/amd64 .
+  --set "tag=${IMAGE##*:}" --platform linux/amd64 --no-logs --output none .
 
 if az containerapp show --name "${NAME}" --resource-group "${RG}" >/dev/null 2>&1; then
   az containerapp update --name "${NAME}" --resource-group "${RG}" --image "${IMAGE}" \
@@ -98,56 +98,57 @@ az role assignment create --role AcrPull --assignee-principal-type ServicePrinci
   --scope "$(az acr show --name "${ACR}" --resource-group "${RG}" --query id --output tsv)" \
   --output none
 
-# A file, since the CLI takes `-c` for an option of its own. It holds secrets, so only this user
-# can read it, and it is gone once the script ends.
+APP_ID="/subscriptions/${SUBSCRIPTION}/resourceGroups/${RG}/providers/Microsoft.App/containerApps/${NAME}"
+ENVIRONMENT_ID="$(az containerapp env show --name "${ENVIRONMENT}" --resource-group "${RG}" \
+  --query id --output tsv)"
+# Sent as it is: `az containerapp create` takes the `-c` for an option of its own, and fills a
+# definition file with nulls that Azure refuses. The file holds secrets, so only this user can read
+# it, and it is gone once the script ends.
 DEFINITION="$(mktemp -d)"
 trap 'rm -rf "${DEFINITION}"' EXIT
-cat >"${DEFINITION}/app.yaml" <<YAML
-location: ${LOCATION}
-identity:
-  type: UserAssigned
-  userAssignedIdentities:
-    ${IDENTITY_ID}: {}
-properties:
-  managedEnvironmentId: $(az containerapp env show --name "${ENVIRONMENT}" \
-    --resource-group "${RG}" --query id --output tsv)
-  configuration:
-    ingress:
-      external: true
-      targetPort: 8000
-    registries:
-      - server: ${ACR}.azurecr.io
-        identity: ${IDENTITY_ID}
-    secrets:
-      - name: database-url
-        value: postgresql://${DATABASE_USER}:${DATABASE_PASSWORD}@${POSTGRES}.postgres.database.azure.com:5432/${DATABASE}?sslmode=verify-full
-      - name: jwt-signing-key
-        value: "$(openssl rand -hex 32)"
-      - name: transfer-link-secret
-        value: "$(openssl rand -hex 32)"
-  template:
-    scale:
-      minReplicas: 1
-      maxReplicas: 2
-    containers:
-      - name: ${NAME}
-        image: ${IMAGE}
-        command: ["/bin/sh", "-c", "alembic upgrade head && exec unique-workspace-mcp"]
-        resources:
-          cpu: 0.5
-          memory: 1Gi
-        env:
-          - {name: HOST, value: 0.0.0.0}
-          - {name: MCP_BASE_URL, value: "${BASE_URL}"}
-          - {name: ZITADEL_BASE_URL, value: "https://id.qa.unique.app"}
-          - {name: ZITADEL_CLIENT_ID, value: "${ZITADEL_CLIENT_ID}"}
-          - {name: ZITADEL_JWT_SIGNING_KEY, secretRef: jwt-signing-key}
-          - {name: UPSTREAM_API_URL, value: "https://gateway.qa.unique.app/chat-gen2/public"}
-          - {name: UPSTREAM_SEND_ACCESS_TOKEN, value: "true"}
-          - {name: UPSTREAM_APP_URL, value: "https://next.qa.unique.app"}
-          - {name: TRANSFER_LINK_SECRET, secretRef: transfer-link-secret}
-          - {name: DATABASE_URL, secretRef: database-url}
-YAML
-az containerapp create --name "${NAME}" --resource-group "${RG}" --yaml "${DEFINITION}/app.yaml" \
-  --output none
+cat >"${DEFINITION}/app.json" <<JSON
+{
+  "location": "${LOCATION}",
+  "identity": {"type": "UserAssigned", "userAssignedIdentities": {"${IDENTITY_ID}": {}}},
+  "properties": {
+    "environmentId": "${ENVIRONMENT_ID}",
+    "configuration": {
+      "activeRevisionsMode": "Single",
+      "ingress": {"external": true, "targetPort": 8000, "allowInsecure": false},
+      "registries": [{"server": "${ACR}.azurecr.io", "identity": "${IDENTITY_ID}"}],
+      "secrets": [
+        {"name": "database-url", "value": "postgresql://${DATABASE_USER}:${DATABASE_PASSWORD}@${POSTGRES}.postgres.database.azure.com:5432/${DATABASE}?sslmode=verify-full"},
+        {"name": "jwt-signing-key", "value": "$(openssl rand -hex 32)"},
+        {"name": "transfer-link-secret", "value": "$(openssl rand -hex 32)"}
+      ]
+    },
+    "template": {
+      "scale": {"minReplicas": 1, "maxReplicas": 2},
+      "containers": [
+        {
+          "name": "${NAME}",
+          "image": "${IMAGE}",
+          "command": ["/bin/sh", "-c", "alembic upgrade head && exec unique-workspace-mcp"],
+          "resources": {"cpu": 0.5, "memory": "1Gi"},
+          "env": [
+            {"name": "HOST", "value": "0.0.0.0"},
+            {"name": "MCP_BASE_URL", "value": "${BASE_URL}"},
+            {"name": "ZITADEL_BASE_URL", "value": "https://id.qa.unique.app"},
+            {"name": "ZITADEL_CLIENT_ID", "value": "${ZITADEL_CLIENT_ID}"},
+            {"name": "ZITADEL_JWT_SIGNING_KEY", "secretRef": "jwt-signing-key"},
+            {"name": "UPSTREAM_API_URL", "value": "https://gateway.qa.unique.app/chat-gen2/public"},
+            {"name": "UPSTREAM_SEND_ACCESS_TOKEN", "value": "true"},
+            {"name": "UPSTREAM_APP_URL", "value": "https://next.qa.unique.app"},
+            {"name": "TRANSFER_LINK_SECRET", "secretRef": "transfer-link-secret"},
+            {"name": "DATABASE_URL", "secretRef": "database-url"}
+          ]
+        }
+      ]
+    }
+  }
+}
+JSON
+command az rest --method put --url "https://management.azure.com${APP_ID}?api-version=2024-03-01" \
+  --body "@${DEFINITION}/app.json" --output none
+az resource wait --ids "${APP_ID}" --created --interval 10 --timeout 600
 echo "Deployed ${BASE_URL}/mcp"
