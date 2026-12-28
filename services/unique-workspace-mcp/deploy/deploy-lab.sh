@@ -19,7 +19,7 @@ RG="rg-lab-demo-001-${NAME}"
 ENVIRONMENT="${NAME}-env"
 IDENTITY="id-${NAME}"
 ACR="uniqueworkspacemcpacr"
-POSTGRES="${NAME}-lab-pg"
+POSTGRES="${NAME}-lab-db"
 DATABASE="unique_workspace_mcp"
 DATABASE_USER="mcpadmin"
 # Sweden Central, where the lab is, had no capacity for this size.
