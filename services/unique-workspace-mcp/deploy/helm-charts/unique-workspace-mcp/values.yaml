@@ -32,7 +32,7 @@ env:
 # - UPSTREAM_USER_SETTINGS_URL and UPSTREAM_FEATURE_FLAGS_URL: the /graphql of node-scope-management
 #   and configuration-backend, whose network policies must let this service in too. Optional: the
 #   memory tools refuse without them, and scheduled tasks cannot say when the feature is off.
-# - TRANSFER_LINK_SECRET, from a secret. It encrypts the upload and download links.
+# - TRANSFER_LINK_SECRET, from a secret. It seals the stored upload and download links.
 # The route needs /mcp, the sign-in paths and /files/*, whose requests carry whole files, so raise
 # the gateway's body limit and timeouts to match TRANSFER_MAX_UPLOAD_BYTES.
 envVars: []

@@ -66,11 +66,13 @@ Unique's chat also has a switch per space. It does not apply here, because no sp
 ## Uploads and downloads
 
 MCP has no released standard for moving files. `upload_file` and `download_file` return a link to
-this server, `/files/<ticket>`, and the bytes stream through it to or from Unique. The link opens a
+this server, `/files/<key>`, and the bytes stream through it to or from Unique. The link opens a
 small upload page in a browser and works with `curl` in a shell.
 
-The ticket is encrypted and holds the user, the one file it is for and nothing else. Until it
-expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use it, more than once.
+The key is random and says nothing about the user or the file. What the link is for, with the user's
+sign-in, waits in Postgres, sealed so that it takes both the key and `TRANSFER_LINK_SECRET` to read
+it. The first transfer uses the link up, also when it fails, and unused it expires after
+`TRANSFER_LINK_TTL_SECONDS`, 5 minutes. Until then, whoever has the link can use it.
 
 ## Limits
 
@@ -81,8 +83,8 @@ expires (`TRANSFER_LINK_TTL_SECONDS`, 15 minutes), whoever has the link can use 
 
 ## Replicas
 
-Every request can go to any replica: sign-ins are in Postgres, transfer links and task ids carry
-their own state, and chats and answers are in Unique. Two things are per replica: the list of a
+Every request can go to any replica: sign-ins and transfer links are in Postgres, task ids
+carry their own state, and chats and answers are in Unique. Two things are per replica: the list of a
 user's spaces, kept for `SPACES_CACHE_SECONDS`, and the rate limit, so N replicas allow N times the
 calls.
 

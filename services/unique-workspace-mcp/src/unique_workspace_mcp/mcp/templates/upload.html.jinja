@@ -16,7 +16,7 @@
   </head>
   <body>
     <h1>Upload a file to Unique</h1>
-    <p>It is stored as <code>{{ path }}</code>.</p>
+    <p>It is stored as <code>{{ path }}</code>. This link takes one file, once.</p>
     <form>
       <label for="file">File</label>
       <input id="file" type="file" required />
@@ -38,10 +38,8 @@
           });
           const answer = await response.json();
           status.textContent = response.ok ? `Stored as ${answer.path}.` : answer.error;
-          button.disabled = response.ok;
         } catch {
-          status.textContent = "The upload was interrupted. Try again.";
-          button.disabled = false;
+          status.textContent = "The upload was interrupted. Ask for a new link.";
         }
       });
     </script>

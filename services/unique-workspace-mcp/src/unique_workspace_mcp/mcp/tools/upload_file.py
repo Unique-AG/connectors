@@ -37,15 +37,16 @@ async def upload_file(
 ) -> TransferLink:
     """Get a link to upload a file of any type or size to a path in the knowledge base.
 
-    With a shell, send the file with the returned command. Without one, give the user the link:
-    it opens a page where they pick the file. The bytes never pass through this conversation. The
-    link works for this one path, as the signed-in user, until it expires, so show it to nobody
-    else. Afterwards, stat shows whether the file arrived and is searchable.
+    With a shell, send the file with the returned command. Without one, give the user the link: it
+    opens a page where they pick the file. The bytes never pass through this conversation. The link
+    works once, for this one path, as the signed-in user, and expires within minutes. Give it to
+    nobody but the user, and put it in no other tool, file or message. Afterwards, stat shows
+    whether the file arrived and is searchable.
     """
     with told_to_the_client():
         # Now, rather than once the bytes are on their way.
         place = await contexts.check_place(upstream, path, overwrite=overwrite)
-    link = links.issue(
+    link = await links.issue(
         contexts.UploadTicket(
             user=upstream.user,
             path=path,

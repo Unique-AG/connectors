@@ -40,7 +40,7 @@ def main() -> None:
         partial(open_persistence, persistence_settings, sign_in),
         auth=create_auth(zitadel=zitadel, server=server_settings, store=sign_in),
         rate_limit=RateLimitSettings(),
-        links=contexts.Links(transfers, base_url=server_settings.base_url),
+        links=partial(contexts.Links, transfers, base_url=server_settings.base_url),
         spaces=contexts.SpaceSettings(),
     )
     run_server(server, server_settings)

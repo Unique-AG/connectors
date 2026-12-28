@@ -1,11 +1,14 @@
 from collections.abc import Iterator
+from datetime import datetime
+from datetime import UTC
 import re
-import time
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from mcp_configs import ServerSettings
 import pytest
+from sqlalchemy import select
+from sqlalchemy import update
 from starlette.testclient import TestClient
 
 from tests.conftest import CallTool
@@ -14,6 +17,8 @@ from tests.offline_server import fake_links
 from tests.offline_server import SIGNED_IN
 from unique_workspace_mcp import contexts
 from unique_workspace_mcp.mcp import http_app
+from unique_workspace_mcp.persistence import Persistence
+from unique_workspace_mcp.persistence import TransferLinkRow
 
 
 @pytest.fixture
@@ -72,18 +77,19 @@ async def test_downloads_the_stored_bytes_as_an_attachment(
     assert answer.headers["X-Content-Type-Options"] == "nosniff"
 
 
-def test_the_link_acts_as_the_user_who_asked_for_it(
-    unique: FakeUnique, browser: TestClient
+async def test_the_link_acts_as_the_user_who_asked_for_it(
+    unique: FakeUnique, browser: TestClient, persistence: Persistence
 ) -> None:
     file = unique.add_file("/A/a.txt", b"a")
     other = SIGNED_IN.model_copy(update={"user_id": "user-2"})
-    url = fake_links().issue(contexts.DownloadTicket(user=other, content_id=file)).url
+    ticket = contexts.DownloadTicket(user=other, content_id=file)
+    url = (await fake_links(persistence.database).issue(ticket)).url
 
     assert (browser.get(url)).status_code == 200
     assert {request.headers["x-user-id"] for request in unique.requests} == {"user-2"}
 
 
-@pytest.mark.parametrize("ticket", ["made-up", "gAAAAABmade-up", "%C3%A9"])
+@pytest.mark.parametrize("ticket", ["made-up", "%C3%A9"])
 def test_refuses_a_link_it_did_not_issue(browser: TestClient, ticket: str) -> None:
     assert (browser.get(f"/files/{ticket}")).status_code == 410
     assert (browser.put(f"/files/{ticket}", content=b"x")).status_code == 410
@@ -94,12 +100,12 @@ async def test_refuses_an_expired_link(
     unique: FakeUnique,
     browser: TestClient,
     *,
-    monkeypatch: pytest.MonkeyPatch,
+    persistence: Persistence,
 ) -> None:
     _ = unique.add_file("/A/a.txt", b"a")
     url = await link(call_tool, "download_file", path="/A/a.txt")
-    now = time.time()
-    monkeypatch.setattr("time.time", lambda: now + 901)
+    async with persistence.database.begin() as session:
+        _ = await session.execute(update(TransferLinkRow).values(expires_at=datetime.now(UTC)))
 
     assert (browser.get(url)).status_code == 410
 
@@ -141,17 +147,19 @@ async def test_an_upload_link_replaces_only_the_file_that_was_there(
     call_tool: CallTool, unique: FakeUnique, browser: TestClient
 ) -> None:
     file = unique.add_file("/A/a.txt", b"old")
-    url = await link(call_tool, "upload_file", path="/A/a.txt", overwrite=True)
+    links = [
+        await link(call_tool, "upload_file", path="/A/a.txt", overwrite=True) for _ in range(3)
+    ]
 
-    assert browser.put(url, content=b"new").status_code == 201
+    assert browser.put(links[0], content=b"new").status_code == 201
     assert unique.stored[file] == b"new"
 
     del unique.files[file]
-    assert browser.put(url, content=b"late").status_code == 409
+    assert browser.put(links[1], content=b"late").status_code == 409
     assert unique.files == {}
 
     other = unique.add_file("/A/a.txt", b"another file")
-    answer = browser.put(url, content=b"late")
+    answer = browser.put(links[2], content=b"late")
 
     assert (answer.status_code, unique.stored[other]) == (409, b"another file")
     assert "no longer at /A/a.txt" in answer.text
@@ -188,3 +196,54 @@ async def test_answers_a_failed_transfer_without_the_upstreams_error(
 
     assert answer.status_code == 502
     assert "internal detail" not in answer.text
+
+
+async def test_a_download_link_works_once(
+    call_tool: CallTool, unique: FakeUnique, browser: TestClient
+) -> None:
+    _ = unique.add_file("/A/a.txt", b"a")
+    url = await link(call_tool, "download_file", path="/A/a.txt")
+
+    # Neither of these is the download.
+    assert browser.head(url).status_code == 405
+    assert browser.put(url, content=b"x").status_code == 410
+    assert [browser.get(url).status_code for _ in range(2)] == [200, 410]
+
+
+async def test_an_upload_link_works_once_but_its_page_opens_before(
+    call_tool: CallTool, unique: FakeUnique, browser: TestClient
+) -> None:
+    _ = unique.add_folder("/A")
+    url = await link(call_tool, "upload_file", path="/A/a.txt")
+
+    assert [browser.get(url).status_code for _ in range(2)] == [200, 200]
+    assert [browser.put(url, content=b"a").status_code for _ in range(2)] == [201, 410]
+    assert browser.get(url).status_code == 410
+
+
+async def test_a_failed_transfer_uses_the_link_up(
+    call_tool: CallTool, unique: FakeUnique, browser: TestClient
+) -> None:
+    file = unique.add_file("/A/a.txt", b"a")
+    url = await link(call_tool, "download_file", path="/A/a.txt")
+    unique.failing[f"GET /content/{file}/file"] = 500
+
+    assert [browser.get(url).status_code for _ in range(2)] == [502, 410]
+
+
+async def test_the_sign_in_is_neither_in_the_link_nor_readable_in_the_database(
+    persistence: Persistence,
+) -> None:
+    user = SIGNED_IN.model_copy(update={"access_token": "the-access-token"})
+    links = fake_links(persistence.database)
+    issued = await links.issue(contexts.DownloadTicket(user=user, content_id="cont_1"))
+    key = issued.url.rpartition("/")[2]
+    async with persistence.database() as session:
+        row = (await session.scalars(select(TransferLinkRow))).one()
+
+    assert len(key) == 43
+    assert key not in row.key_hash
+    assert b"the-access-token" not in row.sealed
+    assert (await links.use(key)).user.access_token == "the-access-token"
+    async with persistence.database() as session:
+        assert (await session.scalars(select(TransferLinkRow))).all() == []

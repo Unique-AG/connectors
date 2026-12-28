@@ -5,10 +5,10 @@ from pydantic import Field
 
 
 class TransferLink(BaseModel):
-    """A link that moves one file, for as long as it is valid."""
+    """A link that moves one file, once."""
 
     url: str = Field(description="The link. In a browser it works on its own.")
-    expires_at: datetime = Field(description="When the link stops working.")
+    expires_at: datetime = Field(description="When the link stops working if unused.")
     command: str = Field(
         description="The same from a shell. Replace LOCAL_FILE with the path on that machine."
     )

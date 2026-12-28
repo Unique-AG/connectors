@@ -1,6 +1,6 @@
-"""The links of upload_file and download_file: `PUT` and `GET /files/{ticket}`.
+"""The links of upload_file and download_file: `PUT` and `GET /files/{key}`.
 
-They carry no sign-in, only the ticket, so a shell or a browser can use them. The bytes pass
+They carry no sign-in, only the key, so a shell or a browser can use them. The bytes pass
 through this server and are never kept here.
 """
 
@@ -40,20 +40,33 @@ _PRIVATE = {
 
 
 def mount_transfer_routes(
-    mcp: FastMCP, links: contexts.Links, upstreams: Callable[[], Upstreams]
+    mcp: FastMCP, opened: Callable[[], tuple[Upstreams, contexts.Links]]
 ) -> None:
-    @mcp.custom_route("/files/{ticket}", methods=["GET"])
+    @mcp.custom_route("/files/{key}", methods=["GET"])
     async def get(request: Request) -> Response:
-        ticket = _ticket(links, request)
-        if ticket is None:
+        upstreams, links = opened()
+        key = cast(str, request.path_params["key"])
+        try:
+            ticket = await links.look_up(key)
+            if isinstance(ticket, contexts.UploadTicket):
+                return _upload_page(ticket)
+            # Starlette sends HEAD here too, and a look must not use the link up.
+            if request.method == "HEAD":
+                return _refusal(HTTPStatus.METHOD_NOT_ALLOWED, "Fetch the file with GET.")
+            ticket = await links.use(key)
+        except contexts.ExpiredLinkError:
             return _expired()
-        if isinstance(ticket, contexts.UploadTicket):
-            return _upload_page(ticket)
-        return _Download(upstreams().of(ticket.user), ticket.content_id)
+        assert isinstance(ticket, contexts.DownloadTicket)
+        return _Download(upstreams.of(ticket.user), ticket.content_id)
 
-    @mcp.custom_route("/files/{ticket}", methods=["PUT"])
+    @mcp.custom_route("/files/{key}", methods=["PUT"])
     async def put(request: Request) -> Response:
-        ticket = _ticket(links, request)
+        upstreams, links = opened()
+        key = cast(str, request.path_params["key"])
+        try:
+            ticket = await links.look_up(key)
+        except contexts.ExpiredLinkError:
+            return _expired()
         if not isinstance(ticket, contexts.UploadTicket):
             return _expired()
         length = request.headers.get("Content-Length", "")
@@ -66,8 +79,9 @@ def mount_transfer_routes(
                 f"The file is larger than the {links.max_upload_bytes} bytes allowed.",
             )
         try:
+            _ = await links.use(key)
             stored = await contexts.store_file(
-                upstreams().of(ticket.user),
+                upstreams.of(ticket.user),
                 ticket.path,
                 request.stream(),
                 byte_size=byte_size,
@@ -76,6 +90,8 @@ def mount_transfer_routes(
                 folder_id=ticket.folder_id,
                 replaces=ticket.replaces,
             )
+        except contexts.ExpiredLinkError:
+            return _expired()
         except contexts.FileSystemError as error:
             return _refusal(HTTPStatus.CONFLICT, str(error))
         except UpstreamError:
@@ -84,15 +100,6 @@ def mount_transfer_routes(
 
     # The routes are registered by the decorator alone.
     del get, put
-
-
-def _ticket(
-    links: contexts.Links, request: Request
-) -> contexts.UploadTicket | contexts.DownloadTicket | None:
-    try:
-        return links.open(cast(str, request.path_params["ticket"]))
-    except contexts.ExpiredLinkError:
-        return None
 
 
 class _Download(Response):
@@ -143,12 +150,12 @@ def _upload_page(ticket: contexts.UploadTicket) -> Response:
 
 
 def _expired() -> Response:
-    return _refusal(HTTPStatus.GONE, "This link has expired or is not valid. Ask for a new one.")
+    return _refusal(HTTPStatus.GONE, "This link was used or is not valid any more. Get a new one.")
 
 
 def _upstream_failed() -> Response:
     _LOGGER.warning("A file transfer failed at Unique", exc_info=True)
-    return _refusal(HTTPStatus.BAD_GATEWAY, "Unique did not complete the transfer. Try again.")
+    return _refusal(HTTPStatus.BAD_GATEWAY, "Unique did not complete the transfer. Get a new link.")
 
 
 def _refusal(status: HTTPStatus, message: str) -> Response:

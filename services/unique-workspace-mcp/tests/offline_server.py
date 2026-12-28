@@ -22,6 +22,7 @@ from tests.fake_unique import FakeUnique
 from unique_workspace_mcp import contexts
 from unique_workspace_mcp.mcp import create_server
 from unique_workspace_mcp.persistence import Base
+from unique_workspace_mcp.persistence import Database
 from unique_workspace_mcp.persistence import Persistence
 from unique_workspace_mcp.upstream import UniqueUser
 from unique_workspace_mcp.upstream import UpstreamSettings
@@ -57,11 +58,11 @@ def fake_space_settings() -> contexts.SpaceSettings:
     )
 
 
-def fake_links() -> contexts.Links:
+def fake_links(database: Database) -> contexts.Links:
     settings = contexts.TransferSettings(
         link_secret=SecretStr("s" * 32), link_ttl_seconds=900, max_upload_bytes=1000
     )
-    return contexts.Links(settings, base_url="http://127.0.0.1:8000")
+    return contexts.Links(settings, database, base_url="http://127.0.0.1:8000")
 
 
 @asynccontextmanager
@@ -98,7 +99,7 @@ def build_server(
         auth=auth,
         # It needs `auth`: without a token there is nobody to count a call under.
         rate_limit=rate_limit,
-        links=fake_links(),
+        links=fake_links,
         spaces=spaces or fake_space_settings(),
     )
 

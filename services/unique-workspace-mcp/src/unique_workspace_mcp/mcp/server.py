@@ -23,6 +23,7 @@ from unique_workspace_mcp.mcp.space_tasks import SpaceTasks
 from unique_workspace_mcp.mcp.space_tools import SpaceLookupMiddleware
 from unique_workspace_mcp.mcp.space_tools import SpaceToolsMiddleware
 from unique_workspace_mcp.mcp.transfer_routes import mount_transfer_routes
+from unique_workspace_mcp.persistence import Database
 from unique_workspace_mcp.persistence import Persistence
 from unique_workspace_mcp.upstream import open_upstream
 from unique_workspace_mcp.upstream import Upstreams
@@ -55,25 +56,30 @@ def create_server(
     *,
     auth: AuthProvider | None,
     rate_limit: RateLimitSettings | None,
-    links: contexts.Links,
+    links: Callable[[Database], contexts.Links],
     spaces: contexts.SpaceSettings,
 ) -> FastMCP:
     """Build the server. `open_persistence` opens every store, so the tests can open their own."""
-    opened: list[Upstreams] = []
+    opened: list[tuple[Upstreams, contexts.Links]] = []
 
     @asynccontextmanager
     async def lifespan(_: FastMCP) -> AsyncGenerator[dict[str, object]]:
-        async with open_upstream(upstream, transport) as upstreams, open_persistence():
-            opened.append(upstreams)
+        async with (
+            open_upstream(upstream, transport) as upstreams,
+            open_persistence() as persistence,
+        ):
+            transfer_links = links(persistence.database)
+            entry = (upstreams, transfer_links)
+            opened.append(entry)
             try:
                 yield {
                     "upstreams": upstreams,
-                    "links": links,
+                    "links": transfer_links,
                     "spaces": contexts.SpaceDirectory(spaces),
                     "space_settings": spaces,
                 }
             finally:
-                opened.remove(upstreams)
+                opened.remove(entry)
 
     mcp = FastMCP(
         name="Unique Workspace MCP",
@@ -102,8 +108,8 @@ def create_server(
     assert not tools.failed_files, f"tool files failed to load: {dict(tools.failed_files)}"
     mcp.add_provider(tools)
     mcp.add_provider(SkillsDirectoryProvider(_HERE.parent / "skills"))
-    mcp.add_extension(SpaceTasks(spaces, upstreams=lambda: opened[-1]))
-    mount_transfer_routes(mcp, links, lambda: opened[-1])
+    mcp.add_extension(SpaceTasks(spaces, upstreams=lambda: opened[-1][0]))
+    mount_transfer_routes(mcp, lambda: opened[-1])
     mount_ops_routes(mcp)
     validate_trace_declarations()
     return mcp

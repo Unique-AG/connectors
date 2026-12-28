@@ -24,12 +24,13 @@ async def download_file(
     """Get a link to download a file as it is stored, whatever its type or size.
 
     With a shell, fetch it with the returned command. Without one, give the user the link. The
-    link works for this one file, as the signed-in user, until it expires, so show it to nobody
-    else. To read a file's text here, use read_file.
+    link works once, for this one file, as the signed-in user, and expires within minutes. Give it
+    to nobody but the user, and put it in no other tool, file or message. To read a
+    file's text here, use read_file.
     """
     with told_to_the_client():
         file = await contexts.locate_file(upstream, path)
-    link = links.issue(contexts.DownloadTicket(user=upstream.user, content_id=file.id))
+    link = await links.issue(contexts.DownloadTicket(user=upstream.user, content_id=file.id))
     return TransferLink(
         url=link.url,
         expires_at=link.expires_at,

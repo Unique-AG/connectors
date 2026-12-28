@@ -16,7 +16,7 @@ Unique's knowledge base as a file system, and every Unique space a user can open
 
 - Upstream: unique-api, through a client of our own in `upstream/client.py`. `Upstreams.of(user)` gives the client for one user, named by `x-company-id` and `x-user-id` on each request, over one shared connection pool. Never send `x-service-id`: the space routes refuse it.
 - Files: `contexts/files`. Unique matches an upload by a file's `key`, which a rename leaves as it was, so go through `store_file` and `check_place` rather than calling `/content/upsert`.
-- Transfers: `contexts/transfers` issues the encrypted links, and `mcp/transfer_routes.py` serves them. The routes have no sign-in: the ticket is the permission.
+- Transfers: `contexts/transfers` issues the links, and `mcp/transfer_routes.py` serves them. The routes have no sign-in: the key in the link is the permission. It works once, and the user's sign-in stays sealed in `transfer_links`, never in the link.
 - Spaces: `mcp/space_tools.py` lists each user's spaces as tools and turns a call to one into a call to `ask_space`, so background tasks work. `SpaceToolsMiddleware` goes before `observability_mcp_middleware()`, the one exception to that list staying outermost, so metrics count `ask_space` and not a name per space. `contexts/spaces/conversation.py` decides when a space is done.
 - Skill: `skills/unique-workspace-mcp/SKILL.md` names every tool, which a test checks.
 - Persistence: Postgres through SQLAlchemy, as `Persistence.database`. Models subclass `persistence.Base`; `uv run alembic revision --autogenerate -m '...'` writes a migration, which the chart's migration hook applies.
