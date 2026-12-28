@@ -590,7 +590,7 @@ describe('ScopeManagementService', () => {
     });
   });
 
-  describe('updateNewlyCreatedScopesWithExternalId', () => {
+  describe('assignExternalIdsToScopes', () => {
     let updateScopeExternalIdMock: Mock;
 
     beforeEach(async () => {
@@ -628,7 +628,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
+      await (service as any).assignExternalIdsToScopes(
         scopes,
         paths,
         items,
@@ -647,7 +647,7 @@ describe('ScopeManagementService', () => {
 
     it('skips scopes that already have externalId', async () => {
       const scopes = [
-        { id: 'scope-1', name: 'test1', externalId: 'existing-external-id' },
+        { id: 'scope-1', name: 'test1', externalId: 'spc:site-123/folder:site-123/folder-abc' },
         { id: 'scope-2', name: 'SitePages', externalId: null },
       ];
       const paths = ['/test1', '/test1/SitePages'];
@@ -655,7 +655,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
+      await (service as any).assignExternalIdsToScopes(
         scopes,
         paths,
         items,
@@ -678,7 +678,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
+      await (service as any).assignExternalIdsToScopes(
         scopes,
         paths,
         items,
@@ -699,7 +699,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
+      await (service as any).assignExternalIdsToScopes(
         scopes,
         paths,
         items,
@@ -721,7 +721,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
+      await (service as any).assignExternalIdsToScopes(
         scopes,
         paths,
         items,
@@ -743,7 +743,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
+      await (service as any).assignExternalIdsToScopes(
         scopes,
         paths,
         items,
@@ -776,13 +776,7 @@ describe('ScopeManagementService', () => {
       const directories: SharepointDirectoryItem[] = [];
 
       // biome-ignore lint/suspicious/noExplicitAny: Testing private method
-      await (service as any).updateNewlyCreatedScopesWithExternalId(
-        scopes,
-        paths,
-        items,
-        directories,
-        context,
-      );
+      await (service as any).assignExternalIdsToScopes(scopes, paths, items, directories, context);
 
       expect(updateScopeExternalIdMock).toHaveBeenCalledTimes(1);
       const [, externalId] = updateScopeExternalIdMock.mock.calls[0] as [string, Smeared];
@@ -1079,6 +1073,196 @@ describe('ScopeManagementService', () => {
     });
   });
 
+  describe('pending-delete scopes found again', () => {
+    const items = [createDriveContentItem('Documents/Folder1')];
+    const directories = [
+      {
+        itemType: 'directory',
+        siteId: new Smeared('site-123', false),
+        driveId: 'drive-1',
+        driveName: 'Documents',
+        folderPath: '/Documents/Folder1',
+        fileName: '',
+        item: {
+          id: 'folder-on-path',
+          webUrl: 'https://example.sharepoint.com/sites/test1/Documents/Folder1',
+        },
+      } as SharepointDirectoryItem,
+    ];
+
+    const movedDirectory = {
+      ...directories[0],
+      folderPath: '/Documents/Moved',
+      item: {
+        id: 'moved-folder',
+        webUrl: 'https://example.sharepoint.com/sites/test1/Documents/Moved',
+      },
+    } as SharepointDirectoryItem;
+    const itemsAfterMove = [...items, createDriveContentItem('Documents/Moved')];
+    const directoriesAfterMove = [...directories, movedDirectory];
+
+    let externalIds: Map<string, string | null>;
+    let failingScopeIds: Set<string>;
+    let deleteScopeMock: Mock;
+    let moveFileMock: Mock;
+
+    const toScope = (id: string): Scope => ({
+      id,
+      name: id,
+      parentId: null,
+      externalId: externalIds.get(id) ?? null,
+    });
+
+    beforeEach(async () => {
+      externalIds = new Map();
+      failingScopeIds = new Set();
+      deleteScopeMock = vi.fn().mockResolvedValue({ successFolders: [], failedFolders: [] });
+      moveFileMock = vi.fn().mockResolvedValue(undefined);
+      const findScopeSuccessorQuery = new FindScopeSuccessorQuery();
+
+      const { unit } = await TestBed.solitary(ScopeManagementService)
+        .mock<UniqueScopesService>(UniqueScopesService)
+        .impl(() => ({
+          createScopesBasedOnPaths: vi.fn(async (paths: string[]) => paths.map(toScope)),
+          updateScopeExternalId: vi.fn(async (id: string, externalId: Smeared | null) => {
+            if (failingScopeIds.has(id)) {
+              throw new Error('Update failed');
+            }
+            const isTaken = [...externalIds].some(
+              ([otherId, value]) => otherId !== id && value !== null && value === externalId?.value,
+            );
+            if (isTaken) {
+              throw new Error('External ID already in use');
+            }
+            externalIds.set(id, externalId?.value ?? null);
+            return { id, externalId: externalId?.value ?? null };
+          }),
+          listScopesByExternalIdPrefix: vi.fn(async (prefix: Smeared) =>
+            [...externalIds.keys()]
+              .map(toScope)
+              .filter((scope) => scope.externalId?.startsWith(prefix.value)),
+          ),
+          deleteScope: deleteScopeMock,
+        }))
+        .mock<UniqueFilesService>(UniqueFilesService)
+        .impl(() => ({
+          getFilesByOwnerId: vi.fn(async (ownerId: string) => [createUniqueFile('file', ownerId)]),
+          moveFile: moveFileMock,
+        }))
+        .mock<FindScopeSuccessorQuery>(FindScopeSuccessorQuery)
+        .impl(() => ({
+          execute: vi.fn(findScopeSuccessorQuery.execute),
+        }))
+        .compile();
+
+      service = unit;
+    });
+
+    it('restores the externalId of the path and keeps the scope', async () => {
+      externalIds.set(
+        '/test1/Documents/Folder1',
+        'spc:pending-delete:site-123/folder:site-123/folder-on-path',
+      );
+
+      const scopes = await service.batchCreateScopes(items, directories, mockContext);
+      await service.deleteStaleScopes(mockContext.siteConfig.siteId, scopes);
+
+      const restored = scopes.find((scope) => scope.path === '/test1/Documents/Folder1');
+      expect(restored?.externalId).toBe('spc:site-123/folder:site-123/folder-on-path');
+      expect(externalIds.get('/test1/Documents/Folder1')).toBe(
+        'spc:site-123/folder:site-123/folder-on-path',
+      );
+      expect(deleteScopeMock).not.toHaveBeenCalled();
+    });
+
+    it('assigns the externalId of the folder now on the path when the original one moved', async () => {
+      externalIds.set(
+        '/test1/Documents/Folder1',
+        'spc:pending-delete:site-123/folder:site-123/moved-folder',
+      );
+      externalIds.set('/test1/Documents/Moved', 'spc:site-123/folder:site-123/moved-folder');
+
+      // biome-ignore lint/complexity/useLiteralKeys: Accessing private logger for testing
+      const warnSpy = vi.spyOn(service['logger'], 'warn');
+
+      await service.batchCreateScopes(itemsAfterMove, directoriesAfterMove, mockContext);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Scope /test1/Documents/Folder1 got a different externalId'),
+      );
+      expect(externalIds.get('/test1/Documents/Folder1')).toBe(
+        'spc:site-123/folder:site-123/folder-on-path',
+      );
+      expect(externalIds.get('/test1/Documents/Moved')).toBe(
+        'spc:site-123/folder:site-123/moved-folder',
+      );
+    });
+
+    it('takes the externalId back from the scope of the new path when a folder returns', async () => {
+      externalIds.set(
+        '/test1/Documents/Folder1',
+        'spc:pending-delete:site-123/folder:site-123/folder-on-path',
+      );
+      externalIds.set('/test1/Documents/Moved', 'spc:site-123/folder:site-123/folder-on-path');
+
+      const scopes = await service.batchCreateScopes(items, directories, mockContext);
+      await service.deleteStaleScopes(mockContext.siteConfig.siteId, scopes);
+
+      expect(externalIds.get('/test1/Documents/Folder1')).toBe(
+        'spc:site-123/folder:site-123/folder-on-path',
+      );
+      expect(externalIds.get('/test1/Documents/Moved')).toBe(
+        'spc:pending-delete:site-123/folder:site-123/folder-on-path',
+      );
+      expect(moveFileMock).toHaveBeenCalledTimes(1);
+      expect(moveFileMock).toHaveBeenCalledWith('file', '/test1/Documents/Folder1');
+      expect(deleteScopeMock).toHaveBeenCalledTimes(1);
+      expect(deleteScopeMock).toHaveBeenCalledWith('/test1/Documents/Moved');
+    });
+
+    it('leaves the in-use scope and its files alone when clearing its externalId fails', async () => {
+      externalIds.set(
+        '/test1/Documents/Folder1',
+        'spc:pending-delete:site-123/folder:site-123/folder-on-path',
+      );
+      externalIds.set('/test1/Documents/Moved', 'spc:site-123/folder:site-123/folder-on-path');
+      failingScopeIds.add('/test1/Documents/Folder1');
+
+      const scopes = await service.batchCreateScopes(items, directories, mockContext);
+      await service.deleteStaleScopes(mockContext.siteConfig.siteId, scopes);
+
+      expect(externalIds.get('/test1/Documents/Folder1')).toBe(
+        'spc:pending-delete:site-123/folder:site-123/folder-on-path',
+      );
+      expect(moveFileMock).not.toHaveBeenCalled();
+      expect(deleteScopeMock).not.toHaveBeenCalled();
+    });
+
+    it('keeps an in-use scope whose restore fails and still deletes an unused one', async () => {
+      externalIds.set(
+        '/test1/Documents/Folder1',
+        'spc:pending-delete:site-123/folder:site-123/moved-folder',
+      );
+      externalIds.set('/test1/Documents/Moved', 'spc:site-123/folder:site-123/moved-folder');
+      externalIds.set(
+        '/test1/Documents/Gone',
+        'spc:pending-delete:site-123/folder:site-123/gone-folder',
+      );
+      failingScopeIds.add('/test1/Documents/Folder1');
+
+      const scopes = await service.batchCreateScopes(
+        itemsAfterMove,
+        directoriesAfterMove,
+        mockContext,
+      );
+      await service.deleteStaleScopes(mockContext.siteConfig.siteId, scopes);
+
+      expect(moveFileMock).not.toHaveBeenCalled();
+      expect(deleteScopeMock).toHaveBeenCalledTimes(1);
+      expect(deleteScopeMock).toHaveBeenCalledWith('/test1/Documents/Gone');
+    });
+  });
+
   describe('deleteStaleScopes', () => {
     let listScopesByExternalIdPrefixMock: Mock;
     let deleteScopeMock: Mock;
@@ -1141,7 +1325,7 @@ describe('ScopeManagementService', () => {
       };
       listScopesByExternalIdPrefixMock.mockResolvedValue([parentScope, childScope]);
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       expect(listScopesByExternalIdPrefixMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -1171,7 +1355,7 @@ describe('ScopeManagementService', () => {
         .mockRejectedValueOnce(new Error('Delete failed'))
         .mockResolvedValue(undefined);
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       // biome-ignore lint/complexity/useLiteralKeys: Accessing private logger for testing
       expect(service['logger'].warn).toHaveBeenCalledWith(
@@ -1186,7 +1370,7 @@ describe('ScopeManagementService', () => {
     it('does nothing when no stale scopes are found', async () => {
       listScopesByExternalIdPrefixMock.mockResolvedValue([]);
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       expect(deleteScopeMock).not.toHaveBeenCalled();
     });
@@ -1194,7 +1378,7 @@ describe('ScopeManagementService', () => {
     it('logs a warning and skips cleanup when listing stale scopes fails', async () => {
       listScopesByExternalIdPrefixMock.mockRejectedValue(new Error('API unavailable'));
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       expect(deleteScopeMock).not.toHaveBeenCalled();
       // biome-ignore lint/complexity/useLiteralKeys: Accessing private logger for testing
@@ -1217,7 +1401,7 @@ describe('ScopeManagementService', () => {
       );
       deleteScopeMock.mockResolvedValue(emptyDeletion);
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       expect(listScopesByExternalIdPrefixMock).toHaveBeenCalledWith(
         expect.objectContaining({ value: 'spc:site-123/' }),
@@ -1276,7 +1460,7 @@ describe('ScopeManagementService', () => {
       });
       deleteScopeMock.mockResolvedValue(emptyDeletion);
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       const activeScopes = findSuccessorMock.mock.calls[0]?.[1] as Record<string, Scope>;
       expect(activeScopes[parentSuccessor.externalId ?? '']).toBe(parentSuccessor);
@@ -1307,7 +1491,7 @@ describe('ScopeManagementService', () => {
       findSuccessorMock.mockReturnValue(successor);
       getFilesByOwnerIdMock.mockRejectedValue(new Error('list failed'));
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       expect(moveFileMock).not.toHaveBeenCalled();
       expect(deleteScopeMock).not.toHaveBeenCalled();
@@ -1340,7 +1524,7 @@ describe('ScopeManagementService', () => {
       ]);
       moveFileMock.mockRejectedValueOnce(new Error('move failed')).mockResolvedValue(undefined);
 
-      await service.deleteStaleScopes(new Smeared('site-123', false));
+      await service.deleteStaleScopes(new Smeared('site-123', false), []);
 
       expect(moveFileMock).toHaveBeenNthCalledWith(1, 'file-1', 'successor-scope');
       expect(moveFileMock).toHaveBeenNthCalledWith(2, 'file-2', 'successor-scope');

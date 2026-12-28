@@ -23,6 +23,8 @@ import {
   buildStaleScopesPrefix,
   buildSubsiteExternalId,
   buildUnknownExternalId,
+  fromPendingDeleteExternalId,
+  PENDING_DELETE_PREFIX,
   toPendingDeleteExternalId,
 } from '../utils/scope-external-id';
 import {
@@ -103,15 +105,17 @@ export class ScopeManagementService {
     }
   }
 
-  public async deleteStaleScopes(siteId: Smeared): Promise<void> {
+  // A scope this scan uses can still carry a pending-delete id when restoring it failed, so the
+  // id alone does not prove the scope is stale.
+  public async deleteStaleScopes(siteId: Smeared, scopesInUse: readonly Scope[]): Promise<void> {
     const logPrefix = `[Site: ${siteId}]`;
 
     // When subsites are enabled, querying by the root site's ID prefix is sufficient because
     // `markStaleScopesForDeletion` constructs pending-delete externalIds using the root site's ID
     // for all scopes, including those from subsites.
-    let staleScopes: Scope[];
+    let pendingDeleteScopes: Scope[];
     try {
-      staleScopes = await this.uniqueScopesService.listScopesByExternalIdPrefix(
+      pendingDeleteScopes = await this.uniqueScopesService.listScopesByExternalIdPrefix(
         siteId.transform((value) => buildStaleScopesPrefix(value).value),
       );
     } catch (error) {
@@ -120,6 +124,16 @@ export class ScopeManagementService {
         error: sanitizeError(error),
       });
       return;
+    }
+
+    const scopeIdsInUse = new Set(scopesInUse.map((scope) => scope.id));
+    const staleScopes = filter(pendingDeleteScopes, (scope) => !scopeIdsInUse.has(scope.id));
+
+    const inUseCount = pendingDeleteScopes.length - staleScopes.length;
+    if (inUseCount > 0) {
+      this.logger.warn(
+        `${logPrefix} Keeping ${inUseCount} scopes marked with pending-delete prefix that this sync uses`,
+      );
     }
 
     if (staleScopes.length === 0) {
@@ -313,19 +327,31 @@ export class ScopeManagementService {
     });
     this.logger.log(`${logPrefix} Created ${scopes.length} scopes`);
 
-    await this.markStaleScopesForDeletion(scopes, context);
+    const previousExternalIds = scopes.map((scope) => scope.externalId);
 
-    await this.updateNewlyCreatedScopesWithExternalId(
+    // Must precede marking: external ids are unique, so a scope in use that holds on to its
+    // pending-delete id blocks marking the current holder of the active one, and vice versa.
+    const clearedScopes = await this.clearPendingDeleteExternalIds(
       scopes,
+      allPathsWithParents,
+      context,
+    );
+
+    await this.markStaleScopesForDeletion(clearedScopes, context);
+
+    await this.assignExternalIdsToScopes(
+      clearedScopes,
       allPathsWithParents,
       items,
       directories,
       context,
     );
 
+    this.warnAboutReassignedScopes(previousExternalIds, clearedScopes, context);
+
     // Add the full path to each scope object
     // The API returns scopes in the same order as the input paths
-    const scopesWithPaths: ScopeWithPath[] = scopes.map((scope, index) => ({
+    const scopesWithPaths: ScopeWithPath[] = clearedScopes.map((scope, index) => ({
       ...scope,
       path: allPathsWithParents[index] || assert.fail(`No matching path for scope ${scope.id}`),
     }));
@@ -334,9 +360,70 @@ export class ScopeManagementService {
     return scopesWithPaths;
   }
 
-  // Sets the externalId on new scopes so they're non-editable for other users. Makes the scope
-  // externally managed.
-  private async updateNewlyCreatedScopesWithExternalId(
+  private async clearPendingDeleteExternalIds(
+    scopes: readonly Scope[],
+    paths: readonly string[],
+    context: SharepointSyncContext,
+  ): Promise<Scope[]> {
+    const logPrefix = `[Site: ${context.siteConfig.siteId}]`;
+    const clearedScopes: Scope[] = [];
+
+    for (const [index, scope] of scopes.entries()) {
+      if (
+        !scope.externalId?.startsWith(PENDING_DELETE_PREFIX) ||
+        isAncestorOfRootPath(paths[index] ?? '', context.rootPath.value)
+      ) {
+        clearedScopes.push(scope);
+        continue;
+      }
+
+      try {
+        await this.uniqueScopesService.updateScopeExternalId(scope.id, null);
+        clearedScopes.push({ ...scope, externalId: null });
+      } catch (error) {
+        this.logger.warn({
+          msg: `${logPrefix} Failed to clear pending-delete externalId of scope ${scope.id}`,
+          error: sanitizeError(error),
+        });
+        clearedScopes.push(scope);
+      }
+    }
+
+    return clearedScopes;
+  }
+
+  private warnAboutReassignedScopes(
+    previousExternalIds: readonly (string | null)[],
+    scopes: readonly Scope[],
+    context: SharepointSyncContext,
+  ): void {
+    const logPrefix = `[Site: ${context.siteConfig.siteId}]`;
+
+    for (const [index, scope] of scopes.entries()) {
+      const previousExternalId = previousExternalIds[index];
+      if (!previousExternalId?.startsWith(PENDING_DELETE_PREFIX)) {
+        continue;
+      }
+
+      if (isNullish(scope.externalId) || scope.externalId.startsWith(PENDING_DELETE_PREFIX)) {
+        continue;
+      }
+
+      if (scope.externalId === fromPendingDeleteExternalId(previousExternalId).value) {
+        continue;
+      }
+
+      this.logger.warn(
+        `${logPrefix} Scope ${scope.id} got a different externalId than before it was marked for ` +
+          `deletion, files left over from the earlier folder may remain in it`,
+      );
+    }
+  }
+
+  // The externalId makes a scope externally managed, so that other users cannot edit it. A
+  // pending-delete scope whose path is in use gets its id from the path, because the folder it was
+  // marked for may now live elsewhere.
+  private async assignExternalIdsToScopes(
     scopes: Scope[],
     paths: string[],
     items: SharepointContentItem[],
@@ -347,7 +434,7 @@ export class ScopeManagementService {
     const pathToExternalIdMap = this.buildPathToExternalIdMap(items, directories, context);
 
     for (const [index, scope] of scopes.entries()) {
-      if (isNonNullish(scope.externalId)) {
+      if (isNonNullish(scope.externalId) && !scope.externalId.startsWith(PENDING_DELETE_PREFIX)) {
         continue;
       }
 

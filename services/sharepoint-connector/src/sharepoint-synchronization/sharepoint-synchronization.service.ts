@@ -381,7 +381,7 @@ export class SharepointSynchronizationService {
     }
 
     try {
-      await this.scopeManagementService.deleteStaleScopes(siteConfig.siteId);
+      await this.scopeManagementService.deleteStaleScopes(siteConfig.siteId, scopes ?? []);
     } catch (error) {
       this.logger.warn({
         msg: `${logPrefix} Failed to clean up stale scopes`,
