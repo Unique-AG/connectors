@@ -1,6 +1,5 @@
 import { TestBed } from '@suites/unit';
 import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
-import { IngestionMode } from '../constants/ingestion.constants';
 import { ModerationStatus } from '../constants/moderation-status.constants';
 import { SiteSyncStep } from '../constants/sync-step.enum';
 import { SPC_SYNC_DURATION_SECONDS } from '../metrics';
@@ -438,24 +437,6 @@ describe('SharepointSynchronizationService', () => {
       expect.objectContaining({
         value: 'bd9c85ee-998f-4665-9c44-577cf5a08a66',
       }),
-      [],
-    );
-  });
-
-  it('passes the scopes of this sync to stale scope cleanup', async () => {
-    const scopes = [
-      { id: 'scope-1', name: 'test-root', parentId: null, externalId: null, path: '/test-root' },
-    ];
-    mockSitesConfigurationService.loadSitesConfiguration = vi
-      .fn()
-      .mockResolvedValue([createMockSiteConfig({ ingestionMode: IngestionMode.Recursive })]);
-    mockScopeManagementService.batchCreateScopes.mockResolvedValue(scopes);
-
-    await service.synchronize();
-
-    expect(mockScopeManagementService.deleteStaleScopes).toHaveBeenCalledWith(
-      expect.any(Smeared),
-      scopes,
     );
   });
 
@@ -1274,10 +1255,7 @@ describe('SharepointSynchronizationService', () => {
     await service.synchronize();
 
     expect(mockScopeManagementService.deleteStaleScopes).toHaveBeenCalledTimes(1);
-    expect(mockScopeManagementService.deleteStaleScopes).toHaveBeenCalledWith(
-      siteConfig.siteId,
-      [],
-    );
+    expect(mockScopeManagementService.deleteStaleScopes).toHaveBeenCalledWith(siteConfig.siteId);
   });
 
   it('does not initialize root scope when getSiteInfo fails', async () => {

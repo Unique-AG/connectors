@@ -23,7 +23,6 @@ import {
   buildStaleScopesPrefix,
   buildSubsiteExternalId,
   buildUnknownExternalId,
-  fromPendingDeleteExternalId,
   PENDING_DELETE_PREFIX,
   toPendingDeleteExternalId,
 } from '../utils/scope-external-id';
@@ -105,17 +104,15 @@ export class ScopeManagementService {
     }
   }
 
-  // A scope this scan uses can still carry a pending-delete id when restoring it failed, so the
-  // id alone does not prove the scope is stale.
-  public async deleteStaleScopes(siteId: Smeared, scopesInUse: readonly Scope[]): Promise<void> {
+  public async deleteStaleScopes(siteId: Smeared): Promise<void> {
     const logPrefix = `[Site: ${siteId}]`;
 
     // When subsites are enabled, querying by the root site's ID prefix is sufficient because
     // `markStaleScopesForDeletion` constructs pending-delete externalIds using the root site's ID
     // for all scopes, including those from subsites.
-    let pendingDeleteScopes: Scope[];
+    let staleScopes: Scope[];
     try {
-      pendingDeleteScopes = await this.uniqueScopesService.listScopesByExternalIdPrefix(
+      staleScopes = await this.uniqueScopesService.listScopesByExternalIdPrefix(
         siteId.transform((value) => buildStaleScopesPrefix(value).value),
       );
     } catch (error) {
@@ -124,16 +121,6 @@ export class ScopeManagementService {
         error: sanitizeError(error),
       });
       return;
-    }
-
-    const scopeIdsInUse = new Set(scopesInUse.map((scope) => scope.id));
-    const staleScopes = filter(pendingDeleteScopes, (scope) => !scopeIdsInUse.has(scope.id));
-
-    const inUseCount = pendingDeleteScopes.length - staleScopes.length;
-    if (inUseCount > 0) {
-      this.logger.warn(
-        `${logPrefix} Keeping ${inUseCount} scopes marked with pending-delete prefix that this sync uses`,
-      );
     }
 
     if (staleScopes.length === 0) {
@@ -327,10 +314,8 @@ export class ScopeManagementService {
     });
     this.logger.log(`${logPrefix} Created ${scopes.length} scopes`);
 
-    const previousExternalIds = scopes.map((scope) => scope.externalId);
-
-    // Must precede marking: external ids are unique, so a scope in use that holds on to its
-    // pending-delete id blocks marking the current holder of the active one, and vice versa.
+    // Must precede marking: when a folder moves back, its old scope still holds the unique
+    // pending-delete id that the scope of the path it left is about to get.
     const clearedScopes = await this.clearPendingDeleteExternalIds(
       scopes,
       allPathsWithParents,
@@ -339,15 +324,13 @@ export class ScopeManagementService {
 
     await this.markStaleScopesForDeletion(clearedScopes, context);
 
-    await this.assignExternalIdsToScopes(
+    await this.updateNewlyCreatedScopesWithExternalId(
       clearedScopes,
       allPathsWithParents,
       items,
       directories,
       context,
     );
-
-    this.warnAboutReassignedScopes(previousExternalIds, clearedScopes, context);
 
     // Add the full path to each scope object
     // The API returns scopes in the same order as the input paths
@@ -392,38 +375,9 @@ export class ScopeManagementService {
     return clearedScopes;
   }
 
-  private warnAboutReassignedScopes(
-    previousExternalIds: readonly (string | null)[],
-    scopes: readonly Scope[],
-    context: SharepointSyncContext,
-  ): void {
-    const logPrefix = `[Site: ${context.siteConfig.siteId}]`;
-
-    for (const [index, scope] of scopes.entries()) {
-      const previousExternalId = previousExternalIds[index];
-      if (!previousExternalId?.startsWith(PENDING_DELETE_PREFIX)) {
-        continue;
-      }
-
-      if (isNullish(scope.externalId) || scope.externalId.startsWith(PENDING_DELETE_PREFIX)) {
-        continue;
-      }
-
-      if (scope.externalId === fromPendingDeleteExternalId(previousExternalId).value) {
-        continue;
-      }
-
-      this.logger.warn(
-        `${logPrefix} Scope ${scope.id} got a different externalId than before it was marked for ` +
-          `deletion, files left over from the earlier folder may remain in it`,
-      );
-    }
-  }
-
-  // The externalId makes a scope externally managed, so that other users cannot edit it. A
-  // pending-delete scope whose path is in use gets its id from the path, because the folder it was
-  // marked for may now live elsewhere.
-  private async assignExternalIdsToScopes(
+  // Sets the externalId on new scopes so they're non-editable for other users. Makes the scope
+  // externally managed.
+  private async updateNewlyCreatedScopesWithExternalId(
     scopes: Scope[],
     paths: string[],
     items: SharepointContentItem[],
@@ -434,7 +388,7 @@ export class ScopeManagementService {
     const pathToExternalIdMap = this.buildPathToExternalIdMap(items, directories, context);
 
     for (const [index, scope] of scopes.entries()) {
-      if (isNonNullish(scope.externalId) && !scope.externalId.startsWith(PENDING_DELETE_PREFIX)) {
+      if (isNonNullish(scope.externalId)) {
         continue;
       }
 
