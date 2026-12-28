@@ -21,27 +21,28 @@ export class TokenRefreshMiddleware implements Middleware {
       return;
     }
 
-    let newAccessToken: string;
     try {
-      newAccessToken = await this.graphAuthenticationService.getAccessToken();
+      const newAccessToken = await this.graphAuthenticationService.getAccessToken();
+
+      const clonedRequest = this.cloneRequest(context.request, context.options);
+      const updatedOptions = this.updateAuthorizationHeader(context.options, newAccessToken);
+
+      const retryContext: Context = {
+        request: clonedRequest,
+        options: updatedOptions,
+        middlewareControl: context.middlewareControl,
+        customHosts: context.customHosts,
+      };
+
+      await this.nextMiddleware.execute(retryContext);
+
+      context.response = retryContext.response;
     } catch (error) {
       this.logger.error({
-        msg: 'Failed to get a new Graph API token',
+        msg: 'Failed to refresh SharePoint token or retry request',
         error: sanitizeError(error),
       });
-      return;
     }
-
-    const retryContext: Context = {
-      request: this.cloneRequest(context.request, context.options),
-      options: this.updateAuthorizationHeader(context.options, newAccessToken),
-      middlewareControl: context.middlewareControl,
-      customHosts: context.customHosts,
-    };
-
-    await this.nextMiddleware.execute(retryContext);
-
-    context.response = retryContext.response;
   }
 
   public setNext(next: Middleware): void {

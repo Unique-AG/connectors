@@ -179,11 +179,7 @@ describe('SharepointRestClientService', () => {
       siteName,
       managedPath,
       "web/lists(guid'list-id')/RootFolder/Folders('Attachments')/Folders?$select=Name,Files/Name,Files/Length,Files/ServerRelativeUrl&$expand=Files",
-      {
-        headersTimeout: 120_000,
-        retryStatusCodes: [429, 502, 503, 504],
-        retryHeadersTimeout: false,
-      },
+      { headersTimeout: 120_000, retryStatusCodes: [429, 502, 503, 504] },
     );
   });
 

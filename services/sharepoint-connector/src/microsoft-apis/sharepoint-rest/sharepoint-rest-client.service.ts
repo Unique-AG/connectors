@@ -143,7 +143,6 @@ export class SharepointRestClientService {
       {
         headersTimeout: LIST_ATTACHMENTS_HEADERS_TIMEOUT_MS,
         retryStatusCodes: LIST_ATTACHMENTS_RETRY_STATUS_CODES,
-        retryHeadersTimeout: false,
       },
     );
     return response.value;

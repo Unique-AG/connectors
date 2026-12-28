@@ -3,12 +3,11 @@ import { Readable } from 'node:stream';
 import { Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { TestBed } from '@suites/unit';
-import { errors, MockAgent } from 'undici';
+import { MockAgent } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { ProxyService } from '../../proxy';
 import { createSmeared } from '../../utils/smeared';
 import { MicrosoftAuthenticationService } from '../auth/microsoft-authentication.service';
-import { SharepointRestClientService } from './sharepoint-rest-client.service';
 import {
   isListViewThresholdError,
   SharepointRestError,
@@ -141,7 +140,6 @@ describe('SharepointRestHttpService', () => {
     });
 
     afterEach(async () => {
-      vi.useRealTimers();
       await mockAgent.close();
     });
 
@@ -188,38 +186,6 @@ describe('SharepointRestHttpService', () => {
         }),
       );
       expect(JSON.stringify(errorLog.mock.calls)).not.toContain('Secret list');
-    });
-
-    const replyHeadersTimeoutThenSuccess = () => {
-      const pool = mockAgent.get('https://contoso.sharepoint.com');
-      const isListRequest = (path: string) => path.includes('/_api/web/lists');
-      pool
-        .intercept({ path: isListRequest, method: 'GET' })
-        .replyWithError(new errors.HeadersTimeoutError());
-      pool.intercept({ path: isListRequest, method: 'GET' }).reply(200, { value: [] });
-    };
-
-    it('retries a request whose response headers time out', async () => {
-      vi.useFakeTimers();
-      replyHeadersTimeoutThenSuccess();
-
-      const result = expect(
-        realService.requestSingle(siteName, 'sites', "web/lists(guid'list-1')/items"),
-      ).resolves.toEqual({ value: [] });
-      await vi.advanceTimersByTimeAsync(3_000);
-
-      await result;
-      mockAgent.assertNoPendingInterceptors();
-    });
-
-    it('does not retry a headers timeout of the list attachments request', async () => {
-      replyHeadersTimeoutThenSuccess();
-      const client = new SharepointRestClientService(realService);
-
-      await expect(
-        client.getListItemAttachments(siteName, 'sites', 'list-1'),
-      ).rejects.toMatchObject({ code: 'UND_ERR_HEADERS_TIMEOUT' });
-      expect(mockAgent.pendingInterceptors()).toHaveLength(1);
     });
   });
 

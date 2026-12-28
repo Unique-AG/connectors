@@ -1,6 +1,12 @@
-import { GraphError } from '@microsoft/microsoft-graph-client';
+import {
+  Client,
+  type ClientOptions,
+  GraphError,
+  HTTPMessageHandler,
+} from '@microsoft/microsoft-graph-client';
 import { ConfigService } from '@nestjs/config';
 import { TestBed } from '@suites/unit';
+import { errors, MockAgent } from 'undici';
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 import { BottleneckFactory } from '../../utils/bottleneck.factory';
 import { Smeared } from '../../utils/smeared';
@@ -738,32 +744,50 @@ describe('GraphApiService request retries', () => {
     expect(schedule).toHaveBeenCalledTimes(3);
   });
 
-  it('schedules an attempt only after the delay', async () => {
-    get.mockRejectedValueOnce(noResponse()).mockResolvedValueOnce({ webUrl: 'https://web.url' });
+  it('gives up when the retry gets no response either', async () => {
+    const lastError = noResponse();
+    get.mockRejectedValueOnce(noResponse()).mockRejectedValueOnce(lastError);
 
-    const result = expect(service.getSiteWebUrl(new Smeared('site-1', false))).resolves.toBe(
-      'https://web.url',
+    const result = expect(service.getSiteWebUrl(new Smeared('site-1', false))).rejects.toBe(
+      lastError,
     );
-    await vi.advanceTimersByTimeAsync(999);
-    expect(schedule).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(1_000);
 
     await result;
     expect(schedule).toHaveBeenCalledTimes(2);
   });
 
-  it('throws the error of the last attempt as it is', async () => {
-    const lastError = noResponse();
+  it.each([
+    ['an error response', new GraphError(500, 'Request failed')],
+    ['a failed token request', new GraphError(-1, 'network_error')],
+  ])('does not retry %s', async (_, error) => {
+    get.mockRejectedValue(error);
+
+    await expect(service.getSiteWebUrl(new Smeared('site-1', false))).rejects.toBe(error);
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
+
+  // The retry depends on the message text of Node's fetch, so this one runs through it.
+  it('retries a headers timeout reported by the real SDK', async () => {
+    vi.useRealTimers();
+    const mockAgent = new MockAgent();
+    mockAgent.disableNetConnect();
+    mockAgent
+      .get('https://graph.microsoft.com')
+      .intercept({ path: '/v1.0/sites/site-1' })
+      .replyWithError(new errors.HeadersTimeoutError());
+    const client = Client.initWithMiddleware({
+      middleware: new HTTPMessageHandler(),
+      fetchOptions: { dispatcher: mockAgent } as ClientOptions['fetchOptions'],
+    });
     get
-      .mockRejectedValueOnce(noResponse())
-      .mockRejectedValueOnce(noResponse())
-      .mockRejectedValueOnce(lastError);
+      .mockImplementationOnce(() => client.api('/sites/site-1').get())
+      .mockResolvedValueOnce({ webUrl: 'https://web.url' });
 
-    const result = expect(service.getSiteWebUrl(new Smeared('site-1', false))).rejects.toBe(
-      lastError,
+    await expect(service.getSiteWebUrl(new Smeared('site-1', false))).resolves.toBe(
+      'https://web.url',
     );
-    await vi.advanceTimersByTimeAsync(3_000);
-
-    await result;
+    mockAgent.assertNoPendingInterceptors();
+    await mockAgent.close();
   });
 });

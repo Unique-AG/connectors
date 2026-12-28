@@ -12,27 +12,10 @@ import { createLoggingInterceptor } from './logging.interceptor';
 import { extractODataErrorCode } from './odata-error';
 import { createTokenRefreshInterceptor } from './token-refresh.interceptor';
 
-const RETRIED_CONNECTION_ERROR_CODES = [
-  // Error that we encounter occasionally on QA when calling SharePoint REST API
-  'ETIMEDOUT',
-  // Default codes takes from the undici library
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'ENOTFOUND',
-  'ENETDOWN',
-  'ENETUNREACH',
-  'EHOSTDOWN',
-  'EHOSTUNREACH',
-  'EPIPE',
-  'UND_ERR_SOCKET',
-];
-
 interface SharepointRestRequestOptions {
   headersTimeout?: number;
   // Replaces the response status codes the retry interceptor retries for this request.
   retryStatusCodes?: number[];
-  // Turn off for calls whose headers timeout is so long that repeating them is not worth it.
-  retryHeadersTimeout?: boolean;
 }
 
 export class SharepointRestError extends Error {
@@ -78,7 +61,20 @@ export class SharepointRestHttpService {
         // be transient, as we encounter it for only some sites during a single sync.
         maxRetries: 4,
         minTimeout: 3_000,
-        errorCodes: [...RETRIED_CONNECTION_ERROR_CODES, 'UND_ERR_HEADERS_TIMEOUT'],
+        errorCodes: [
+          // Error that we encounter occasionally on QA when calling SharePoint REST API
+          'ETIMEDOUT',
+          // Default codes takes from the undici library
+          'ECONNRESET',
+          'ECONNREFUSED',
+          'ENOTFOUND',
+          'ENETDOWN',
+          'ENETUNREACH',
+          'EHOSTDOWN',
+          'EHOSTUNREACH',
+          'EPIPE',
+          'UND_ERR_SOCKET',
+        ],
       }),
       createTokenRefreshInterceptor(async () =>
         this.microsoftAuthenticationService.getAccessToken('sharepoint-rest'),
@@ -118,11 +114,7 @@ export class SharepointRestHttpService {
 
   private async dispatch(
     path: string,
-    {
-      headersTimeout,
-      retryStatusCodes,
-      retryHeadersTimeout = true,
-    }: SharepointRestRequestOptions = {},
+    { headersTimeout, retryStatusCodes }: SharepointRestRequestOptions = {},
   ): Promise<{ body: Dispatcher.ResponseData['body'] }> {
     const token = await this.microsoftAuthenticationService.getAccessToken('sharepoint-rest');
     const requestOptions: Dispatcher.RequestOptions & { retryOptions?: RetryHandler.RetryOptions } =
@@ -136,11 +128,9 @@ export class SharepointRestHttpService {
           Authorization: `Bearer ${token}`,
         },
         ...(headersTimeout === undefined ? {} : { headersTimeout }),
-        // Merged key by key over the interceptor's options.
-        retryOptions: {
-          ...(retryStatusCodes === undefined ? {} : { statusCodes: retryStatusCodes }),
-          ...(retryHeadersTimeout ? {} : { errorCodes: RETRIED_CONNECTION_ERROR_CODES }),
-        },
+        ...(retryStatusCodes === undefined
+          ? {}
+          : { retryOptions: { statusCodes: retryStatusCodes } }),
       };
     const { statusCode, body } = await this.client.request(requestOptions);
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert';
 import { Readable } from 'node:stream';
-import { Client } from '@microsoft/microsoft-graph-client';
+import { Client, GraphError } from '@microsoft/microsoft-graph-client';
 import type { Drive, List, Site } from '@microsoft/microsoft-graph-types';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -15,7 +15,6 @@ import { extractSitePathInfoFromWebUrl, type ManagedPath } from '../../utils/pat
 import { createSmeared, Smeared } from '../../utils/smeared';
 import { FileFilterService } from './file-filter.service';
 import { GraphClientFactory } from './graph-client.factory';
-import { retryTransientGraphErrors } from './graph-retry.util';
 import {
   DriveItem,
   GraphApiResponse,
@@ -32,6 +31,7 @@ import {
 } from './types/sharepoint-content-item.interface';
 
 const SCAN_PROGRESS_LOG_INTERVAL = 100;
+const NO_RESPONSE_RETRY_DELAY_MS = 1_000;
 
 interface ScanProgress {
   filesScanned: number;
@@ -636,10 +636,24 @@ export class GraphApiService {
   }
 
   private async makeRateLimitedRequest<T>(requestFn: () => Promise<T>): Promise<T> {
-    // Each attempt is scheduled on its own, so no limiter slot is held between attempts.
-    return await retryTransientGraphErrors(
-      () => this.limiter.schedule(async () => await requestFn()),
-      this.logger,
+    const attemptRequest = () => this.limiter.schedule(async () => await requestFn());
+    try {
+      return await attemptRequest();
+    } catch (error) {
+      // The SDK retries 429, 503 and 504 itself, but not a timeout or network failure.
+      if (!this.isMissingResponse(error)) {
+        throw error;
+      }
+      this.logger.warn({ msg: 'Retrying Graph API request that got no response' });
+      await new Promise((resolve) => setTimeout(resolve, NO_RESPONSE_RETRY_DELAY_MS));
+      return await attemptRequest();
+    }
+  }
+
+  // The SDK also uses status -1 for token and programming errors, so the message of fetch decides.
+  private isMissingResponse(error: unknown): boolean {
+    return (
+      error instanceof GraphError && error.statusCode === -1 && error.message === 'fetch failed'
     );
   }
 
