@@ -17,6 +17,8 @@ from unique_workspace_mcp.contexts.files.models import Entry
 from unique_workspace_mcp.contexts.files.move_entry import move_entry
 from unique_workspace_mcp.contexts.files.read_file import FileText
 from unique_workspace_mcp.contexts.files.read_file import read_file
+from unique_workspace_mcp.contexts.files.search_contents import Findings
+from unique_workspace_mcp.contexts.files.search_contents import search_contents
 from unique_workspace_mcp.contexts.files.show_tree import show_tree
 from unique_workspace_mcp.contexts.files.show_tree import Tree
 from unique_workspace_mcp.contexts.files.store_file import check_place
@@ -29,6 +31,7 @@ __all__ = [
     "Entry",
     "FileSystemError",
     "FileText",
+    "Findings",
     "Listing",
     "Matches",
     "MissingPathError",
@@ -44,6 +47,7 @@ __all__ = [
     "make_folder",
     "move_entry",
     "read_file",
+    "search_contents",
     "show_tree",
     "store_file",
 ]

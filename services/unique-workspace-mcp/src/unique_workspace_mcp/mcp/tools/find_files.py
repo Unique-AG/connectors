@@ -30,7 +30,8 @@ async def find(
 ) -> contexts.Matches:
     """Find files whose name contains some text, in a folder and everything below it.
 
-    It looks at names only, not at what the files say, and finds no folders: use tree for those.
+    It looks at names only and finds no folders. Use search for what the files say, and tree for
+    folders.
     """
     with told_to_the_client():
         return await contexts.find_files(upstream, name, target=path, offset=offset, limit=limit)

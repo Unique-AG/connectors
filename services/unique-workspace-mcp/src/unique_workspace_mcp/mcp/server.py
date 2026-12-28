@@ -31,6 +31,8 @@ from unique_workspace_mcp.upstream import UpstreamSettings
 INSTRUCTIONS = (
     "Unique's knowledge base as a file system, and every Unique space the signed-in user can open "
     "as a subagent. "
+    "Skills: read_skill explains how to do each kind of job well. Read the one that fits first. "
+    "Search: for a question about what documents say, search. It returns passages to cite. "
     "Files: ls, tree, find and stat to look around, read_file and write_file for text, mkdir, "
     "move, copy and delete to change things, upload_file and download_file for the files "
     "themselves. A path starts at the root `/`. An id works for whatever exists already; mkdir, "

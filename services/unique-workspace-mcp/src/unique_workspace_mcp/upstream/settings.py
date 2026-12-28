@@ -26,6 +26,8 @@ class UpstreamSettings(BaseSettings):
     # service's own upload URL when the pod cannot reach that host. Over http://, the file and its
     # upload key are only as private as the network in between, as with `api_url`.
     upload_url: AnyHttpUrl | None = None
+    # Unique's web app, e.g. https://next.unique.app. With it, a search result links to its file.
+    app_url: AnyHttpUrl | None = None
     timeout_seconds: float = Field(default=30, gt=0, le=120)
     # Between two chunks of a file, not for the whole transfer.
     transfer_timeout_seconds: float = Field(default=120, gt=0, le=600)

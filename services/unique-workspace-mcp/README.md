@@ -2,14 +2,16 @@
 
 An MCP server that gives an AI client two things from Unique, as the signed-in user:
 
-- **The knowledge base as a file system.** `ls`, `tree`, `find`, `stat`, `read_file`,
+- **The knowledge base, searchable and as a file system.** `search` finds passages by meaning and
+  by words, in everything or below one folder. Around it are `ls`, `tree`, `find`, `stat`, `read_file`,
   `write_file`, `mkdir`, `move`, `copy`, `delete`, `upload_file`, `download_file`.
 - **Every space the user can open as a subagent.** Each space is a tool of its own, `ask_…`,
   described by the space's own description. `list_spaces` and `ask_space` reach the rest, and
   `get_space_answer` picks up an answer that took longer than a call.
 
-It also ships a skill, `skill://unique-workspace-mcp/SKILL.md`, that tells the client how to use
-the two together.
+It also ships skills that tell the client how to use them: `unique-search`, `unique-files`,
+`unique-spaces` and the overview `unique-workspace-mcp`. They are served as `skill://<name>/SKILL.md`,
+and by the tool `read_skill` for a client that does not load skills itself.
 
 ## Who it acts for
 
@@ -32,6 +34,13 @@ loses nothing. Any other client waits up to
 
 A space that needs the user's approval waits for it in Unique. `SPACES_AUTO_APPROVE=true` turns
 that off.
+
+## Search
+
+`search` asks Unique for the same combined search as `kb-mcp`, but takes a path where `kb-mcp` takes
+folder ids. Files uploaded to a chat are left out. With `UPSTREAM_APP_URL`, each passage links to its
+file in Unique. It has no counterpart to `kb-mcp`'s `content_metadata`, which lists the fields a
+`metadata_filter` can use.
 
 ## Uploads and downloads
 

@@ -11,14 +11,26 @@ SKILLS = Path(unique_workspace_mcp.__file__).parent / "skills"
 MARKETPLACE = Path(__file__).resolve().parents[3] / ".claude-plugin" / "marketplace.json"
 
 
-async def test_ships_the_skill_and_names_only_tools_it_has(
+async def test_serves_each_skill_as_a_resource_and_through_the_tool(
     client: Client[FastMCPTransport],
 ) -> None:
-    (skill,) = await client.read_resource("skill://unique-workspace-mcp/SKILL.md")
-    text = getattr(skill, "text", "")
+    (tool,) = [tool for tool in await client.list_tools() if tool.name == "read_skill"]
+    names = cast(dict[str, dict[str, list[str]]], tool.input_schema["properties"])["name"]["enum"]
+    assert set(names) == {folder.name for folder in SKILLS.iterdir()}
+
+    for name in names:
+        (skill,) = await client.read_resource(f"skill://{name}/SKILL.md")
+        text = getattr(skill, "text", "")
+        read = await client.call_tool("read_skill", {"name": name})
+
+        assert text.startswith(f"---\nname: {name}\n")
+        assert cast(dict[str, str], read.structured_content)["result"] == text
+
+
+async def test_the_skills_explain_every_tool(client: Client[FastMCPTransport]) -> None:
+    text = "".join(path.read_text() for path in SKILLS.glob("*/SKILL.md"))
     tools = {tool.name for tool in await client.list_tools()}
 
-    assert text.startswith("---\nname: unique-workspace-mcp\n")
     assert {name for name in tools if f"`{name}`" in text} == tools
 
 

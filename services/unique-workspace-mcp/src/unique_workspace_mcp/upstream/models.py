@@ -99,6 +99,22 @@ class ContentText(_Answer):
     chunks: list[ContentChunk] = Field(default_factory=list)
 
 
+class SearchHit(_Answer):
+    """A passage of a file that fits a search. Its `id` is the file's."""
+
+    id: str
+    key: str
+    title: str | None = None
+    text: str
+    start_page: int | None = None
+    end_page: int | None = None
+    metadata: dict[str, object] | None = None
+
+
+class SearchHits(_Answer):
+    data: list[SearchHit]
+
+
 class Deleted(_Answer):
     pass
 

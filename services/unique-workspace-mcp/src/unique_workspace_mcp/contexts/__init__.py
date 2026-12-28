@@ -10,6 +10,7 @@ from unique_workspace_mcp.contexts.files import Entry
 from unique_workspace_mcp.contexts.files import FileSystemError
 from unique_workspace_mcp.contexts.files import FileText
 from unique_workspace_mcp.contexts.files import find_files
+from unique_workspace_mcp.contexts.files import Findings
 from unique_workspace_mcp.contexts.files import in_one_piece
 from unique_workspace_mcp.contexts.files import list_folder
 from unique_workspace_mcp.contexts.files import Listing
@@ -19,6 +20,7 @@ from unique_workspace_mcp.contexts.files import Matches
 from unique_workspace_mcp.contexts.files import MissingPathError
 from unique_workspace_mcp.contexts.files import move_entry
 from unique_workspace_mcp.contexts.files import read_file
+from unique_workspace_mcp.contexts.files import search_contents
 from unique_workspace_mcp.contexts.files import show_tree
 from unique_workspace_mcp.contexts.files import store_file
 from unique_workspace_mcp.contexts.files import Tree
@@ -50,6 +52,7 @@ __all__ = [
     "ExpiredLinkError",
     "FileSystemError",
     "FileText",
+    "Findings",
     "Link",
     "Links",
     "Listing",
@@ -80,6 +83,7 @@ __all__ = [
     "make_folder",
     "move_entry",
     "read_file",
+    "search_contents",
     "show_tree",
     "stop",
     "store_file",

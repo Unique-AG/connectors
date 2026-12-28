@@ -1,5 +1,7 @@
 """The calls to Unique's folder and content routes that several file operations share."""
 
+import re
+
 from pydantic import TypeAdapter
 
 from unique_workspace_mcp.upstream import ContentPage
@@ -9,6 +11,8 @@ from unique_workspace_mcp.upstream import Upstream
 
 # The largest page both routes serve.
 PAGE_SIZE = 100
+# Notes for the search index, which are not part of the document.
+_INDEX_NOTES = re.compile(r"<\|(info|document)\|>.*?<\|/\1\|>", re.DOTALL)
 _FOLDER_PAGE = TypeAdapter(FolderPage)
 _FOLDER_PATH = TypeAdapter(FolderPath)
 _CONTENT_PAGE = TypeAdapter(ContentPage)
@@ -68,3 +72,7 @@ def named(name: str, *, operator: str = "equals") -> dict[str, object]:
             {"path": ["key"], "operator": operator, "value": name},
         ]
     }
+
+
+def without_index_notes(text: str) -> str:
+    return _INDEX_NOTES.sub("", text).strip()

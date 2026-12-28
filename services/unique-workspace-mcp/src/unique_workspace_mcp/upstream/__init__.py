@@ -21,6 +21,8 @@ from unique_workspace_mcp.upstream.models import FolderPath
 from unique_workspace_mcp.upstream.models import Message
 from unique_workspace_mcp.upstream.models import MessagePage
 from unique_workspace_mcp.upstream.models import Reference
+from unique_workspace_mcp.upstream.models import SearchHit
+from unique_workspace_mcp.upstream.models import SearchHits
 from unique_workspace_mcp.upstream.models import SentMessage
 from unique_workspace_mcp.upstream.models import SpaceInfo
 from unique_workspace_mcp.upstream.models import SpacePage
@@ -46,6 +48,8 @@ __all__ = [
     "Message",
     "MessagePage",
     "Reference",
+    "SearchHit",
+    "SearchHits",
     "SentMessage",
     "SpaceInfo",
     "SpacePage",

@@ -128,6 +128,14 @@ class Upstream:
             await asyncio.sleep(wait)
         raise UpstreamError("Unique is still preparing this file. Try again in a minute.")
 
+    def page_of(self, folder_id: str, content_id: str) -> str | None:
+        """The file's page in Unique's web app, when the app's address is configured."""
+        if self._settings.app_url is None:
+            return None
+        app = httpx2.URL(str(self._settings.app_url))
+        path = f"{app.path.rstrip('/')}/knowledge-upload/{folder_id}"
+        return str(app.copy_with(path=path, params={"file": content_id}))
+
     async def store_file(
         self, write_url: str, body: AsyncIterable[bytes], *, mime_type: str, byte_size: int
     ) -> None:

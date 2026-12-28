@@ -22,6 +22,7 @@ class FakeUnique:
         self.files: dict[str, Json] = {}
         self.stored: dict[str, bytes] = {}
         self.chunks: dict[str, list[Json]] = {}
+        self.passages: list[Json] = []
         self.spaces: list[Json] = []
         self.chats: dict[str, list[Json]] = {}
         self.requests: list[httpx2.Request] = []
@@ -45,6 +46,7 @@ class FakeUnique:
             ("POST", r"/content/infos", self._content_infos),
             ("POST", r"/content/upsert", self._upsert),
             ("POST", r"/content/search", self._content_search),
+            ("POST", r"/search/search", self._search),
             ("GET", r"/content/(\w+)/file", self._content_file),
             ("PATCH", r"/content/(\w+)", self._patch_content),
             ("DELETE", r"/content/(\w+)", self._delete_content),
@@ -109,6 +111,20 @@ class FakeUnique:
         }
         self.stored[content_id] = content
         return content_id
+
+    def add_passage(self, content_id: str, text: str, **details: object) -> None:
+        file = self.files[content_id]
+        self.passages.append(
+            {
+                "id": content_id,
+                "chunkId": f"chunk_k{next(self._ids)}",
+                "key": file["key"],
+                "title": file["title"],
+                "text": text,
+                "metadata": {"folderIdPath": self._id_path(cast(str, file["ownerId"]))},
+                **details,
+            }
+        )
 
     def add_space(self, name: str, **details: object) -> str:
         space_id = f"assistant_s{next(self._ids)}"
@@ -200,12 +216,14 @@ class FakeUnique:
         field, value = cast(list[str], wanted["path"])[0], cast(str, wanted["value"])
         actual = (
             self._id_path(cast(str, file["ownerId"]))
-            if field == "folderIdPath"
+            if field in {"folderId", "folderIdPath"}
             else str(file[field])
         )
         match wanted["operator"]:
             case "equals":
                 return actual == value
+            case "isNotNull":
+                return True
             case "contains":
                 return value in actual
             case "notContains":
@@ -247,6 +265,16 @@ class FakeUnique:
         if content_id not in self.chunks:
             return httpx2.Response(422, json={"message": "ingestion failed"})
         return httpx2.Response(200, json=[{"id": content_id, "chunks": self.chunks[content_id]}])
+
+    def _search(self, _: httpx2.Request, body: Json) -> httpx2.Response:
+        wanted, only = cast(Json, body["metaDataFilter"]), body.get("contentIds")
+        found = [
+            passage
+            for passage in self.passages
+            if self._matches(self.files[cast(str, passage["id"])], wanted)
+            and (only is None or passage["id"] in cast(list[str], only))
+        ]
+        return httpx2.Response(201, json={"data": found[: cast(int, body["limit"])]})
 
     def _content_file(self, _: httpx2.Request, _body: Json, content_id: str) -> httpx2.Response:
         if self.preparing > 0:

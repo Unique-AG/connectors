@@ -2,7 +2,6 @@ from codecs import BOM_UTF16_BE
 from codecs import BOM_UTF16_LE
 from email.message import EmailMessage
 from http import HTTPStatus
-import re
 from typing import Literal
 
 from pydantic import BaseModel
@@ -10,6 +9,7 @@ from pydantic import Field
 from pydantic import TypeAdapter
 
 from unique_workspace_mcp.contexts.files.errors import FileSystemError
+from unique_workspace_mcp.contexts.files.knowledge_base import without_index_notes
 from unique_workspace_mcp.contexts.files.locate import locate_file
 from unique_workspace_mcp.contexts.files.models import StoredFile
 from unique_workspace_mcp.upstream import ContentText
@@ -28,8 +28,6 @@ _TEXT_TYPES = frozenset(
         "application/yaml",
     }
 )
-# Notes for the search index, which are not part of the document.
-_INDEX_NOTES = re.compile(r"<\|(info|document)\|>.*?<\|/\1\|>", re.DOTALL)
 _CONTENTS = TypeAdapter(list[ContentText])
 
 
@@ -104,7 +102,7 @@ async def _extracted_text(upstream: Upstream, file: StoredFile) -> str:
     )
     if not chunks:
         raise no_text
-    return "\n".join(_INDEX_NOTES.sub("", chunk.text).strip() for chunk in chunks)
+    return "\n".join(without_index_notes(chunk.text) for chunk in chunks)
 
 
 class FileText(BaseModel):
