@@ -33,6 +33,11 @@ function formatHost(host: string): string {
   return isBareIpv6 ? `[${host}]` : host;
 }
 
+// pg reads the path with decodeURI, which leaves an encoded reserved character such as + or @ as is.
+function encodeDatabase(database: string): string {
+  return encodeURI(database).replace(/[?#]/g, encodeURIComponent);
+}
+
 function buildStructuredUrl(env: Env): string | undefined {
   const host = read(env, 'POSTGRESQL_HOST');
   const database = read(env, 'POSTGRESQL_DATABASE');
@@ -48,10 +53,50 @@ function buildStructuredUrl(env: Env): string | undefined {
   const authority = `${formatHost(host)}${port ? `:${port}` : ''}`;
   const query = sslMode ? `?sslmode=${encodeURIComponent(sslMode)}` : '';
 
-  // pg reads the path with decodeURI, which leaves an encoded reserved character such as + or @ as is.
-  const path = encodeURI(database).replace(/[?#]/g, encodeURIComponent);
+  return `postgresql://${userInfo}@${authority}/${encodeDatabase(database)}${query}`;
+}
 
-  return `postgresql://${userInfo}@${authority}/${path}${query}`;
+export interface WorkloadIdentityLogin {
+  host: string;
+  port: number;
+  database: string;
+  user: string;
+}
+
+/** The login the base chart describes with `authMode: workload_identity`, or undefined in password mode. */
+export function readWorkloadIdentityLogin(
+  env: Env = process.env,
+): WorkloadIdentityLogin | undefined {
+  const authMode = read(env, 'DATABASE_AUTH_MODE') ?? 'password';
+  if (authMode === 'password') {
+    return undefined;
+  }
+  if (authMode !== 'workload_identity') {
+    throw new Error('DATABASE_AUTH_MODE must be password or workload_identity');
+  }
+  if (read(env, 'DATABASE_URL') || read(env, 'POSTGRESQL_PASSWORD')) {
+    throw new Error(
+      'DATABASE_AUTH_MODE=workload_identity takes no DATABASE_URL and no POSTGRESQL_PASSWORD',
+    );
+  }
+  if (!['verify', 'verify-full'].includes(read(env, 'POSTGRESQL_SSL_MODE') ?? 'verify')) {
+    throw new Error(
+      'DATABASE_AUTH_MODE=workload_identity needs POSTGRESQL_SSL_MODE verify or verify-full',
+    );
+  }
+  const host = read(env, 'POSTGRESQL_HOST');
+  const database = read(env, 'POSTGRESQL_DATABASE');
+  const user = read(env, 'POSTGRESQL_USERNAME');
+  if (!host || !database || !user) {
+    throw new Error(
+      'DATABASE_AUTH_MODE=workload_identity needs POSTGRESQL_HOST, POSTGRESQL_DATABASE and POSTGRESQL_USERNAME',
+    );
+  }
+  return { host, port: Number(read(env, 'POSTGRESQL_PORT') ?? 5432), database, user };
+}
+
+function buildWorkloadIdentityUrl({ host, port, database, user }: WorkloadIdentityLogin): string {
+  return `postgresql://${encodeURIComponent(user)}@${formatHost(host)}:${port}/${encodeDatabase(database)}?sslmode=verify-full`;
 }
 
 // Any DATABASE_URL other than the one the base chart composes from the parts is an explicit DSN.
@@ -71,8 +116,16 @@ function isChartComposedUrl(env: Env): boolean {
   );
 }
 
-/** Never log the result: it holds credentials. */
+/**
+ * Never log the result: it holds credentials. With `DATABASE_AUTH_MODE=workload_identity` it has no
+ * password, and `postgresPoolConfig` supplies the token.
+ */
 export function resolveDatabaseUrl(env: Env = process.env): string {
+  const workloadIdentityLogin = readWorkloadIdentityLogin(env);
+  if (workloadIdentityLogin) {
+    return buildWorkloadIdentityUrl(workloadIdentityLogin);
+  }
+
   const structuredUrl = buildStructuredUrl(env);
   const databaseUrl = read(env, 'DATABASE_URL');
   if (structuredUrl && (!databaseUrl || isChartComposedUrl(env))) {

@@ -80,6 +80,29 @@ For example, `p@ss#w0rd/1` becomes `p%40ss%23w0rd%2F1`, so the URL is `postgresq
 
 The Helm chart can take the database as `postgresql.connection` `host`, `database`, `username` and `password` instead of `url`. Then give the password unencoded: the server and the migration job build the URL from the `POSTGRESQL_*` values the chart sets, and encode it themselves.
 
+#### Log In With a Microsoft Entra Identity
+
+The server and the migration job can log in to Azure Database for PostgreSQL with workload identity. No password is stored.
+
+```yaml
+workloadIdentity:
+  azure:
+    enabled: true
+    clientId: <client ID of the managed identity>
+postgresql:
+  connection:
+    authMode: workload_identity
+    host: <server>.postgres.database.azure.com
+    database: outlook-semantic-mcp
+    username: <PostgreSQL role of the managed identity>
+```
+
+- Add a federated credential for each service account of the release: the server and the migration job.
+- Give the role `USAGE` and `CREATE` on the `public` schema.
+- Give the role `CREATE` on the database. The migration job makes the `drizzle` schema, which records the applied migrations.
+- Do not set `url` or `password`.
+- The connection always verifies the server certificate.
+
 #### Generating Secrets
 
 The following secrets must be generated with a cryptographically secure random source:

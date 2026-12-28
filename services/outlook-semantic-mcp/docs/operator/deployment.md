@@ -308,13 +308,13 @@ hooks:
   migration:
     enabled: true
     command: |
-      cd /app && ./node_modules/.bin/drizzle-kit migrate
+      cd /app && node dist/migrate.js
 ```
 
 To run migrations manually:
 
 ```bash
-kubectl exec -it deploy/outlook-semantic-mcp -n outlook-semantic-mcp -- sh -c 'cd /app && ./node_modules/.bin/drizzle-kit migrate'
+kubectl exec -it deploy/outlook-semantic-mcp -n outlook-semantic-mcp -- sh -c 'cd /app && node dist/migrate.js'
 ```
 
 ## Health Checks

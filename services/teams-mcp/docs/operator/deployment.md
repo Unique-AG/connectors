@@ -108,13 +108,13 @@ server:
     migration:
       enabled: true
       command: |
-        cd /app && ./node_modules/.bin/drizzle-kit migrate
+        cd /app && node dist/migrate.js
 ```
 
 To run migrations manually:
 
 ```bash
-kubectl exec -it deploy/teams-mcp -- sh -c 'cd /app && ./node_modules/.bin/drizzle-kit migrate'
+kubectl exec -it deploy/teams-mcp -- sh -c 'cd /app && node dist/migrate.js'
 ```
 
 ## Health Checks

@@ -13,6 +13,7 @@ import logging
 from collections.abc import Mapping, Sequence
 from typing import TypedDict, Unpack, final, override
 
+import asyncpg
 from azure.identity import AzureAuthorityHosts
 from azure.identity.aio import OnBehalfOfCredential
 from fastmcp.server.auth import AccessToken
@@ -22,6 +23,7 @@ from fastmcp.utilities.auth import decode_jwt_payload
 from key_value.aio.protocols import AsyncKeyValue
 from key_value.aio.stores.postgresql import PostgreSQLStore
 from key_value.aio.wrappers.encryption import FernetEncryptionWrapper
+from mcp_configs import AsyncpgConnectArgs
 
 from office_365_mcp.config import ORGANIZATIONS, DatabaseConfig, EntraConfig
 
@@ -45,6 +47,24 @@ _CALLBACK_PATH = "/auth/callback"
 _NO_TENANT_RESTRICTION: frozenset[str] = frozenset()
 
 
+class _OAuthStore(PostgreSQLStore):
+    """A `PostgreSQLStore` that also passes `connect_args`, which carry the Entra login."""
+
+    _dsn: str
+    _connect_args: AsyncpgConnectArgs
+
+    def __init__(self, dsn: str, connect_args: AsyncpgConnectArgs) -> None:
+        super().__init__(url=dsn, table_name=_OAUTH_TABLE_NAME, auto_create=True)
+        self._dsn = dsn
+        self._connect_args = connect_args
+
+    @override
+    async def _create_pool(self) -> asyncpg.Pool:
+        return await asyncpg.create_pool(  # pyright: ignore[reportUnknownMemberType]
+            self._dsn, **self._connect_args
+        )
+
+
 def build_oauth_storage(entra: EntraConfig, database: DatabaseConfig) -> AsyncKeyValue:
     """Trap: FastMCP's default store encrypts. Handing it a bare table silently disables at-rest
     encryption while looking like valid configuration. The key material is the client secret via
@@ -52,11 +72,7 @@ def build_oauth_storage(entra: EntraConfig, database: DatabaseConfig) -> AsyncKe
     treated as a cache miss, and the user signs in again.
     """
     return FernetEncryptionWrapper(
-        key_value=PostgreSQLStore(
-            url=database.driver_dsn,
-            table_name=_OAUTH_TABLE_NAME,
-            auto_create=True,
-        ),
+        key_value=_OAuthStore(database.driver_dsn, database.connect_args),
         source_material=entra.client_secret.get_secret_value(),
         salt=_ENCRYPTION_SALT,
         raise_on_decryption_error=False,
