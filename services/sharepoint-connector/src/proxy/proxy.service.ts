@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Agent, Dispatcher, ProxyAgent } from 'undici';
+import { Agent, Dispatcher, Pool, ProxyAgent } from 'undici';
 import { Config } from '../config';
 import {
   BasicProxyConfig,
@@ -23,19 +23,20 @@ export class ProxyService implements OnModuleDestroy {
   private readonly noProxyDispatcher: Dispatcher;
   private readonly isExternalMode: boolean;
 
-  private static readonly sharedTimeoutOptions = {
-    bodyTimeout: 60_000,
-    headersTimeout: 30_000,
-    connectTimeout: 15_000,
-  };
-
   public constructor(private readonly configService: ConfigService<Config, true>) {
     const proxyConfig = this.configService.get('proxy', { infer: true });
     const uniqueConfig = this.configService.get('unique', { infer: true });
+    const requestTimeoutMs =
+      this.configService.get('processing.requestTimeoutSeconds', { infer: true }) * 1000;
+    const timeoutOptions = {
+      bodyTimeout: requestTimeoutMs,
+      headersTimeout: requestTimeoutMs,
+      connectTimeout: 15_000,
+    };
 
     this.isExternalMode = uniqueConfig.serviceAuthMode === 'external';
-    this.noProxyDispatcher = new Agent(ProxyService.sharedTimeoutOptions);
-    this.dispatcher = this.createDispatcher(proxyConfig);
+    this.noProxyDispatcher = new Agent(timeoutOptions);
+    this.dispatcher = this.createDispatcher(proxyConfig, timeoutOptions);
 
     this.logger.log({
       msg: 'ProxyService initialized',
@@ -56,15 +57,24 @@ export class ProxyService implements OnModuleDestroy {
     await this.noProxyDispatcher.close();
   }
 
-  private createDispatcher(proxyConfig: ProxyConfig): Dispatcher {
+  private createDispatcher(
+    proxyConfig: ProxyConfig,
+    timeoutOptions: Pick<Agent.Options, 'bodyTimeout' | 'headersTimeout' | 'connectTimeout'>,
+  ): Dispatcher {
     if (proxyConfig.authMode === 'none') {
-      return new Agent(ProxyService.sharedTimeoutOptions);
+      return new Agent(timeoutOptions);
     }
 
     const proxyUrl = this.buildProxyUrl(proxyConfig);
+    // ProxyAgent gives only `connect` to the pools it opens to the proxy itself (for CONNECT and
+    // for plain http requests), so they would keep undici's default timeouts.
+    const createPool = (origin: string | URL, options: object) =>
+      new Pool(origin, { ...options, ...timeoutOptions });
     const proxyOptions: ProxyAgent.Options = {
       uri: proxyUrl,
-      ...ProxyService.sharedTimeoutOptions,
+      ...timeoutOptions,
+      clientFactory: createPool,
+      factory: createPool,
     };
 
     if (proxyConfig.authMode === 'username_password') {

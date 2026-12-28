@@ -1,5 +1,6 @@
 export const DEFAULT_PROCESSING_CONCURRENCY = 1 as const;
 export const DEFAULT_STEP_TIMEOUT_SECONDS = 30 as const;
+export const DEFAULT_REQUEST_TIMEOUT_SECONDS = 60 as const;
 export const DEFAULT_MAX_FILE_SIZE_BYTES = 209715200 as const; // 200MB
 
 export const DEFAULT_GRAPH_RATE_LIMIT_PER_MINUTE_THOUSANDS = 780 as const; // this is the maximum number of requests allowed per minute for the Microsoft Graph API

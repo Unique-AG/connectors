@@ -3017,6 +3017,11 @@
               "type": "integer",
               "description": "Timeout in seconds for processing steps"
             },
+            "requestTimeoutSeconds": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Timeout in seconds for all outgoing calls, both for a response to start and for pauses while receiving it"
+            },
             "maxFileSizeToIngestBytes": {
               "type": [
                 "integer",

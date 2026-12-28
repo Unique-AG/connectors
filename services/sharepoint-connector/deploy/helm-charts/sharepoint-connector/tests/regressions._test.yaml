@@ -276,6 +276,36 @@ tests:
           path: data["default-tenant-config.yaml"]
           pattern: "siteDefaults:"
 
+  - it: "processing config renders requestTimeoutSeconds default"
+    template: tenant-config.yaml
+    set:
+      connectorConfig:
+        enabled: true
+        sharepoint:
+          auth:
+            mode: certificate
+          sitesSource: config_file
+    asserts:
+      - matchRegex:
+          path: data["default-tenant-config.yaml"]
+          pattern: "requestTimeoutSeconds: 60\\n"
+
+  - it: "processing config renders custom requestTimeoutSeconds"
+    template: tenant-config.yaml
+    set:
+      connectorConfig:
+        enabled: true
+        sharepoint:
+          auth:
+            mode: certificate
+          sitesSource: config_file
+        processing:
+          requestTimeoutSeconds: 90
+    asserts:
+      - matchRegex:
+          path: data["default-tenant-config.yaml"]
+          pattern: "requestTimeoutSeconds: 90\\n"
+
   - it: "[UN-20317] processing config renders mimeTypeOverridesByExtension default"
     template: tenant-config.yaml
     set:

@@ -3,6 +3,7 @@ import {
   CRON_EVERY_15_MINUTES,
   DEFAULT_MAX_FILE_SIZE_BYTES,
   DEFAULT_PROCESSING_CONCURRENCY,
+  DEFAULT_REQUEST_TIMEOUT_SECONDS,
   DEFAULT_STEP_TIMEOUT_SECONDS,
 } from '../constants/defaults.constants';
 import { coercedPositiveIntSchema } from '../utils/zod.util';
@@ -16,6 +17,11 @@ export const ProcessingConfigSchema = z.object({
     .default(DEFAULT_STEP_TIMEOUT_SECONDS)
     .describe(
       'Sets a time limit for a file processing step before it will stop and skip processing the file',
+    ),
+  requestTimeoutSeconds: coercedPositiveIntSchema
+    .default(DEFAULT_REQUEST_TIMEOUT_SECONDS)
+    .describe(
+      'Limits both the wait for a response to start and the longest pause while receiving it, for all outgoing calls',
     ),
   concurrency: coercedPositiveIntSchema
     .default(DEFAULT_PROCESSING_CONCURRENCY)

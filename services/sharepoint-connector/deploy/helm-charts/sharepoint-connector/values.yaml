@@ -349,6 +349,8 @@ connectorConfig:
   processing:
     # -- timeout in seconds for a file processing step before it will stop and skip processing the file
     stepTimeoutSeconds: 300
+    # -- timeout in seconds for all outgoing calls, limits both the wait for a response to start and the longest pause while receiving it
+    requestTimeoutSeconds: 60
     # -- how many files you want to submit for ingestion into Unique at once
     concurrency: 1
     # -- list of allowed MIME types for files to sync

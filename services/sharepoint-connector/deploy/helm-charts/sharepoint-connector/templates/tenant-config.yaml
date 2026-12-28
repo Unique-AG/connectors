@@ -108,6 +108,9 @@ data:
       {{- if .Values.connectorConfig.processing.stepTimeoutSeconds }}
       stepTimeoutSeconds: {{ .Values.connectorConfig.processing.stepTimeoutSeconds }}
       {{- end }}
+      {{- if .Values.connectorConfig.processing.requestTimeoutSeconds }}
+      requestTimeoutSeconds: {{ .Values.connectorConfig.processing.requestTimeoutSeconds }}
+      {{- end }}
       concurrency: {{ .Values.connectorConfig.processing.concurrency }}
       {{- if .Values.connectorConfig.processing.maxFileSizeToIngestBytes }}
       maxFileSizeToIngestBytes: {{ .Values.connectorConfig.processing.maxFileSizeToIngestBytes }}
