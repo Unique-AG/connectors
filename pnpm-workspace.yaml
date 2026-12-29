@@ -48,7 +48,7 @@ catalog:
   "@types/supertest": 7.2.1
   "@vitest/coverage-istanbul": 5.1.2
   "@vitest/coverage-v8": 5.1.2
-  amqplib: 0.10.9
+  amqplib: 2.4.5
   bottleneck: 2.19.5
   cache-manager: 7.2.12
   cron: 5.0.0
