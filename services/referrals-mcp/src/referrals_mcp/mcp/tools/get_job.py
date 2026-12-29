@@ -39,6 +39,7 @@ async def get_job(
     away, and keep calling until status is `done`; then follow the result's next_step. Never
     stop early and never ask the user whether to keep going. Do not call it again once status is
     `done`: the job has ended, and its result is already in this answer. An error is final too:
-    calling again with the same job_id gives the same error.
+    calling again with the same job_id gives the same error. It says whether a new research may
+    work.
     """
     return await job_calls.get_job(jobs, job_id, ctx)

@@ -23,7 +23,8 @@ import pytest
 
 from referrals_mcp.upstream import UpstreamSettings
 from tests.calls import error_text
-from tests.calls import NO_RESULT
+from tests.calls import MAY_WORK
+from tests.calls import WILL_FAIL
 from tests.network_data import DONE_BLOCK
 from tests.offline_server import build_server
 from tests.offline_server import FakeSpace
@@ -206,19 +207,19 @@ async def test_writes_no_person_prompt_or_answer_to_logs_or_spans(
 
 
 @pytest.mark.parametrize(
-    "reason",
+    ("reason", "error"),
     [
-        "failed in the space",
-        "answered without the skill",
-        "answer without a result",
-        "empty answer",
-        "stopped early",
-        "error from Unique",
-        "unexpected error",
+        ("failed in the space", WILL_FAIL),
+        ("answered without the skill", WILL_FAIL),
+        ("answer without a result", MAY_WORK),
+        ("empty answer", MAY_WORK),
+        ("stopped early", MAY_WORK),
+        ("error from Unique", WILL_FAIL),
+        ("unexpected error", WILL_FAIL),
     ],
 )
 async def test_logs_why_a_research_failed_and_nothing_about_the_person(
-    upstream_settings: UpstreamSettings, *, server_log: io.StringIO, reason: str
+    upstream_settings: UpstreamSettings, *, server_log: io.StringIO, reason: str, error: str
 ) -> None:
     server = build_server(upstream_settings, failing_space(reason).transport())
 
@@ -226,7 +227,7 @@ async def test_logs_why_a_research_failed_and_nothing_about_the_person(
         result = await client.call_tool("research_network", ARGUMENTS, raise_on_error=False)
 
     lines = server_log.getvalue()
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == error
     assert [
         line["reason"]
         for line in map(JSON_OBJECT.validate_json, lines.splitlines())

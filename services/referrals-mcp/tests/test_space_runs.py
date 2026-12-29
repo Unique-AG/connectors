@@ -12,9 +12,10 @@ import pytest
 
 from tests.calls import error_text
 from tests.calls import get_job
+from tests.calls import MAY_WORK
 from tests.calls import network
-from tests.calls import NO_RESULT
 from tests.calls import status
+from tests.calls import WILL_FAIL
 from tests.network_data import DONE_BLOCK
 from tests.network_data import NAMED
 from tests.network_data import PERSON
@@ -98,7 +99,7 @@ async def test_deletes_a_failed_job_s_chat_on_a_second_try_when_the_first_fails(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert space.deleted == ["chat_1"]
 
 
@@ -110,7 +111,7 @@ async def test_fails_the_job_when_its_chat_cannot_be_deleted(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert space.deleted == []
     assert [r.method for r in space.requests if r.method == "DELETE"] == ["DELETE", "DELETE"]
 
@@ -294,7 +295,7 @@ async def test_reports_a_run_without_a_usable_answer_as_an_error(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == MAY_WORK
     assert space.deleted == ["chat_1"]
 
 
@@ -305,7 +306,7 @@ async def test_reports_a_refusing_unique_without_its_address(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert space.deleted == ["chat_1"]
 
 
@@ -366,5 +367,5 @@ async def test_fails_a_job_that_breaks_unexpectedly_and_deletes_its_chat(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert space.deleted == ["chat_1"]

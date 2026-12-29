@@ -6,10 +6,11 @@ import pytest
 from referrals_mcp.contexts import JobStatus
 from tests.calls import error_text
 from tests.calls import get_job
+from tests.calls import MAY_WORK
 from tests.calls import network
-from tests.calls import NO_RESULT
 from tests.calls import no_result_reasons
 from tests.calls import status
+from tests.calls import WILL_FAIL
 from tests.network_data import answer
 from tests.network_data import BY_ID
 from tests.network_data import CHOICE_BLOCK
@@ -198,7 +199,7 @@ async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_f
 
     result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert no_result_reasons(caplog) == [("chat_2", "answer about another person")]
 
 
@@ -222,7 +223,7 @@ async def test_fails_when_the_space_never_ends_with_its_block(
 
     result = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == MAY_WORK
     assert len(space.bodies("/space/message")) == 3
     assert space.deleted == ["chat_1"]
 
@@ -238,7 +239,7 @@ async def test_fails_at_once_when_the_answer_ends_with_a_block_of_another_shape(
 
     result = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert len(space.bodies("/space/message")) == 1
     assert space.deleted == ["chat_1"]
 
@@ -293,7 +294,7 @@ async def test_reports_a_failed_request_without_the_space_s_reason(
 
     result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
 
 
 async def test_returns_the_one_lead_a_lead_request_asks_about_with_its_sources(
@@ -337,7 +338,7 @@ async def test_fails_a_lead_request_answered_about_another_client(
 
     result = await client.call_tool("research_lead", lead_arguments(), raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
 
 
 async def test_refuses_a_lead_request_with_a_network_id_it_did_not_give(
@@ -488,7 +489,7 @@ async def test_fails_when_a_follow_up_is_refused_while_the_chat_is_there(
 
     result = await client.call_tool("get_job", {"job_id": running.job_id}, raise_on_error=False)
 
-    assert error_text(result) == NO_RESULT
+    assert error_text(result) == WILL_FAIL
     assert space.deleted == ["chat_1"]
 
 

@@ -15,10 +15,10 @@ async def get_job(client: McpClient, job_id: str) -> JobStatus:
     return status(await client.call_tool("get_job", {"job_id": job_id}))
 
 
-NO_RESULT = (
-    "This research has no result, and calling get_job again will not change that. Only a new "
-    "research can give one, which takes 30 minutes to 2 hours."
-)
+_NO_RESULT = "This research has no result, and calling get_job again will not change that."
+CHAT_GONE = f"{_NO_RESULT} Only a new research can give one, which takes 30 minutes to 2 hours."
+MAY_WORK = f"{_NO_RESULT} A new research may work, and takes 30 minutes to 2 hours."
+WILL_FAIL = f"{_NO_RESULT} A new research will most likely fail too."
 
 
 def no_result_reasons(caplog: pytest.LogCaptureFixture) -> list[tuple[object, object]]:

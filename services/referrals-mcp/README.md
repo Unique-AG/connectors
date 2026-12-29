@@ -284,9 +284,11 @@ carries on with the job.
   from any process, until the id expires. Calls of one process that poll a job at the same time
   share what becomes of it.
 - A research that ends without a result, or whose chat was cleared, gives the same error on every
-  call, and no call starts it again. The error does not say why. The server logs why a research
-  failed as the `reason` of "A research ended without a result", with the chat's id: one of a
-  fixed list, such as `timed out` or `answered without the skill`, never text of the space.
+  call, and no call starts it again. The error of a failed research says whether a new one may
+  work: it may when the run was interrupted (`stopped early`) or its answer was unusable
+  (`empty answer`, `answer without a result`), and most likely not after any other failure. The
+  server logs the `reason` with "A research ended without a result" and the chat's id, and keeps
+  both in Postgres until the job id expires. It is one of a fixed list, never text of the space.
 - A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when
   Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
   the client cannot read. A request that fails while unique-api restarts or is busy (a

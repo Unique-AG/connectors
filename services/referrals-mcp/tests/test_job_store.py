@@ -25,8 +25,9 @@ from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.persistence import JobRecord
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
-from tests.calls import NO_RESULT
+from tests.calls import MAY_WORK
 from tests.calls import no_result_reasons
+from tests.calls import WILL_FAIL
 from tests.network_data import answer
 from tests.network_data import CHOICE_BLOCK
 from tests.network_data import DONE_BLOCK
@@ -250,6 +251,38 @@ async def test_deletes_a_failed_job_s_chat_at_the_next_sweep_when_it_could_not_b
     assert space.deleted == ["chat_1"]
 
 
+async def test_gives_a_failed_job_s_error_while_its_chat_could_not_be_deleted(
+    jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
+) -> None:
+    space.hold = True
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.poll_errors = [422]
+    space.delete_errors = [422, 422]
+    with pytest.raises(JobFailedError):
+        await jobs.get(running.job_id, client=CLIENT)
+    space.hold = False
+
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
+        await single_jobs(pool, clock).get(running.job_id, client=CLIENT)
+
+    assert space.deleted == []
+
+
+async def test_forgets_why_a_job_failed_once_its_job_id_expires(
+    jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
+) -> None:
+    space.poll_errors = [422]
+    with pytest.raises(JobFailedError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+    await jobs.sweep()
+    assert await pool.store.failure("chat_1") == "error from Unique"
+    clock.now += 30 * 24 * 3600
+
+    await jobs.sweep()
+
+    assert await pool.store.failure("chat_1") is None
+
+
 async def test_deletes_a_finished_job_s_chat_once_its_job_id_expires(
     jobs: Jobs, *, clock: Clock, space: FakeSpace
 ) -> None:
@@ -399,7 +432,7 @@ async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
     await jobs.sweep()
     assert space.deleted == ["chat_1"]
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await jobs.get(overdue.job_id, client=CLIENT)
     clock.now += 2
     await jobs.sweep()
@@ -610,7 +643,7 @@ async def test_fails_a_job_the_sweep_timed_out_even_once_its_answer_arrives(
     await jobs.sweep()
     space.hold = False
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await single_jobs(pool, clock).get(running.job_id, client=CLIENT)
     await jobs.sweep()
 
@@ -634,7 +667,7 @@ async def test_fails_a_job_the_sweep_timed_out_in_a_process_whose_clock_runs_beh
     behind = Clock()
     behind.now = clock.now - 1
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await single_jobs(pool, behind).get(running.job_id, client=CLIENT)
 
 
@@ -687,7 +720,7 @@ async def test_frees_the_place_of_a_job_that_ended_without_a_result(
 ) -> None:
     space.answer = {"text": "No block here.", "completedAt": "2026-12-15T10:00:00Z"}
     for _ in range(3):
-        with pytest.raises(JobFailedError, match=NO_RESULT):
+        with pytest.raises(JobFailedError, match=MAY_WORK):
             await jobs.start(ADA, to_end=True, client=CLIENT)
     space.answer = answer(DONE_BLOCK)
 

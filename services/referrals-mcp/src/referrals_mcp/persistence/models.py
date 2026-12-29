@@ -45,3 +45,15 @@ class PersonRow(Base):
     person_id: Mapped[str] = mapped_column(Text, primary_key=True)
     user_id: Mapped[str] = mapped_column(Text)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class FailureRow(Base):
+    """Why the job whose chat was `chat_id` failed, kept once its chat is deleted and the job
+    forgotten, until its job id expires at `forget_after`.
+    """
+
+    __tablename__: str = "failures"
+
+    chat_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    reason: Mapped[str] = mapped_column(Text)
+    forget_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)

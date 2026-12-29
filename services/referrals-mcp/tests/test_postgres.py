@@ -287,6 +287,22 @@ async def test_tells_a_call_ending_a_lease_whether_the_sweep_timed_it_out_first(
     assert outcomes == ["ended", "ended before", "timed out", "gone"]
 
 
+async def test_keeps_the_first_reason_a_job_failed_with_until_it_is_due(
+    persistence: Persistence,
+) -> None:
+    store = persistence.job_store
+    now = time.time()
+    await store.record_failure("chat_1", "timed out", forget_after=now)
+    await store.record_failure("chat_1", "unexpected error", forget_after=now + 60)
+    await store.record_failure("chat_2", "stopped early", forget_after=now + 60)
+    kept = await store.failure("chat_1")
+
+    await store.forget_failures(now)
+
+    assert kept == "timed out"
+    assert [await store.failure(chat) for chat in ("chat_1", "chat_2")] == [None, "stopped early"]
+
+
 async def test_keeps_the_first_drawing_of_a_lead_s_job(persistence: Persistence) -> None:
     store = persistence.job_store
     now = time.time()

@@ -61,20 +61,23 @@ _PASSING_STATUSES = frozenset(
 )
 _UNIQUE_FAILED = "Unique could not run the request. Try again later."
 _START_TOO_SLOW = "Starting the request took too long, so it was stopped. Try again."
-# Never says why: a failed job's chat is deleted, so a later call could not tell. The log does.
-_NO_RESULT = (
-    "This research has no result, and calling get_job again will not change that. Only a new "
-    "research can give one, which takes 30 minutes to 2 hours."
-)
+_NO_RESULT = "This research has no result, and calling get_job again will not change that."
+_CHAT_GONE = f"{_NO_RESULT} Only a new research can give one, which takes 30 minutes to 2 hours."
+_MAY_WORK = f"{_NO_RESULT} A new research may work, and takes 30 minutes to 2 hours."
+_WILL_FAIL = f"{_NO_RESULT} A new research will most likely fail too."
 _QUIET_START_SECONDS = 300
 
 type JobKind = Literal["research_network", "research_lead"]
 type OnProgress = Callable[[JobProgress], Awaitable[None]]
 type JobStage = Literal["running", "done", "failed"]
-# Logged, so only ever our own words.
+# Logged and stored, so only ever our own words.
 type _FailureReason = (
     SpaceFailure
     | Literal["timed out", "answer without a result", "error from Unique", "unexpected error"]
+)
+# What went wrong in one run and may not in the next.
+_WORTH_A_NEW_RESEARCH: Final[frozenset[_FailureReason]] = frozenset(
+    {"stopped early", "empty answer", "answer without a result"}
 )
 # What the sweep found the chat of a job holding its lease to be: still running, not read this
 # time, its run over so the lease ended, or gone or abandoned so the job was forgotten.
@@ -110,8 +113,8 @@ class Jobs:
     the run, so a restart of this server loses nothing. Once the run has its answer the lease
     ends, while the chat record keeps the chat and its answer for every later call until the job
     id expires, at the end of the business days results are kept for, when the sweep deletes it.
-    A job that fails or is cancelled has its chat deleted at once. `keep_chats` keeps every chat
-    for local debugging.
+    A job that fails or is cancelled has its chat deleted at once, and why it failed is kept until
+    its job id expires. `keep_chats` keeps every chat for local debugging.
     """
 
     def __init__(
@@ -277,6 +280,7 @@ class Jobs:
             assert job.chat_id is not None, "a chat due for deletion is recorded"
             if await self._stop(job.user_id, job.chat_id, retry_after_seconds=0):
                 await self._store.forget(job.id)
+        await self._store.forget_failures(now)
         # A job that stopped before it opened its chat, as when its server did.
         await self._store.forget_chatless(now - self._quiet_seconds)
         for job in await self._store.leases_started_before(cutoff):
@@ -299,7 +303,8 @@ class Jobs:
             # A call that read the run's answer meanwhile ended the lease, and keeps the chat.
             if not await self._store.time_out(job.chat_id, at=now):
                 continue
-            _log_failure(job.chat_id, "timed out")
+            assert job.chat_at is not None, "a chat is recorded with when"
+            await self._record_failure(job.chat_id, "timed out", issued_at=job.chat_at)
             if await self._stop(job.user_id, job.chat_id, retry_after_seconds=0):
                 await self._store.forget(job.id)
                 continue
@@ -508,6 +513,8 @@ class Jobs:
         # one call reads it at a time, and the others get the result it took or its failure.
         chat = self._chats.setdefault(state.chat_id, _Chat())
         try:
+            if not opened and (error := await self._failed_with(state.chat_id)) is not None:
+                raise JobFailedError(error)
             return await self._wait(state, chat, wait=wait)
         except JobFailedError as error:
             await _report(wait, state, str(error), stage="failed", steps=0)
@@ -546,15 +553,15 @@ class Jobs:
         async with chat.lock:
             if chat.result is not None:
                 return chat.result
-            if chat.failed:
-                raise JobFailedError(_NO_RESULT)
+            if chat.error is not None:
+                raise JobFailedError(chat.error)
             try:
                 return await self._advance(state, chat)
             except ChatGoneError:
-                chat.failed = True
+                chat.error = await self._failed_with(state.chat_id) or _CHAT_GONE
                 _LOGGER.info("The chat of a job is gone", extra={"chat_id": state.chat_id})
                 await self._update_job(state.chat_id, self._store.forget_by_chat(state.chat_id))
-                raise JobFailedError(_NO_RESULT) from None
+                raise JobFailedError(chat.error) from None
             except JobFailedError:
                 raise
             except SpaceAnswerError as error:
@@ -663,10 +670,29 @@ class Jobs:
         return self._clock() - state.started_at > self._network.max_run_seconds
 
     async def _fail(self, state: JobState, chat: _Chat, reason: _FailureReason) -> NoReturn:
-        chat.failed = True
-        _log_failure(state.chat_id, reason)
+        chat.error = _failure_error(reason)
+        await self._record_failure(state.chat_id, reason, issued_at=state.issued_at)
         await self._delete_chat(state, retry_after_seconds=self._settings.poll_interval_seconds)
-        raise JobFailedError(_NO_RESULT)
+        raise JobFailedError(chat.error)
+
+    async def _record_failure(
+        self, chat_id: str, reason: _FailureReason, *, issued_at: float
+    ) -> None:
+        """Logs why the job of `chat_id` failed, and keeps it until its job id expires."""
+        _LOGGER.warning(
+            "A research ended without a result", extra={"chat_id": chat_id, "reason": reason}
+        )
+        await self._update_job(
+            chat_id,
+            self._store.record_failure(
+                chat_id, reason, forget_after=self._handles.expires_at(issued_at)
+            ),
+        )
+
+    async def _failed_with(self, chat_id: str) -> str | None:
+        """The error of the job of `chat_id` when it is known to have failed."""
+        reason = await self._kept(chat_id, self._store.failure(chat_id))
+        return None if reason is None else _failure_error(reason)
 
     async def _delete_chat(self, state: JobState, *, retry_after_seconds: float) -> None:
         """Deletes the chat to stop its run, and forgets the job once the chat is gone. While the
@@ -847,10 +873,8 @@ def _start_failed() -> JobFailedError:
     return JobFailedError(_UNIQUE_FAILED)
 
 
-def _log_failure(chat_id: str, reason: _FailureReason) -> None:
-    _LOGGER.warning(
-        "A research ended without a result", extra={"chat_id": chat_id, "reason": reason}
-    )
+def _failure_error(reason: str) -> str:
+    return _MAY_WORK if reason in _WORTH_A_NEW_RESEARCH else _WILL_FAIL
 
 
 def _took(seconds: float) -> str:
@@ -898,13 +922,13 @@ def _passing(error: UpstreamError) -> bool:
 
 class _Chat:
     """A chat calls of this process wait on, read by one at a time, and what became of it: the
-    result, or that it ended without one.
+    result, or the error of a job that has none.
     """
 
     def __init__(self) -> None:
         self.lock: asyncio.Lock = asyncio.Lock()
         self.result: _Result | None = None
-        self.failed: bool = False
+        self.error: str | None = None
         # What the latest read of the chat found, for the progress of a job still running.
         self.questions: int = 0
         self.steps: int = 0

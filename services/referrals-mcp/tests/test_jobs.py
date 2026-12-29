@@ -31,8 +31,10 @@ from referrals_mcp.persistence import JobStore
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import Upstreams
 from referrals_mcp.upstream import UpstreamSettings
-from tests.calls import NO_RESULT
+from tests.calls import CHAT_GONE
+from tests.calls import MAY_WORK
 from tests.calls import no_result_reasons
+from tests.calls import WILL_FAIL
 from tests.network_data import answer
 from tests.network_data import DONE_BLOCK
 from tests.network_data import fake_handles
@@ -171,7 +173,7 @@ async def test_fails_a_job_whose_chat_was_cleared_and_starts_no_other(
     async def record(progress: JobProgress) -> None:
         reported.append(progress)
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=CHAT_GONE):
         await jobs.get(job.job_id, client=CLIENT, on_progress=record)
 
     assert [progress.stage for progress in reported] == ["failed"]
@@ -188,7 +190,7 @@ async def test_fails_a_call_that_waits_to_the_end_when_its_chat_is_cleared(
         await asyncio.sleep(0.001)
     space.deleted.append("chat_1")
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=CHAT_GONE):
         await task
 
     assert len(space.bodies("/space/chat")) == 1
@@ -201,16 +203,15 @@ async def test_gives_up_after_the_maximum_run_time(
     running = await jobs.start(ADA, to_end=False, client=CLIENT)
     clock.now += network_settings.max_run_seconds + 1
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await jobs.get(running.job_id, client=CLIENT)
 
     assert space.deleted == ["chat_1"]
 
 
 @pytest.mark.parametrize(
-    ("late", "reason"),
-    [(False, "failed in the space"), (True, "timed out")],
-    ids=["failed", "timed out"],
+    ("reason", "error"),
+    [("failed in the space", WILL_FAIL), ("timed out", WILL_FAIL), ("empty answer", MAY_WORK)],
 )
 async def test_gives_a_job_without_a_result_the_same_error_each_time_and_logs_why(
     jobs: Jobs,
@@ -220,17 +221,21 @@ async def test_gives_a_job_without_a_result_the_same_error_each_time_and_logs_wh
     clock: Clock,
     network_settings: NetworkSettings,
     caplog: pytest.LogCaptureFixture,
-    late: bool,
     reason: str,
+    error: str,
 ) -> None:
     space.hold = True
-    space.answer = answer({"status": "failed", "why": "no client cw-ab12cd"})
+    space.answer = (
+        {"text": "", "completedAt": "2026-12-11T10:00:00.000Z"}
+        if reason == "empty answer"
+        else answer({"status": "failed", "why": "no client cw-ab12cd"})
+    )
     running = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.hold = late
-    clock.now += network_settings.max_run_seconds + 1 if late else 1
+    space.hold = reason == "timed out"
+    clock.now += network_settings.max_run_seconds + 1 if space.hold else 1
 
     for process in (jobs, jobs, new_jobs(pool, clock)):
-        with pytest.raises(JobFailedError, match=NO_RESULT):
+        with pytest.raises(JobFailedError, match=error):
             await process.get(running.job_id, client=CLIENT)
 
     assert no_result_reasons(caplog) == [("chat_1", reason)]
@@ -365,7 +370,7 @@ async def test_reports_that_a_job_failed(jobs: Jobs, space: FakeSpace) -> None:
     with pytest.raises(JobFailedError):
         _ = await jobs.start(ADA, to_end=True, on_progress=on_progress, client=CLIENT)
 
-    assert [(p.stage, p.message) for p in passed] == [("failed", NO_RESULT)]
+    assert [(p.stage, p.message) for p in passed] == [("failed", MAY_WORK)]
 
 
 async def test_finishes_the_job_when_its_progress_cannot_be_passed_on(
@@ -494,7 +499,7 @@ async def test_gives_a_failure_to_both_of_two_polls(
         return_exceptions=True,
     )
 
-    assert [str(outcome) for outcome in outcomes] == [NO_RESULT] * 2
+    assert [str(outcome) for outcome in outcomes] == [WILL_FAIL] * 2
     assert len(space.bodies("/space/chat")) == 1
 
 
@@ -516,7 +521,7 @@ async def test_fails_when_unique_answers_in_a_shape_it_cannot_read(
 ) -> None:
     space.garbled_polls = 1
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await jobs.start(ADA, to_end=False, client=CLIENT)
 
     assert space.deleted == ["chat_1"]
@@ -570,7 +575,7 @@ async def test_keeps_the_chat_of_a_failed_job_with_keep_chats(
     running = await keeping_jobs.start(ADA, to_end=False, client=CLIENT)
     clock.now += network_settings.max_run_seconds + 1
 
-    with pytest.raises(JobFailedError, match=NO_RESULT):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await keeping_jobs.get(running.job_id, client=CLIENT)
 
     assert space.deleted == []
