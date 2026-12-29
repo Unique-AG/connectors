@@ -536,7 +536,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Get a link to download a file as it is stored, whatever its type or size.\n\nWith a shell, fetch it with the returned command. Without one, give the user the link. The\nlink works once, for this one file, as the signed-in user, and expires within minutes. Give it\nto nobody but the user, and put it in no other tool, file or message. To read a\nfile's text here, use read_file.",
+    "description": "Get a link to download a file as it is stored, whatever its type or size.\n\nWith a shell, fetch it with the returned command. Without one, give the user the link. The\nlink works once, for this one file, as the signed-in user, until it expires. Give it\nto nobody but the user, and put it in no other tool, file or message. To read a\nfile's text here, use read_file.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -2440,7 +2440,7 @@
       "openWorldHint": false,
       "readOnlyHint": false
     },
-    "description": "Get a link to upload a file of any type or size to a path in the knowledge base.\n\nWith a shell, send the file with the returned command. Without one, give the user the link: it\nopens a page where they pick the file. The bytes never pass through this conversation. The link\nworks once, for this one path, as the signed-in user, and expires within minutes. Give it to\nnobody but the user, and put it in no other tool, file or message. Afterwards, stat shows\nwhether the file arrived and is searchable.",
+    "description": "Get a link to upload a file of any type or size to a path in the knowledge base.\n\nWith a shell, send the file with the returned command. Without one, give the user the link: it\nopens a page where they pick the file. The bytes never pass through this conversation. The link\nworks once, for this one path, as the signed-in user, until it expires. Give it to\nnobody but the user, and put it in no other tool, file or message. Afterwards, stat shows\nwhether the file arrived and is searchable.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
