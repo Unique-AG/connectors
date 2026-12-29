@@ -70,7 +70,7 @@ those. Until one gets through again, as for a card the host shows again in an ol
 neither spinner nor clock, and says the answer in the chat tells how the research went. A research is on the board from its start, so a view shows "No live progress here" as soon as
 the server refuses its call or answers that the board does not know its id: an id that names no
 research of the caller's, or a server that restarted since. A view that names no job shows it
-without polling. A failure is kept as "The research stopped.", since its reason may quote the space. The
+without polling. A failure is kept as "The research stopped.", since its message is for the agent. The
 board keeps each sign-in's jobs apart: its keys start with the grant the caller's token carries, so
 a token of another sign-in that passes a job's id reads "No live progress here", never whether or
 when that job ran nor its `network_id`. A token renewed with its refresh token keeps its grant and
