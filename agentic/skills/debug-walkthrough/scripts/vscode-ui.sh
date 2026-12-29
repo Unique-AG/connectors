@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Drives the browser VS Code tab (an Orca page id) so its screenshots read well in a video. ORCA picks the CLI.
-# usage: vscode-ui.sh layout <page> | watch <page> <expr>... | shot <page> <out.png>
+# usage: vscode-ui.sh layout <page> | watch <page> (--plan <plan.json> | <expr>...) | shot <page> <out.png>
 set -euo pipefail
 
 O="${ORCA:-${ORCA_CLI_COMMAND:-orca}}"
@@ -49,6 +49,14 @@ case "$CMD" in
     widen_sidebar
     ;;
   watch)
+    if [[ "${1:-}" == "--plan" ]]; then
+      plan="${2:?missing plan path}"
+      exprs=()
+      while IFS= read -r line; do [[ -n "$line" ]] && exprs+=("$line"); done \
+        < <(python3 "$(dirname "$0")/plan.py" watch "$plan")
+      set -- "${exprs[@]}"
+    fi
+    [[ $# -gt 0 ]] || { echo "no watch expressions given" >&2; exit 1; }
     for expr in "$@"; do
       "$O" click --page "$P" --selector '[aria-label="Add Expression"]' --json >/dev/null \
         || { echo "no 'Add Expression' button: hover the Watch view header once, then retry" >&2; exit 1; }

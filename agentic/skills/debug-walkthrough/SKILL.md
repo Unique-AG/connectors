@@ -59,16 +59,18 @@ Read the diff and choose 3 to 5 stops. Choose these:
 - **The effect:** a line where state changes, such as a write, a delete or a call. Plan to step over it so the value changes on screen.
 - **The outcome in the test:** the assertion line, where the result is visible. Use `"when": "both"`.
 
-Copy `references/example-plan.json` and edit it. Fields:
+Copy `references/example-plan.json` and edit it. `plan.py` refuses a plan that lacks a required field. Fields marked *required* must be present:
 
 | Field | Meaning |
 |-------|---------|
-| `workspace` | the package or service directory, relative to the repository root |
-| `test` | `runner` (`vitest` or `pytest`), `file`, `name`, and the optional vitest `config` |
-| `compare.before` / `compare.after` | the git revisions to compare. `after` defaults to `HEAD`. |
-| `compare.files` | files that differ between the sides. Only these are swapped. The test file stays at `after`. |
-| `watch` | the expressions for the Watch view |
-| `stops[].anchor` | text on the line to stop on. Line numbers shift between the sides, but anchors do not. |
+| `id` | *required.* A short name, such as the ticket. The launch config is named `debug-walkthrough: <id>`. |
+| `workspace` | *required.* The package or service directory, relative to the repository root |
+| `test` | *required:* `runner` (`vitest` or `pytest`), `file`, `name`. Optional: `config`, for vitest only. |
+| `compare.before` / `compare.after` | the git revisions to compare. `before` is *required*; `after` defaults to `HEAD`. |
+| `compare.files` | *required.* Files that differ between the sides. Only these are swapped. The test file stays at `after`. A file may exist on one side only. |
+| `watch` | the expressions for the Watch view. `plan.py` does not use them. `vscode-ui.sh watch <page> --plan debug-plan.json` adds them in step 3. |
+| `stops[].id`, `stops[].file` | *required.* A unique name for the stop, and its file relative to `workspace` |
+| `stops[].anchor` | *required.* Text on the line to stop on. Line numbers shift between the sides, but anchors do not. |
 | `stops[].in` | text on an earlier line, such as the method signature. The search starts there. |
 | `stops[].offset`, `stops[].occurrence` | move to a later line, or pick the nth match |
 | `stops[].when` | `before`, `after` or `both` (the default) |
@@ -105,7 +107,7 @@ bash $S/vscode-web.sh ~/debug-walkthroughs/<ticket>/state   # run in the backgro
 
 ```bash
 bash $S/vscode-ui.sh layout <page>
-bash $S/vscode-ui.sh watch <page> 'expr1' 'expr2' ...
+bash $S/vscode-ui.sh watch <page> --plan debug-plan.json   # or list expressions: watch <page> 'expr1' 'expr2
 ```
 
 If the user would rather watch in desktop VS Code, DebugMCP works there too. The screenshots then have to come from the user or from a screen capture.
@@ -167,15 +169,17 @@ Copy `references/example-storyboard.json`. `references/storyboard.md` describes 
 Box coordinates are pixels in the screenshot. Measure them on the image; do not guess them.
 
 ```bash
-python3 $S/build_video.py storyboard.json captures/ video/   # prints the length and snapshot times
-bash $S/render.sh video/ <ticket>-walkthrough.mp4 "<snapshot times>"
+python3 $S/build_video.py storyboard.json captures/ video/
+bash $S/render.sh video/ <ticket>-walkthrough.mp4 "<snapshot_at>"
 ```
+
+`build_video.py` prints one line of JSON, for example `{"seconds": 123.0, "snapshot_at": "3.5,21.5,..."}`. Pass its `snapshot_at` value as the third argument to `render.sh`.
 
 `render.sh` does four things:
 1. lints the project;
 2. writes one PNG per scene to `snapshots/`;
 3. renders the video;
-4. compresses it under GitHub's 10 MB limit.
+4. compresses it with H.264 at CRF 30, and warns if the file is still 10 MB or more, the most GitHub accepts. A long video can stay over the limit: shorten scenes, or raise the CRF in `render.sh`.
 
 Open the snapshots and check four things:
 - each box sits on the value it names;

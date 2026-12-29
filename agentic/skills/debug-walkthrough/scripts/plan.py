@@ -1,11 +1,6 @@
 #!/usr/bin/env python3
-"""Turns a debug plan into breakpoints, a VS Code launch config, and the before/after code swap.
-usage:
-  plan.py check <plan.json>                 validate the plan and resolve every stop on both sides
-  plan.py launch <plan.json>                add or replace the plan's config in .vscode/launch.json
-  plan.py breakpoints <plan.json> <side>    print the resolved breakpoints for side before|after as JSON
-  plan.py swap <plan.json> <side>           put the compare files at side before|after in the working tree
-"""
+"""Debug plan to breakpoints, launch config and before/after swap. Sides: before|after.
+usage: plan.py check|launch|watch <plan.json> | plan.py breakpoints|swap <plan.json> <side>"""
 
 import json
 import os
@@ -33,7 +28,16 @@ def load(plan_path: str) -> dict:
     for key in ("id", "workspace", "test", "compare", "stops"):
         if key not in plan:
             sys.exit(f"plan is missing '{key}'")
+    for key in ("runner", "file", "name"):
+        if key not in plan["test"]:
+            sys.exit(f"plan.test is missing '{key}'")
+    for key in ("before", "files"):
+        if key not in plan["compare"]:
+            sys.exit(f"plan.compare is missing '{key}'")
     for stop in plan["stops"]:
+        for key in ("id", "file", "anchor"):
+            if key not in stop:
+                sys.exit(f"a stop is missing '{key}': {stop}")
         if stop.get("when", "both") not in (*SIDES, "both"):
             sys.exit(f"stop {stop.get('id')}: 'when' must be before, after or both")
     return plan
@@ -67,6 +71,13 @@ def side_text(plan: dict, root: pathlib.Path, rel: str, side: str) -> str | None
         text=True,
     )
     return shown.stdout if shown.returncode == 0 else None
+
+
+def side_executable(plan: dict, root: pathlib.Path, rel: str, side: str) -> bool:
+    compare = plan["compare"]
+    rev = compare["before"] if side == "before" else compare.get("after", "HEAD")
+    entry = git("ls-tree", rev, "--", f"{plan['workspace']}/{rel}", cwd=root)
+    return entry.startswith("100755")
 
 
 def tree_text(plan: dict, root: pathlib.Path, rel: str) -> str | None:
@@ -250,15 +261,40 @@ def swap(plan: dict, root: pathlib.Path, side: str) -> None:
             raise ValueError(
                 f"refusing to overwrite {rel}: it matches neither side, so it holds uncommitted work"
             )
-        targets.append((root / plan["workspace"] / rel, sides[SIDES.index(side)]))
-    for path, text in targets:
-        if text is None:
-            path.unlink(missing_ok=True)
-            continue
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_name(f".{path.name}.debug-walkthrough")
-        tmp.write_text(text)
-        os.replace(tmp, path)
+        path = root / plan["workspace"] / rel
+        original = (
+            tree_text(plan, root, rel),
+            path.stat().st_mode if path.exists() else None,
+        )
+        target = (
+            sides[SIDES.index(side)],
+            0o755 if side_executable(plan, root, rel, side) else 0o644,
+        )
+        targets.append((path, target, original))
+    written = []
+    try:
+        for path, (text, mode), original in targets:
+            place(path, text, mode)
+            written.append((path, original))
+    except OSError as error:
+        for path, (text, mode) in reversed(written):
+            place(path, text, mode)
+        raise ValueError(
+            f"swap failed and was rolled back, no file changed: {error}"
+        ) from error
+
+
+def place(path: pathlib.Path, text: str | None, mode: int | None) -> None:
+    """Writes or removes one file atomically, with the given permission bits."""
+    if text is None:
+        path.unlink(missing_ok=True)
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.debug-walkthrough")
+    tmp.write_text(text)
+    if mode is not None:
+        tmp.chmod(mode & 0o7777)
+    os.replace(tmp, path)
 
 
 def main() -> None:
@@ -280,6 +316,8 @@ def main() -> None:
                     )
         elif command == "launch":
             print(write_launch(plan, root))
+        elif command == "watch":
+            print("\n".join(plan.get("watch", [])))
         elif command == "breakpoints":
             verify_tree(plan, root, side)
             print(json.dumps(breakpoints(plan, root, side), indent=2))

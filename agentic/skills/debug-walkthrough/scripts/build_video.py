@@ -149,7 +149,7 @@ def word_times(scene: dict) -> list[float]:
 
 def last_event(scene: dict) -> float:
     if scene["type"] == "words":
-        return word_times(scene)[len(scene["lines"])]
+        return max(word_times(scene)[1:])
     box_times = [box[5] for box in scene.get("boxes", [])]
     return max([ZOOM_END if scene.get("focus") else 0.5, *box_times])
 
