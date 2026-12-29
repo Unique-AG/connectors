@@ -268,6 +268,25 @@ async def test_gives_a_failed_job_s_error_while_its_chat_could_not_be_deleted(
     assert space.deleted == []
 
 
+@pytest.mark.parametrize("status", [401, 502])
+async def test_keeps_a_finished_job_s_answer_when_a_later_read_of_its_chat_fails(
+    jobs: Jobs,
+    space: FakeSpace,
+    *,
+    clock: Clock,
+    network_settings: NetworkSettings,
+    status: int,
+) -> None:
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += network_settings.max_run_seconds + 1
+    space.poll_errors = [status]
+
+    again = await jobs.get(finished.job_id, client=CLIENT)
+
+    assert again.status == "done"
+    assert space.deleted == []
+
+
 async def test_forgets_why_a_job_failed_once_its_job_id_expires(
     jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
 ) -> None:

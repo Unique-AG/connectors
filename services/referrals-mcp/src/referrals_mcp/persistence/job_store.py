@@ -193,6 +193,14 @@ class JobStore:
             )
             return ended.scalar_one_or_none() is not None
 
+    async def lease_ended(self, chat_id: str) -> bool:
+        """Whether the job whose run is in `chat_id` is on record with its lease ended."""
+        async with self._database() as session:
+            ended = await session.execute(
+                select(JobRow.id).where(JobRow.chat_id == chat_id, JobRow.ended_at.is_not(None))
+            )
+            return ended.scalar_one_or_none() is not None
+
     async def time_out(self, chat_id: str, *, at: float) -> bool:
         """Ends, at `at`, the lease of the job whose run in `chat_id` is past its time and has
         the sweep delete that chat from then on, in one step, so a call that reads the run's

@@ -293,7 +293,7 @@ carries on with the job.
   Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
   the client cannot read. A request that fails while unique-api restarts or is busy (a
   timeout, 429 or 5xx) or the connection fails leaves the run alone; the job is read again
-  next time.
+  next time. Once the run is over, any failed read does the same, so its answer is not lost.
 - A call cancelled while it waits deletes the chat it opened, whose id nobody has yet. A client
   that stops polling leaves its chat behind until the sweep deletes it.
 - Locally, `JOBS_KEEP_CHATS` keeps every chat instead; see [Run it locally](#run-it-locally).

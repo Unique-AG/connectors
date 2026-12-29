@@ -571,6 +571,9 @@ class Jobs:
                 _LOGGER.warning(
                     "A poll of a space chat failed", extra={"chat_id": state.chat_id}, exc_info=True
                 )
+                if await self._store.lease_ended(state.chat_id):
+                    # Its chat may hold the answer, so the next poll reads it again.
+                    return None
                 if not _passing(error):
                     await self._fail(state, chat, "error from Unique")
                 await self._check_run_time(state, chat)
