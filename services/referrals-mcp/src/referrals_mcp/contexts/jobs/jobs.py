@@ -41,6 +41,7 @@ from referrals_mcp.contexts.space_chat import Question
 from referrals_mcp.contexts.space_chat import read_chat
 from referrals_mcp.contexts.space_chat import send
 from referrals_mcp.contexts.space_chat import SpaceAnswerError
+from referrals_mcp.contexts.space_chat import SpaceFailure
 from referrals_mcp.persistence import JobRecord
 from referrals_mcp.persistence import JobStore
 from referrals_mcp.persistence import LeaseRefusal
@@ -60,16 +61,23 @@ _PASSING_STATUSES = frozenset(
 )
 _UNIQUE_FAILED = "Unique could not run the request. Try again later."
 _START_TOO_SLOW = "Starting the request took too long, so it was stopped. Try again."
-_TIMED_OUT = "The space did not finish in time."
-_GONE = (
-    "The research is gone: its chat was deleted. Tell the user, and make the request again only if "
-    "they still want it, since that starts a new research, which takes 30 minutes to 2 hours."
+# The one error of a research that ended without a result, whatever ended it and however often it
+# is asked after: its chat is deleted, so a later call could not tell why. The log says why.
+_NO_RESULT = (
+    "This research has no result, and calling get_job again will not change that. Only a new "
+    "research can give one, which takes 30 minutes to 2 hours."
 )
 _QUIET_START_SECONDS = 300
 
 type JobKind = Literal["research_network", "research_lead"]
 type OnProgress = Callable[[JobProgress], Awaitable[None]]
 type JobStage = Literal["running", "done", "failed"]
+# Why a research has no result, for the log. `gone`: its chat was already deleted, by hand or
+# because the job had failed before.
+type _NoResult = (
+    SpaceFailure
+    | Literal["answer without a result", "unique error", "unexpected error", "timed out", "gone"]
+)
 # What the sweep found the chat of a job holding its lease to be: still running, not read this
 # time, its run over so the lease ended, or gone or abandoned so the job was forgotten.
 type _LeaseCheck = Literal["running", "unread", "ended", "forgotten"]
@@ -79,7 +87,7 @@ _DOING: Final[dict[str, str]] = {
 }
 # What a lead's job keeps when its first seal found no drawing to seal its network to.
 _NO_DRAWING = ""
-_UNKNOWN_JOB = "This is not a job id this server gave, or it has expired. Make the request again."
+_UNKNOWN_JOB = "This is not a job id this server gave, or it has expired."
 _REPLACED_NETWORK = (
     "A later research of this person drew this network again, so this network_id no longer "
     "opens it. Use the network_id of the latest research."
@@ -105,7 +113,7 @@ class Jobs:
     ends, while the chat record keeps the chat and its answer for every later call until the job
     id expires, at the end of the business days results are kept for, when the sweep deletes it.
     A job that fails or is cancelled has its chat deleted at once. `keep_chats` keeps every chat
-    for local debugging. A job whose chat is gone, because the chat was cleared, fails.
+    for local debugging. A job that ended without a result gives the same error each time.
     """
 
     def __init__(
@@ -128,9 +136,6 @@ class Jobs:
         self._clock: Callable[[], float] = clock
         # The chats calls of this process are waiting on, each kept while a call waits on it.
         self._chats: weakref.WeakValueDictionary[str, _Chat] = weakref.WeakValueDictionary()
-        # The chats the sweep stopped while their run went on past its time, with when: a poll
-        # of one fails its job as out of time rather than gone.
-        self._overrun: dict[str, float] = {}
 
     def client(self, client_id: str | None) -> ClientScope:
         """The OAuth client `client_id` as the jobs know it: by an opaque key, with its cap. None
@@ -270,9 +275,6 @@ class Jobs:
         """
         now = self._clock()
         cutoff = now - self._network.max_run_seconds
-        self._overrun = {
-            chat: at for chat, at in self._overrun.items() if now < self._handles.expires_at(at)
-        }
         for job in await self._store.chats_due(now):
             assert job.chat_id is not None, "a chat due for deletion is recorded"
             if await self._stop(job.user_id, job.chat_id, retry_after_seconds=0):
@@ -299,8 +301,7 @@ class Jobs:
             # A call that read the run's answer meanwhile ended the lease, and keeps the chat.
             if not await self._store.time_out(job.chat_id, at=now):
                 continue
-            _LOGGER.info("Stopping a job past its run time", extra={"chat_id": job.chat_id})
-            self._overrun[job.chat_id] = now
+            _log_no_result(job.chat_id, "timed out")
             if await self._stop(job.user_id, job.chat_id, retry_after_seconds=0):
                 await self._store.forget(job.id)
                 continue
@@ -547,33 +548,31 @@ class Jobs:
         async with chat.lock:
             if chat.result is not None:
                 return chat.result
-            if chat.failure is not None:
-                raise JobFailedError(chat.failure)
+            if chat.failed:
+                raise JobFailedError(_NO_RESULT)
             try:
                 return await self._advance(state, chat)
             except ChatGoneError:
-                _LOGGER.info("A job's chat is gone", extra={"chat_id": state.chat_id})
+                chat.failed = True
+                _log_no_result(state.chat_id, "gone")
                 await self._update_job(state.chat_id, self._store.forget_by_chat(state.chat_id))
-                chat.failure = _TIMED_OUT if state.chat_id in self._overrun else _GONE
-                raise JobFailedError(chat.failure) from None
+                raise JobFailedError(_NO_RESULT) from None
             except JobFailedError:
                 raise
             except SpaceAnswerError as error:
-                # Its message may quote the space's answer, so it is not logged.
-                _LOGGER.warning("The space gave no usable answer", extra={"chat_id": state.chat_id})
-                await self._fail(state, chat, str(error))
+                await self._fail(state, chat, error.reason)
             except UpstreamError as error:
                 # Its message names Unique's URL and quotes the error body.
                 _LOGGER.warning(
                     "A poll of a space chat failed", extra={"chat_id": state.chat_id}, exc_info=True
                 )
                 if not _passing(error):
-                    await self._fail(state, chat, _UNIQUE_FAILED)
+                    await self._fail(state, chat, "unique error")
                 await self._check_run_time(state, chat)
                 return None
             except Exception:
                 _LOGGER.exception("A job failed unexpectedly", extra={"chat_id": state.chat_id})
-                await self._fail(state, chat, "The request failed unexpectedly.")
+                await self._fail(state, chat, "unexpected error")
 
     async def _advance(self, state: JobState, chat: _Chat) -> _Result | None:
         """Reads the chat once and moves the job on: the result once the answer is in the shape
@@ -596,7 +595,7 @@ class Jobs:
             if not recorded and not self._past_run_time(state):
                 return None
             if await self._timed_out(state.chat_id):
-                await self._fail(state, chat, _TIMED_OUT)
+                await self._fail(state, chat, "timed out")
             if source is not None and isinstance(state.request, ResearchLead):
                 source = await self._pin(
                     state,
@@ -620,9 +619,7 @@ class Jobs:
         if next_question is None:
             return None
         if read.questions >= _MAX_QUESTIONS:
-            await self._fail(
-                state, chat, "The space did not answer in the shape the request asks for."
-            )
+            await self._fail(state, chat, "answer without a result")
         try:
             await send(
                 upstream,
@@ -662,15 +659,16 @@ class Jobs:
     async def _check_run_time(self, state: JobState, chat: _Chat) -> None:
         """Fails the job once it has run longer than its space may take."""
         if self._past_run_time(state):
-            await self._fail(state, chat, _TIMED_OUT)
+            await self._fail(state, chat, "timed out")
 
     def _past_run_time(self, state: JobState) -> bool:
         return self._clock() - state.started_at > self._network.max_run_seconds
 
-    async def _fail(self, state: JobState, chat: _Chat, reason: str) -> NoReturn:
-        chat.failure = reason
+    async def _fail(self, state: JobState, chat: _Chat, reason: _NoResult) -> NoReturn:
+        chat.failed = True
+        _log_no_result(state.chat_id, reason)
         await self._delete_chat(state, retry_after_seconds=self._settings.poll_interval_seconds)
-        raise JobFailedError(reason)
+        raise JobFailedError(_NO_RESULT)
 
     async def _delete_chat(self, state: JobState, *, retry_after_seconds: float) -> None:
         """Deletes the chat to stop its run, and forgets the job once the chat is gone. While the
@@ -851,6 +849,12 @@ def _start_failed() -> JobFailedError:
     return JobFailedError(_UNIQUE_FAILED)
 
 
+def _log_no_result(chat_id: str, reason: _NoResult) -> None:
+    _LOGGER.warning(
+        "A research ended without a result", extra={"chat_id": chat_id, "reason": reason}
+    )
+
+
 def _took(seconds: float) -> str:
     return f"{int(seconds)} s" if seconds < 60 else f"{int(seconds // 60)} min"
 
@@ -896,13 +900,13 @@ def _passing(error: UpstreamError) -> bool:
 
 class _Chat:
     """A chat calls of this process wait on, read by one at a time, and what became of it: the
-    result or the failure.
+    result, or that it ended without one.
     """
 
     def __init__(self) -> None:
         self.lock: asyncio.Lock = asyncio.Lock()
         self.result: _Result | None = None
-        self.failure: str | None = None
+        self.failed: bool = False
         # What the latest read of the chat found, for the progress of a job still running.
         self.questions: int = 0
         self.steps: int = 0
@@ -1042,7 +1046,7 @@ class JobProgress(BaseModel):
 
 
 class JobFailedError(Exception):
-    """The job ran but gave no result. Its message says why, for the caller."""
+    """The job gave no result or could not start. Its message is for the caller."""
 
 
 class TooManyJobsError(JobFailedError):

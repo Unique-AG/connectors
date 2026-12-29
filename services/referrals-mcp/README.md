@@ -107,8 +107,8 @@ in the same chat, at most twice, asking the space to finish with the block; afte
 fails. An answer whose last block is of another shape fails
 the job at once: the space answered without the skill, most often because the skill is not
 installed in it, and asking again gets the same answer. A block whose status is `failed` fails
-the job with "The research failed in its space. Try again later.", never the space's own reason,
-which is the space's text and may name people or the sources it read.
+the job. The space's own reason is neither returned nor logged, since it is the space's text and
+may name people or the sources it read.
 
 A finished network's block is the final message: the client, the counts, the narrative, and its
 best ranked leads without their sources (`serve-mock` gives 10, the skill about a dozen), with
@@ -224,8 +224,8 @@ carries on with the job.
   Each id's expiry is worked out from when its request was made with the settings of the pod
   that opens it, so a change to either setting applies to ids already given too. A shorter
   setting refuses an older id earlier, while its chat is deleted on the day set when it was
-  opened. A longer one keeps an older id open past its chat's deletion, and the job then fails as
-  gone.
+  opened. A longer one keeps an older id open past its chat's deletion, and the job then has no
+  result.
 - Unique runs each user's chats in one sandbox pod, so the MCP spreads its jobs over a pool of
   users, `UPSTREAM_USER_IDS`. A job leases the user with the fewest running jobs, so every user
   runs one before any runs two, and every Unique call of the job goes as that user.
@@ -261,10 +261,9 @@ carries on with the job.
   has settled a final answer or stopped its turn, the lease ends. An answer the job still has to
   ask the space to finish keeps its lease. A job whose chat is gone is forgotten. A run still going
   after `NETWORK_MAX_RUN_SECONDS` is timed out: its lease ends and its chat is due for deletion
-  in one step, and the sweep deletes the chat. A poll that reads the run's answer after that fails
-  the job as out of time, from any process, while the chat is not yet deleted. Once it is, the
-  job fails as out of time when next polled by the same process, and as gone when polled by
-  another. A run that ended after the last sweep keeps its answer.
+  in one step, and the sweep deletes the chat. The job has no result from then on, whichever
+  process is asked and even if the run still answers before its chat is deleted. A run that ended
+  after the last sweep keeps its answer.
 - A lease ends at the first sweep after `NETWORK_MAX_RUN_SECONDS`, at most
   `JOBS_SWEEP_INTERVAL_SECONDS` later, so a pool user may run more than its share while a run
   past that time is not yet stopped. When the sweep cannot delete the chat of such a run, the
@@ -282,10 +281,15 @@ carries on with the job.
   still being opened or a question still being sent is never taken for abandoned. A job the sweep
   forgot while it opened its chat deletes that chat and fails without asking the question.
 - `get_job` with the id of a finished job gives its answer again, as often as it is called and
-  from any process, until the id expires. `get_job` with the id of a job whose chat is gone,
-  because the chat was cleared or its job failed, says the research is gone and starts no other:
-  the caller makes the request again if it is still wanted. Calls of one process that poll a job at the same time share
-  what becomes of it: its result or its failure.
+  from any process, until the id expires. Calls of one process that poll a job at the same time
+  share what becomes of it.
+- A research that ends without a result gives one error, the same on every call: it has no result,
+  asking again will not change that, and only a new research can give one. The error does not say
+  why, since the caller can do nothing about it. The log does, in the `reason` of the warning
+  "A research ended without a result", next to the chat's id: `timed out`, `gone` when the chat
+  was already deleted, by hand or because the job had ended before, or what failed, such as
+  `answered without the skill`. Every reason is one of a fixed list in our own words, never text
+  of the space or a name. No call starts a new research on its own.
 - A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when
   Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
   the client cannot read. A request that fails while unique-api restarts or is busy (a

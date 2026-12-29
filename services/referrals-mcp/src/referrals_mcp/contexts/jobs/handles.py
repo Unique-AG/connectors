@@ -115,8 +115,7 @@ type JobRequest = Annotated[ResearchNetwork | ResearchLead, Field(discriminator=
 
 
 class JobState(BaseModel):
-    # A job id given before `restarted` was removed still opens, without it.
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
+    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="forbid")
 
     request: JobRequest
     chat_id: str

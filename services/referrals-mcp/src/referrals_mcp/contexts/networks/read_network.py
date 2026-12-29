@@ -25,7 +25,7 @@ def read_network(
     assert block is not None, "follow_up accepts only an answer with a readable block"
     if block.status == "failed":
         # Its reason is the space's own text, which may quote its instructions or its files.
-        raise SpaceAnswerError("The research failed in its space. Try again later.")
+        raise SpaceAnswerError("failed in the space")
     asked_for = request.client if isinstance(request.client, str) else None
     if (
         block.client is not None
@@ -33,7 +33,7 @@ def read_network(
         and asked_for.startswith("cw-")
         and block.client.client_id != asked_for
     ):
-        raise SpaceAnswerError("The space answered about another client than the one asked for.")
+        raise SpaceAnswerError("answer about another person")
     result = block.files.get("result")
     source = (
         request.network

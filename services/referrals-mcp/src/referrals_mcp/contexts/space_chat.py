@@ -7,6 +7,7 @@ from datetime import datetime
 from datetime import UTC
 from http import HTTPStatus
 import logging
+from typing import Literal
 
 from pydantic import BaseModel
 from pydantic import Field
@@ -59,7 +60,7 @@ async def read_chat(upstream: Upstream, chat_id: str) -> ChatState:
     # node-chat marks an aborted or interrupted turn on its question, and an aborted segment on
     # the segment itself.
     if any(m.user_aborted_at is not None or m.turn_interruption_reason for m in [*turn, question]):
-        raise SpaceAnswerError("The space stopped before it finished its answer.")
+        raise SpaceAnswerError("stopped early")
     answer = _settled_answer(turn)
     return ChatState(
         questions=len(questions),
@@ -139,7 +140,7 @@ def _settled_answer(turn: list[MessageDto]) -> MessageDto | None:
     answers = [m for m in segments if m.segment_kind == "ANSWER"]
     answer = max(answers or segments, key=_position)
     if not (answer.text or "").strip():
-        raise SpaceAnswerError("The space finished without writing an answer.")
+        raise SpaceAnswerError("empty answer")
     return answer
 
 
@@ -265,5 +266,20 @@ class ChatGoneError(Exception):
     """The chat no longer exists: it was deleted when its job ended, or cleared."""
 
 
+# Every way a space can fail to answer, in our own words: the log shows them, so none may quote
+# the space or name a person.
+type SpaceFailure = Literal[
+    "stopped early",
+    "empty answer",
+    "answered without the skill",
+    "failed in the space",
+    "answer about another person",
+]
+
+
 class SpaceAnswerError(Exception):
     """The space ran but gave no usable answer."""
+
+    def __init__(self, reason: SpaceFailure) -> None:
+        super().__init__(reason)
+        self.reason: SpaceFailure = reason

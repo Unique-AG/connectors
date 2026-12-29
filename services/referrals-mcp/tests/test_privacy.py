@@ -22,11 +22,15 @@ from pydantic import JsonValue
 import pytest
 
 from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import error_text
+from tests.calls import NO_RESULT
 from tests.network_data import DONE_BLOCK
+from tests.network_data import OTHER_CLIENT
 from tests.offline_server import build_server
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
 from tests.offline_server import PollingClient
+from tests.skill_schemas import JSON_OBJECT
 
 PERSON: dict[str, JsonValue] = {
     "type": "name",
@@ -93,6 +97,21 @@ def failing_space(case: str) -> FakeSpace:
         space.error_body = {"message": f"{ERROR_BODY} Zebediah"}
     elif case == "answered in another shape":
         space.answer = {"text": [f"{NARRATIVE} Zebediah"], "completedAt": DONE}
+    elif case == "answered without the skill":
+        block = json.dumps({"connections": [f"{NARRATIVE} Zebediah"]})
+        space.answer = {"text": f"```json\n{block}\n```", "completedAt": DONE}
+    elif case == "answered without a block":
+        space.answer = {"text": f"{NARRATIVE} Zebediah", "completedAt": DONE}
+    elif case == "answered about another person":
+        space.answer = {
+            "text": json.dumps({**DONE_BLOCK, "client": OTHER_CLIENT, "narrative": NARRATIVE}),
+            "completedAt": DONE,
+        }
+    elif case == "answered with nothing":
+        space.answer = {"text": " ", "completedAt": DONE}
+    elif case == "stopped early":
+        space.question = {"userAbortedAt": DONE}
+        space.answer = {"text": f"{NARRATIVE} Zebediah", "completedAt": None}
     elif case == "broke unexpectedly":
         space.segments = [
             {
@@ -190,3 +209,42 @@ async def test_writes_no_person_prompt_or_answer_to_logs_or_spans(
     assert traced, "the server traced the research"
     assert [value for value in PRIVATE if value in lines] == []
     assert [value for value in PRIVATE if value in traced] == []
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("failed in the space", "failed in the space"),
+        ("answered without the skill", "answered without the skill"),
+        ("answered without a block", "answer without a result"),
+        ("answered about another person", "answer about another person"),
+        ("answered with nothing", "empty answer"),
+        ("stopped early", "stopped early"),
+        ("refused to poll", "unique error"),
+        ("answered in another shape", "unique error"),
+        ("broke unexpectedly", "unexpected error"),
+    ],
+)
+async def test_logs_why_a_research_has_no_result_and_nothing_about_the_person(
+    upstream_settings: UpstreamSettings, *, server_log: io.StringIO, case: str, reason: str
+) -> None:
+    space = failing_space(case)
+    arguments: dict[str, JsonValue] = ARGUMENTS
+    async with PollingClient(build_server(upstream_settings, space.transport())) as client:
+        if case == "answered about another person":
+            # Only a request by id says which person the answer must be about.
+            wrong, space.answer = space.answer, FakeSpace().answer
+            _ = await client.call_tool("research_network", ARGUMENTS)
+            space.answer = wrong
+            arguments = {"person": {"type": "id", "client_id": "cw-ab12cd"}}
+        result = await client.call_tool("research_network", arguments, raise_on_error=False)
+
+    lines = server_log.getvalue()
+    [ended] = [
+        line
+        for line in map(JSON_OBJECT.validate_json, lines.splitlines())
+        if line["msg"] == "A research ended without a result"
+    ]
+    assert error_text(result) == NO_RESULT
+    assert ended["reason"] == reason
+    assert [value for value in PRIVATE if value in lines] == []

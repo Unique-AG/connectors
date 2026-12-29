@@ -13,6 +13,7 @@ import pytest
 from tests.calls import error_text
 from tests.calls import get_job
 from tests.calls import network
+from tests.calls import NO_RESULT
 from tests.calls import status
 from tests.network_data import DONE_BLOCK
 from tests.network_data import NAMED
@@ -97,7 +98,7 @@ async def test_deletes_a_failed_job_s_chat_on_a_second_try_when_the_first_fails(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == "Unique could not run the request. Try again later."
+    assert error_text(result) == NO_RESULT
     assert space.deleted == ["chat_1"]
 
 
@@ -109,7 +110,7 @@ async def test_fails_the_job_when_its_chat_cannot_be_deleted(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == "Unique could not run the request. Try again later."
+    assert error_text(result) == NO_RESULT
     assert space.deleted == []
     assert [r.method for r in space.requests if r.method == "DELETE"] == ["DELETE", "DELETE"]
 
@@ -156,9 +157,7 @@ async def test_refuses_a_job_id_sealed_with_another_key(
 
     result = await client.call_tool("get_job", {"job_id": forged}, raise_on_error=False)
 
-    assert error_text(result) == (
-        "This is not a job id this server gave, or it has expired. Make the request again."
-    )
+    assert error_text(result) == "This is not a job id this server gave, or it has expired."
     assert space.requests == []
 
 
@@ -266,24 +265,20 @@ RUNNING = {"completedAt": None}
 
 
 @pytest.mark.parametrize(
-    ("question", "answer", "message"),
+    ("question", "answer"),
     [
-        pytest.param(
-            {"userAbortedAt": DONE}, RUNNING, "stopped before it finished", id="turn aborted"
-        ),
+        pytest.param({"userAbortedAt": DONE}, RUNNING, id="turn aborted"),
         pytest.param(
             {"turnInterruptionReason": "SYSTEM_INTERRUPTED"},
             RUNNING,
-            "stopped before it finished",
             id="turn interrupted",
         ),
         pytest.param(
             {},
             {**RUNNING, "userAbortedAt": DONE, "stoppedStreamingAt": DONE},
-            "stopped before it finished",
             id="answer aborted",
         ),
-        pytest.param({}, {"text": "  "}, "finished without writing an answer", id="no text"),
+        pytest.param({}, {"text": "  "}, id="no text"),
     ],
 )
 async def test_reports_a_run_without_a_usable_answer_as_an_error(
@@ -292,7 +287,6 @@ async def test_reports_a_run_without_a_usable_answer_as_an_error(
     *,
     question: dict[str, object],
     answer: dict[str, object],
-    message: str,
 ) -> None:
     """node-chat marks an aborted or interrupted turn on the question, not on the answer."""
     space.question = question
@@ -300,7 +294,7 @@ async def test_reports_a_run_without_a_usable_answer_as_an_error(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert message in error_text(result)
+    assert error_text(result) == NO_RESULT
     assert space.deleted == ["chat_1"]
 
 
@@ -311,7 +305,7 @@ async def test_reports_a_refusing_unique_without_its_address(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == "Unique could not run the request. Try again later."
+    assert error_text(result) == NO_RESULT
     assert space.deleted == ["chat_1"]
 
 
@@ -372,5 +366,5 @@ async def test_fails_a_job_that_breaks_unexpectedly_and_deletes_its_chat(
 
     result = await client.call_tool(TOOL, NAMED, raise_on_error=False)
 
-    assert error_text(result) == "The request failed unexpectedly."
+    assert error_text(result) == NO_RESULT
     assert space.deleted == ["chat_1"]

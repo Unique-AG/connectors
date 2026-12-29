@@ -25,6 +25,8 @@ from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.persistence import JobRecord
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import NO_RESULT
+from tests.calls import no_result_reasons
 from tests.network_data import answer
 from tests.network_data import CHOICE_BLOCK
 from tests.network_data import DONE_BLOCK
@@ -382,7 +384,12 @@ async def test_deletes_the_chat_of_a_job_that_failed_to_start_at_the_next_sweep(
 
 
 async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
-    jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+    jobs: Jobs,
+    *,
+    clock: Clock,
+    space: FakeSpace,
+    network_settings: NetworkSettings,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     space.hold = True
     overdue = await jobs.start(ADA, to_end=False, client=CLIENT)
@@ -392,7 +399,7 @@ async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
     await jobs.sweep()
     assert space.deleted == ["chat_1"]
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=NO_RESULT):
         await jobs.get(overdue.job_id, client=CLIENT)
     clock.now += 2
     await jobs.sweep()
@@ -400,6 +407,11 @@ async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
     deletes = [request for request in space.requests if request.method == "DELETE"]
     assert [request.headers["x-user-id"] for request in deletes] == ["user_fake", "user_fake_2"]
     assert len(space.bodies("/space/chat")) == 2
+    assert no_result_reasons(caplog) == [
+        ("chat_1", "timed out"),
+        ("chat_1", "gone"),
+        ("chat_2", "timed out"),
+    ]
 
 
 async def test_sweeps_the_chat_of_a_user_taken_out_of_the_pool_as_that_user(
@@ -602,7 +614,7 @@ async def test_fails_a_job_the_sweep_timed_out_even_once_its_answer_arrives(
     await jobs.sweep()
     space.hold = False
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=NO_RESULT):
         await single_jobs(pool, clock).get(running.job_id, client=CLIENT)
     await jobs.sweep()
 
@@ -626,7 +638,7 @@ async def test_fails_a_job_the_sweep_timed_out_in_a_process_whose_clock_runs_beh
     behind = Clock()
     behind.now = clock.now - 1
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=NO_RESULT):
         await single_jobs(pool, behind).get(running.job_id, client=CLIENT)
 
 
@@ -679,7 +691,7 @@ async def test_frees_the_place_of_a_job_that_ended_without_a_result(
 ) -> None:
     space.answer = {"text": "No block here.", "completedAt": "2026-12-15T10:00:00Z"}
     for _ in range(3):
-        with pytest.raises(JobFailedError, match="in the shape the request asks for"):
+        with pytest.raises(JobFailedError, match=NO_RESULT):
             await jobs.start(ADA, to_end=True, client=CLIENT)
     space.answer = answer(DONE_BLOCK)
 

@@ -42,10 +42,7 @@ def follow_up(text: str) -> str | None:
             "describes, its JSON block last."
         )
     if read_answer(text) is None:
-        raise SpaceAnswerError(
-            "The space answered without its network research skill. Check that the skill is "
-            "installed in the space."
-        )
+        raise SpaceAnswerError("answered without the skill")
     return None
 
 
