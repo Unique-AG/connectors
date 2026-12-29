@@ -246,8 +246,8 @@ carries on with the job.
 - A research past either cap is refused, not queued. The error says that a research takes 30
   minutes to 2 hours and when the oldest job counted by the full cap started, the client's, the
   server's or, for a job bound to one user, that user's, without naming the client or a pool
-  user; the agent decides when to try again. Polling a running job with `get_job`, `show_progress` and the
-  network tools is never refused.
+  user; the agent decides when to try again. Polling a running job with `get_job`,
+  `show_progress` and the network tools is never refused.
 - A lease holds a place while its run goes on, and a chat record keeps the chat the job opened
   until the MCP deletes it. Once the job reads the answer, or the sweep sees the run over, the
   lease ends, so the place is free for the next research, while the chat record keeps the chat
@@ -283,13 +283,10 @@ carries on with the job.
 - `get_job` with the id of a finished job gives its answer again, as often as it is called and
   from any process, until the id expires. Calls of one process that poll a job at the same time
   share what becomes of it.
-- A research that ends without a result gives one error, the same on every call: it has no result,
-  asking again will not change that, and only a new research can give one. The error does not say
-  why, since the caller can do nothing about it. The log does, in the `reason` of the warning
-  "A research ended without a result", next to the chat's id: `timed out`, `gone` when the chat
-  was already deleted, by hand or because the job had ended before, or what failed, such as
-  `answered without the skill`. Every reason is one of a fixed list in our own words, never text
-  of the space or a name. No call starts a new research on its own.
+- A research that ends without a result, or whose chat was cleared, gives the same error on every
+  call, and no call starts it again. The error does not say why. The server logs why a research
+  failed as the `reason` of "A research ended without a result", with the chat's id: one of a
+  fixed list, such as `timed out` or `answered without the skill`, never text of the space.
 - A job fails when it runs longer than `NETWORK_MAX_RUN_SECONDS` without an answer, when
   Unique refuses to read its chat or to take a follow-up, and when unique-api answers in a shape
   the client cannot read. A request that fails while unique-api restarts or is busy (a

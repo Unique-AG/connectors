@@ -233,11 +233,7 @@ async def test_gives_a_job_without_a_result_the_same_error_each_time_and_logs_wh
         with pytest.raises(JobFailedError, match=NO_RESULT):
             await process.get(running.job_id, client=CLIENT)
 
-    assert no_result_reasons(caplog) == [
-        ("chat_1", reason),
-        ("chat_1", "gone"),
-        ("chat_1", "gone"),
-    ]
+    assert no_result_reasons(caplog) == [("chat_1", reason)]
 
 
 async def test_reports_how_long_a_finished_job_took_however_late_it_is_read(
@@ -359,7 +355,7 @@ async def test_says_when_it_asks_the_space_to_finish_its_answer(
     assert running.progress == "Asking the space to finish its answer: no steps yet, 0 s so far."
 
 
-async def test_passes_on_that_a_job_failed(jobs: Jobs, space: FakeSpace) -> None:
+async def test_reports_that_a_job_failed(jobs: Jobs, space: FakeSpace) -> None:
     space.answer = {"text": "", "completedAt": "2026-12-11T10:00:00.000Z"}
     passed: list[JobProgress] = []
 

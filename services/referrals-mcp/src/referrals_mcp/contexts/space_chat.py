@@ -266,8 +266,7 @@ class ChatGoneError(Exception):
     """The chat no longer exists: it was deleted when its job ended, or cleared."""
 
 
-# Every way a space can fail to answer, in our own words: the log shows them, so none may quote
-# the space or name a person.
+# Logged, so only ever our own words.
 type SpaceFailure = Literal[
     "stopped early",
     "empty answer",

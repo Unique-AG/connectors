@@ -15,7 +15,6 @@ async def get_job(client: McpClient, job_id: str) -> JobStatus:
     return status(await client.call_tool("get_job", {"job_id": job_id}))
 
 
-# What every call about a research that ended without a result says, whatever ended it.
 NO_RESULT = (
     "This research has no result, and calling get_job again will not change that. Only a new "
     "research can give one, which takes 30 minutes to 2 hours."

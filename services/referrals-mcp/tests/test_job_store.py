@@ -407,11 +407,7 @@ async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
     deletes = [request for request in space.requests if request.method == "DELETE"]
     assert [request.headers["x-user-id"] for request in deletes] == ["user_fake", "user_fake_2"]
     assert len(space.bodies("/space/chat")) == 2
-    assert no_result_reasons(caplog) == [
-        ("chat_1", "timed out"),
-        ("chat_1", "gone"),
-        ("chat_2", "timed out"),
-    ]
+    assert no_result_reasons(caplog) == [("chat_1", "timed out"), ("chat_2", "timed out")]
 
 
 async def test_sweeps_the_chat_of_a_user_taken_out_of_the_pool_as_that_user(

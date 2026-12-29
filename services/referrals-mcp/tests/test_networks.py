@@ -8,6 +8,7 @@ from tests.calls import error_text
 from tests.calls import get_job
 from tests.calls import network
 from tests.calls import NO_RESULT
+from tests.calls import no_result_reasons
 from tests.calls import status
 from tests.network_data import answer
 from tests.network_data import BY_ID
@@ -190,7 +191,7 @@ def test_the_final_message_and_the_result_file_fit_the_skill_s_answer_schema() -
 
 
 async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_for(
-    client: McpClient, space: FakeSpace
+    client: McpClient, space: FakeSpace, caplog: pytest.LogCaptureFixture
 ) -> None:
     _ = await client.call_tool("research_network", NAMED)
     space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
@@ -198,6 +199,7 @@ async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_f
     result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
 
     assert error_text(result) == NO_RESULT
+    assert no_result_reasons(caplog) == [("chat_2", "answer about another person")]
 
 
 async def test_asks_the_space_to_finish_an_answer_without_its_block(
