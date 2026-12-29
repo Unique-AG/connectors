@@ -1,5 +1,4 @@
 from collections.abc import AsyncIterable, AsyncIterator
-import logging
 import mimetypes
 from pathlib import PurePosixPath
 import secrets
@@ -17,14 +16,12 @@ from unique_workspace_mcp.contexts.files.locate import normalized
 from unique_workspace_mcp.contexts.files.locate import split
 from unique_workspace_mcp.contexts.files.models import Entry
 from unique_workspace_mcp.contexts.files.models import Folder
-from unique_workspace_mcp.upstream import Deleted
+from unique_workspace_mcp.upstream import ContentInfo
 from unique_workspace_mcp.upstream import UploadTarget
 from unique_workspace_mcp.upstream import Upstream
 from unique_workspace_mcp.upstream import UpstreamError
 
-_LOGGER = logging.getLogger(__name__)
 _UPLOAD = TypeAdapter(UploadTarget)
-_DELETED = TypeAdapter(Deleted)
 # Unique then keeps what an upload replaces, for restore_version.
 _KEEP_VERSIONS = {"versioningEnabled": True}
 _DEFAULT_MIME_TYPE = "application/octet-stream"
@@ -63,42 +60,34 @@ async def store_file(
     if (
         target.id != place.replaces
         if place.replaces is not None
-        else await _is_finished(upstream, target.id)
+        else _is_finished((await locate_file(upstream, target.id)).info)
     ):
         raise _replaced_meanwhile(path)
+    if target.write_url is None or target.read_url is None:
+        raise UpstreamError("Unique gave no place to upload the file to.")
+    # When this fails, the unfinished file stays. Another upload of the same new name shares it, and
+    # Unique cannot delete a file only while it is unfinished.
+    await upstream.store_file(target.write_url, body, mime_type=kind, byte_size=byte_size)
+    # The second call tells Unique the bytes are there, and starts making them searchable.
     try:
-        if target.write_url is None or target.read_url is None:
-            raise UpstreamError("Unique gave no place to upload the file to.")
-        await upstream.store_file(target.write_url, body, mime_type=kind, byte_size=byte_size)
-        # The second call tells Unique the bytes are there, and starts making them searchable.
-        try:
-            finished = await _upsert(
-                upstream,
-                {
-                    "input": {**details, "byteSize": byte_size},
-                    "scopeId": place.folder.scope_id,
-                    "fileUrl": target.read_url,
-                    **_KEEP_VERSIONS,
-                },
-            )
-        except UpstreamError as error:
-            if place.replaces is None:
-                raise
-            raise FileSystemError(
-                f"The new content of {normalized(path)} was sent, but Unique did not confirm it. "
-                "The old content may be gone. Upload the file again."
-            ) from error
-        if finished.id != target.id:
-            raise _replaced_meanwhile(path)
-    except BaseException:
-        if place.replaces is None:
-            await _discard(upstream, target.id)
-        raise
-    if place.replaces is None and await _is_gone(upstream, target.id):
-        raise FileSystemError(
-            f"{normalized(path)} was removed right after the upload, maybe because another upload "
-            "of the same name failed. Upload it again."
+        finished = await _upsert(
+            upstream,
+            {
+                "input": {**details, "byteSize": byte_size},
+                "scopeId": place.folder.scope_id,
+                "fileUrl": target.read_url,
+                **_KEEP_VERSIONS,
+            },
         )
+    except UpstreamError as error:
+        if place.replaces is None:
+            raise
+        raise FileSystemError(
+            f"The new content of {normalized(path)} was sent, but Unique did not confirm it. "
+            "The old content may be gone. Upload the file again."
+        ) from error
+    if finished.id != target.id:
+        raise _replaced_meanwhile(path)
     return Entry(
         kind="file",
         id=target.id,
@@ -123,6 +112,11 @@ async def check_place(upstream: Upstream, path: str, *, overwrite: bool) -> Plac
     existing = await file_named(upstream, folder, name)
     if existing is not None:
         if not overwrite:
+            if not _is_finished(existing.info):
+                raise FileSystemError(
+                    f"An upload to {wanted} has not finished. If it failed, set overwrite to send "
+                    "the file again. If it may still be running, wait."
+                )
             raise FileSystemError(f"{wanted} already exists. Set overwrite to replace it.")
         return Place(folder=folder, name=name, key=existing.info.key, replaces=existing.id)
     # Unique matches an upload by key, so a file renamed away from this name would be overwritten.
@@ -149,44 +143,10 @@ async def _upsert(upstream: Upstream, body: dict[str, object]) -> UploadTarget:
     return await upstream.request("POST", "/content/upsert", _UPLOAD, json=body)
 
 
-async def _discard(upstream: Upstream, content_id: str) -> None:
-    """Removes the empty file a failed upload leaves, without hiding why the upload failed. A
-    finished one is another upload's.
-    """
-    try:
-        if await _is_finished(upstream, content_id):
-            return
-        _ = await upstream.request("DELETE", f"/content/{content_id}", _DELETED)
-    except MissingPathError:
-        return
-    except UpstreamError:
-        _LOGGER.warning(
-            "Could not remove the empty file of a failed upload",
-            extra={"content_id": content_id},
-            exc_info=True,
-        )
-
-
-async def _is_gone(upstream: Upstream, content_id: str) -> bool:
-    """Two uploads of one new name share the file, so the cleanup of a failed one can remove it
-    while the other finishes.
-    """
-    try:
-        _ = await locate_file(upstream, content_id)
-    except MissingPathError:
-        return True
-    except UpstreamError:
-        _LOGGER.warning(
-            "Could not check on an uploaded file", extra={"content_id": content_id}, exc_info=True
-        )
-    return False
-
-
-async def _is_finished(upstream: Upstream, content_id: str) -> bool:
+def _is_finished(info: ContentInfo) -> bool:
     """Whether an upload completed the file. Until then it has no size and stays queued, while a
     finished empty file moves on.
     """
-    info = (await locate_file(upstream, content_id)).info
     return bool(info.byte_size) or info.ingestion_state not in {None, "QUEUED"}
 
 

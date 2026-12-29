@@ -197,33 +197,6 @@ class TestWriting:
 
         assert list(unique.files) == [file]
 
-    async def test_a_failed_upload_removes_no_file_another_upload_finished(
-        self, call_tool: CallTool, unique: FakeUnique
-    ) -> None:
-        _ = unique.add_folder("/A")
-        unique.failing["PUT /upload"] = 500
-
-        def another_finishes() -> None:
-            next(iter(unique.files.values()))["byteSize"] = 12
-
-        unique.before["PUT /upload"] = another_finishes
-
-        with pytest.raises(ToolError):
-            await call_tool("write_file", path="/A/a.txt", text="new")
-
-        assert len(unique.files) == 1
-
-    async def test_says_when_the_cleanup_of_another_upload_removed_the_file(
-        self, call_tool: CallTool, unique: FakeUnique
-    ) -> None:
-        _ = unique.add_folder("/A")
-        unique.before["PUT /upload"] = lambda: unique.before.update(
-            {"POST /content/info": unique.files.clear}
-        )
-
-        with pytest.raises(ToolError, match="removed right after the upload"):
-            await call_tool("write_file", path="/A/a.txt", text="new")
-
     async def test_writes_a_new_file(self, call_tool: CallTool, unique: FakeUnique) -> None:
         _ = unique.add_folder("/A")
 
@@ -270,7 +243,7 @@ class TestWriting:
             await call_tool("write_file", path=path, text="x")
         assert unique.files == {}
 
-    async def test_leaves_no_empty_file_when_the_upload_fails(
+    async def test_a_failed_upload_can_be_sent_again_and_deletes_nothing(
         self, call_tool: CallTool, unique: FakeUnique
     ) -> None:
         _ = unique.add_folder("/A")
@@ -279,7 +252,14 @@ class TestWriting:
         with pytest.raises(ToolError, match="500"):
             await call_tool("write_file", path="/A/a.txt", text="x")
 
-        assert unique.files == {}
+        del unique.failing["PUT /upload"]
+        (file,) = unique.files
+        with pytest.raises(ToolError, match="has not finished"):
+            await call_tool("write_file", path="/A/a.txt", text="x")
+        _ = await call_tool("write_file", path="/A/a.txt", text="x", overwrite=True)
+
+        assert unique.stored == {file: b"x"}
+        assert "DELETE" not in {request.method for request in unique.requests}
 
     async def test_creates_missing_folders_and_returns_an_existing_one(
         self, call_tool: CallTool, unique: FakeUnique

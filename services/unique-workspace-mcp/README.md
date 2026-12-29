@@ -84,6 +84,8 @@ it. The first transfer uses the link up, also when it fails, and unused it expir
 - Unique has no copy, so `copy` reads and stores each file again, at most 200 files and
   folders per call, and at most 100 of either directly in one folder.
 - Unique cannot move a folder to the root, and files cannot be stored there.
+- A failed upload leaves an unfinished file without content. Sending it again with `overwrite`
+  completes it. It is not deleted, because another upload of the same name may be using it.
 - Only files stored with versioning have earlier versions. Uploads through this server turn it on.
 
 ## Replicas
