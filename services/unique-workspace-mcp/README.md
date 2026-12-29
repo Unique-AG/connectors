@@ -77,7 +77,10 @@ small upload page in a browser and works with `curl` in a shell.
 The key is random and says nothing about the user or the file. What the link is for, with the user's
 sign-in, waits in Postgres, sealed so that it takes both the key and `TRANSFER_LINK_SECRET` to read
 it. The first transfer uses the link up, also when it fails, and unused it expires after
-`TRANSFER_LINK_TTL_SECONDS`, 5 minutes. Until then, whoever has the link can use it.
+`TRANSFER_LINK_TTL_SECONDS`, 75 minutes, the longest wait
+[Claude's rules for file transfers](https://claude.com/docs/connectors/building/files) ask for.
+Until then, whoever has the link can use it. With `UPSTREAM_SEND_ACCESS_TOKEN`, a link also ends
+when the sign-in it was made with does.
 
 ## Limits
 

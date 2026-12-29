@@ -24,7 +24,7 @@ async def download_file(
     """Get a link to download a file as it is stored, whatever its type or size.
 
     With a shell, fetch it with the returned command. Without one, give the user the link. The
-    link works once, for this one file, as the signed-in user, and expires within minutes. Give it
+    link works once, for this one file, as the signed-in user, until it expires. Give it
     to nobody but the user, and put it in no other tool, file or message. To read a
     file's text here, use read_file.
     """

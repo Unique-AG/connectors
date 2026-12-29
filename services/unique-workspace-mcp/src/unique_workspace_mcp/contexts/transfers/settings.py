@@ -15,5 +15,6 @@ class TransferSettings(BaseSettings):
     # Seals the stored links. Every replica needs the same one, and changing
     # it ends every open link.
     link_secret: SecretStr = Field(min_length=32)
-    link_ttl_seconds: int = Field(default=300, ge=60, le=900)
+    # A client may start a large or late transfer long after it got the link.
+    link_ttl_seconds: int = Field(default=4500, ge=60, le=7200)
     max_upload_bytes: int = Field(default=512 * 1024 * 1024, ge=1)

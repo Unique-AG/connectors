@@ -39,7 +39,7 @@ async def upload_file(
 
     With a shell, send the file with the returned command. Without one, give the user the link: it
     opens a page where they pick the file. The bytes never pass through this conversation. The link
-    works once, for this one path, as the signed-in user, and expires within minutes. Give it to
+    works once, for this one path, as the signed-in user, until it expires. Give it to
     nobody but the user, and put it in no other tool, file or message. Afterwards, stat shows
     whether the file arrived and is searchable.
     """
