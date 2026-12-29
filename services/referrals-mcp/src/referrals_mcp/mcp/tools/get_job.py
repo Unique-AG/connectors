@@ -14,7 +14,7 @@ from referrals_mcp.mcp.dependencies import get_jobs
 
 @tool(
     title="Get a Job's Result",
-    # It may ask the space to finish its answer, and deletes the chat of a job that failed.
+    # Not read-only: it can ask the research to go on, and stops one that failed.
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),

@@ -42,8 +42,8 @@ def handle_key(secret: str) -> bytes:
 
 
 class Handles:
-    """Seals a job's state into its job id, and a network's source into its network id. Each needs
-    fields the other lacks, so one kind of id never opens as the other.
+    """Seals a job's state into its job id, and a network's source into its network id. Neither
+    kind of id opens as the other.
     """
 
     def __init__(
