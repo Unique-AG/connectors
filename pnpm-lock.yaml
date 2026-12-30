@@ -4718,8 +4718,8 @@ packages:
     resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
-  hookified@3.3.0:
-    resolution: {integrity: sha512-7itCHBx6OrPuJRWo+0DpqQUg5D065a+njwbfZnjg6+Hkhvrsgbo5B9ZLRVn6EaAIzy94pqPp9YuOPPtfQsBg0Q==}
+  hookified@3.3.1:
+    resolution: {integrity: sha512-ORUEDMQ9CkwDKKg4hAwMiCQ4famgD9kSsVzpfsDlyviBRWJ1As3M9yaJvpIH702Ru7MJGFnOLeabeHKxwqE/5A==}
     engines: {node: '>=22.18.0'}
 
   html-to-text@10.0.1:
@@ -9597,7 +9597,7 @@ snapshots:
 
   hashery@3.0.6:
     dependencies:
-      hookified: 3.3.0
+      hookified: 3.3.1
 
   hasown@2.0.4:
     dependencies:
@@ -9607,7 +9607,7 @@ snapshots:
 
   hono@4.13.27: {}
 
-  hookified@3.3.0: {}
+  hookified@3.3.1: {}
 
   html-to-text@10.0.1:
     dependencies:
@@ -9814,7 +9814,7 @@ snapshots:
 
   keyv@6.2.0:
     dependencies:
-      hookified: 3.3.0
+      hookified: 3.3.1
 
   kind-of@6.0.3: {}
 
