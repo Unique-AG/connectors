@@ -6,7 +6,7 @@ export const DEFAULT_GRAPH_RATE_LIMIT_PER_MINUTE_THOUSANDS = 780 as const; // th
 
 export const DEFAULT_UNIQUE_API_RATE_LIMIT_PER_MINUTE = 100 as const;
 
-export const GRAPH_API_PAGE_SIZE = 300 as const;
+export const GRAPH_API_PAGE_SIZE = 100 as const;
 
 export const HTTP_STATUS_OK_MAX = 299 as const;
 

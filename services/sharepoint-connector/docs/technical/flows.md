@@ -460,6 +460,7 @@ flowchart TB
 | 503        | Service unavailable | Yes                 |
 | 504        | Gateway timeout     | Yes                 |
 | 401        | Unauthorized        | Yes (refresh token) |
+| None       | No Graph response   | Yes (once)          |
 
 ### Non-Retryable Errors
 

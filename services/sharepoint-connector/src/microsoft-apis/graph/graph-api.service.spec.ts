@@ -1,6 +1,14 @@
+import {
+  Client,
+  type ClientOptions,
+  GraphError,
+  HTTPMessageHandler,
+} from '@microsoft/microsoft-graph-client';
 import { ConfigService } from '@nestjs/config';
 import { TestBed } from '@suites/unit';
-import { beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { errors, MockAgent } from 'undici';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
+import { BottleneckFactory } from '../../utils/bottleneck.factory';
 import { Smeared } from '../../utils/smeared';
 import { FileFilterService } from './file-filter.service';
 import { GraphApiService } from './graph-api.service';
@@ -682,5 +690,104 @@ describe('GraphApiService', () => {
         service.getAspxPageContent(new Smeared('site-1', false), 'list-1', 'item-1'),
       ).rejects.toThrow('MS Graph response missing fields for page content');
     });
+  });
+});
+
+describe('GraphApiService request retries', () => {
+  let service: GraphApiService;
+  let api: Mock;
+  let get: Mock;
+  let schedule: Mock;
+
+  const noResponse = () => new GraphError(-1, 'fetch failed');
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    get = vi.fn();
+    const request = { get, select: vi.fn(), expand: vi.fn(), top: vi.fn() };
+    request.select.mockReturnValue(request);
+    request.expand.mockReturnValue(request);
+    request.top.mockReturnValue(request);
+    api = vi.fn().mockReturnValue(request);
+    schedule = vi.fn((job: () => Promise<unknown>) => job());
+
+    const { unit } = await TestBed.solitary(GraphApiService)
+      .mock(GraphClientFactory)
+      .impl(() => ({ createClient: () => ({ api }) }))
+      .mock(ConfigService)
+      .impl(() => ({ get: vi.fn().mockReturnValue(10) }))
+      .mock(BottleneckFactory)
+      .impl(() => ({ createLimiter: () => ({ schedule }) }))
+      .compile();
+
+    service = unit;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('retries a failed later page without refetching earlier pages', async () => {
+    const nextLink = 'https://graph.microsoft.com/v1.0/next-page';
+    get
+      .mockResolvedValueOnce({ value: [{ id: '1' }], '@odata.nextLink': nextLink })
+      .mockRejectedValueOnce(noResponse())
+      .mockResolvedValueOnce({ value: [{ id: '2' }] });
+
+    const result = expect(
+      service.getListItems(new Smeared('site-1', false), 'list-1'),
+    ).resolves.toEqual([{ id: '1' }, { id: '2' }]);
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await result;
+    expect(api.mock.calls).toEqual([['/sites/site-1/lists/list-1/items'], [nextLink], [nextLink]]);
+    expect(schedule).toHaveBeenCalledTimes(3);
+  });
+
+  it('gives up when the retry gets no response either', async () => {
+    const lastError = noResponse();
+    get.mockRejectedValueOnce(noResponse()).mockRejectedValueOnce(lastError);
+
+    const result = expect(service.getSiteWebUrl(new Smeared('site-1', false))).rejects.toBe(
+      lastError,
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+
+    await result;
+    expect(schedule).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['an error response', new GraphError(500, 'Request failed')],
+    ['a failed token request', new GraphError(-1, 'network_error')],
+  ])('does not retry %s', async (_, error) => {
+    get.mockRejectedValue(error);
+
+    await expect(service.getSiteWebUrl(new Smeared('site-1', false))).rejects.toBe(error);
+    expect(schedule).toHaveBeenCalledTimes(1);
+  });
+
+  // The retry depends on the message text of Node's fetch, so this one runs through it.
+  it('retries a headers timeout reported by the real SDK', async () => {
+    vi.useRealTimers();
+    const mockAgent = new MockAgent();
+    mockAgent.disableNetConnect();
+    mockAgent
+      .get('https://graph.microsoft.com')
+      .intercept({ path: '/v1.0/sites/site-1' })
+      .replyWithError(new errors.HeadersTimeoutError());
+    const client = Client.initWithMiddleware({
+      middleware: new HTTPMessageHandler(),
+      fetchOptions: { dispatcher: mockAgent } as ClientOptions['fetchOptions'],
+    });
+    get
+      .mockImplementationOnce(() => client.api('/sites/site-1').get())
+      .mockResolvedValueOnce({ webUrl: 'https://web.url' });
+
+    await expect(service.getSiteWebUrl(new Smeared('site-1', false))).resolves.toBe(
+      'https://web.url',
+    );
+    mockAgent.assertNoPendingInterceptors();
+    await mockAgent.close();
   });
 });

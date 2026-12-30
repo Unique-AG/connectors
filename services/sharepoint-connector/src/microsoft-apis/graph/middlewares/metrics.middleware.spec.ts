@@ -161,6 +161,28 @@ describe('MetricsMiddleware', () => {
     await expect(middleware.execute(mockContext)).rejects.toThrow('Network failure');
   });
 
+  it('logs the name and code of the cause of a failed request', async () => {
+    const loggerErrorSpy = vi.spyOn(middleware['logger'], 'error');
+    const cause = Object.assign(new Error('Headers Timeout Error'), {
+      name: 'HeadersTimeoutError',
+      code: 'UND_ERR_HEADERS_TIMEOUT',
+      socket: {},
+    });
+    mockNextMiddleware.execute.mockRejectedValue(new TypeError('fetch failed', { cause }));
+
+    await expect(
+      middleware.execute({ request: 'https://graph.microsoft.com/v1.0/me', options: {} }),
+    ).rejects.toThrow('fetch failed');
+
+    expect(loggerErrorSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: expect.objectContaining({
+          cause: { name: 'HeadersTimeoutError', code: 'UND_ERR_HEADERS_TIMEOUT' },
+        }),
+      }),
+    );
+  });
+
   it('extracts GraphError details', async () => {
     const mockContext: Context = {
       request: 'https://graph.microsoft.com/v1.0/me',

@@ -208,6 +208,12 @@ export class MetricsMiddleware implements Middleware {
       details.stack = error.stack;
     }
 
+    // fetch reports every network failure as "fetch failed"; only the cause says what happened.
+    if (error instanceof Error && error.cause instanceof Error) {
+      const { cause } = error;
+      details.cause = { name: cause.name, code: 'code' in cause ? cause.code : undefined };
+    }
+
     if (error instanceof GraphError) {
       return {
         ...details,
