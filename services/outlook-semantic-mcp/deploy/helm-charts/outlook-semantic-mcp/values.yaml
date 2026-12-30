@@ -63,7 +63,7 @@ envVars: []
 image:
   registry: ghcr.io
   repository: unique-ag/connectors/services/outlook-semantic-mcp
-  tag: 7.0.0 # x-release-please-version
+  tag: 7.1.0 # x-release-please-version
   pullPolicy: IfNotPresent
 
 ports:
