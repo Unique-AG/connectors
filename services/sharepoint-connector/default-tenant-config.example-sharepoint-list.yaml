@@ -46,6 +46,7 @@ unique:
   apiRateLimitPerMinute: 60
 processing:
   stepTimeoutSeconds: 300
+  requestTimeoutSeconds: 60
   concurrency: 5
   maxFileSizeToIngestBytes: 52428800
   allowedMimeTypes:

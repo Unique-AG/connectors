@@ -521,6 +521,7 @@ The `processing` section of the tenant configuration file controls file processi
 ```yaml
 processing:
   stepTimeoutSeconds: 30
+  requestTimeoutSeconds: 60
   concurrency: 1
   maxFileSizeToIngestBytes: 209715200
   allowedMimeTypes:
@@ -540,11 +541,23 @@ processing:
 | Option                         | Default                     | Description                                                                                                                              |
 | ------------------------------ | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | `stepTimeoutSeconds`           | `30`                        | Time limit (in seconds) for a single file processing step before the file is skipped                                                     |
+| `requestTimeoutSeconds`        | `60`                        | Time limit (in seconds) for outgoing calls. See [Request Timeout](#Request-Timeout)                                                      |
 | `concurrency`                  | `1`                         | Number of files to ingest into Unique concurrently                                                                                       |
 | `maxFileSizeToIngestBytes`     | `209715200` (200 MB)        | Maximum file size in bytes. Files larger than this are skipped with a warning in the logs                                                |
 | `allowedMimeTypes`             | (none — must be configured) | List of MIME types the connector will process. The Helm chart ships sensible defaults; see [Supported File Types](#Supported-File-Types) |
 | `mimeTypeOverridesByExtension` | `{ .csv: text/csv }`        | Map of file extension suffix to canonical MIME type. See [MIME Type Overrides by Extension](#MIME-Type-Overrides-by-Extension)           |
 | `scanIntervalCron`             | `*/15 * * * *`              | Cron expression for the scheduled sync interval                                                                                          |
+
+### Request Timeout
+
+`requestTimeoutSeconds` applies to all outgoing calls, such as those to Microsoft Graph, SharePoint REST and the Unique API. It limits both the wait for a response to start and the longest pause while receiving it. It is not a limit on the total duration of a call, and it does not change the 15 seconds allowed to open a connection. With a proxy configured, it also limits the wait for the proxy to answer the request to open a tunnel (`CONNECT`), which is used for `https://` calls.
+
+There are two exceptions:
+
+- Health checks also give up after their own limit, `HEALTH_CONNECTIVITY_TIMEOUT_MS` (3 seconds by default).
+- SharePoint calls that list the attachments of list items wait up to 120 seconds for a response to start. Pauses while receiving it follow `requestTimeoutSeconds`.
+
+A file processing step is still bounded by `stepTimeoutSeconds`.
 
 ## Supported File Types
 
