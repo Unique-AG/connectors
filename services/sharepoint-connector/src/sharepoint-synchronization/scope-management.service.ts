@@ -23,6 +23,7 @@ import {
   buildStaleScopesPrefix,
   buildSubsiteExternalId,
   buildUnknownExternalId,
+  PENDING_DELETE_PREFIX,
   toPendingDeleteExternalId,
 } from '../utils/scope-external-id';
 import {
@@ -313,10 +314,18 @@ export class ScopeManagementService {
     });
     this.logger.log(`${logPrefix} Created ${scopes.length} scopes`);
 
-    await this.markStaleScopesForDeletion(scopes, context);
+    // Clear first, so that marking can reuse these pending-delete ids. It needs the same id for
+    // another scope when a SharePoint folder is renamed and later renamed back.
+    const clearedScopes = await this.clearPendingDeleteExternalIds(
+      scopes,
+      allPathsWithParents,
+      context,
+    );
+
+    await this.markStaleScopesForDeletion(clearedScopes, context);
 
     await this.updateNewlyCreatedScopesWithExternalId(
-      scopes,
+      clearedScopes,
       allPathsWithParents,
       items,
       directories,
@@ -325,13 +334,45 @@ export class ScopeManagementService {
 
     // Add the full path to each scope object
     // The API returns scopes in the same order as the input paths
-    const scopesWithPaths: ScopeWithPath[] = scopes.map((scope, index) => ({
+    const scopesWithPaths: ScopeWithPath[] = clearedScopes.map((scope, index) => ({
       ...scope,
       path: allPathsWithParents[index] || assert.fail(`No matching path for scope ${scope.id}`),
     }));
 
     this.logger.log(`${logPrefix} Created ${scopes.length} scopes with paths`);
     return scopesWithPaths;
+  }
+
+  private async clearPendingDeleteExternalIds(
+    scopes: readonly Scope[],
+    paths: readonly string[],
+    context: SharepointSyncContext,
+  ): Promise<Scope[]> {
+    const logPrefix = `[Site: ${context.siteConfig.siteId}]`;
+    const clearedScopes: Scope[] = [];
+
+    for (const [index, scope] of scopes.entries()) {
+      if (
+        !scope.externalId?.startsWith(PENDING_DELETE_PREFIX) ||
+        isAncestorOfRootPath(paths[index] ?? '', context.rootPath.value)
+      ) {
+        clearedScopes.push(scope);
+        continue;
+      }
+
+      try {
+        await this.uniqueScopesService.updateScopeExternalId(scope.id, null);
+        clearedScopes.push({ ...scope, externalId: null });
+      } catch (error) {
+        this.logger.warn({
+          msg: `${logPrefix} Failed to clear pending-delete externalId of scope ${scope.id}`,
+          error: sanitizeError(error),
+        });
+        clearedScopes.push(scope);
+      }
+    }
+
+    return clearedScopes;
   }
 
   // Sets the externalId on new scopes so they're non-editable for other users. Makes the scope

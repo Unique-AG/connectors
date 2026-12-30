@@ -209,6 +209,7 @@ sequenceDiagram
 - **Unified scope tree**: Subsite content is placed under the parent site's root scope. A subsite at path `ParentSite/SubA` creates scopes like `/RootScope/SubA/Documents/...`.
 - **File diff keying**: Subsite items carry a `syncSiteId` pointing to the parent site. The file-diff mechanism uses this to scope all items (parent + subsites) under one diff key, ensuring correct deletion detection when subsites are removed.
 - **Moved folders**: Files left in a folder that has moved are placed in the folder at its new path before the old folder is deleted.
+- **Folders found again**: A folder marked for deletion that a later scan finds again is restored with the ID for its current path.
 
 ## Permission Sync Flow
 
