@@ -7,7 +7,7 @@
   "services/backstop-mcp": "4.1.0",
   "services/office-365-mcp": "0.5.2",
   "services/world-check-mcp": "0.1.2",
-  "services/polixis-mcp": "0.0.3",
+  "services/polixis-mcp": "0.0.4",
   "services/space-config-mcp": "0.0.0",
   "services/kyckr-mcp": "0.1.2",
   "services/edgar-mcp": "0.1.3",
