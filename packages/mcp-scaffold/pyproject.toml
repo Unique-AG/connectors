@@ -32,12 +32,12 @@ dev = [
 # so the nightly dependency job bumping them here is what keeps the next MCP current. A shared package from
 # packages/ is not listed: the scaffold pins its version from that package's pyproject.toml.
 service = [
-    "fastmcp==4.2.10",
+    "fastmcp==4.2.11",
     "httpx2==2.18.1",
     "mcp-types==2.3.0",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
-    "starlette==1.11.1",
+    "starlette==1.11.2",
     "tenacity==9.2.1",
     "uvicorn[standard]==0.58.0",
 ]

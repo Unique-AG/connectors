@@ -6,7 +6,9 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 from uuid import UUID
 
 from kiota_http.middleware.options.retry_handler_option import RetryHandlerOption
+from mcp_configs import AsyncpgConnectArgs, PostgresAuthMode, PostgresSettings
 from pydantic import (
+    AliasChoices,
     Field,
     HttpUrl,
     PostgresDsn,
@@ -292,7 +294,11 @@ class DatabaseConfig(BaseSettings):
     name: str | None = None
     user: str | None = None
     password: str | None = None
+    auth_mode: PostgresAuthMode = Field(
+        default="password", validation_alias=AliasChoices("DATABASE_AUTH_MODE", "DB_AUTH_MODE")
+    )
     _driver_dsn: str = PrivateAttr(default="")
+    _connect_args: AsyncpgConnectArgs = PrivateAttr(default_factory=AsyncpgConnectArgs)
 
     @model_validator(mode="before")
     @classmethod
@@ -311,6 +317,12 @@ class DatabaseConfig(BaseSettings):
 
     @model_validator(mode="after")
     def _resolve_driver_dsn(self) -> Self:
+        if self.auth_mode == "workload_identity":
+            settings = PostgresSettings()
+            self._driver_dsn = settings.connection_url.replace("+asyncpg", "", 1)
+            self._connect_args = settings.connect_args
+            return self
+
         if self.url is not None:
             self._driver_dsn = asyncpg_dsn(str(self.url))
             return self
@@ -348,3 +360,7 @@ class DatabaseConfig(BaseSettings):
     @property
     def driver_dsn(self) -> str:
         return self._driver_dsn
+
+    @property
+    def connect_args(self) -> AsyncpgConnectArgs:
+        return self._connect_args

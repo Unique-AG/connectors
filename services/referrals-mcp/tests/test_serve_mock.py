@@ -61,7 +61,7 @@ async def test_researches_a_lead_of_a_network_it_found() -> None:
         researched = network(
             status(
                 await client.call_tool(
-                    "research_lead", {"network_id": found.network_id, "lead": "Mira Oakhart"}
+                    "research_lead", {"network_id": found.network_id, "lead": "cn-mock0000003"}
                 )
             )
         )

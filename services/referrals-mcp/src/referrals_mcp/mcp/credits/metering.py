@@ -16,12 +16,8 @@ from referrals_mcp.mcp.dependencies import paying_client
 
 
 class CreditsMiddleware(Middleware):
-    """Charges each tool call its cost before it runs, refuses one the client has too few
-    credits for, and adds a line to the result with what it used and what is left. A call that
-    fails costs nothing; one the client cancels keeps its cost, since the research had begun.
-
-    A call that runs as a background task is charged when it starts, and `refunded_when_failed`
-    closes the charge from there.
+    """Charges each call before it runs. A failed one costs nothing, a cancelled one keeps its cost,
+    and `refunded_when_failed` closes the charge of one that runs as a background task.
     """
 
     @override

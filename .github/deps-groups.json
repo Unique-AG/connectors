@@ -25,7 +25,7 @@
     { "name": "bare", "ecosystem": "npm", "patterns": ["bare-*"] },
     { "name": "opentelemetry", "ecosystem": "uv", "patterns": ["opentelemetry-*"] },
     { "name": "unique", "ecosystem": "uv", "patterns": ["unique-*"] },
-    { "name": "fastmcp", "ecosystem": "uv", "patterns": ["fastmcp", "fastmcp-slim"] },
+    { "name": "fastmcp", "ecosystem": "uv", "patterns": ["fastmcp", "fastmcp-slim", "fastmcp-tasks"] },
     { "name": "microsoft-kiota", "ecosystem": "uv", "patterns": ["microsoft-kiota-*"] },
     { "name": "pydantic", "ecosystem": "uv", "patterns": ["pydantic", "pydantic-core"] },
     { "name": "httpx2", "ecosystem": "uv", "patterns": ["httpx2", "httpcore2"] }

@@ -247,7 +247,7 @@
             },
             "signUpCredits": {
               "type": ["integer", "null"],
-              "description": "CREDITS_SIGN_UP_CREDITS. What a client that signs itself up starts with. App default: 0.",
+              "description": "CREDITS_SIGN_UP_CREDITS. What a client that signs itself up starts with. App default: 1000000.",
               "minimum": 0
             },
             "selfRegistration": {

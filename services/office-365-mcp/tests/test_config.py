@@ -1,12 +1,15 @@
 import importlib
 import math
+import ssl
 from collections.abc import Awaitable, Callable
 from typing import Protocol, cast
 
 import asyncpg
+import azure.identity
 import certifi
 import pytest
 from asyncpg import connect_utils
+from azure.core.credentials import AccessToken
 from kiota_http.middleware.options.retry_handler_option import RetryHandlerOption
 from pydantic import ValidationError
 from pydantic_settings import BaseSettings
@@ -475,6 +478,57 @@ class TestCaseInsensitiveEnumFields:
         )
 
         assert config.app_env == AppEnv.PRODUCTION
+
+
+class _FakeEntra:
+    def get_token(self, *_scopes: str) -> AccessToken:
+        return AccessToken("dummy-token", 0)
+
+
+class TestDatabaseConfigWorkloadIdentity:
+    async def test_logs_in_with_an_entra_token_and_verified_tls(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+        monkeypatch.delenv("DB_URL", raising=False)
+        for name, value in {
+            "DATABASE_AUTH_MODE": "workload_identity",
+            "POSTGRESQL_HOST": "db.example.com",
+            "POSTGRESQL_DATABASE": "office-365-mcp",
+            "POSTGRESQL_USERNAME": "id-office-365-mcp",
+            "POSTGRESQL_SSL_MODE": "verify-full",
+        }.items():
+            monkeypatch.setenv(name, value)
+        monkeypatch.setattr(azure.identity, "WorkloadIdentityCredential", _FakeEntra)
+
+        config = DatabaseConfig()
+
+        assert (
+            config.driver_dsn == "postgresql://id-office-365-mcp@db.example.com:5432/office-365-mcp"
+        )
+        assert config.passwords() == ()
+        password = config.connect_args.get("password")
+        assert password is not None
+        assert await password() == "dummy-token"
+        tls = config.connect_args.get("ssl")
+        assert isinstance(tls, ssl.SSLContext)
+        assert tls.check_hostname
+
+    def test_refuses_a_password_url_beside_it(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DATABASE_AUTH_MODE", "workload_identity")
+        monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db:5432/office")
+
+        with pytest.raises(ValidationError, match="takes no DB_URL") as refusal:
+            DatabaseConfig()
+
+        assert "user:pass" not in str(refusal.value)
+
+    def test_reads_the_mode_from_db_auth_mode_too(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setenv("DB_AUTH_MODE", "workload_identity")
+        monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db:5432/office")
+
+        with pytest.raises(ValidationError, match="takes no DB_URL"):
+            DatabaseConfig()
 
 
 class TestDatabaseConfigDriverDsn:

@@ -1,14 +1,5 @@
-"""A stand-in for Stripe's test mode on this machine, to try the credits page without a Stripe
-account: the payment page, the saved card, the automatic charge and the signed webhook calls.
-
-    uv run poe fake-stripe        # then serve the MCP with STRIPE_API_URL=http://127.0.0.1:12111
-
-It takes Stripe's own test cards, and no other: 4242 4242 4242 4242 pays, 4000 0000 0000 0002 is
-declined, 4000 0000 0000 0341 pays once and is declined when charged again, and
-4000 0025 0000 3155 pays once and then asks for the bank's approval, which nobody is there to give.
-
-It checks what a request must hold, answers in Stripe's shapes and forgets everything when it
-stops. It is not Stripe: before going live, try Stripe's own test mode with an sk_test_ key.
+"""A stand-in for Stripe's test mode, run by `uv run poe fake-stripe`: the README lists its cards.
+It is not Stripe, so try Stripe's own test mode before going live.
 """
 
 import argparse
@@ -50,9 +41,8 @@ input,button{font:inherit;padding:.6rem;width:100%;box-sizing:border-box;margin:
 
 
 class FakeStripe:
-    """`webhook_url` is told of each payment, unless `webhooks` is off, as when Stripe's call is
-    late or lost. `outage` answers every API request with a 503. `charges` counts the payments
-    that went through, by the id of the top-up each was for.
+    """`webhook_url` is told of each payment, unless `webhooks` is off. `outage` answers with a 503,
+    and `charges` counts the payments that went through, by top-up id.
     """
 
     def __init__(

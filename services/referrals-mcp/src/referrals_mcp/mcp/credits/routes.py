@@ -33,15 +33,8 @@ _STRIPE_DOWN = "The payment service did not answer. Nothing was charged. Try aga
 
 
 class CreditPages:
-    """Lets a client see its credits and buy more, signed in with its id and secret, and lets a
-    new one sign up.
-
-    PROVISIONAL: the client id and secret stand in for a login until people register with an
-    account of their own (see `Credits`). That replaces `_sign_in`, `_sign_up` and the cookie.
-
-    The cookie holds the account's opaque key, sealed, for half an hour; nothing on the server
-    remembers a session. `SameSite=Lax` keeps it off another site's form, and lets it come along
-    when Stripe sends the browser back.
+    """PROVISIONAL: a client id and secret stand in for a login (see the README). The cookie holds
+    the sealed account key; `SameSite=Lax` lets it come along when Stripe sends the browser back.
     """
 
     def __init__(
@@ -238,6 +231,7 @@ class CreditPages:
             "sign_in.html",
             error=error,
             sign_up=self._settings.self_registration,
+            sign_up_credits=self._settings.sign_up_credits,
             status_code=status_code,
         )
 

@@ -144,16 +144,27 @@ export class TokenRefreshMiddleware implements Middleware {
           tokenRefreshWorked: true,
         });
       } else {
-        this.logger.warn({
-          msg: 'Microsoft Graph request failed even after successful token refresh',
+        const tokenRefreshWorked = context.response?.status !== 401;
+        const failedRetry = {
           userProfileId: this.userProfileId,
           retryResult: 'failed',
-          tokenRefreshWorked: false,
+          tokenRefreshWorked,
           retryStatus: context.response?.status,
           graphErrorCode: await this.getGraphErrorCode(context.response),
           method: context.options?.method?.toUpperCase() ?? 'GET',
           path: toGraphPathTemplate(context.request),
-        });
+        };
+        if (tokenRefreshWorked) {
+          this.logger.debug({
+            msg: 'Microsoft Graph answered the retried request with an error after the token refresh',
+            ...failedRetry,
+          });
+        } else {
+          this.logger.warn({
+            msg: 'Microsoft Graph rejected the refreshed access token too',
+            ...failedRetry,
+          });
+        }
       }
     } catch (err) {
       // TokenProvider has already logged this and revoked the MCP tokens, so propagate rather

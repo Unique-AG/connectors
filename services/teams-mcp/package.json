@@ -27,6 +27,7 @@
     "test:coverage": "vitest run --config vitest.coverage.config.ts && istanbul-badges-readme --style='square-flat'"
   },
   "dependencies": {
+    "@azure/identity": "catalog:",
     "@golevelup/nestjs-rabbitmq": "catalog:",
     "@microsoft/microsoft-graph-client": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
@@ -47,6 +48,7 @@
     "@unique-ag/mcp-oauth": "workspace:*",
     "@unique-ag/mcp-server-module": "workspace:*",
     "@unique-ag/probe": "workspace:*",
+    "@unique-ag/utils": "workspace:*",
     "cache-manager": "catalog:",
     "drizzle-kit": "catalog:",
     "drizzle-orm": "catalog:",
@@ -74,7 +76,7 @@
     "@suites/unit": "catalog:",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
-    "@testcontainers/postgresql": "12.2.3",
+    "@testcontainers/postgresql": "12.2.4",
     "@types/amqplib": "catalog:",
     "@types/express": "catalog:",
     "@types/html-to-text": "9.0.4",
@@ -84,6 +86,7 @@
     "@vitest/coverage-istanbul": "catalog:",
     "amqplib": "catalog:",
     "istanbul-badges-readme": "catalog:",
+    "pg-connection-string": "2.14.1",
     "supertest": "catalog:",
     "type-fest": "catalog:",
     "typescript": "catalog:",

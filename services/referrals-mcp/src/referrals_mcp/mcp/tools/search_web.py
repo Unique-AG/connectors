@@ -7,11 +7,12 @@ from fastmcp.tools import ToolResult
 from mcp_observability import trace_arguments
 from mcp_types import ToolAnnotations
 from pydantic import Field
+from pydantic import StringConstraints
 
 from referrals_mcp import contexts
 from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_searches
-from referrals_mcp.mcp.inputs.person import LongLine
+from referrals_mcp.mcp.inputs.person import ONE_LINE
 
 
 # Listed only by a server with web search turned on.
@@ -28,7 +29,12 @@ from referrals_mcp.mcp.inputs.person import LongLine
 async def search_web(
     *,
     query: Annotated[
-        LongLine, Field(description="What to search for, e.g. `Example Widgets AG annual report`.")
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=300, pattern=ONE_LINE),
+        Field(
+            description="What to search for, e.g. `Example Widgets AG annual report`. It goes to a "
+            "search engine, so never add what only the user knows about a client."
+        ),
     ],
     engine: Annotated[
         contexts.SearchEngine | None,

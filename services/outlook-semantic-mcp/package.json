@@ -29,6 +29,7 @@
     "test:coverage": "vitest run --config vitest.coverage.config.ts && istanbul-badges-readme --style='square-flat'"
   },
   "dependencies": {
+    "@azure/identity": "catalog:",
     "@golevelup/nestjs-rabbitmq": "catalog:",
     "@microsoft/microsoft-graph-client": "catalog:",
     "@modelcontextprotocol/sdk": "catalog:",
@@ -60,7 +61,7 @@
     "express": "5.3.0",
     "fastest-levenshtein": "1.0.16",
     "keyv": "catalog:",
-    "lru-cache": "11.6.2",
+    "lru-cache": "11.6.4",
     "markdown-it": "15.1.1",
     "nestjs-otel": "catalog:",
     "nestjs-pino": "catalog:",
@@ -88,7 +89,7 @@
     "@suites/unit": "catalog:",
     "@swc/cli": "catalog:",
     "@swc/core": "catalog:",
-    "@testcontainers/postgresql": "12.2.3",
+    "@testcontainers/postgresql": "12.2.4",
     "@types/amqplib": "catalog:",
     "@types/express": "catalog:",
     "@types/markdown-it": "14.2.0",
@@ -98,6 +99,7 @@
     "@vitest/coverage-istanbul": "catalog:",
     "amqplib": "catalog:",
     "istanbul-badges-readme": "catalog:",
+    "pg-connection-string": "2.14.1",
     "supertest": "catalog:",
     "type-fest": "catalog:",
     "typescript": "catalog:",

@@ -36,9 +36,8 @@ def get_credits(ctx: Context) -> Credits | None:
 
 
 async def credits_left(ctx: Context, *, tool: str | None = None) -> CreditsLeft | None:
-    """What the calling client has left, for a result to say, with what the research `tool` it is
-    about cost; None where nothing is charged, or when it cannot be read: the result it is for is
-    worth more.
+    """What the calling client has left and what `tool` cost. None where nothing is charged, or when
+    it cannot be read: the result it is for is worth more.
     """
     account = get_credits(ctx)
     if account is None:

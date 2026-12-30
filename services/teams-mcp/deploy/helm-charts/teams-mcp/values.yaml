@@ -222,7 +222,7 @@ hooks:
   migration:
     enabled: true
     command: |
-      cd /app && ./node_modules/.bin/drizzle-kit migrate
+      cd /app && node dist/migrate.js
 
 # ── Grafana dashboard configuration ───────────────────────────────────────────
 grafana:
