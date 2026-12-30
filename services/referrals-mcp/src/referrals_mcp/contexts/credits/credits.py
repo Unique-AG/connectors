@@ -31,16 +31,8 @@ _SETTLE_INTERVAL_SECONDS = 60
 
 
 class Credits:
-    """Each OAuth client's prepaid credits: a call spends them, a payment through Stripe adds
-    more, and a saved card adds them by itself once they run low.
-
-    PROVISIONAL: an account is a client id and its secret, with no user behind it, to see how
-    credits feel. Later a person may register, with a login and billing details, and own several
-    clients. `AccountKeys` and the credits page's sign-in are then what to replace: accounts are
-    only ever named by an opaque key, so the rest stays.
-
-    Nothing here is logged but that something failed: never a client id, an account key, one of
-    Stripe's ids, an amount or a balance.
+    """PROVISIONAL: an account is a client id and its secret, with no user behind it (see the
+    README). Never log a client id, an account key, one of Stripe's ids, an amount or a balance.
     """
 
     def __init__(
@@ -75,9 +67,8 @@ class Credits:
         return self._settings.tool_costs.get(tool, 0)
 
     async def spend(self, client_id: str, cost: int) -> str:
-        """Takes the `cost` of a call before it runs, and returns the id of the charge, to `end`
-        when the call does. Tops up from the saved card first when too few credits are left, and
-        in the background when the call leaves few.
+        """Takes `cost` before the call runs and returns the charge to `end`. Tops up from the saved
+        card first when too few credits are left, and in the background when few remain.
         """
         key = self._keys.account_key(client_id)
         await self._open(key)
@@ -97,8 +88,8 @@ class Credits:
         return charge
 
     async def end(self, charge: str, *, give_back: bool) -> None:
-        """Closes the charge of a call that ended, giving its cost back when it failed. When the
-        database cannot do it now, `settle` does later, so this never fails the call.
+        """Closes a charge, giving its cost back when the call failed. Never fails the call: what
+        the database cannot do now, `settle` does later.
         """
         self.end_later(charge, give_back=give_back)
         await self._close(charge)
@@ -121,8 +112,7 @@ class Credits:
             self._task_ends[task_id] = give_back
 
     async def settle(self) -> None:
-        """Closes the charges the database could not close before, and gives back those of calls
-        whose end no server recorded, as when it stopped: older than any call takes. A background
+        """Closes the charges left open, giving back those older than any call takes. A background
         task that started over can take longer, so its charge stays open while it runs here.
         """
         for charge in list(self._ended):
@@ -163,8 +153,8 @@ class Credits:
         )
 
     async def finish(self) -> None:
-        """Waits for the automatic top-ups under way, before Stripe's client closes, and closes
-        the charges still to close.
+        """Waits for the automatic top-ups before Stripe's client closes, then closes the open
+        charges.
         """
         _ = await asyncio.gather(*self._recharges, return_exceptions=True)
         for charge in list(self._ended):
@@ -215,9 +205,8 @@ class Credits:
     async def start_top_up(
         self, account_key: str, pack: CreditPack, *, recharge_below: int | None
     ) -> str:
-        """Begins the purchase of `pack` and returns the page of Stripe's to pay on. With
-        `recharge_below` Stripe keeps the card, and the same pack is bought again whenever the
-        balance falls under it.
+        """Returns the page of Stripe's to pay `pack` on. With `recharge_below` Stripe keeps the
+        card, and the pack is bought again whenever the balance falls under it.
         """
         top_up = await self._store.begin_top_up(
             account_key,
@@ -246,9 +235,7 @@ class Credits:
         return session.url
 
     async def confirm(self, account_key: str, top_up_id: str) -> bool:
-        """Whether the account's purchase is paid, asking Stripe when its webhook has not said
-        so yet.
-        """
+        """Whether the purchase is paid, asking Stripe when its webhook has not said so yet."""
         top_up = await self._store.top_up(top_up_id)
         if top_up is None or top_up.account_key != account_key:
             return False
@@ -265,8 +252,8 @@ class Credits:
         )
 
     async def forget_card(self, account_key: str) -> None:
-        """Turns automatic top-ups off and has Stripe delete the customer with the card. They
-        are off even when Stripe cannot be reached; its ids then stay, to try again.
+        """Turns automatic top-ups off and has Stripe delete the card. They are off even when Stripe
+        cannot be reached; its ids then stay, to try again.
         """
         async with self._turn(account_key):
             customer = (await self._account(account_key)).stripe_customer
@@ -280,9 +267,8 @@ class Credits:
             await self._store.forget_card(account_key, customer)
 
     async def take_event(self, event: StripeEvent) -> None:
-        """Acts on what Stripe reports: a payment that went through, whatever began it, a
-        refused automatic one, and a payment page nobody used. A refused card on the payment
-        page is not the end of its purchase: the client may try another there.
+        """Acts on a payment, a refused automatic one, and an expired payment page. A card refused
+        on the payment page does not end the purchase: the client may try another there.
         """
         try:
             if event.type in {"payment_intent.succeeded", "payment_intent.payment_failed"}:
@@ -326,13 +312,15 @@ class Credits:
                 await self._stripe.delete_customer(completed.replaced_customer)
             except StripeError as error:
                 _LOGGER.warning(
-                    "Stripe did not delete a replaced card", extra={"status": error.status_code}
+                    "Stripe did not delete a replaced card",
+                    extra={"status": error.status_code},
+                    exc_info=True,
                 )
         return True
 
     async def _recharge(self, key: str, *, needed: int) -> None:
-        """Charges the saved card when an automatic top-up is due. A card that is refused stops
-        them; when Stripe cannot be reached, a later call asks about the same top-up again.
+        """Charges the saved card when a top-up is due. A refused card stops them; when Stripe
+        cannot be reached, a later call asks about the same top-up again.
         """
         try:
             async with self._turn(key):
@@ -367,7 +355,9 @@ class Credits:
             await self._store.fail_top_up(top_up.id)
         except StripeError as error:
             _LOGGER.warning(
-                "Stripe did not answer an automatic top-up", extra={"status": error.status_code}
+                "Stripe did not answer an automatic top-up",
+                extra={"status": error.status_code},
+                exc_info=True,
             )
         else:
             # One still processing is settled by the webhook.
@@ -388,7 +378,9 @@ class Credits:
 
 
 def _unavailable(error: StripeError) -> TopUpUnavailableError:
-    _LOGGER.warning("Stripe did not take a request", extra={"status": error.status_code})
+    _LOGGER.warning(
+        "Stripe did not take a request", extra={"status": error.status_code}, exc_info=error
+    )
     return TopUpUnavailableError()
 
 

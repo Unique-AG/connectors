@@ -53,14 +53,8 @@ type SelfRegisteredSecret = Callable[[str], Awaitable[str | None]]
 
 
 class StaticClientAuthProvider(OAuthProvider):
-    """An OAuth server for hand-registered clients, one per company, and for those that signed
-    themselves up on the credits page when `self_registered` is set, with no user sign-in (see
-    the README). A token names the client it was issued to, and opens nothing for another.
-    `authorize` approves at once; the code is useless without the client secret and PKCE.
-
-    A code is the grant itself, sealed, so `/authorize`, which needs no secret, stores nothing.
-    Each sign-in gets a grant id of its own, the subject of every token it leads to, refreshed
-    ones included, which keeps one sign-in's progress and tasks apart from another's.
+    """An OAuth server for hand-registered and self-registered clients, with no user sign-in. A code
+    is the sealed grant itself, so `/authorize` stores nothing; each sign-in has its own grant id.
     """
 
     def __init__(self, *, base_url: str, settings: ClientAuthSettings) -> None:

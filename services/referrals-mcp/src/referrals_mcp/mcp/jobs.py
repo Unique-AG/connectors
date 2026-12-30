@@ -73,9 +73,8 @@ async def get_job(jobs: contexts.Jobs, job_id: str, ctx: Context) -> contexts.Jo
 
 @asynccontextmanager
 async def refunded_when_failed(tool: str, ctx: Context) -> AsyncGenerator[None]:
-    """Closes the charge of a call of `tool` that runs as a background task when it ends, giving
-    the cost back when it fails. The middleware that charged it only saw the task start, and
-    closes any other call's charge.
+    """Closes the charge of a `tool` call that runs as a background task when it ends, giving it
+    back on failure. The middleware that charged it only saw the task start.
     """
     charged = get_credits(ctx)
     task_id = ctx.task_id

@@ -69,7 +69,13 @@ type HttpClient = Client[StreamableHttpTransport]
 def credit_settings(**values: object) -> CreditSettings:
     return without_env_file(
         CreditSettings,
-        **{"enabled": True, "account_key": SecretStr("a" * 40), "starting_credits": 250, **values},
+        **{
+            "enabled": True,
+            "account_key": SecretStr("a" * 40),
+            "starting_credits": 250,
+            "sign_up_credits": 0,
+            **values,
+        },
     )
 
 
@@ -495,6 +501,25 @@ class TestWhenAChargeCannotBeClosed:
 
 
 class TestSigningUp:
+    @pytest.mark.parametrize(
+        "settings",
+        [without_env_file(CreditSettings, enabled=True, account_key=SecretStr("a" * 40))],
+    )
+    async def test_by_default_a_new_client_researches_without_paying(self, shop: Shop) -> None:
+        assert "start with 1,000,000 credits" in shop.http.get("/credits").text
+        client_id, secret = shop.sign_up()
+        assert shop.balance == 1_000_000
+
+        async with calling_as(shop.http, shop.tokens(client_id, secret), polling=True) as client:
+            result = await research(client)
+
+        assert not result.is_error
+        assert shop.balance == 999_900
+        assert not shop.stripe.requests
+
+    def test_says_to_buy_credits_when_a_new_client_starts_with_none(self, shop: Shop) -> None:
+        assert "then buy credits" in shop.http.get("/credits").text
+
     async def test_a_new_client_connects_with_the_id_and_secret_it_was_shown(
         self, shop: Shop
     ) -> None:

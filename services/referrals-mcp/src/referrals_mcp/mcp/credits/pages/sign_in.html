@@ -13,7 +13,7 @@
       {% if sign_up %}
       <section>
         <h2>New here?</h2>
-        <p class="dimmed">Create a client ID and secret, then buy credits. We ask for no name and no email address.</p>
+        <p class="dimmed">Create a client ID and secret{% if sign_up_credits %} and start with {{ "{:,}".format(sign_up_credits) }} credits{% else %}, then buy credits{% endif %}. We ask for no name and no email address.</p>
         <form method="post" action="/credits/sign-up"><button type="submit" class="quiet">Create client ID and secret</button></form>
       </section>
       {% endif %}

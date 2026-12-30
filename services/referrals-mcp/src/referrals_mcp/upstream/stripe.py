@@ -1,7 +1,5 @@
-"""Stripe, which takes the payments for credits. The server never sees a card: a client pays in
-Stripe Checkout, and an automatic top-up names the card by Stripe's id.
-
-Stripe is told a top-up's own random id, the number of credits and the price, never a client id.
+"""Takes the payments for credits. Stripe is told a top-up's random id, the credits and the price,
+never a client id, and the server never sees a card.
 """
 
 from collections.abc import AsyncGenerator, Mapping
@@ -41,7 +39,7 @@ class StripeMode(StrEnum):
 
 class StripeSettings(BaseSettings):
     """The mode is named besides the key it has to match, so a live key never ends up in a test
-    deployment by mistake, nor the other way round.
+    deployment, nor the other way round.
     """
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("STRIPE_")
@@ -72,9 +70,7 @@ class StripeSettings(BaseSettings):
 
 
 class StripeError(Exception):
-    """Stripe did not do what was asked. Its message never quotes Stripe's answer, which may
-    name the customer or the card.
-    """
+    """The message never quotes Stripe's answer, which may name the customer or the card."""
 
     def __init__(self, status_code: int | None) -> None:
         super().__init__(f"Stripe answered {status_code or 'nothing'}")
@@ -175,8 +171,8 @@ class Stripe:
     async def charge_saved_card(
         self, *, top_up_id: str, amount: int, currency: str, customer: str, payment_method: str
     ) -> PaymentIntent:
-        """Charges the saved card while the client is away. Called again for the same top-up,
-        Stripe answers with the first charge rather than make another.
+        """Charges the saved card while the client is away. Called again for the same top-up, Stripe
+        answers with the first charge.
         """
         answer = await self._request(
             "POST",
@@ -204,9 +200,7 @@ class Stripe:
                 raise
 
     def read_event(self, body: bytes, signature: str) -> StripeEvent | None:
-        """The event in a webhook call, or None for one Stripe did not sign, or signed too long
-        ago or in the other mode.
-        """
+        """The event, or None when Stripe did not sign it, or did so too long ago or in the other mode."""
         parts = [part.partition("=") for part in signature.split(",")]
         signed_at = next((value for name, _, value in parts if name.strip() == "t"), "")
         if not signed_at.isdecimal():
@@ -238,8 +232,8 @@ class Stripe:
         *,
         idempotency_key: str | None = None,
     ) -> httpx2.Response:
-        """Tries again when the connection fails or Stripe is busy: every POST names its
-        idempotency key, so none is done twice.
+        """Tries again when the connection fails or Stripe is busy. Every POST names its idempotency
+        key, so none is done twice.
         """
         headers = {} if idempotency_key is None else {"Idempotency-Key": idempotency_key}
         status: int | None = None

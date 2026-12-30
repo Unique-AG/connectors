@@ -238,6 +238,7 @@ carries on with the job.
   it answers without them, and has the agent choose a candidate by name and place instead. A user
   runs at most `JOBS_MAX_JOBS_PER_USER` jobs (2 by default), so the server runs at most that many
   times the pool's users. Each OAuth client also runs at most its own `max_running_jobs` (10 by
+  default), and one that signed itself up at most `CREDITS_SELF_REGISTERED_MAX_RUNNING_JOBS` (2 by
   default). A lease is reserved in one transaction, under a lock, and lives in Postgres, so it
   outlives a restart. Only leases count toward the caps: deleting a chat, reading a chat or a
   network's file takes none.
@@ -444,15 +445,17 @@ marked `PROVISIONAL` in `contexts/credits/credits.py` and `mcp/credits/routes.py
 - **Spending.** `CREDITS_TOOL_COSTS` prices each tool. A middleware takes the cost before the call
   runs and refuses the call when too few credits are left. A call that ends in an error gives its
   credits back. A research that fails later, under the job id its call returned, does not, nor does
-  one the client cancels. Each charge is recorded with the balance and closed when its call ends.
+  one the client cancels. Each charge is recorded with its cost and closed when its call ends.
   One the database could not close is tried again every minute, and one no server closed, as after
   a restart, is given back an hour after the longest a research may run. Tools without a price stay usable at zero, so a client can still collect
   what it paid for. What a research used and what is left are in its result and
   in the progress card, and what is left is above the map and in `get_credits`. A refusal gives the
   model the line to end its answer with, link included.
 - **Clients.** One in `MCP_AUTH_CLIENTS` starts with `CREDITS_STARTING_CREDITS`. Anyone can create
-  another on `/credits`, which starts with `CREDITS_SIGN_UP_CREDITS`, 0 by default since sign-up
-  is open and unlimited. Its callback has to be in `MCP_AUTH_REDIRECT_URIS` like every other's.
+  another on `/credits`, which starts with `CREDITS_SIGN_UP_CREDITS`, 1,000,000 by default so that
+  people can start without paying. Sign-up is open and unlimited, so set it to 0 to make them buy
+  credits first, or `CREDITS_SELF_REGISTRATION=false` to close sign-up. Such a client runs at most
+  `CREDITS_SELF_REGISTERED_MAX_RUNNING_JOBS` researches at once, 2 by default. Its callback has to be in `MCP_AUTH_REDIRECT_URIS` like every other's.
   Its secret is derived from its id, stored nowhere and shown once.
 - **Topping up.** On `/credits` a client signs in with its id and secret and pays on Stripe's own
   page, so no card detail reaches this server. Credits are added once per payment, by whichever

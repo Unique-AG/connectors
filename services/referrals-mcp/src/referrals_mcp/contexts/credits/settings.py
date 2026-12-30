@@ -35,9 +35,9 @@ class CreditSettings(BaseSettings):
     )
     # What a client registered by hand in MCP_AUTH_CLIENTS starts with, once.
     starting_credits: int = Field(default=5000, ge=0)
-    # What a client that signs itself up starts with. Anyone may sign up, as often as they like,
-    # so anything but 0 gives research away.
-    sign_up_credits: int = Field(default=0, ge=0)
+    # What a client that signs itself up starts with: enough to try it without paying. Anyone may
+    # sign up, as often as they like, so 0 makes them buy credits first.
+    sign_up_credits: int = Field(default=1_000_000, ge=0)
     # Whether anyone may sign up on the credits page.
     self_registration: bool = True
     # How many researches a client that signed itself up runs at once.

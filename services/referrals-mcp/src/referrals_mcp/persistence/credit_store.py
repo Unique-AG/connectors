@@ -55,8 +55,8 @@ class TopUp(BaseModel):
 
 
 class Recharge(BaseModel):
-    """An automatic top-up and the card it is for, read as one, so a pack agreed to with one card
-    is never charged to the next.
+    """An automatic top-up and its card, read as one, so a pack agreed to with one card is never
+    charged to the next.
     """
 
     model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True)
@@ -74,9 +74,8 @@ class CompletedTopUp(BaseModel):
 
 
 class CreditStore:
-    """Every change of a balance is one statement or one transaction, so calls and payments that
-    meet, on one server or several, neither lose credits nor spend them twice. One that changes
-    an account and its top-ups locks the account first, so two never wait for each other.
+    """Every balance change is one statement or transaction, so concurrent ones never lose credits.
+    One that changes an account and its top-ups locks the account first, so two never deadlock.
     """
 
     def __init__(self, database: Database) -> None:
@@ -105,8 +104,8 @@ class CreditStore:
     async def spend(
         self, key: str, cost: int, *, charge_id: str, now: float
     ) -> CreditAccount | None:
-        """Takes `cost` off the balance and records it as the open charge `charge_id`, or returns
-        None and takes nothing when fewer are left.
+        """Takes `cost` off the balance as the open charge `charge_id`, or returns None and takes
+        nothing when fewer are left.
         """
         async with self._database.begin() as session:
             row = (
@@ -130,8 +129,8 @@ class CreditStore:
             return CreditAccount.model_validate(row)
 
     async def close_charge(self, charge_id: str, *, give_back: bool) -> None:
-        """Closes an open charge, giving its cost back or not. One closed before stays as it was,
-        so this can be tried again when its outcome is unknown.
+        """Closes an open charge, giving its cost back or not. Safe to repeat when the outcome is
+        unknown.
         """
         async with self._database.begin() as session:
             closed = (
@@ -186,14 +185,8 @@ class CreditStore:
     async def begin_recharge(
         self, key: str, *, needed: int, currency: str, max_per_day: int, now: float
     ) -> Recharge | None:
-        """The automatic top-up to charge the saved card for now, or None when none is due: no
-        card is saved, the last one was refused, enough credits are left for a call that costs
-        `needed`, or the account had `max_per_day` in the last 24 hours.
-
-        One that has no outcome yet is returned again rather than a second one begun, so Stripe,
-        which knows it by its id, never charges twice for it. The account's row is locked
-        meanwhile. Before Stripe may have forgotten the id it is given up, and no card is
-        charged again until the client saves one.
+        """The top-up to charge now, or None. One without an outcome is returned again, as Stripe
+        knows it by its id, and given up before Stripe may forget that id.
         """
         at = datetime.fromtimestamp(now, UTC)
         async with self._database.begin() as session:
@@ -266,9 +259,8 @@ class CreditStore:
     async def complete_top_up(
         self, top_up_id: str, *, customer: str | None, payment_method: str | None
     ) -> CompletedTopUp | None:
-        """Adds a paid top-up's credits, and keeps the card of one that asked for it. Returns
-        None when an earlier report of the payment did. A payment that arrives after its top-up
-        was given up still counts.
+        """Adds a paid top-up's credits, and keeps the card of one that asked for it. None when an
+        earlier report did. A payment that arrives after its top-up was given up still counts.
         """
         async with self._database.begin() as session:
             account = await _lock_account_of(session, top_up_id)
@@ -307,8 +299,8 @@ class CreditStore:
             return CompletedTopUp(replaced_customer=replaced)
 
     async def fail_top_up(self, top_up_id: str) -> None:
-        """Gives a pending top-up up; when it was automatic, no other is tried until the client
-        saves a card again.
+        """Gives a pending top-up up. After an automatic one, none is tried until a card is saved
+        again.
         """
         async with self._database.begin() as session:
             if await _lock_account_of(session, top_up_id) is None:
@@ -329,8 +321,8 @@ class CreditStore:
                 )
 
     async def stop_recharges(self, key: str, customer: str) -> None:
-        """Makes no automatic top-up due from here on, while the card of `customer` is still being
-        deleted, unless a payment saved another card meanwhile.
+        """Stops automatic top-ups while the card of `customer` is being deleted, unless a payment
+        saved another card meanwhile.
         """
         async with self._database.begin() as session:
             _ = await session.execute(
@@ -340,8 +332,8 @@ class CreditStore:
             )
 
     async def forget_card(self, key: str, customer: str) -> None:
-        """Stops automatic top-ups and forgets Stripe's ids of `customer` and its card, unless a
-        payment saved another card meanwhile, which stays.
+        """Stops automatic top-ups and forgets `customer` and its card, unless a payment saved
+        another card meanwhile, which stays.
         """
         async with self._database.begin() as session:
             forgotten = await session.execute(

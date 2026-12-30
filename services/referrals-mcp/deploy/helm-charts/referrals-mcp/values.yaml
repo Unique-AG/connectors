@@ -105,7 +105,7 @@ mcpConfig:
     # CREDITS_STARTING_CREDITS. What each of auth.clients starts with, once. App default: 5000.
     startingCredits: null
     # CREDITS_SIGN_UP_CREDITS. What a client that signs itself up starts with. Anyone can, as
-    # often as they like, so more than 0 gives research away. App default: 0.
+    # often as they like, so 0 makes them buy credits first. App default: 1000000.
     signUpCredits: null
     # CREDITS_SELF_REGISTRATION. Whether anyone may sign up on /credits. App default: true.
     selfRegistration: null
