@@ -469,6 +469,19 @@ class TestWhenAChargeCannotBeClosed:
 
         assert (await account.left(CLIENT_ID)).left == left
 
+    @pytest.mark.parametrize(("failed", "left"), [(True, 250), (False, 240)])
+    async def test_a_task_keeps_its_charge_however_long_it_runs(
+        self, account: Credits, *, monkeypatch: pytest.MonkeyPatch, failed: bool, left: int
+    ) -> None:
+        await account.start_task("task", await account.spend(CLIENT_ID, 10))
+        monkeypatch.setattr(account, "_clock", lambda: time.time() + 86_400)
+
+        await account.settle()
+        assert (await account.left(CLIENT_ID)).left == 240
+
+        await account.end_task("task", give_back=failed)
+        assert (await account.left(CLIENT_ID)).left == left
+
     @pytest.mark.parametrize("fails", [True, False])
     async def test_no_background_task_leaves_a_charge_open(
         self, shop: Shop, *, space: FakeSpace, fails: bool

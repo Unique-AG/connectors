@@ -122,14 +122,15 @@ class Credits:
 
     async def settle(self) -> None:
         """Closes the charges the database could not close before, and gives back those of calls
-        whose end no server recorded, as when it stopped: older than any call takes.
+        whose end no server recorded, as when it stopped: older than any call takes. A background
+        task that started over can take longer, so its charge stays open while it runs here.
         """
         for charge in list(self._ended):
             await self._close(charge)
         for charge in await self._store.charges_opened_before(
             self._clock() - self._longest_call_seconds
         ):
-            if charge not in self._ended:
+            if charge not in self._ended and charge not in self._task_charges.values():
                 await self.end(charge, give_back=True)
 
     async def settle_periodically(self) -> None:
