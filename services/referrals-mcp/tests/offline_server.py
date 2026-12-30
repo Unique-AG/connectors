@@ -30,6 +30,7 @@ from referrals_mcp.contexts import handle_key
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobSettings
 from referrals_mcp.contexts import NetworkSettings
+from referrals_mcp.contexts import WebSearchSettings
 from referrals_mcp.mcp import ClientAuthSettings
 from referrals_mcp.mcp import create_server
 from referrals_mcp.mcp import CreditServing
@@ -151,7 +152,8 @@ class FakeSpace:
     the next deletes with the statuses in `delete_errors`, the next questions with those in
     `message_errors`, and the next `garbled_polls` polls with a body of another shape. A deleted
     chat's messages are not found, as unique-api answers. `files` holds the knowledge base's
-    files by content id. Every request is kept in `requests`.
+    files by content id. A web search answers `search` with the status `search_status`. Every
+    request is kept in `requests`.
     """
 
     def __init__(self) -> None:
@@ -170,6 +172,8 @@ class FakeSpace:
         # Each chat's questions in order, with the answer each took from `answers`, if any.
         self._questions: dict[str, list[tuple[str, dict[str, object] | None]]] = {}
         self.error_body: dict[str, object] = {}
+        self.search: dict[str, object] = {}
+        self.search_status: int = 200
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self._handle)
@@ -198,6 +202,8 @@ class FakeSpace:
             asked.append((question_id, self.answers.pop(0) if self.answers else None))
             question = _message(id=question_id, chatId=chat_id, role="USER", text="The prompt")
             return httpx2.Response(201, json=question)
+        if request.method == "POST" and path == "/web-search-api/search":
+            return httpx2.Response(self.search_status, json=self.search)
         if request.method == "GET" and (listed := _MESSAGES.match(path)):
             if self.poll_errors:
                 return httpx2.Response(self.poll_errors.pop(0), json=self.error_body)
@@ -271,12 +277,14 @@ def build_server(
     jobs: JobSettings | None = None,
     persistence: Persistence | None = None,
     charging: CreditServing | None = None,
+    web_search: bool = True,
 ) -> FastMCP:
     return create_server(
         upstream_settings,
         open_persistence=partial(nullcontext, persistence or fake_persistence()),
         jobs=jobs or fake_job_settings(),
         network=fake_network_settings(),
+        web_search=without_env_file(WebSearchSettings, enabled=web_search),
         auth=None if auth is None else StaticClientAuthProvider(base_url=BASE_URL, settings=auth),
         handle_key=HANDLE_KEY,
         client_caps={} if auth is None else auth.max_running_jobs(),

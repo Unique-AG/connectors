@@ -13,9 +13,11 @@ from pydantic import Field
 class CreateSpaceChatRequestDtoInput(RequestModel):
     assistant_id: str = Field(..., serialization_alias="assistantId")
     title: str
-    source: Literal["AGENT", "BENCHMARK", "SCHEDULED_TASK", "USER"] | None = Field(
-        default=None,
-        description="Who created the chat. Omitted means USER. This is provenance, not an access check.",
+    source: Literal["AGENT", "BENCHMARK", "HARNESS_SUBAGENT", "SCHEDULED_TASK", "USER"] | None = (
+        Field(
+            default=None,
+            description="Who created the chat. Omitted means USER. This is provenance, not an access check.",
+        )
     )
     source_id: str | None = Field(
         default=None,
@@ -39,6 +41,51 @@ class CreateSpaceMessageSkillChoiceDtoInput(RequestModel):
     scope_id: str | None = Field(default=None, serialization_alias="scopeId")
     content_id: str | None = Field(default=None, serialization_alias="contentId")
     name: str | None = None
+
+
+class SearchEngineConfig(RequestModel):
+    engine: str
+
+
+class CrawlerConfig(RequestModel):
+    crawler: str
+
+
+class SearchWebRequestDtoInput(RequestModel):
+    query: str = Field(
+        ..., description="The search query string.", examples=["quarterly earnings 2026"]
+    )
+    fetch_size: int | None = Field(
+        default=None,
+        description="Override the engine fetch size (number of results to fetch).",
+        ge=1,
+        serialization_alias="fetchSize",
+    )
+    include_content: bool | None = Field(
+        default=False,
+        description="When true, populate each result.content via the configured crawler when the engine requires scraping.",
+        serialization_alias="includeContent",
+    )
+    search_engine_config: SearchEngineConfig | None = Field(
+        default=None,
+        description="Optional full search engine config (camelCase or snake_case). Forwarded to the assistants-core discriminated union for WebSearchConfig.searchEngineConfig.",
+        serialization_alias="searchEngineConfig",
+    )
+    crawler_config: CrawlerConfig | None = Field(
+        default=None,
+        description="Optional crawler config (camelCase or snake_case). Used only when includeContent is true and the resolved engine requires scraping.",
+        serialization_alias="crawlerConfig",
+    )
+    chat_id: str | None = Field(
+        default=None,
+        description="Optional id of the chat this call is made on behalf of. When set, the space's Web Search toggle is enforced server-side (by node-chat) and the request is rejected if Web Search is disabled for that space. Omit for callers not acting on behalf of a specific chat.",
+        serialization_alias="chatId",
+    )
+    review_id: str | None = Field(
+        default=None,
+        description="Id returned by the review call. Required when the space of chatId has web search query review on; the query must be among the queries the user approved.",
+        serialization_alias="reviewId",
+    )
 
 
 class SpaceControllerCreateChatRequest(RequestModel):
@@ -72,6 +119,10 @@ class SpaceControllerGetAllMessagesRequest(RequestModel):
     query: SpaceControllerGetAllMessagesQuery | None = None
 
 
+class WebSearchApiControllerSearchRequest(RequestModel):
+    body: SearchWebRequestDtoInput
+
+
 class CreateSpaceMessageRequestDtoInput(RequestModel):
     chat_id: str | None = Field(default=None, serialization_alias="chatId")
     assistant_id: str = Field(..., serialization_alias="assistantId")
@@ -90,7 +141,7 @@ class CreateSpaceMessageRequestDtoInput(RequestModel):
     )
     selected_uploaded_file_ids: list[str] | None = Field(
         default=None,
-        description="Content ids of the uploaded documents the assistant may read via UploadedSearch. Overrides the documents otherwise derived from the chat. An empty array blocks all uploaded documents. Primarily used by sub-agents to scope inherited parent-chat uploads (e.g. the row source files) and exclude the uploaded question file.",
+        description="Content ids of the uploaded documents the assistant may read via UploadedSearch. Overrides the documents otherwise derived from the chat. An empty array blocks all uploaded documents. Primarily used by subspaces to scope inherited parent-chat uploads (e.g. the row source files) and exclude the uploaded question file.",
         serialization_alias="selectedUploadedFileIds",
     )
     correlation: CreateSpaceMessageCorrelationDtoInput | None = None
@@ -101,7 +152,7 @@ class CreateSpaceMessageRequestDtoInput(RequestModel):
     )
     disable_user_memory: bool | None = Field(
         default=None,
-        description="When true, this message runs without user memory: the profile is neither loaded into the prompt nor updated afterwards, regardless of the space settings. Use for machine-originated turns such as agentic table sub-agent calls. Can only suppress user memory, never enable it.",
+        description="When true, this message runs without user memory: the profile is neither loaded into the prompt nor updated afterwards, regardless of the space settings. Use for machine-originated turns such as agentic table subspace calls. Can only suppress user memory, never enable it.",
         serialization_alias="disableUserMemory",
     )
     scheduled_task_id: str | None = Field(

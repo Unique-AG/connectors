@@ -29,6 +29,13 @@ from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
 from referrals_mcp.contexts.networks import ResearchRecords
+from referrals_mcp.contexts.searches import Crawler
+from referrals_mcp.contexts.searches import SearchEngine
+from referrals_mcp.contexts.searches import WebSearchError
+from referrals_mcp.contexts.searches import WebSearches
+from referrals_mcp.contexts.searches import WebSearchRequest
+from referrals_mcp.contexts.searches import WebSearchResults
+from referrals_mcp.contexts.searches import WebSearchSettings
 from referrals_mcp.contexts.subjects import Subject
 
 __all__ = [
@@ -62,4 +69,11 @@ __all__ = [
     "NotEnoughCreditsError",
     "StripeEventError",
     "TopUpUnavailableError",
+    "Crawler",
+    "SearchEngine",
+    "WebSearchError",
+    "WebSearchRequest",
+    "WebSearchResults",
+    "WebSearchSettings",
+    "WebSearches",
 ]

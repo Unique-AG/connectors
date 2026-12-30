@@ -51,11 +51,10 @@ class CreditsMiddleware(Middleware):
         await charged.end(charge, give_back=result.is_error)
         if result.is_error:
             return result
-        left = await credits_left(ctx)
-        if left is None:
-            return result
-        line = f"This call used {cost:,} credits. {left.left:,} credits left."
-        if left.low:
-            line += f" Top up at {left.top_up_url}"
+        line = f"This call used {cost:,} credits."
+        if (left := await credits_left(ctx)) is not None:
+            line += f" {left.left:,} credits left."
+            if left.low:
+                line += f" Top up at {left.top_up_url}"
         result.content = [*result.content, mt.TextContent(type="text", text=line)]
         return result

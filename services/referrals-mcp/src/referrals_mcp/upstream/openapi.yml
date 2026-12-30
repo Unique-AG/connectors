@@ -21,18 +21,43 @@ paths:
         in: query
         schema:
           type: string
+      - name: x-unique-file-purpose
+        in: header
+        description: Why the caller reads the file. A protected file is decrypted
+          only when a purpose is sent and the user holds the matching usage right;
+          without it the protected original is returned.
+        required: false
+        schema:
+          type: string
+          enum:
+          - VIEW
+          - EXTRACT
+          - EXPORT
       responses:
         '200':
-          description: Binary file stream of the content.
+          description: Binary file stream of the content. x-unique-content-protected
+            is "decrypted" or "original" for a protected file and absent otherwise.
+        '202':
+          description: The file is being prepared. Repeat the request after Retry-After
+            seconds.
         '400':
           description: Invalid request parameters
         '401':
           description: Missing or invalid authentication
+        '403':
+          description: 'Sent only with a purpose: the user may not read this file
+            for the requested purpose.'
         '404':
           description: Content was not found. FAILED_MALWARE_FOUND is returned as
             not found. Other failed ingestion states still stream the stored file.
+        '413':
+          description: 'Sent only with a purpose: the file is too large to be decrypted
+            on read.'
         '422':
           description: Request could not be processed due to upstream service error
+        '503':
+          description: 'Sent only with a purpose: the file cannot be served right
+            now. Retry after Retry-After seconds.'
       tags:
       - Content
   /space/message:
@@ -165,6 +190,42 @@ paths:
           description: Request could not be processed due to upstream service error
       tags:
       - Space
+  /web-search-api/search:
+    post:
+      description: Query the configured search engine and return URL/title/snippet
+        results. Set includeContent=true to populate result.content via the configured
+        crawler when the engine requires scraping. Engine and crawler default to the
+        assistants-core ACTIVE_SEARCH_ENGINES / ACTIVE_INHOUSE_CRAWLERS env config,
+        overridable per request via searchEngineConfig / crawlerConfig. When chatId
+        is set, this call is rejected with 403 if Web Search is disabled for that
+        space.
+      operationId: WebSearchApiController_search
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchWebRequestDto'
+      responses:
+        '200':
+          description: ''
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchWebResponseDto'
+        '400':
+          description: Invalid request parameters
+        '401':
+          description: Missing or invalid authentication
+        '403':
+          description: Web Search is disabled for the space identified by chatId,
+            or query review is on and the query is not among the queries the user
+            approved
+        '422':
+          description: Request could not be processed due to upstream service error
+      summary: Run a web search
+      tags:
+      - Web Search
 components:
   schemas:
     ChatDto:
@@ -199,6 +260,7 @@ components:
           enum:
           - AGENT
           - BENCHMARK
+          - HARNESS_SUBAGENT
           - SCHEDULED_TASK
           - USER
           description: Who created the chat. Omitted means USER. This is provenance,
@@ -261,14 +323,13 @@ components:
           description: Content ids of the uploaded documents the assistant may read
             via UploadedSearch. Overrides the documents otherwise derived from the
             chat. An empty array blocks all uploaded documents. Primarily used by
-            sub-agents to scope inherited parent-chat uploads (e.g. the row source
+            subspaces to scope inherited parent-chat uploads (e.g. the row source
             files) and exclude the uploaded question file.
           type: array
           items:
             type: string
         correlation:
           nullable: true
-          type: object
           allOf:
           - $ref: '#/components/schemas/CreateSpaceMessageCorrelationDto'
         autoApproveElicitation:
@@ -281,7 +342,7 @@ components:
           description: 'When true, this message runs without user memory: the profile
             is neither loaded into the prompt nor updated afterwards, regardless of
             the space settings. Use for machine-originated turns such as agentic table
-            sub-agent calls. Can only suppress user memory, never enable it.'
+            subspace calls. Can only suppress user memory, never enable it.'
         scheduledTaskId:
           type: string
           description: Scheduled task that sends this prompt; must match that task's
@@ -530,3 +591,100 @@ components:
       - sequenceNumber
       - sourceId
       - source
+    SearchWebRequestDto:
+      type: object
+      properties:
+        query:
+          type: string
+          description: The search query string.
+          example: quarterly earnings 2026
+        fetchSize:
+          type: integer
+          description: Override the engine fetch size (number of results to fetch).
+          minimum: 1
+        includeContent:
+          type: boolean
+          description: When true, populate each result.content via the configured
+            crawler when the engine requires scraping.
+          default: false
+        searchEngineConfig:
+          type: object
+          description: Optional full search engine config (camelCase or snake_case).
+            Forwarded to the assistants-core discriminated union for WebSearchConfig.searchEngineConfig.
+          properties:
+            engine:
+              type: string
+          required:
+          - engine
+        crawlerConfig:
+          type: object
+          description: Optional crawler config (camelCase or snake_case). Used only
+            when includeContent is true and the resolved engine requires scraping.
+          properties:
+            crawler:
+              type: string
+          required:
+          - crawler
+        chatId:
+          type: string
+          description: Optional id of the chat this call is made on behalf of. When
+            set, the space's Web Search toggle is enforced server-side (by node-chat)
+            and the request is rejected if Web Search is disabled for that space.
+            Omit for callers not acting on behalf of a specific chat.
+        reviewId:
+          type: string
+          description: Id returned by the review call. Required when the space of
+            chatId has web search query review on; the query must be among the queries
+            the user approved.
+      required:
+      - query
+    SearchWebResponseDto:
+      type: object
+      properties:
+        object:
+          type: string
+          default: web-search.search
+        engine:
+          type: string
+          description: Name of the search engine that produced the results (e.g. Google).
+          example: Google
+        query:
+          type: string
+          description: The query that was executed.
+          example: enterprise AI platform
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchWebResultDto'
+      required:
+      - object
+      - engine
+      - query
+      - results
+    SearchWebResultDto:
+      type: object
+      properties:
+        url:
+          type: string
+          description: The URL of the website.
+          example: https://unique.ai/blog/enterprise-ai
+        title:
+          type: string
+          description: The title of the website.
+          example: Unique AI - Enterprise AI Platform
+        snippet:
+          type: string
+          description: A short description of the content found on this website.
+          example: Unique AI provides enterprise-grade AI solutions for knowledge
+            management and automation.
+        content:
+          type: string
+          description: Full page content. Empty unless includeContent=true and the
+            engine requires scraping (or the engine itself returned content).
+          example: Unique AI is a leading provider of enterprise AI solutions that
+            help teams work smarter...
+      required:
+      - url
+      - title
+      - snippet
+      - content

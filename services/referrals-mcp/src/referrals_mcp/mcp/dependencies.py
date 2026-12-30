@@ -12,6 +12,7 @@ from referrals_mcp import contexts
 from referrals_mcp.contexts import Credits
 from referrals_mcp.contexts import CreditsLeft
 from referrals_mcp.contexts import Jobs
+from referrals_mcp.contexts import WebSearches
 from referrals_mcp.mcp.progress import ProgressBoard
 
 _LOGGER = logging.getLogger(__name__)
@@ -19,6 +20,10 @@ _LOGGER = logging.getLogger(__name__)
 
 def get_jobs(ctx: Context = CurrentContext()) -> Jobs:
     return cast(Jobs, ctx.lifespan_context["jobs"])
+
+
+def get_searches(ctx: Context = CurrentContext()) -> WebSearches:
+    return cast(WebSearches, ctx.lifespan_context["searches"])
 
 
 def get_board(ctx: Context = CurrentContext()) -> ProgressBoard:

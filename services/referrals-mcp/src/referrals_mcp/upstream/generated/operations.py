@@ -6,10 +6,12 @@ from referrals_mcp.upstream.generated.vendor_requests import SpaceControllerCrea
 from referrals_mcp.upstream.generated.vendor_requests import SpaceControllerCreateMessageRequest
 from referrals_mcp.upstream.generated.vendor_requests import SpaceControllerDeleteChatRequest
 from referrals_mcp.upstream.generated.vendor_requests import SpaceControllerGetAllMessagesRequest
+from referrals_mcp.upstream.generated.vendor_requests import WebSearchApiControllerSearchRequest
 from referrals_mcp.upstream.generated.vendor_responses import ChatDto
 from referrals_mcp.upstream.generated.vendor_responses import DeleteSpaceChatResultDto
 from referrals_mcp.upstream.generated.vendor_responses import GetSpaceMessagesResultDto
 from referrals_mcp.upstream.generated.vendor_responses import MessageDto
+from referrals_mcp.upstream.generated.vendor_responses import SearchWebResponseDto
 
 SPACE_CONTROLLER_CREATE_CHAT = Operation[ChatDto, SpaceControllerCreateChatRequest](
     "SpaceController_createChat", TypeAdapter(ChatDto)
@@ -23,3 +25,6 @@ SPACE_CONTROLLER_GET_ALL_MESSAGES = Operation[
 SPACE_CONTROLLER_DELETE_CHAT = Operation[
     DeleteSpaceChatResultDto, SpaceControllerDeleteChatRequest
 ]("SpaceController_deleteChat", TypeAdapter(DeleteSpaceChatResultDto))
+WEB_SEARCH_API_CONTROLLER_SEARCH = Operation[
+    SearchWebResponseDto, WebSearchApiControllerSearchRequest
+]("WebSearchApiController_search", TypeAdapter(SearchWebResponseDto))

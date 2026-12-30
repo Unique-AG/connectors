@@ -10,11 +10,11 @@ from referrals_mcp import contexts
 # One line of visible text. A name or a place never needs a control character, a line or
 # paragraph separator, or a bidirectional override, which could hide text from a reviewer, and
 # a request line that ends early cannot add one of its own.
-_ONE_LINE = r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+$"
+ONE_LINE = r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+$"
 
 # Room for a long name or place, and little for anything else about the person.
-_NAME = StringConstraints(strip_whitespace=True, min_length=1, max_length=50, pattern=_ONE_LINE)
-_PLACE = StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=_ONE_LINE)
+_NAME = StringConstraints(strip_whitespace=True, min_length=1, max_length=50, pattern=ONE_LINE)
+_PLACE = StringConstraints(strip_whitespace=True, min_length=1, max_length=60, pattern=ONE_LINE)
 
 type FirstName = Annotated[
     str,
@@ -38,7 +38,7 @@ type Location = Annotated[
 type LeadIdOrName = Annotated[
     str,
     # Room for a first and a last name.
-    StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=_ONE_LINE),
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100, pattern=ONE_LINE),
     Field(
         description="The lead's `cn-…` id from the network's leads, or their first and last "
         "name. Nothing else about them."
