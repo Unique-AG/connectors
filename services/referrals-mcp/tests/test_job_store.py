@@ -13,7 +13,6 @@ import pytest
 
 from referrals_mcp.contexts import ClientScope
 from referrals_mcp.contexts import JobFailedError
-from referrals_mcp.contexts import JobProgress
 from referrals_mcp.contexts import Jobs
 from referrals_mcp.contexts import JobStatus
 from referrals_mcp.contexts import NetworkSettings
@@ -26,6 +25,9 @@ from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.persistence import JobRecord
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import MAY_WORK
+from tests.calls import no_result_reasons
+from tests.calls import WILL_FAIL
 from tests.network_data import answer
 from tests.network_data import CHOICE_BLOCK
 from tests.network_data import DONE_BLOCK
@@ -200,28 +202,6 @@ async def test_keeps_the_leases_through_a_restart(
         await single_jobs(pool, clock).start(ADA, to_end=False, client=CLIENT)
 
 
-async def test_reports_no_failure_for_a_restart_the_caps_refused(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-    running = [await jobs.start(ADA, to_end=False, client=CLIENT) for _ in range(3)]
-    reported: list[JobProgress] = []
-
-    async def record(progress: JobProgress) -> None:
-        reported.append(progress)
-
-    with pytest.raises(TooManyJobsError):
-        await jobs.get(finished.job_id, client=CLIENT, on_progress=record)
-    space.hold = False
-    _ = await jobs.get(running[0].job_id, client=CLIENT)
-    again = await jobs.get(finished.job_id, client=CLIENT)
-
-    assert reported == []
-    assert again.restarted is True
-
-
 async def test_frees_the_place_of_a_run_the_sweep_sees_ended_and_keeps_its_result(
     jobs: Jobs, space: FakeSpace
 ) -> None:
@@ -269,6 +249,57 @@ async def test_deletes_a_failed_job_s_chat_at_the_next_sweep_when_it_could_not_b
     await jobs.sweep()
 
     assert space.deleted == ["chat_1"]
+
+
+async def test_gives_a_failed_job_s_error_while_its_chat_could_not_be_deleted(
+    jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
+) -> None:
+    space.hold = True
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.poll_errors = [422]
+    space.delete_errors = [422, 422]
+    with pytest.raises(JobFailedError):
+        await jobs.get(running.job_id, client=CLIENT)
+    space.hold = False
+
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
+        await single_jobs(pool, clock).get(running.job_id, client=CLIENT)
+
+    assert space.deleted == []
+
+
+@pytest.mark.parametrize("status", [401, 502])
+async def test_keeps_a_finished_job_s_answer_when_a_later_read_of_its_chat_fails(
+    jobs: Jobs,
+    space: FakeSpace,
+    *,
+    clock: Clock,
+    network_settings: NetworkSettings,
+    status: int,
+) -> None:
+    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
+    clock.now += network_settings.max_run_seconds + 1
+    space.poll_errors = [status]
+
+    again = await jobs.get(finished.job_id, client=CLIENT)
+
+    assert again.status == "done"
+    assert space.deleted == []
+
+
+async def test_forgets_why_a_job_failed_once_its_job_id_expires(
+    jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock
+) -> None:
+    space.poll_errors = [422]
+    with pytest.raises(JobFailedError):
+        await jobs.start(ADA, to_end=False, client=CLIENT)
+    await jobs.sweep()
+    assert await pool.store.failure("chat_1") == "error from Unique"
+    clock.now += 30 * 24 * 3600
+
+    await jobs.sweep()
+
+    assert await pool.store.failure("chat_1") is None
 
 
 async def test_deletes_a_finished_job_s_chat_once_its_job_id_expires(
@@ -337,7 +368,6 @@ async def test_gives_a_finished_job_s_answer_once_its_run_time_has_passed(
     again = await jobs.get(finished.job_id, client=CLIENT)
 
     assert again.status == "done"
-    assert again.restarted is False
     assert space.deleted == []
 
 
@@ -354,7 +384,6 @@ async def test_keeps_the_answer_of_a_run_that_ended_after_the_last_sweep_before_
     done = await jobs.get(running.job_id, client=CLIENT)
 
     assert done.status == "done"
-    assert done.restarted is False
     assert space.deleted == []
 
 
@@ -407,7 +436,12 @@ async def test_deletes_the_chat_of_a_job_that_failed_to_start_at_the_next_sweep(
 
 
 async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
-    jobs: Jobs, *, clock: Clock, space: FakeSpace, network_settings: NetworkSettings
+    jobs: Jobs,
+    *,
+    clock: Clock,
+    space: FakeSpace,
+    network_settings: NetworkSettings,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     space.hold = True
     overdue = await jobs.start(ADA, to_end=False, client=CLIENT)
@@ -417,7 +451,7 @@ async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
     await jobs.sweep()
     assert space.deleted == ["chat_1"]
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await jobs.get(overdue.job_id, client=CLIENT)
     clock.now += 2
     await jobs.sweep()
@@ -425,6 +459,7 @@ async def test_sweeps_a_run_past_its_time_as_its_user_and_fails_its_job(
     deletes = [request for request in space.requests if request.method == "DELETE"]
     assert [request.headers["x-user-id"] for request in deletes] == ["user_fake", "user_fake_2"]
     assert len(space.bodies("/space/chat")) == 2
+    assert no_result_reasons(caplog) == [("chat_1", "timed out"), ("chat_2", "timed out")]
 
 
 async def test_sweeps_the_chat_of_a_user_taken_out_of_the_pool_as_that_user(
@@ -627,7 +662,7 @@ async def test_fails_a_job_the_sweep_timed_out_even_once_its_answer_arrives(
     await jobs.sweep()
     space.hold = False
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await single_jobs(pool, clock).get(running.job_id, client=CLIENT)
     await jobs.sweep()
 
@@ -651,7 +686,7 @@ async def test_fails_a_job_the_sweep_timed_out_in_a_process_whose_clock_runs_beh
     behind = Clock()
     behind.now = clock.now - 1
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await single_jobs(pool, behind).get(running.job_id, client=CLIENT)
 
 
@@ -704,7 +739,7 @@ async def test_frees_the_place_of_a_job_that_ended_without_a_result(
 ) -> None:
     space.answer = {"text": "No block here.", "completedAt": "2026-12-15T10:00:00Z"}
     for _ in range(3):
-        with pytest.raises(JobFailedError, match="in the shape the request asks for"):
+        with pytest.raises(JobFailedError, match=MAY_WORK):
             await jobs.start(ADA, to_end=True, client=CLIENT)
     space.answer = answer(DONE_BLOCK)
 
@@ -796,19 +831,6 @@ async def test_researches_a_lead_as_the_user_that_found_its_network(
         ResearchLead(network=network, lead="cn-0123456789ab"), to_end=False, client=CLIENT
     )
 
-    assert opened_as(space)[-1] == "user_fake_2"
-
-
-async def test_makes_a_request_again_as_the_user_that_ran_it(
-    pool: Pool, clock: Clock, space: FakeSpace
-) -> None:
-    jobs = new_jobs(pool, clock)
-    found = await found_by_the_second_user(jobs, space, DONE_BLOCK)
-    space.deleted.append("chat_2")
-
-    restarted = await jobs.get(found.job_id, client=CLIENT)
-
-    assert restarted.restarted is True
     assert opened_as(space)[-1] == "user_fake_2"
 
 

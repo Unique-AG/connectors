@@ -52,20 +52,10 @@ class _Request(BaseModel):
 class ResearchNetwork(_Request):
     """Find out who is meant, then research the network around them."""
 
-    # A job id given before `coverage` was removed still opens, without it.
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
-
     kind: Literal["research_network"] = "research_network"
     client: Subject | str = Field(description="The person by name and place, or an id.")
     leads: int | None = None
     minutes: int | None = None
-
-
-class GetNetwork(_Request):
-    """The result on file; the research runs when there is none."""
-
-    kind: Literal["get_network"] = "get_network"
-    client: Subject | str = Field(description="The person by name and place, or an id.")
 
 
 class NetworkSource(_Request):
@@ -88,9 +78,6 @@ class NetworkSource(_Request):
 class ResearchLead(_Request):
     """Research one lead of a client's network further."""
 
-    # A job id given before `focus` was removed still opens, without it.
-    model_config: ClassVar[ConfigDict] = ConfigDict(frozen=True, extra="ignore")
-
     kind: Literal["research_lead"] = "research_lead"
     network: NetworkSource
     lead: str = Field(min_length=1, description="The lead's id or name.")
@@ -100,4 +87,4 @@ class ResearchLead(_Request):
         return self.network.client_id
 
 
-type NetworkRequest = ResearchNetwork | GetNetwork | ResearchLead
+type NetworkRequest = ResearchNetwork | ResearchLead

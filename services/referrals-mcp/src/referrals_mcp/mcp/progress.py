@@ -43,7 +43,7 @@ class ProgressBoard:
 
     def record(self, caller: str | None, jobs: Sequence[str], view: ProgressView) -> None:
         """Keeps `view` as the latest of the job going by the ids `jobs`. A failure is kept as
-        `STOPPED`, since its reason may quote the space.
+        `STOPPED`, since its message is for the agent.
         """
         if view.stage == "failed":
             view = ProgressView(stage="failed", message=STOPPED, steps=view.steps)

@@ -14,7 +14,7 @@ from referrals_mcp.mcp.dependencies import get_jobs
 
 @tool(
     title="Get a Job's Result",
-    # A job id whose chat is gone makes the request again.
+    # Not read-only: it can ask the research to go on, and stops one that failed.
     annotations=ToolAnnotations(
         read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True
     ),
@@ -38,6 +38,8 @@ async def get_job(
     Each call waits up to about 20 seconds. While status is `running`, call it again straight
     away, and keep calling until status is `done`; then follow the result's next_step. Never
     stop early and never ask the user whether to keep going. Do not call it again once status is
-    `done`: the job has ended, and its result is already in this answer.
+    `done`: the job has ended, and its result is already in this answer. An error is final too:
+    calling again with the same job_id gives the same error. It says whether a new research may
+    work.
     """
     return await job_calls.get_job(jobs, job_id, ctx)

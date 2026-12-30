@@ -23,6 +23,8 @@ from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from referrals_mcp.persistence.database import Database
+from referrals_mcp.persistence.models import Base
+from referrals_mcp.persistence.models import FailureRow
 from referrals_mcp.persistence.models import JobRow
 from referrals_mcp.persistence.models import PersonRow
 
@@ -127,8 +129,7 @@ class JobStore:
             return
         recorded_at = datetime.fromtimestamp(at, UTC)
         async with self._database.begin() as session:
-            dialect = postgresql if session.get_bind().dialect.name == "postgresql" else sqlite
-            insert = dialect.insert(PersonRow).values(
+            insert = _insert(session, PersonRow).values(
                 [
                     {
                         "client_key": client_key,
@@ -189,6 +190,14 @@ class JobStore:
                 .where(JobRow.chat_id == chat_id, _LEASED)
                 .values(ended_at=datetime.fromtimestamp(at, UTC))
                 .returning(JobRow.id)
+            )
+            return ended.scalar_one_or_none() is not None
+
+    async def lease_ended(self, chat_id: str) -> bool:
+        """Whether the job whose run is in `chat_id` is on record with its lease ended."""
+        async with self._database() as session:
+            ended = await session.execute(
+                select(JobRow.id).where(JobRow.chat_id == chat_id, JobRow.ended_at.is_not(None))
             )
             return ended.scalar_one_or_none() is not None
 
@@ -268,6 +277,39 @@ class JobStore:
                 await session.execute(select(JobRow.drawing).where(JobRow.chat_id == chat_id))
             ).scalar_one_or_none()
 
+    async def record_failure(self, chat_id: str, reason: str, *, forget_after: float) -> None:
+        """Keeps `reason` as why the job of `chat_id` failed until `forget_after`, unless a reason
+        is kept already.
+        """
+        async with self._database.begin() as session:
+            _ = await session.execute(
+                _insert(session, FailureRow)
+                .values(
+                    chat_id=chat_id,
+                    reason=reason,
+                    forget_after=datetime.fromtimestamp(forget_after, UTC),
+                )
+                .on_conflict_do_nothing()
+            )
+
+    async def failure(self, chat_id: str) -> str | None:
+        """Why the job of `chat_id` failed, if it did."""
+        async with self._database() as session:
+            return (
+                await session.execute(
+                    select(FailureRow.reason).where(FailureRow.chat_id == chat_id)
+                )
+            ).scalar_one_or_none()
+
+    async def forget_failures(self, now: float) -> None:
+        """Forgets the failures of the jobs whose id has expired by `now`."""
+        async with self._database.begin() as session:
+            _ = await session.execute(
+                delete(FailureRow).where(
+                    FailureRow.forget_after <= datetime.fromtimestamp(now, UTC)
+                )
+            )
+
     async def forget(self, job_id: str) -> None:
         """Forgets the job: its lease, if it still holds one, and its chat record."""
         async with self._database.begin() as session:
@@ -332,6 +374,11 @@ class JobStore:
 async def _lock(session: AsyncSession) -> None:
     if session.get_bind().dialect.name == "postgresql":
         _ = await session.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _LEASE_LOCK})
+
+
+def _insert(session: AsyncSession, row: type[Base]) -> postgresql.Insert | sqlite.Insert:
+    dialect = postgresql if session.get_bind().dialect.name == "postgresql" else sqlite
+    return dialect.insert(row)
 
 
 def _seconds(at: datetime) -> float:

@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 from datetime import UTC
 import io
+import json
 from typing import ClassVar
 from zoneinfo import ZoneInfo
 
@@ -25,13 +26,15 @@ from referrals_mcp.contexts import ResearchNetwork
 from referrals_mcp.contexts import Subject
 from referrals_mcp.contexts import UnknownJobError
 from referrals_mcp.contexts.jobs.handles import JobState
-from referrals_mcp.contexts.networks.requests import build_request
-from referrals_mcp.contexts.networks.requests import NETWORK_PROMPT
 from referrals_mcp.contexts.space_chat import delete_chat
 from referrals_mcp.persistence import JobStore
 from referrals_mcp.upstream import open_upstream
 from referrals_mcp.upstream import Upstreams
 from referrals_mcp.upstream import UpstreamSettings
+from tests.calls import CHAT_GONE
+from tests.calls import MAY_WORK
+from tests.calls import no_result_reasons
+from tests.calls import WILL_FAIL
 from tests.network_data import answer
 from tests.network_data import DONE_BLOCK
 from tests.network_data import fake_handles
@@ -128,7 +131,6 @@ async def test_another_process_finishes_a_job_from_its_id(
     done = await new_jobs(pool, clock).get(running.job_id, client=CLIENT)
 
     assert done.status == "done"
-    assert done.restarted is False
     assert done.network is not None
     assert len(space.bodies("/space/chat")) == 1
 
@@ -159,19 +161,39 @@ async def test_refuses_a_job_id_it_did_not_seal(jobs: Jobs, space: FakeSpace, jo
     assert space.requests == []
 
 
-async def test_makes_the_request_again_when_its_chat_was_cleared(
+@pytest.mark.parametrize("hold", [True, False], ids=["while it runs", "once it is done"])
+async def test_fails_a_job_whose_chat_was_cleared_and_starts_no_other(
+    jobs: Jobs, space: FakeSpace, *, pool: Pool, clock: Clock, hold: bool
+) -> None:
+    space.hold = hold
+    job = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.deleted.append("chat_1")
+    reported: list[JobProgress] = []
+
+    async def record(progress: JobProgress) -> None:
+        reported.append(progress)
+
+    with pytest.raises(JobFailedError, match=CHAT_GONE):
+        await jobs.get(job.job_id, client=CLIENT, on_progress=record)
+
+    assert [progress.stage for progress in reported] == ["failed"]
+    assert len(space.bodies("/space/chat")) == 1
+    assert await pool.store.leases_started_before(clock.now + 1) == []
+
+
+async def test_fails_a_call_that_waits_to_the_end_when_its_chat_is_cleared(
     jobs: Jobs, space: FakeSpace
 ) -> None:
     space.hold = True
-    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    task = asyncio.create_task(jobs.start(ADA, to_end=True, client=CLIENT))
+    while not space.bodies("/space/message"):
+        await asyncio.sleep(0.001)
     space.deleted.append("chat_1")
-    space.hold = False
 
-    done = await jobs.get(running.job_id, client=CLIENT)
+    with pytest.raises(JobFailedError, match=CHAT_GONE):
+        await task
 
-    assert done.status == "done"
-    assert done.restarted is True
-    assert len(space.bodies("/space/chat")) == 2
+    assert len(space.bodies("/space/chat")) == 1
 
 
 async def test_gives_up_after_the_maximum_run_time(
@@ -181,10 +203,42 @@ async def test_gives_up_after_the_maximum_run_time(
     running = await jobs.start(ADA, to_end=False, client=CLIENT)
     clock.now += network_settings.max_run_seconds + 1
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await jobs.get(running.job_id, client=CLIENT)
 
     assert space.deleted == ["chat_1"]
+
+
+@pytest.mark.parametrize(
+    ("reason", "error"),
+    [("failed in the space", WILL_FAIL), ("timed out", WILL_FAIL), ("empty answer", MAY_WORK)],
+)
+async def test_gives_a_job_without_a_result_the_same_error_each_time_and_logs_why(
+    jobs: Jobs,
+    space: FakeSpace,
+    *,
+    pool: Pool,
+    clock: Clock,
+    network_settings: NetworkSettings,
+    caplog: pytest.LogCaptureFixture,
+    reason: str,
+    error: str,
+) -> None:
+    space.hold = True
+    space.answer = (
+        {"text": "", "completedAt": "2026-12-11T10:00:00.000Z"}
+        if reason == "empty answer"
+        else answer({"status": "failed", "why": "no client cw-ab12cd"})
+    )
+    running = await jobs.start(ADA, to_end=False, client=CLIENT)
+    space.hold = reason == "timed out"
+    clock.now += network_settings.max_run_seconds + 1 if space.hold else 1
+
+    for process in (jobs, jobs, new_jobs(pool, clock)):
+        with pytest.raises(JobFailedError, match=error):
+            await process.get(running.job_id, client=CLIENT)
+
+    assert no_result_reasons(caplog) == [("chat_1", reason)]
 
 
 async def test_reports_how_long_a_finished_job_took_however_late_it_is_read(
@@ -306,7 +360,7 @@ async def test_says_when_it_asks_the_space_to_finish_its_answer(
     assert running.progress == "Asking the space to finish its answer: no steps yet, 0 s so far."
 
 
-async def test_passes_on_why_a_job_failed(jobs: Jobs, space: FakeSpace) -> None:
+async def test_reports_that_a_job_failed(jobs: Jobs, space: FakeSpace) -> None:
     space.answer = {"text": "", "completedAt": "2026-12-11T10:00:00.000Z"}
     passed: list[JobProgress] = []
 
@@ -316,9 +370,7 @@ async def test_passes_on_why_a_job_failed(jobs: Jobs, space: FakeSpace) -> None:
     with pytest.raises(JobFailedError):
         _ = await jobs.start(ADA, to_end=True, on_progress=on_progress, client=CLIENT)
 
-    assert [(p.stage, p.message) for p in passed] == [
-        ("failed", "The space finished without writing an answer.")
-    ]
+    assert [(p.stage, p.message) for p in passed] == [("failed", MAY_WORK)]
 
 
 async def test_finishes_the_job_when_its_progress_cannot_be_passed_on(
@@ -389,8 +441,7 @@ async def test_gives_the_result_to_both_of_two_polls_as_the_job_finishes(
 
     first, second = await asyncio.gather(*polls)
 
-    assert (first.status, first.restarted) == ("done", False)
-    assert (second.status, second.restarted) == ("done", False)
+    assert (first.status, second.status) == ("done", "done")
     assert same_network(second, first)
     assert len(space.bodies("/space/chat")) == 1
 
@@ -406,7 +457,6 @@ async def test_takes_an_answer_that_came_in_after_the_maximum_run_time(
     done = await jobs.get(running.job_id, client=CLIENT)
 
     assert done.status == "done"
-    assert done.restarted is False
 
 
 async def test_gives_a_finished_job_s_answer_again_after_the_maximum_run_time(
@@ -418,7 +468,6 @@ async def test_gives_a_finished_job_s_answer_again_after_the_maximum_run_time(
     again = await jobs.get(finished.job_id, client=CLIENT)
 
     assert again.status == "done"
-    assert again.restarted is False
     assert same_network(again, finished)
     assert len(space.bodies("/space/chat")) == 1
 
@@ -431,66 +480,10 @@ async def test_keeps_a_finished_job_s_chat_for_every_later_call_of_any_process(
     first = await new_jobs(pool, clock).get(finished.job_id, client=CLIENT)
     second = await new_jobs(pool, clock).get(finished.job_id, client=CLIENT)
 
-    assert [first.restarted, second.restarted] == [False, False]
     assert same_network(first, finished)
     assert same_network(second, finished)
     assert len(space.bodies("/space/chat")) == 1
     assert space.deleted == []
-
-
-async def test_keeps_saying_a_job_was_restarted_until_it_ends(jobs: Jobs, space: FakeSpace) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-    restarted = await jobs.get(finished.job_id, client=CLIENT)
-    space.hold = False
-
-    done = await jobs.get(restarted.job_id, client=CLIENT)
-
-    assert restarted.status == "running"
-    assert restarted.restarted is True
-    assert done.status == "done"
-    assert done.restarted is True
-
-
-async def test_keeps_a_job_s_progress_id_through_a_restart(jobs: Jobs, space: FakeSpace) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-
-    restarted = await jobs.get(finished.job_id, client=CLIENT)
-
-    assert restarted.restarted is True
-    assert jobs.progress_id_of(restarted.job_id, client=CLIENT) == jobs.progress_id_of(
-        finished.job_id, client=CLIENT
-    )
-
-
-async def test_makes_the_request_again_for_a_restarted_job_once_its_chat_is_gone_too(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-    restarted = await jobs.get(finished.job_id, client=CLIENT)
-    space.deleted.append("chat_2")
-
-    again = await jobs.get(restarted.job_id, client=CLIENT)
-
-    assert again.restarted is True
-    assert len(space.bodies("/space/chat")) == 3
-
-
-async def test_fails_when_the_new_chat_is_gone_within_the_same_call(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.extend(["chat_1", "chat_2"])
-
-    with pytest.raises(JobFailedError, match="^The job's chat was deleted while it ran.$"):
-        await jobs.get(finished.job_id, client=CLIENT)
-
-    assert len(space.bodies("/space/chat")) == 2
 
 
 async def test_gives_a_failure_to_both_of_two_polls(
@@ -506,44 +499,8 @@ async def test_gives_a_failure_to_both_of_two_polls(
         return_exceptions=True,
     )
 
-    assert [str(outcome) for outcome in outcomes] == ["The space did not finish in time."] * 2
+    assert [str(outcome) for outcome in outcomes] == [WILL_FAIL] * 2
     assert len(space.bodies("/space/chat")) == 1
-
-
-async def test_a_second_poll_follows_the_chat_a_first_poll_restarted_the_job_in(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-    first = asyncio.create_task(jobs.get(finished.job_id, client=CLIENT))
-    while len(space.bodies("/space/message")) < 2:
-        await asyncio.sleep(0.001)
-    second = asyncio.create_task(jobs.get(finished.job_id, client=CLIENT))
-    await asyncio.sleep(0.05)
-    space.hold = False
-
-    outcomes = await asyncio.gather(first, second)
-
-    assert [outcome.restarted for outcome in outcomes] == [True, True]
-    assert len(space.bodies("/space/chat")) == 2
-
-
-async def test_cancelling_a_poll_deletes_the_chat_it_restarted_the_job_in(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    finished = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    space.hold = True
-    task = asyncio.create_task(jobs.get(finished.job_id, client=CLIENT))
-    while len(space.bodies("/space/message")) < 2:
-        await asyncio.sleep(0.001)
-    _ = task.cancel()
-
-    with pytest.raises(asyncio.CancelledError):
-        await task
-
-    assert space.deleted == ["chat_1", "chat_2"]
 
 
 async def test_cancelling_a_poll_leaves_the_job_running(jobs: Jobs, space: FakeSpace) -> None:
@@ -564,29 +521,10 @@ async def test_fails_when_unique_answers_in_a_shape_it_cannot_read(
 ) -> None:
     space.garbled_polls = 1
 
-    with pytest.raises(JobFailedError, match="^Unique could not run the request"):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await jobs.start(ADA, to_end=False, client=CLIENT)
 
     assert space.deleted == ["chat_1"]
-
-
-async def test_cancelling_a_restarted_job_deletes_its_new_chat(
-    jobs: Jobs, space: FakeSpace
-) -> None:
-    space.hold = True
-    task = asyncio.create_task(jobs.start(ADA, to_end=True, client=CLIENT))
-    while not space.bodies("/space/message"):
-        await asyncio.sleep(0.001)
-    space.deleted.append("chat_1")
-    while len(space.bodies("/space/message")) < 2:
-        await asyncio.sleep(0.001)
-    _ = task.cancel()
-
-    with pytest.raises(asyncio.CancelledError):
-        await task
-
-    # The cleared chat may be deleted again, which unique-api answers as already gone.
-    assert set(space.deleted) == {"chat_1", "chat_2"}
 
 
 @pytest.fixture
@@ -626,7 +564,6 @@ async def test_reads_a_kept_chat_again_for_a_done_job_s_id(
     again = await keeping_jobs.get(done.job_id, client=CLIENT)
 
     assert again.status == "done"
-    assert again.restarted is False
     assert same_network(again, done)
     assert len(space.bodies("/space/chat")) == 1
 
@@ -638,7 +575,7 @@ async def test_keeps_the_chat_of_a_failed_job_with_keep_chats(
     running = await keeping_jobs.start(ADA, to_end=False, client=CLIENT)
     clock.now += network_settings.max_run_seconds + 1
 
-    with pytest.raises(JobFailedError, match=r"^The space did not finish in time\.$"):
+    with pytest.raises(JobFailedError, match=WILL_FAIL):
         await keeping_jobs.get(running.job_id, client=CLIENT)
 
     assert space.deleted == []
@@ -749,31 +686,26 @@ async def test_refuses_a_job_id_past_the_end_of_the_business_day_after_its_reque
     assert space.requests == []
 
 
-def test_opens_a_network_s_job_id_from_before_and_drops_its_countries() -> None:
-    request = ResearchNetwork(client="cw-ab12cd")
-
-    earlier = ResearchNetwork.model_validate({**request.model_dump(), "coverage": ["Examplestan"]})
-
-    assert earlier == request
-    assert "Examplestan" not in build_request(NETWORK_PROMPT, earlier)
-
-
-def test_opens_a_lead_s_job_id_from_before_and_drops_its_words() -> None:
-    request = ResearchLead(
-        network=NetworkSource(
-            content_id="cont_1",
-            client_id="cw-ab12cd",
-            user_id="user_fake",
-            client_key=CLIENT.key,
-            issued_at=0,
-        ),
-        lead="cn-0123456789ab",
+async def test_refuses_a_job_id_with_a_field_it_does_not_know(
+    jobs: Jobs, space: FakeSpace, clock: Clock
+) -> None:
+    state = JobState(
+        request=ADA,
+        chat_id="chat_1",
+        user_id="user_fake",
+        client_key=CLIENT.key,
+        started_at=clock.now,
+        issued_at=clock.now,
+        progress_id="progress-1",
+    )
+    sealed = Fernet(HANDLE_KEY).encrypt(
+        json.dumps({**state.model_dump(mode="json"), "restarted": False}).encode()
     )
 
-    earlier = ResearchLead.model_validate({**request.model_dump(), "focus": "the sale"})
+    with pytest.raises(UnknownJobError):
+        await jobs.get(sealed.decode(), client=CLIENT)
 
-    assert earlier == request
-    assert "the sale" not in build_request(NETWORK_PROMPT, earlier)
+    assert space.requests == []
 
 
 async def test_gives_no_network_id_once_a_lead_s_network_has_expired(
@@ -802,24 +734,20 @@ async def test_gives_no_network_id_once_a_lead_s_network_has_expired(
     assert "no map to show" in done.next_step
 
 
-async def test_ends_a_job_id_and_its_network_after_the_first_request_s_time_despite_a_restart(
+async def test_ends_a_job_id_and_its_network_once_their_time_is_up(
     jobs: Jobs, *, clock: Clock, space: FakeSpace
 ) -> None:
     done = await jobs.start(ADA, to_end=False, client=CLIENT)
-    space.deleted.append("chat_1")
-    clock.now = fake_handles(HANDLE_KEY).expires_at(clock.now) - 400
-    again = await jobs.get(done.job_id, client=CLIENT)
-    assert again.network is not None
-    assert again.network.network_id is not None
-    clock.now += 401
+    assert done.network is not None
+    assert done.network.network_id is not None
+    clock.now = fake_handles(HANDLE_KEY).expires_at(clock.now) + 1
 
     with pytest.raises(UnknownJobError):
-        await jobs.get(again.job_id, client=CLIENT)
+        await jobs.get(done.job_id, client=CLIENT)
     with pytest.raises(UnknownJobError):
-        _ = jobs.network(again.network.network_id, client=CLIENT)
-    assert again.restarted is True
+        _ = jobs.network(done.network.network_id, client=CLIENT)
     await jobs.sweep()
-    assert space.deleted == ["chat_1", "chat_2"]
+    assert space.deleted == ["chat_1"]
 
 
 async def test_follows_a_lead_s_research_past_the_expiry_of_its_network(

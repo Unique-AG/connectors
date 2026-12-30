@@ -10,7 +10,6 @@ from referrals_mcp.contexts.networks.network_file import read_people
 from referrals_mcp.contexts.networks.network_file import read_records
 from referrals_mcp.contexts.networks.network_file import ResearchRecords
 from referrals_mcp.contexts.networks.read_network import read_network
-from referrals_mcp.contexts.networks.requests import GetNetwork
 from referrals_mcp.contexts.networks.requests import NetworkRequest
 from referrals_mcp.contexts.networks.requests import NetworkSource
 from referrals_mcp.contexts.networks.requests import ResearchLead
@@ -18,7 +17,6 @@ from referrals_mcp.contexts.networks.requests import ResearchNetwork
 from referrals_mcp.contexts.networks.settings import NetworkSettings
 
 __all__ = [
-    "GetNetwork",
     "Lead",
     "NetworkPeople",
     "NetworkReplacedError",

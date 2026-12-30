@@ -6,8 +6,11 @@ import pytest
 from referrals_mcp.contexts import JobStatus
 from tests.calls import error_text
 from tests.calls import get_job
+from tests.calls import MAY_WORK
 from tests.calls import network
+from tests.calls import no_result_reasons
 from tests.calls import status
+from tests.calls import WILL_FAIL
 from tests.network_data import answer
 from tests.network_data import BY_ID
 from tests.network_data import CHOICE_BLOCK
@@ -189,14 +192,15 @@ def test_the_final_message_and_the_result_file_fit_the_skill_s_answer_schema() -
 
 
 async def test_fails_when_the_answer_is_about_another_client_than_the_id_asked_for(
-    client: McpClient, space: FakeSpace
+    client: McpClient, space: FakeSpace, caplog: pytest.LogCaptureFixture
 ) -> None:
     _ = await client.call_tool("research_network", NAMED)
     space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
 
     result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
 
-    assert error_text(result) == "The space answered about another client than the one asked for."
+    assert error_text(result) == WILL_FAIL
+    assert no_result_reasons(caplog) == [("chat_2", "answer about another person")]
 
 
 async def test_asks_the_space_to_finish_an_answer_without_its_block(
@@ -219,7 +223,7 @@ async def test_fails_when_the_space_never_ends_with_its_block(
 
     result = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
-    assert error_text(result) == "The space did not answer in the shape the request asks for."
+    assert error_text(result) == MAY_WORK
     assert len(space.bodies("/space/message")) == 3
     assert space.deleted == ["chat_1"]
 
@@ -235,10 +239,7 @@ async def test_fails_at_once_when_the_answer_ends_with_a_block_of_another_shape(
 
     result = await client.call_tool("research_network", NAMED, raise_on_error=False)
 
-    assert error_text(result) == (
-        "The space answered without its network research skill. Check that the skill is "
-        "installed in the space."
-    )
+    assert error_text(result) == WILL_FAIL
     assert len(space.bodies("/space/message")) == 1
     assert space.deleted == ["chat_1"]
 
@@ -285,7 +286,7 @@ async def test_returns_the_candidates_when_the_name_fits_several_people(
     assert "the candidate's client_id when it has one" in result.next_step
 
 
-async def test_reports_a_failed_request_with_the_space_s_reason(
+async def test_reports_a_failed_request_without_the_space_s_reason(
     client: McpClient, space: FakeSpace
 ) -> None:
     _ = await client.call_tool("research_network", NAMED)
@@ -293,7 +294,7 @@ async def test_reports_a_failed_request_with_the_space_s_reason(
 
     result = await client.call_tool("research_network", BY_ID, raise_on_error=False)
 
-    assert error_text(result) == "The research failed in its space. Try again later."
+    assert error_text(result) == WILL_FAIL
 
 
 async def test_returns_the_one_lead_a_lead_request_asks_about_with_its_sources(
@@ -337,7 +338,7 @@ async def test_fails_a_lead_request_answered_about_another_client(
 
     result = await client.call_tool("research_lead", lead_arguments(), raise_on_error=False)
 
-    assert error_text(result) == "The space answered about another client than the one asked for."
+    assert error_text(result) == WILL_FAIL
 
 
 async def test_refuses_a_lead_request_with_a_network_id_it_did_not_give(
@@ -364,33 +365,6 @@ async def test_polls_a_long_network_run_with_get_job(client: McpClient, space: F
     assert running.kind == "research_network"
     assert done.status == "done"
     assert network(done).leads[0].name == "Bea Sample"
-
-
-async def test_reads_a_finished_network_again_by_its_client_id_once_its_chat_is_gone(
-    client: McpClient, space: FakeSpace
-) -> None:
-    first = status(await client.call_tool("research_network", NAMED))
-    space.deleted.append("chat_1")
-
-    again = await get_job(client, first.job_id)
-
-    assert again.restarted is True
-    assert again.kind == "research_network"
-    assert network(again).leads[0].id == "cn-0123456789ab"
-    _, second = space.bodies("/space/message")
-    assert str(second["text"]).endswith('{"request": "get_network", "client": "cw-ab12cd"}')
-    assert space.deleted == ["chat_1"]
-
-
-async def test_fails_a_restarted_network_the_space_now_resolves_to_another_client(
-    client: McpClient, space: FakeSpace
-) -> None:
-    first = status(await client.call_tool("research_network", NAMED))
-    space.answer = answer({**DONE_BLOCK, "client": OTHER_CLIENT})
-
-    result = await client.call_tool("get_job", {"job_id": first.job_id}, raise_on_error=False)
-
-    assert error_text(result) == "The space answered about another client than the one asked for."
 
 
 async def test_a_task_client_gets_the_finished_network_from_one_call(
@@ -504,23 +478,6 @@ async def test_a_job_id_at_the_input_limits_reaches_get_job(
     assert later.status == "running"
 
 
-async def test_makes_a_lead_s_research_again_once_its_chat_is_gone(
-    client: McpClient, space: FakeSpace
-) -> None:
-    space.answer = answer({**LEAD_BLOCK, "research": []})
-    first = status(await client.call_tool("research_lead", lead_arguments()))
-    space.deleted.append("chat_1")
-
-    again = await get_job(client, first.job_id)
-
-    assert again.restarted is True
-    assert again.kind == "research_lead"
-    _, second = space.bodies("/space/message")
-    assert str(second["text"]).endswith(
-        '{"request": "research_lead", "client": "cw-ab12cd", "lead": "cn-0123456789ab"}'
-    )
-
-
 async def test_fails_when_a_follow_up_is_refused_while_the_chat_is_there(
     client: McpClient, space: FakeSpace
 ) -> None:
@@ -532,7 +489,7 @@ async def test_fails_when_a_follow_up_is_refused_while_the_chat_is_there(
 
     result = await client.call_tool("get_job", {"job_id": running.job_id}, raise_on_error=False)
 
-    assert error_text(result) == "Unique could not run the request. Try again later."
+    assert error_text(result) == WILL_FAIL
     assert space.deleted == ["chat_1"]
 
 
