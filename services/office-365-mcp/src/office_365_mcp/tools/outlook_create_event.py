@@ -142,6 +142,9 @@ no draft state to hold that event for review first.
 call.
 - If a call times out, do not call this tool again first. An invitation can already be out. \
 Before you create the event again, make sure that outlook_list_events does not already show it.
+- When the user names no time zone and no place, and this deployment exposes \
+outlook_get_mailbox_settings, read `time_zone` from it with `include` `preferences`, and use that \
+zone. Ask the user only when it is null or that tool is not exposed.
 - {ACTION_NOT_A_SOURCE}
 """
 
@@ -638,10 +641,13 @@ def register(mcp: FastMCP, transport: httpx.AsyncClient) -> None:
                     "`starts_at` and `ends_at` use this zone. This parameter is required, with "
                     + "no default. A wrong guess for this zone puts a meeting hours off in every "
                     + "attendee's calendar. Nobody can tell from the invitation that the zone "
-                    + "was a guess. Ask the user, or take the zone from where the user said the "
-                    + "meeting is. This tool reads an IANA name, such as `Europe/Berlin`, a "
-                    + "Windows name, such as `W. Europe Standard Time`, and `UTC`. This value "
-                    + "reaches Microsoft exactly as written. Microsoft accepts every Windows "
+                    + "was a guess. When the user names a place for the time, use the zone of "
+                    + "that place, also when the mailbox has another zone. When the user names "
+                    + "no zone and no place, use the zone of the user's own mailbox, as the "
+                    + "description of this tool says. This tool reads an IANA name, "
+                    + "such as `Europe/Berlin`, a Windows name, such as "
+                    + "`W. Europe Standard Time`, and `UTC`. This value reaches Microsoft "
+                    + "exactly as written. Microsoft accepts every Windows "
                     + "zone name and a fixed list of IANA names. Exchange refuses a name outside "
                     + "both lists, or a name that the mailbox server does not accept, after the "
                     + "person already agreed. A zone name uses letters, digits, spaces, and "

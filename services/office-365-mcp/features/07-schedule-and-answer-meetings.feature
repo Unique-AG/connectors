@@ -645,3 +645,20 @@ Feature: Scheduling and answering meetings
         | a new time and no answer to carry it         |
         | a new time in words                          |
         | a new time that ends before it starts        |
+
+  Rule: The assistant makes an event as Mia describes it
+
+    @happy @uc-07-63
+    Scenario: An event description keeps bold text and a link
+      Given Mia plans a meeting for tomorrow
+      When Mia asks her assistant to make the event with a bold word and a link in the description
+      Then the event is in her calendar
+      And the description shows the bold word and the link
+
+    @happy @uc-07-64
+    Scenario: A new event becomes an all-day event in a later message
+      Given Mia has a free morning tomorrow
+      When Mia asks her assistant to make an event from 9:00 to 9:30 tomorrow
+      And then asks to make it an all-day event
+      Then the same event takes the whole day
+      And no second event is made

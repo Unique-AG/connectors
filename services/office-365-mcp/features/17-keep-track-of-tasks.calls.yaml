@@ -7,6 +7,8 @@ uc-17-01:
   asks_user: false
   chain:
     - tool: outlook_list_task_lists
+  live:
+    answer: {has: [Launch plan]}
 
 uc-17-02:
   status: working
@@ -706,3 +708,16 @@ uc-17-49:
     - tool: outlook_list_task_lists
     - tool: outlook_delete_task_list
       uses: {task_list: uri of the Tasks list}
+
+uc-17-50:
+  status: working
+  ask: "Add the task Call {run} to my Launch plan list, due tomorrow, with high priority."
+  provenance: drafted
+  asks_user: false
+  no_test: "assistant: Only a model run shows that the assistant selects these tools for the prompt. scripts/qa/run.py runs it on QA."
+  chain:
+    - tool: outlook_list_task_lists
+      optional: true
+    - tool: outlook_create_task
+  live:
+    verify: launch_plan_task_is_high_and_due_tomorrow

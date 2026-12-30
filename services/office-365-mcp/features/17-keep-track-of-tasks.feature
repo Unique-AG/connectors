@@ -331,3 +331,12 @@ Feature: Keeping track of tasks
       Given Anna keeps her own tasks in To Do
       When Mia asks her assistant for the tasks of Anna
       Then the assistant shows the tasks of Anna
+
+  Rule: The assistant adds a task as Mia describes it
+
+    @happy @uc-17-50
+    Scenario: A task with a due date and a high priority is added to a list that Mia names
+      Given Mia has the list "Launch plan"
+      When Mia asks her assistant to add a task with a due date and a high priority to "Launch plan"
+      Then the task is in "Launch plan"
+      And it has the due date and the high priority

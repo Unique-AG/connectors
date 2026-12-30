@@ -607,12 +607,12 @@ run "preset_outlook_calendar_write" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Calendars.ReadWrite"
+    condition     = join(",", local.permissions) == "User.Read,MailboxSettings.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Calendars.ReadWrite"
     error_message = "outlook-calendar-write composed ${join(",", local.permissions)}"
   }
 
   assert {
-    condition     = length(local.tools) == 17
+    condition     = length(local.tools) == 18
     error_message = "outlook-calendar-write resolved ${length(local.tools)} tools: ${join(",", local.tools)}"
   }
 }
@@ -623,12 +623,12 @@ run "preset_outlook_calendar_manage" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Calendars.ReadWrite"
+    condition     = join(",", local.permissions) == "User.Read,MailboxSettings.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Calendars.ReadWrite"
     error_message = "outlook-calendar-manage composed ${join(",", local.permissions)}"
   }
 
   assert {
-    condition     = length(local.tools) == 22
+    condition     = length(local.tools) == 23
     error_message = "outlook-calendar-manage resolved ${length(local.tools)} tools: ${join(",", local.tools)}"
   }
 
@@ -644,12 +644,12 @@ run "preset_outlook_calendar_delegate" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Calendars.ReadWrite,Calendars.ReadWrite.Shared"
+    condition     = join(",", local.permissions) == "User.Read,MailboxSettings.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Calendars.ReadWrite,Calendars.ReadWrite.Shared"
     error_message = "outlook-calendar-delegate composed ${join(",", local.permissions)}"
   }
 
   assert {
-    condition     = length(local.tools) == 18
+    condition     = length(local.tools) == 19
     error_message = "outlook-calendar-delegate resolved ${length(local.tools)} tools: ${join(",", local.tools)}"
   }
 
@@ -665,12 +665,12 @@ run "preset_outlook_calendar_rooms" {
   }
 
   assert {
-    condition     = join(",", local.permissions) == "User.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Place.Read.All,Calendars.ReadWrite"
+    condition     = join(",", local.permissions) == "User.Read,MailboxSettings.Read,Calendars.Read,Calendars.Read.Shared,Calendars.ReadBasic,Place.Read.All,Calendars.ReadWrite"
     error_message = "outlook-calendar-rooms composed ${join(",", local.permissions)}"
   }
 
   assert {
-    condition     = length(local.tools) == 18
+    condition     = length(local.tools) == 19
     error_message = "outlook-calendar-rooms resolved ${length(local.tools)} tools: ${join(",", local.tools)}"
   }
 
