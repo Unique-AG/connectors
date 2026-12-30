@@ -1,0 +1,71 @@
+{
+  "id": "UN-32118",
+  "title": "Revoking a refresh token without a type hint",
+  "workspace": "packages/mcp-oauth",
+  "test": {
+    "runner": "vitest",
+    "config": "vitest.e2e.config.ts",
+    "file": "test/mcp-token-revocation.e2e-spec.ts",
+    "name": "stops the refresh token from refreshing when it is revoked with no hint"
+  },
+  "compare": {
+    "before": "origin/main",
+    "after": "HEAD",
+    "files": ["src/services/mcp-oauth.service.ts"]
+  },
+  "watch": [
+    "token_type_hint",
+    "accessTokenResult",
+    "tokenType",
+    "found",
+    "this.store.refreshTokens.has(token)",
+    "revokeResponse.status",
+    "refreshResponse.status"
+  ],
+  "stops": [
+    {
+      "id": "old-branch",
+      "when": "before",
+      "file": "src/services/mcp-oauth.service.ts",
+      "in": "async revokeToken(",
+      "anchor": "const accessTokenResult = await this.tokenService.validateAccessToken(token)",
+      "condition": "!token_type_hint",
+      "why": "No hint, so the old code takes only the access-token branch"
+    },
+    {
+      "id": "old-return",
+      "when": "before",
+      "file": "src/services/mcp-oauth.service.ts",
+      "in": "async revokeToken(",
+      "anchor": "if (!accessTokenResult) {",
+      "offset": 1,
+      "condition": "!token_type_hint",
+      "why": "Not an access token, so it returns and the refresh branch never runs"
+    },
+    {
+      "id": "lookup-pass",
+      "when": "after",
+      "file": "src/services/mcp-oauth.service.ts",
+      "in": "async revokeToken(",
+      "anchor": "if (found) {",
+      "condition": "!token_type_hint",
+      "why": "Pass 1 misses with found = false, so the loop tries the refresh token"
+    },
+    {
+      "id": "family-revoked",
+      "when": "after",
+      "file": "src/services/mcp-oauth.service.ts",
+      "in": "private async revokeRefreshToken(",
+      "anchor": "await this.store.revokeTokenFamily(",
+      "why": "Step over this line: refreshTokens.has(token) goes from true to false"
+    },
+    {
+      "id": "test-outcome",
+      "file": "test/mcp-token-revocation.e2e-spec.ts",
+      "in": "stops the refresh token from refreshing when it is revoked",
+      "anchor": "expect(refreshResponse.status).toBe(400);",
+      "condition": "hint === undefined",
+      "why": "Before: refresh still answers 200. After: 400"
+    }
+  ]
+}
