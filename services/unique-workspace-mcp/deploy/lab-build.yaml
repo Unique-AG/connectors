@@ -1,0 +1,6 @@
+# `az acr build` has no BuildKit, which the Dockerfile's mounts need.
+version: v1.1.0
+steps:
+  - build: --tag $Registry/unique-workspace-mcp:{{.Values.tag}} --file services/unique-workspace-mcp/deploy/Dockerfile .
+    env: ["DOCKER_BUILDKIT=1"]
+  - push: ["$Registry/unique-workspace-mcp:{{.Values.tag}}"]

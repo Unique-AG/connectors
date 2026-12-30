@@ -1,4 +1,7 @@
+import asyncio
 import ssl
+from collections.abc import Awaitable, Callable
+from functools import cached_property
 from pathlib import Path
 from typing import ClassVar, Literal, Self, TypedDict, cast, get_args
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
@@ -25,9 +28,14 @@ _ASYNCPG_URL_PARAMETERS = frozenset(
     }
 )
 _URL_ALIASES = ("url", "DB_URL", "DATABASE_URL")
+_PORT_ALIASES = ("port", "DB_PORT", "POSTGRESQL_PORT")
+_AZURE_POSTGRES_SCOPE = "https://ossrdbms-aad.database.windows.net/.default"
+
+PostgresAuthMode = Literal["password", "workload_identity"]
 
 
 class AsyncpgConnectArgs(TypedDict, total=False):
+    password: Callable[[], Awaitable[str]]
     ssl: ssl.SSLContext | Literal["disable", "allow", "prefer"]
     server_settings: dict[str, str]
 
@@ -38,6 +46,10 @@ class PostgresSettings(BaseSettings):
     Either a URL or the discrete fields. The base Helm chart injects `DATABASE_URL`, and
     `PG_DATABASE_SSL_MODE` beside it because a CloudNativePG URL carries no `sslmode`. An
     `sslmode` or `sslrootcert` in the URL wins over the setting beside it.
+
+    With `DATABASE_AUTH_MODE=workload_identity` the chart injects the discrete fields as
+    `POSTGRESQL_*`, and `connect_args` gives asyncpg a Microsoft Entra token as the password of
+    each new connection. It needs the `workload-identity` extra.
     """
 
     model_config: ClassVar[SettingsConfigDict] = shared_config("DB_")
@@ -45,13 +57,28 @@ class PostgresSettings(BaseSettings):
     url: SecretStr | None = Field(
         default=None, validation_alias=AliasChoices("DB_URL", "DATABASE_URL")
     )
-    host: str | None = None
-    port: int = Field(default=5432, ge=1, le=65535)
-    name: str | None = None
-    user: str | None = None
+    auth_mode: PostgresAuthMode = Field(
+        default="password", validation_alias=AliasChoices("DATABASE_AUTH_MODE", "DB_AUTH_MODE")
+    )
+    host: str | None = Field(
+        default=None, validation_alias=AliasChoices("DB_HOST", "POSTGRESQL_HOST")
+    )
+    port: int = Field(
+        default=5432,
+        ge=1,
+        le=65535,
+        validation_alias=AliasChoices("DB_PORT", "POSTGRESQL_PORT"),
+    )
+    name: str | None = Field(
+        default=None, validation_alias=AliasChoices("DB_NAME", "POSTGRESQL_DATABASE")
+    )
+    user: str | None = Field(
+        default=None, validation_alias=AliasChoices("DB_USER", "POSTGRESQL_USERNAME")
+    )
     password: SecretStr | None = None
     ssl_mode: SslMode | None = Field(
-        default=None, validation_alias=AliasChoices("PG_DATABASE_SSL_MODE", "DB_SSL_MODE")
+        default=None,
+        validation_alias=AliasChoices("PG_DATABASE_SSL_MODE", "DB_SSL_MODE", "POSTGRESQL_SSL_MODE"),
     )
     # The chart mounts the CloudNativePG CA here when the cluster has one. Without the file, the
     # system trust store verifies the server, as a managed Postgres needs.
@@ -69,7 +96,7 @@ class PostgresSettings(BaseSettings):
         values = cast(dict[str, object], data)
         if not any(values.get(alias) for alias in _URL_ALIASES):
             return values
-        return {key: value for key, value in values.items() if key != "port"}
+        return {key: value for key, value in values.items() if key not in _PORT_ALIASES}
 
     @field_validator("ssl_mode", mode="before")
     @classmethod
@@ -78,6 +105,15 @@ class PostgresSettings(BaseSettings):
 
     @model_validator(mode="after")
     def _url_or_fields(self) -> Self:
+        if self.auth_mode == "workload_identity":
+            if self.url is not None or self.password is not None:
+                raise ValueError(
+                    "DATABASE_AUTH_MODE=workload_identity takes no DB_URL and no DB_PASSWORD"
+                )
+            if self.ssl_mode not in (None, "verify", "verify-full"):
+                raise ValueError(
+                    "DATABASE_AUTH_MODE=workload_identity needs the TLS mode verify or verify-full"
+                )
         if self.url is not None:
             parts = urlsplit(self.url.get_secret_value())
             if not parts.scheme.startswith("postgres"):
@@ -90,7 +126,7 @@ class PostgresSettings(BaseSettings):
             return self
         fields = {"DB_HOST": self.host, "DB_NAME": self.name, "DB_USER": self.user}
         missing = [name for name, value in fields.items() if not value]
-        if self.password is None:
+        if self.password is None and self.auth_mode == "password":
             missing.append("DB_PASSWORD")
         if missing:
             raise ValueError(f"DB_URL not set; missing required fields: {', '.join(missing)}")
@@ -112,7 +148,20 @@ class PostgresSettings(BaseSettings):
             args["server_settings"] = {"application_name": application_name}
         if (tls := self._tls) is not None:
             args["ssl"] = tls
+        if self.auth_mode == "workload_identity":
+            args["password"] = self._entra_token
         return args
+
+    @cached_property
+    def _entra_token(self) -> Callable[[], Awaitable[str]]:
+        from azure.identity import WorkloadIdentityCredential
+
+        credential = WorkloadIdentityCredential()
+
+        async def token() -> str:
+            return (await asyncio.to_thread(credential.get_token, _AZURE_POSTGRES_SCOPE)).token
+
+        return token
 
     @property
     def _tls(self) -> ssl.SSLContext | Literal["disable", "allow", "prefer"] | None:
@@ -144,17 +193,17 @@ class PostgresSettings(BaseSettings):
     def _raw_url(self) -> str:
         if self.url is not None:
             return self.url.get_secret_value()
-        assert self.host and self.name and self.user and self.password, (
-            "validated in _url_or_fields"
-        )
-        credentials = (
-            f"{quote(self.user, safe='')}:{quote(self.password.get_secret_value(), safe='')}"
-        )
+        assert self.host and self.name and self.user, "validated in _url_or_fields"
+        credentials = quote(self.user, safe="")
+        if self.password is not None:
+            credentials += f":{quote(self.password.get_secret_value(), safe='')}"
         host = url_host(self.host)
         return f"postgresql://{credentials}@{host}:{self.port}/{quote(self.name, safe='')}"
 
     @property
     def _sslmode(self) -> SslMode | None:
+        if self.auth_mode == "workload_identity":
+            return self.ssl_mode or "verify"
         in_url = self._url_parameter("sslmode")
         return self.ssl_mode if in_url is None else cast(SslMode, in_url)
 

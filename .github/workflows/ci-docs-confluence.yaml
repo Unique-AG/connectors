@@ -2,6 +2,7 @@ name: "[CI] Docs for Confluence"
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/*/docs/**"
       - "docs/recordings-and-transcripts/**"
@@ -19,6 +20,7 @@ concurrency:
 
 jobs:
   detect:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
@@ -61,6 +63,7 @@ jobs:
       publish: false
 
   dispatch-options:
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:

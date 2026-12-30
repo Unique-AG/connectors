@@ -28,6 +28,7 @@ from referrals_mcp.contexts.networks import NetworkSettings
 from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
+from referrals_mcp.contexts.networks import ResearchRecords
 from referrals_mcp.contexts.subjects import Subject
 
 __all__ = [
@@ -47,6 +48,7 @@ __all__ = [
     "OnProgress",
     "ResearchLead",
     "ResearchNetwork",
+    "ResearchRecords",
     "Subject",
     "UnknownJobError",
     "handle_key",

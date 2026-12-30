@@ -8,6 +8,9 @@ dependencies = [
     "pydantic-settings>=2.15,<3",
 ]
 
+[project.optional-dependencies]
+workload-identity = ["azure-identity>=1.27,<2"]
+
 [build-system]
 requires = ["hatchling==1.33.0"]
 build-backend = "hatchling.build"
@@ -17,9 +20,11 @@ packages = ["src/mcp_configs"]
 
 [dependency-groups]
 dev = [
+    "azure-identity==1.27.1",
     "basedpyright==1.40.2",
     "poethepoet==0.49.0",
     "pytest==9.2.0",
+    "pytest-asyncio==1.5.0",
     "ruff==0.17.8",
 ]
 
@@ -34,6 +39,8 @@ test = "pytest"
 ci = { sequence = [{ cmd = "ruff format --check ." }, "lint", "typecheck", "test"], help = "every check CI runs, in its order" }
 
 [tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
 pythonpath = ["src"]
 

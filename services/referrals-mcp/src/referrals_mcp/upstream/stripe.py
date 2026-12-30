@@ -200,7 +200,7 @@ class Stripe:
                 raise
 
     def read_event(self, body: bytes, signature: str) -> StripeEvent | None:
-        """The event, or None when Stripe did not sign it, or did so too long ago or in the other mode."""
+        """The event, or None when it is unsigned, too old or of the other mode."""
         parts = [part.partition("=") for part in signature.split(",")]
         signed_at = next((value for name, _, value in parts if name.strip() == "t"), "")
         if not signed_at.isdecimal():

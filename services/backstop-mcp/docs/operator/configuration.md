@@ -287,6 +287,10 @@ the missing ones.
 - With `postgresql.connection.host`, `database`, `username`, and `password`, the chart builds
   `DATABASE_URL` itself with `sslmode=<postgresql.connection.sslMode>`, default `verify`.
 
+- With `postgresql.connection.authMode: workload_identity`, the server and the migration job log in to
+  Azure Database for PostgreSQL with a Microsoft Entra token. Set `host`, `database`, `username` and
+  `workloadIdentity.azure`, and no `url` or `password`. The certificate is always verified.
+
 Migrations (`alembic upgrade head`) read the same variables as the server.
 
 ## Authentication and Encryption

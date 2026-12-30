@@ -3,12 +3,17 @@
 If it reads the environment, it is declared in this file. No exceptions.
 """
 
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import unquote
 
 from fastmcp.server.server import Transport
+from mcp_configs import (
+    AsyncpgConnectArgs,
+    PostgresAuthMode,
+    PostgresSettings,
+)
 from pydantic import (
     Field,
     HttpUrl,
@@ -71,6 +76,8 @@ class Settings(BaseSettings):
 
     # ── OAuth storage (see auth/storage.py) ──
     database_url: PostgresDsn | None = Field(default=None)
+    # workload_identity logs in with an Entra token and the chart's POSTGRESQL_* parts.
+    database_auth_mode: PostgresAuthMode = Field(default="password")
     # Raw hex (openssl rand -hex 32) — auth/storage.py derives the Fernet
     # key kb-mcp actually needs from these bytes.
     encryption_key: SecretStr | None = Field(default=None, min_length=64, max_length=64)
@@ -198,6 +205,22 @@ class Settings(BaseSettings):
             *(value for name, value in query if name == "password" and value),
         )
 
+    @cached_property
+    def _entra_database(self) -> PostgresSettings | None:
+        if self.database_auth_mode == "password":
+            return None
+        return PostgresSettings()
+
+    @property
+    def database_dsn(self) -> str | None:
+        if self._entra_database is not None:
+            return self._entra_database.connection_url.replace("+asyncpg", "", 1)
+        return str(self.database_url) if self.database_url else None
+
+    @property
+    def database_connect_args(self) -> AsyncpgConnectArgs:
+        return self._entra_database.connect_args if self._entra_database else {}
+
     def disabled_tool_names(self) -> frozenset[str]:
         return KNOWN_MCP_TOOLS - self.enabled_tools
 
@@ -241,11 +264,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _storage_must_be_durable(self) -> Settings:
-        durable = bool(self.database_url and self.encryption_key)
-        half = bool(self.database_url) ^ bool(self.encryption_key)
+        durable = bool(self.database_dsn and self.encryption_key)
+        half = bool(self.database_dsn) ^ bool(self.encryption_key)
         if half:
             raise ValueError(
-                "OAuth storage is half-configured: set BOTH DATABASE_URL and "
+                "OAuth storage is half-configured: set BOTH a database login "
+                "(DATABASE_URL, or DATABASE_AUTH_MODE=workload_identity) and "
                 "ENCRYPTION_KEY, or neither (with "
                 "ALLOW_EPHEMERAL_OAUTH_STORAGE=true for local dev)."
             )

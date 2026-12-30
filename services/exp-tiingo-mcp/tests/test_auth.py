@@ -2,7 +2,6 @@ from typing import Any
 
 import httpx2
 import pytest
-from fastmcp.server.auth.oidc_proxy import OIDCProxy
 from mcp_auth import zitadel
 from pydantic import SecretStr
 
@@ -35,15 +34,15 @@ def zitadel_discovery(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 @pytest.fixture
 def proxy_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """The keyword arguments the OIDCProxy is constructed with."""
+    """The keyword arguments the ZitadelOIDCProxy is constructed with."""
     received: dict[str, Any] = {}
 
-    class RecordingProxy(OIDCProxy):
+    class RecordingProxy(zitadel.ZitadelOIDCProxy):
         def __init__(self, **kwargs: Any) -> None:  # noqa: ANN401
             received.update(kwargs)
             super().__init__(**kwargs)
 
-    monkeypatch.setattr(zitadel, "OIDCProxy", RecordingProxy)
+    monkeypatch.setattr(zitadel, "ZitadelOIDCProxy", RecordingProxy)
     return received
 
 

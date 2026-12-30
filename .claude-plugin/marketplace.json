@@ -7,6 +7,10 @@
     {
       "name": "kb-mcp",
       "source": "./services/kb-mcp/src/kb_mcp"
+    },
+    {
+      "name": "unique-workspace-mcp",
+      "source": "./services/unique-workspace-mcp/src/unique_workspace_mcp"
     }
   ]
 }
