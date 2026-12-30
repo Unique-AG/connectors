@@ -277,6 +277,145 @@ describe('GraphApiService', () => {
     });
   });
 
+  describe('folder listing', () => {
+    const rootUrl = '/drives/drive-1/items/root/children';
+    const childrenUrl = (folderId: string) => `/drives/drive-1/items/${folderId}/children`;
+    const folder = (id: string) => ({ id, name: id, folder: {} });
+    const file = (id: string) => ({ id, name: `${id}.pdf`, file: {} });
+
+    // A URL without a listed response fails, as Graph API does for a failed request.
+    const mockGraphResponses = (listings: Record<string, unknown>) => {
+      const responses: Record<string, unknown> = {
+        '/sites/site-1/drives': { value: [mockDrive] },
+        '/drives/drive-1/list/columns': { value: [{ name: 'SyncFlag', displayName: 'SyncFlag' }] },
+        ...listings,
+      };
+      mockGraphClient.api.mockImplementation((url: string) => {
+        const request = {
+          select: vi.fn().mockReturnThis(),
+          expand: vi.fn().mockReturnThis(),
+          top: vi.fn().mockReturnThis(),
+          get: async () => {
+            if (!(url in responses)) {
+              throw new Error(`Listing failed: ${url}`);
+            }
+            return responses[url];
+          },
+        };
+        return request;
+      });
+    };
+
+    const scanSite = () => service.getAllFilesForSite(new Smeared('site-1', false), 'SyncFlag');
+
+    it('returns the files of all pages and folders, and the folders that hold files', async () => {
+      const inPath = <T extends object>(path: string, driveItem: T) => ({
+        ...driveItem,
+        parentReference: { path: `/drives/drive-1/root:${path}` },
+      });
+      const reports = inPath('', folder('reports'));
+      const archive = inPath('/reports', folder('archive'));
+      const empty = inPath('', folder('empty'));
+      const rootFile = inPath('', file('root-file'));
+      const reportFile = inPath('/reports', file('report-file'));
+      const archiveFile = inPath('/reports/archive', file('archive-file'));
+      const secondPageFile = inPath('', file('second-page-file'));
+      mockGraphResponses({
+        [rootUrl]: { value: [reports, rootFile], '@odata.nextLink': 'next-page' },
+        'next-page': { value: [empty, secondPageFile] },
+        [childrenUrl('reports')]: { value: [archive, reportFile] },
+        [childrenUrl('archive')]: { value: [archiveFile] },
+        [childrenUrl('empty')]: { value: [] },
+      });
+
+      const result = await scanSite();
+
+      const scanned = {
+        siteId: new Smeared('site-1', false),
+        driveId: 'drive-1',
+        driveName: 'Documents',
+      };
+      const expectedFile = (item: { name: string }, folderPath: string) => ({
+        ...scanned,
+        itemType: 'driveItem',
+        item,
+        folderPath,
+        fileName: item.name,
+      });
+      const expectedDirectory = (item: { name: string }, folderPath: string) => ({
+        ...scanned,
+        itemType: 'directory',
+        item,
+        folderPath,
+        fileName: item.name,
+      });
+      expect(result).toEqual({
+        items: [
+          expectedFile(archiveFile, '/reports/archive'),
+          expectedFile(reportFile, '/reports'),
+          expectedFile(rootFile, '/'),
+          expectedFile(secondPageFile, '/'),
+        ],
+        directories: [expectedDirectory(reports, '/'), expectedDirectory(archive, '/reports')],
+      });
+    });
+
+    it('accepts an empty folder', async () => {
+      mockGraphResponses({ [rootUrl]: { value: [] } });
+
+      await expect(scanSite()).resolves.toEqual({ items: [], directories: [] });
+    });
+
+    it.each([
+      { response: 'a page that is not JSON', body: '<html>Sign in</html>' },
+      { response: 'no content', body: undefined },
+      { response: 'an object without "value"', body: {} },
+    ])('rejects when a listing returns $response', async ({ body }) => {
+      mockGraphResponses({ [rootUrl]: body });
+
+      await expect(scanSite()).rejects.toThrow('Graph API response has no "value" array');
+    });
+
+    it('rejects when the root listing fails', async () => {
+      mockGraphResponses({});
+
+      await expect(scanSite()).rejects.toThrow(`Listing failed: ${rootUrl}`);
+    });
+
+    it('rejects when a nested folder fails although its siblings succeed', async () => {
+      mockGraphResponses({
+        [rootUrl]: { value: [folder('before'), folder('parent'), folder('after')] },
+        [childrenUrl('before')]: { value: [file('file-1')] },
+        [childrenUrl('parent')]: { value: [folder('broken')] },
+        [childrenUrl('after')]: { value: [file('file-2')] },
+      });
+
+      await expect(scanSite()).rejects.toThrow(`Listing failed: ${childrenUrl('broken')}`);
+    });
+
+    it('rejects when a later page of a listing fails', async () => {
+      mockGraphResponses({
+        [rootUrl]: { value: [file('file-1')], '@odata.nextLink': 'next-page' },
+      });
+
+      await expect(scanSite()).rejects.toThrow('Listing failed: next-page');
+    });
+
+    it('logs the failure once, for the folder that failed', async () => {
+      mockGraphResponses({
+        [rootUrl]: { value: [folder('parent')] },
+        [childrenUrl('parent')]: { value: [folder('broken')] },
+      });
+      const errorSpy = vi.spyOn(getLogger(), 'error');
+
+      await expect(scanSite()).rejects.toThrow();
+
+      expect(errorSpy).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ driveId: 'drive-1', itemId: 'broken' }),
+      );
+    });
+  });
+
   describe('scan progress logging', () => {
     const createDriveFile = (index: number): DriveItem =>
       ({

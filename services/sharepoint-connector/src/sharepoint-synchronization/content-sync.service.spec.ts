@@ -552,7 +552,7 @@ describe('ContentSyncService', () => {
       );
     });
 
-    it('does not throw an error when partial deletions occur', async () => {
+    it('deletes the removed file when partial deletions occur', async () => {
       const items = [
         {
           siteId: defaultSiteId,
@@ -598,6 +598,8 @@ describe('ContentSyncService', () => {
       vi.spyOn(configService, 'get').mockImplementation(() => null);
 
       await expect(service.syncContentForSite(items, scopes, context)).resolves.not.toThrow();
+
+      expect(uniqueFilesService.deleteFile).toHaveBeenCalledExactlyOnceWith('deleted-file-id');
     });
 
     it('does not throw an error when all files are deleted but new files are being added', async () => {

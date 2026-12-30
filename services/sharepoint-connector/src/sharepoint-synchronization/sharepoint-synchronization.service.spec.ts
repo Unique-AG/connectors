@@ -1036,32 +1036,47 @@ describe('SharepointSynchronizationService', () => {
     expect(mockContentSyncService.syncContentForSite).not.toHaveBeenCalled();
   });
 
-  it('fails site sync when subsite item fetch fails', async () => {
-    const siteConfig = createMockSiteConfig({
-      siteId: new Smeared('bd9c85ee-998f-4665-9c44-577cf5a08a66', false),
-      subsitesScan: 'enabled',
-    });
-    mockSitesConfigurationService.loadSitesConfiguration = vi.fn().mockResolvedValue([siteConfig]);
+  it.each([
+    { web: 'site', successfulScans: 0, step: SiteSyncStep.SiteItemsFetch },
+    { web: 'subsite', successfulScans: 1, step: SiteSyncStep.SubsiteItemsFetch },
+  ])(
+    'skips scopes, content and permissions when the $web item fetch fails',
+    async ({ successfulScans, step }) => {
+      const siteConfig = createMockSiteConfig({
+        siteId: new Smeared('bd9c85ee-998f-4665-9c44-577cf5a08a66', false),
+        subsitesScan: 'enabled',
+        ingestionMode: 'recursive',
+        syncMode: 'content_and_permissions',
+      });
+      mockSitesConfigurationService.loadSitesConfiguration = vi
+        .fn()
+        .mockResolvedValue([siteConfig]);
+      mockSubsiteDiscoveryService.discoverAllSubsites.mockResolvedValue([
+        {
+          siteId: new Smeared('subsite-1', false),
+          name: new Smeared('SubA', false),
+          relativePath: new Smeared('SubA', false),
+        },
+      ]);
+      mockFetchSiteItemsQuery.execute = vi.fn();
+      for (let scan = 0; scan < successfulScans; scan++) {
+        mockFetchSiteItemsQuery.execute.mockResolvedValueOnce({
+          items: [mockFile],
+          directories: [],
+        });
+      }
+      mockFetchSiteItemsQuery.execute.mockRejectedValueOnce(new Error('Listing failed'));
 
-    mockSubsiteDiscoveryService.discoverAllSubsites.mockResolvedValue([
-      {
-        siteId: new Smeared('subsite-1', false),
-        name: new Smeared('SubA', false),
-        relativePath: new Smeared('SubA', false),
-      },
-    ]);
+      const result = await service.synchronize();
 
-    mockFetchSiteItemsQuery.execute = vi
-      .fn()
-      .mockResolvedValueOnce({ items: [mockFile], directories: [] })
-      .mockRejectedValueOnce(new Error('Subsite fetch failed'));
-
-    const result = await service.synchronize();
-
-    expect(result.fullResult.status).toBe('success');
-    expect(mockFetchSiteItemsQuery.execute).toHaveBeenCalledTimes(2);
-    expect(mockContentSyncService.syncContentForSite).not.toHaveBeenCalled();
-  });
+      expect(result.fullResult.status).toBe('success');
+      expect(result.siteResults[0]?.result).toEqual({ status: 'failure', step });
+      expect(mockScopeManagementService.batchCreateScopes).not.toHaveBeenCalled();
+      expect(mockContentSyncService.syncContentForSite).not.toHaveBeenCalled();
+      expect(mockPermissionsSyncService.syncPermissionsForSite).not.toHaveBeenCalled();
+      expect(mockScopeManagementService.deleteStaleScopes).not.toHaveBeenCalled();
+    },
+  );
 
   it('skips discovered subsites that are already configured as standalone sites', async () => {
     const parentSiteConfig = createMockSiteConfig({

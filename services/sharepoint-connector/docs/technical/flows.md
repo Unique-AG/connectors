@@ -433,6 +433,7 @@ The connector applies scenario-specific behavior to keep sync cycles stable whil
 | Permission denied (`403`)          | Missing site/library grant or group visibility restriction | Skip affected item/permission sync path and continue remaining work        |
 | Not found (`404`)                  | Item deleted/renamed or stale state                        | Treat as deleted where applicable and reconcile local state                |
 | Malformed/unsupported content      | Corrupt file or parser failure                             | Log item-level error, skip item, continue cycle                            |
+| Failed folder or library listing   | Any error that remains after retries                       | Fail the site's sync for this cycle. Apart from root scope setup, which runs before the scan, nothing is created, changed or deleted for the site. The next cycle tries again. |
 
 ### Retry Logic
 

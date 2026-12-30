@@ -521,77 +521,77 @@ export class GraphApiService {
     const smearedDriveName = createSmeared(driveName);
     const sharepointContentItemsToSync: SharepointContentItem[] = [];
     const sharepointDirectoryItemsToSync: SharepointDirectoryItem[] = [];
-    try {
-      const allItems = await this.fetchAllDriveItemsInDrive(driveId, itemId);
+    // The catch covers only this folder's own listing, so a failure deeper in the tree is logged
+    // once and not again by every parent folder.
+    const allItems = await this.fetchAllDriveItemsInDrive(driveId, itemId).catch(
+      (error: unknown) => {
+        this.logger.error({
+          msg: `${logPrefix} Failed to fetch items`,
+          driveId,
+          itemId,
+          error: sanitizeError(error),
+        });
+        throw error;
+      },
+    );
 
-      for (const driveItem of allItems) {
-        // Check if we've reached the file limit for local testing
-        if (progress.maxFiles && progress.filesScanned >= progress.maxFiles) {
-          break;
-        }
-
-        if (progress.itemsVisited > 0 && progress.itemsVisited % SCAN_PROGRESS_LOG_INTERVAL === 0) {
-          this.logger.log(
-            `${logPrefix} Scanning drive "${smearedDriveName}", ${progress.itemsVisited} items visited, ${progress.filesScanned} files found so far for site`,
-          );
-        }
-
-        progress.itemsVisited++;
-
-        if (this.isFolder(driveItem)) {
-          const { items, directories } = await this.recursivelyFetchDriveItems(
-            driveId,
-            driveItem.id,
-            siteId,
-            driveName,
-            syncColumnName,
-            progress,
-          );
-
-          // We simply do not care about subtree of the site that contains no files to sync.
-          if (items.length === 0) {
-            continue;
-          }
-
-          sharepointContentItemsToSync.push(...items);
-          sharepointDirectoryItemsToSync.push({
-            itemType: 'directory',
-            item: driveItem,
-            siteId,
-            driveId,
-            driveName,
-            folderPath: this.extractFolderPath(driveItem),
-            fileName: driveItem.name,
-          });
-          sharepointDirectoryItemsToSync.push(...directories);
-        } else if (this.fileFilterService.isFileValidForIngestion(driveItem, syncColumnName)) {
-          const folderPath = this.extractFolderPath(driveItem);
-          sharepointContentItemsToSync.push({
-            itemType: 'driveItem',
-            item: driveItem,
-            siteId,
-            driveId,
-            driveName,
-            folderPath,
-            fileName: driveItem.name,
-          });
-
-          progress.filesScanned++;
-        }
+    for (const driveItem of allItems) {
+      // Check if we've reached the file limit for local testing
+      if (progress.maxFiles && progress.filesScanned >= progress.maxFiles) {
+        break;
       }
 
-      return { items: sharepointContentItemsToSync, directories: sharepointDirectoryItemsToSync };
-    } catch (error) {
-      this.logger.error({
-        msg: `${logPrefix} Failed to fetch items`,
-        driveId,
-        itemId,
-        error: sanitizeError(error),
-      });
+      if (progress.itemsVisited > 0 && progress.itemsVisited % SCAN_PROGRESS_LOG_INTERVAL === 0) {
+        this.logger.log(
+          `${logPrefix} Scanning drive "${smearedDriveName}", ${progress.itemsVisited} items visited, ${progress.filesScanned} files found so far for site`,
+        );
+      }
 
-      this.logger.warn(`${logPrefix} Continuing scan with results collected so far`);
-      return { items: sharepointContentItemsToSync, directories: sharepointDirectoryItemsToSync };
+      progress.itemsVisited++;
+
+      if (this.isFolder(driveItem)) {
+        const { items, directories } = await this.recursivelyFetchDriveItems(
+          driveId,
+          driveItem.id,
+          siteId,
+          driveName,
+          syncColumnName,
+          progress,
+        );
+
+        // We simply do not care about subtree of the site that contains no files to sync.
+        if (items.length === 0) {
+          continue;
+        }
+
+        sharepointContentItemsToSync.push(...items);
+        sharepointDirectoryItemsToSync.push({
+          itemType: 'directory',
+          item: driveItem,
+          siteId,
+          driveId,
+          driveName,
+          folderPath: this.extractFolderPath(driveItem),
+          fileName: driveItem.name,
+        });
+        sharepointDirectoryItemsToSync.push(...directories);
+      } else if (this.fileFilterService.isFileValidForIngestion(driveItem, syncColumnName)) {
+        const folderPath = this.extractFolderPath(driveItem);
+        sharepointContentItemsToSync.push({
+          itemType: 'driveItem',
+          item: driveItem,
+          siteId,
+          driveId,
+          driveName,
+          folderPath,
+          fileName: driveItem.name,
+        });
+
+        progress.filesScanned++;
+      }
     }
+
+    return { items: sharepointContentItemsToSync, directories: sharepointDirectoryItemsToSync };
   }
 
   //Example path: /drives/b!abc123def456/root:/Documents/Projects ; Removes root: from the folder path
@@ -647,9 +647,11 @@ export class GraphApiService {
 
     while (true) {
       const response = await this.makeRateLimitedRequest(() => requestBuilder(nextPageUrl));
-      const items = response?.value || [];
+      // The Graph SDK does not throw on a 204 or on a successful response that is not JSON, and
+      // reading either as an empty collection would get the missing files deleted.
+      assert.ok(Array.isArray(response?.value), 'Graph API response has no "value" array');
 
-      allItems.push(...items);
+      allItems.push(...response.value);
 
       if (!response['@odata.nextLink']) {
         break;

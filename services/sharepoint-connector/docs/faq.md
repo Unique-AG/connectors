@@ -174,6 +174,7 @@ It is recommended to create a new column with desired name and deleting the old 
 - **Full-deletion protection**: If the file diff would delete all files stored in Unique for a site, the sync cycle for that site is aborted. This prevents accidental full deletion due to misconfiguration or transient issues. To intentionally remove all content for a site, set the site's `syncStatus` to `deleted` in the configuration.
 - **Duplicate scope ID detection**: The connector runs two dedup passes: by `scopeId` (skipped for `in_parent:` rows since multiple sites can legitimately share the same parent) and by `siteId` (a SharePoint site can only be configured once, regardless of variant). First-occurrence wins; later duplicates are logged and skipped.
 - **Scope ownership validation**: Each root scope is tagged with the site that owns it. If a scope was already claimed by a different site, the sync for that site fails immediately, preventing two sites from accidentally writing into the same scope.
+- **Failed listing protection**: If listing a folder or library still fails after retries, for any reason, the site's sync fails for that cycle, so files missing from a partial listing are not treated as deleted. Apart from root scope setup, which runs before the scan, nothing is created, changed or deleted for the site. The next cycle tries again.
 
 ### What happens when a file is deleted from SharePoint?
 
@@ -257,6 +258,7 @@ SharePoint pages (`.aspx`) bypass the MIME type filter and are always eligible r
 
 - transient API/network issues are retried with backoff
 - non-retryable item errors are logged and skipped
+- a folder or library listing that still fails after retries, for any reason, fails that site's sync for the cycle, and the next cycle tries again
 - configuration/authentication problems require operator action and can fail a cycle early
 
 Detailed behavior by scenario is documented in [Flows](./technical/flows.md#Error-Handling-Strategy).
