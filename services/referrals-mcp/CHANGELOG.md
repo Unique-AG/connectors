@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.2.3](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.2.2...referrals-mcp@0.2.3) (2026-12-30)
+
+
+### Features
+
+* **main:** let every connector with a database log in to Postgres with workload identity [UN-24478] ([#2506](https://github.com/Unique-AG/connectors/issues/2506)) ([01cc17e](https://github.com/Unique-AG/connectors/commit/01cc17ed945644765ca1ca3194c4e5c59db6efcf))
+* **referrals-mcp:** hand over the research behind a network, for a bank that scores it itself [UN-27287] ([#2478](https://github.com/Unique-AG/connectors/issues/2478)) ([41ba604](https://github.com/Unique-AG/connectors/commit/41ba6041b2076ad23175b609ae8026ac4cff4519))
+* **referrals-mcp:** reduce free text input to the Referrals MCP [UN-27287] ([#2480](https://github.com/Unique-AG/connectors/issues/2480)) ([09d80af](https://github.com/Unique-AG/connectors/commit/09d80af7b6e25ca3b76a082ff9297f8c31545ab0))
+
+
+### Dependencies
+
+* **deps:** bump argcomplete from 3.9.1 to 3.9.3 ([#2493](https://github.com/Unique-AG/connectors/issues/2493)) ([b4f237e](https://github.com/Unique-AG/connectors/commit/b4f237eddd04e00ed35b1e03bb56300bc04da09d))
+* **deps:** bump caio from 1.0.0 to 1.0.1 ([#2599](https://github.com/Unique-AG/connectors/issues/2599)) ([1527ffa](https://github.com/Unique-AG/connectors/commit/1527ffa68d259d6262e3f3df79c2f77472a18a27))
+* **deps:** bump datamodel-code-generator from 0.114.0 to 0.115.0 ([#2511](https://github.com/Unique-AG/connectors/issues/2511)) ([3b28811](https://github.com/Unique-AG/connectors/commit/3b2881117312cbc48423787987dfb1446951ab87))
+* **deps:** bump fastmcp packages ([#2541](https://github.com/Unique-AG/connectors/issues/2541)) ([8965ade](https://github.com/Unique-AG/connectors/commit/8965aded8624ac52a88bded6f5b317cc6241e6a5))
+* **deps:** bump pydocket from 0.36.1 to 0.36.2 ([#2494](https://github.com/Unique-AG/connectors/issues/2494)) ([3efb3e3](https://github.com/Unique-AG/connectors/commit/3efb3e3c86dc40afda0adf94f6ae364730c4583d))
+* **deps:** bump pydocket from 0.36.2 to 0.36.3 ([#2533](https://github.com/Unique-AG/connectors/issues/2533)) ([ff99fd8](https://github.com/Unique-AG/connectors/commit/ff99fd85a87a6ff1c92f7a10e23d633d68d9f90b))
+* **deps:** bump pygments from 2.21.0 to 2.21.1 ([#2547](https://github.com/Unique-AG/connectors/issues/2547)) ([845e62f](https://github.com/Unique-AG/connectors/commit/845e62f52e22236f5adf91fa09306e69492e436b))
+* **deps:** bump sse-starlette from 4.0.1 to 4.0.3 ([#2590](https://github.com/Unique-AG/connectors/issues/2590)) ([15a78e8](https://github.com/Unique-AG/connectors/commit/15a78e8fa067ad9de42538dfe0e9f642d77347df))
+* **deps:** bump starlette from 1.11.1 to 1.11.2 ([#2489](https://github.com/Unique-AG/connectors/issues/2489)) ([f4d62c9](https://github.com/Unique-AG/connectors/commit/f4d62c9631aeb772eea18753c8b80622ac726640))
+* **deps:** bump typer from 0.29.5 to 0.30.1 ([#2600](https://github.com/Unique-AG/connectors/issues/2600)) ([81bd013](https://github.com/Unique-AG/connectors/commit/81bd0134002810ac88c7f2da401182b97ac97271))
+* **main:** bump python from 3.14-slim-trixie@03d49e06b761 to 3.14-slim-trixie@f184ac0582d6 ([#2484](https://github.com/Unique-AG/connectors/issues/2484)) ([4bfd186](https://github.com/Unique-AG/connectors/commit/4bfd1868c4805e23e35b81bf7471cfa3a638f6d7))
+
 ## [0.2.2](https://github.com/Unique-AG/connectors/compare/referrals-mcp@0.2.1...referrals-mcp@0.2.2) (2026-12-22)
 
 
