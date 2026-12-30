@@ -16,6 +16,12 @@ export const markerKeyOf = (body) => MARKER.exec(body ?? '')?.[1] ?? null;
 
 export const closedKeysOf = (bodies) => new Set(bodies.map(markerKeyOf).filter(Boolean));
 
+const BOTS = new Set(['github-actions[bot]', 'gh-workflow-automations[bot]']);
+
+// web-flow is GitHub itself: it commits what the API creates and the merges of main.
+export const isPersonCommit = ({ author, committer }) =>
+  !BOTS.has(author) || !(BOTS.has(committer) || committer === 'web-flow');
+
 export function classifyOpenPull({ key, pull, recreate = false }) {
   if (markerKeyOf(pull.body) !== key) {
     return 'replace';

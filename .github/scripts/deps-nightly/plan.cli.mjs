@@ -29,7 +29,7 @@ import {
   uvProjectFolders,
 } from './repo.mjs';
 import { isNotFound, run, runOrThrow, sandboxEnv } from './run.mjs';
-import { closedBodiesOf, closedKeysOf } from './state.mjs';
+import { closedBodiesOf, closedKeysOf, isPersonCommit } from './state.mjs';
 import { createTerraformLookup, planTerraform } from './terraform.mjs';
 import { isStable } from './versions.mjs';
 
@@ -199,9 +199,16 @@ const openPulls = openPullRequests
       body,
       labels: labels.map(({ name }) => name),
       behindBy: Number(compare.stdout),
-      humanCommits: JSON.parse(
-        gh('pr', 'view', String(number), '--json', 'commits', '--jq', '[.commits[].authors[].login]'),
-      ).some((login) => login !== 'github-actions[bot]'),
+      humanCommits: gh(
+        'api',
+        '--paginate',
+        `repos/${repository}/pulls/${number}/commits`,
+        '--jq',
+        '.[] | {author: .author.login, committer: .committer.login} | @json',
+      )
+        .split('\n')
+        .filter(Boolean)
+        .some((line) => isPersonCommit(JSON.parse(line))),
     };
   });
 const [owner, repositoryName] = repository.split('/');
