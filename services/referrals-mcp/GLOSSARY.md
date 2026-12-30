@@ -30,6 +30,15 @@ later request. The space keeps it in the files of the **Pool user** that ran it,
 **Job** about that person leases that user.
 _Avoid_: Client id (for both kinds)
 
+**Credits**:
+What a client prepays and each priced tool call uses up. An account of them belongs to one OAuth
+client.
+_Avoid_: Tokens (OAuth's), balance (for the unit)
+
+**Top-up**:
+One purchase of **Credits** through Stripe, by the client or automatically from its saved card.
+_Avoid_: Recharge (outside the code), refill
+
 **Chat record**:
 The note of a chat the MCP opened as a **Pool user**, kept until the MCP deletes that chat.
 Deleting a chat needs no **Lease**.

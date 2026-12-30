@@ -1,5 +1,15 @@
 # mcp-scaffold-commit: 864b9d82174c, timestamp: 2026-12-11T06:55:16+00:00
 
+from referrals_mcp.contexts.credits import AccountKeys
+from referrals_mcp.contexts.credits import CreditPack
+from referrals_mcp.contexts.credits import Credits
+from referrals_mcp.contexts.credits import CreditSettings
+from referrals_mcp.contexts.credits import CreditsLeft
+from referrals_mcp.contexts.credits import CreditStatus
+from referrals_mcp.contexts.credits import NewClient
+from referrals_mcp.contexts.credits import NotEnoughCreditsError
+from referrals_mcp.contexts.credits import StripeEventError
+from referrals_mcp.contexts.credits import TopUpUnavailableError
 from referrals_mcp.contexts.jobs import ClientScope
 from referrals_mcp.contexts.jobs import handle_key
 from referrals_mcp.contexts.jobs import Handles
@@ -42,4 +52,14 @@ __all__ = [
     "Subject",
     "UnknownJobError",
     "handle_key",
+    "AccountKeys",
+    "CreditPack",
+    "CreditSettings",
+    "CreditStatus",
+    "Credits",
+    "CreditsLeft",
+    "NewClient",
+    "NotEnoughCreditsError",
+    "StripeEventError",
+    "TopUpUnavailableError",
 ]

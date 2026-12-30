@@ -8,6 +8,7 @@ from pydantic import ConfigDict
 from pydantic import Field
 from sqlalchemy import make_url
 
+from referrals_mcp.persistence.credit_store import CreditStore
 from referrals_mcp.persistence.database import Database
 from referrals_mcp.persistence.database import DatabaseSettings
 from referrals_mcp.persistence.database import open_database
@@ -32,9 +33,12 @@ class Persistence(BaseModel):
 
     database: Database
     job_store: JobStore
+    credit_store: CreditStore
 
 
 @asynccontextmanager
 async def open_persistence(settings: PersistenceSettings) -> AsyncGenerator[Persistence]:
     async with open_database(settings.database) as database:
-        yield Persistence(database=database, job_store=JobStore(database))
+        yield Persistence(
+            database=database, job_store=JobStore(database), credit_store=CreditStore(database)
+        )

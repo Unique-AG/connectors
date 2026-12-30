@@ -29,3 +29,7 @@ space. The [README](README.md) says how it works and why. A change keeps these r
   client's key is unknown. Never log or return a client id, and never name a client or a pool
   user in a refusal.
 - A tool never returns the space's own failure text, which may name people.
+- Never log a client id, an account key, one of Stripe's ids, an amount or a balance, and never
+  send Stripe a client id or an account key.
+- A tool that costs credits is priced in `CREDITS_TOOL_COSTS` only; `CreditsMiddleware` charges it.
+  One that runs as a background task gives its cost back through `refunded_when_failed`.

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 from pydantic import Field
 
 from referrals_mcp import contexts
+from referrals_mcp.mcp.dependencies import credits_left
 from referrals_mcp.mcp.dependencies import get_client
 from referrals_mcp.mcp.dependencies import get_jobs
 from referrals_mcp.mcp.inputs.network import LeadId
@@ -24,6 +25,9 @@ class ShownNetwork(BaseModel):
 
     network_id: str = Field(description="The network shown.")
     lead_id: str | None = Field(description="The lead the map opens on, if any.")
+    credits: contexts.CreditsLeft | None = Field(
+        default=None, description="Null on a server that does not charge credits."
+    )
 
 
 @tool(
@@ -59,7 +63,7 @@ async def show_network(
         _ = jobs.network(network_id, client=client)
     except contexts.UnknownJobError as error:
         raise ToolError(str(error)) from None
-    shown = ShownNetwork(network_id=network_id, lead_id=lead_id)
+    shown = ShownNetwork(network_id=network_id, lead_id=lead_id, credits=await credits_left(ctx))
     return ToolResult(
         # A client may show MCP Apps without declaring them, so only a
         # declaration is taken as a sign that the user sees the map.

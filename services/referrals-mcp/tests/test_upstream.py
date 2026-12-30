@@ -158,5 +158,5 @@ def test_redacts_the_gateway_key_from_every_log_line(settings: UpstreamSettings)
         )
     )
 
-    assert _secrets(None, gateway, database) == ("ukey_fake", "db-password")
-    assert _secrets(None, settings, database) == ("db-password",)
+    assert _secrets(None, gateway, database, charging=None) == ("ukey_fake", "db-password")
+    assert _secrets(None, settings, database, charging=None) == ("db-password",)

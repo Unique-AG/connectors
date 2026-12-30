@@ -210,6 +210,11 @@
   .p-fallback .link-button { font-size: inherit; }
   .p-foot p { margin: 0; font-size: 12px; color: var(--muted-foreground); }
   .failed .p-foot p { color: var(--destructive); }
+  /* The credits left, on a server that charges them. */
+  .credits { margin: 0; font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+  .credits strong { font-weight: 600; color: var(--foreground); }
+  .credits.low strong { color: var(--lead-amber); }
+  .credits .link-button { margin-left: 8px; font-size: inherit; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .p-icon .spin { animation: none; } }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -227,6 +232,7 @@
     <span class="clock" id="p-clock" role="timer" aria-label="Time running">0:00</span>
   </div>
   <div class="p-foot"><p id="p-message">Starting the research.</p><span id="p-action"></span></div>
+  <p class="credits" data-credits hidden></p>
   <p class="sr-only" id="p-announce" role="status"></p>
 </section>
 <div class="card" id="map" hidden>
@@ -235,6 +241,7 @@
     <div class="head">
       <div class="head-row"><h2 id="title">Network map</h2><button type="button" class="btn ghost icon-only" id="display-mode" hidden></button></div>
       <p class="muted xs" id="summary"></p>
+      <p class="credits" data-credits hidden></p>
       <p class="muted xs" id="lead-missing" hidden></p>
     </div>
     <div class="plot-col">
@@ -345,6 +352,7 @@
     replaced: "A later research of this person drew this network again. The map of that research shows it.",
     loadFailed: "The map could not be loaded. A map can be opened for a while after its research; after that, ask in the chat to run the research again.",
     retry: "Try again",
+    credits: "{{count}} credits left", oneCredit: "1 credit left", usedCredits: "{{count}} credits used", oneUsedCredit: "1 credit used", topUp: "Top up",
     leadFailed: "The researched lead could not be added to the map. ",
     noNetwork: "No one in this network to show yet.",
     progress: {
@@ -1287,6 +1295,23 @@
     ].filter((part) => part !== "").join(" · ");
   }
 
+  // ---- The credits left: not on a server that charges none ----
+
+  function renderCredits(credits) {
+    if (typeof credits?.left !== "number") { return; }
+    const counted = (amount, one, many) =>
+      amount === 1 ? one : fill(many, { count: new Intl.NumberFormat(host.locale || undefined).format(amount) });
+    const left = htmlEl("strong", {}, counted(credits.left, COPY.oneCredit, COPY.credits));
+    const label = credits.used > 0 ? [`${counted(credits.used, COPY.oneUsedCredit, COPY.usedCredits)} · `, left] : [left];
+    for (const line of document.querySelectorAll("[data-credits]")) {
+      const topUp = htmlEl("button", { type: "button", class: "link-button" }, COPY.topUp);
+      topUp.addEventListener("click", () => request("ui/open-link", { url: credits.top_up_url }).catch(() => {}));
+      line.replaceChildren(...label.map((part) => (typeof part === "string" ? part : part.cloneNode(true))), topUp);
+      line.classList.toggle("low", credits.low === true);
+      line.hidden = false;
+    }
+  }
+
   // ---- The map: loaded through get_network_people ----
 
   async function showMap(id, leadId) {
@@ -1450,6 +1475,7 @@
   function applyView(view) {
     // A poll in flight when the card ended must not bring back "running".
     if (progress.ended || progress.tool === null || !view) { return; }
+    renderCredits(view.credits);
     // A research is on the board from its start, so the board not knowing this card's id means
     // it names no research of the caller's, or the server restarted and lost its board.
     if (view.stage === "unknown") { endUnclaimed(); return; }
@@ -1553,6 +1579,7 @@
 
   function onResult(result) {
     const payload = result?.structuredContent;
+    renderCredits(payload?.credits);
     // show_progress's own result is the job's first look; its refusal means the card follows none.
     if (payload?.stage !== undefined) { applyView(payload); return; }
     if (result?.isError && progress.args !== null) { endUnclaimed(); return; }

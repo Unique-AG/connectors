@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block page_title %}Your client ID and secret{% endblock %}
+{% block content %}
+      <h1>Save these now</h1>
+      <section>
+        <p>This is the only time the secret is shown. We cannot look it up or reset it, and without it the credits are lost.</p>
+        <dl class="keys">
+          <div><dt>Client ID</dt><dd><code id="client-id">{{ client.client_id }}</code></dd></div>
+          <div><dt>Client secret</dt><dd><code id="client-secret">{{ client.client_secret }}</code></dd></div>
+          <div><dt>MCP server URL</dt><dd><code>{{ mcp_url }}</code></dd></div>
+        </dl>
+        <p class="dimmed">Enter all three in your MCP client to connect it.</p>
+        <a class="button" href="/credits">I saved them, continue</a>
+      </section>
+{% endblock %}

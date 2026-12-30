@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block page_title %}Credits{% endblock %} · Referrals</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --page: light-dark(#f5f7f7, #02161d);
+        --surface: light-dark(#ffffff, #03212b);
+        --line: light-dark(#d3dcde, #0b3b4a);
+        --text: light-dark(#02161d, #ffffff);
+        --dimmed: light-dark(#4d666e, #9db3ba);
+        --accent: light-dark(#0b6f91, #1fb7ea);
+        --on-accent: light-dark(#ffffff, #02161d);
+        --good: light-dark(#17693f, #6fd3a0);
+        --bad: light-dark(#b3261e, #ff8a80);
+        --test: light-dark(#7a4b00, #ffcc66);
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; padding: 2.5rem 1rem; background: var(--page); color: var(--text); font: 1rem/1.5 Inter, system-ui, sans-serif; }
+      main { max-width: 34rem; margin: 0 auto; display: grid; gap: 1.25rem; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+      .logo { height: 20px; width: auto; }
+      h1, h2, p, dl, dd, fieldset, legend { margin: 0; padding: 0; }
+      h1 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.02em; }
+      h2 { font-size: 1.0625rem; }
+      section { display: grid; gap: 1rem; padding: 1.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 0.75rem; }
+      form { display: grid; gap: 1rem; }
+      .dimmed { color: var(--dimmed); font-size: 0.9375rem; }
+      .balance { font-size: 3rem; line-height: 1; font-weight: 650; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+      .costs { display: grid; gap: 0.25rem; }
+      .costs div { display: flex; justify-content: space-between; gap: 1rem; }
+      .costs dd { font-variant-numeric: tabular-nums; }
+      .field { display: grid; gap: 0.375rem; font-size: 0.9375rem; font-weight: 600; }
+      input[type="text"], input[type="password"], input[type="number"] { width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); color: inherit; font: inherit; font-weight: 400; }
+      input[type="number"] { width: 7rem; }
+      fieldset { border: 0; display: grid; gap: 0.5rem; }
+      legend { font-size: 0.9375rem; font-weight: 600; margin-bottom: 0.5rem; }
+      .pack { display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1rem; border: 1px solid var(--line); border-radius: 0.5rem; cursor: pointer; font-variant-numeric: tabular-nums; }
+      .pack:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+      .pack .price { margin-left: auto; }
+      input[type="radio"], input[type="checkbox"] { width: 1.125rem; height: 1.125rem; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+      .check { display: flex; align-items: flex-start; gap: 0.75rem; }
+      .check input { margin-top: 0.1875rem; }
+      .below { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding-left: 1.875rem; font-size: 0.9375rem; }
+      form:not(:has([name="recharge"]:checked)) .below { display: none; }
+      button { justify-self: start; min-height: 2.75rem; padding: 0.5rem 1.25rem; border: 1px solid var(--accent); border-radius: 0.5rem; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; }
+      button.quiet { background: transparent; color: var(--accent); }
+      header button.quiet { border-color: transparent; }
+      .button { justify-self: start; display: inline-block; padding: 0.5625rem 1.25rem; border-radius: 0.5rem; background: var(--accent); color: var(--on-accent); font-weight: 600; text-decoration: none; }
+      :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .say { padding: 0.75rem 1rem; border: 1px solid currentColor; border-radius: 0.5rem; font-size: 0.9375rem; }
+      .good { color: var(--good); }
+      .bad { color: var(--bad); }
+      .test { color: var(--test); }
+      code { font: 0.9375rem/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-wrap: anywhere; user-select: all; }
+      .keys { display: grid; gap: 1rem; }
+      .keys dt { font-size: 0.9375rem; font-weight: 600; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg class="logo" viewBox="0 0 147 24" aria-label="Unique" role="img"><path d="M81.523 0c10.932 0 13.191 5.876 13.191 10.103v.825c0 1.882-.457 4.141-1.96 6.058l3.648 1.76L93.676 24l-6.815-3.458c-1.495.38-3.259.6-5.338.6h-1.239c-10.905 0-13.19-6.041-13.19-10.214v-.825C67.093 5.85 69.405 0 80.283 0zM7.337.56v9.3c0 2.32.794 4.995 5.42 4.995h.11c4.571 0 5.31-2.675 5.31-4.995V.56h7.337v9.356c0 4.012-1.095 10.917-12.264 10.917H12.4c-11.477 0-12.382-6.75-12.4-10.781L0 .56h7.337zM146.65.357V5.3h-13.053v2.608h12.64v5.079h-12.64v2.8h13.245v4.997H126.19V.357h20.461zM63.844 0v20.75h-7.98V0h7.98zm40.862 0v9.702c0 2.336.795 5.03 5.426 5.03h.109c4.481 0 5.284-2.583 5.315-4.884L115.557 0h7.343v9.756c0 4.04-1.095 10.993-12.275 10.993h-.85c-11.617 0-12.412-6.952-12.412-10.993V0h7.343zM40.26 0C51.746 0 52.652 6.798 52.67 10.856v9.893h-7.344v-9.7c0-2.337-.794-5.03-5.425-5.03h-.11c-4.575 0-5.314 2.693-5.314 5.03v9.7h-7.344v-9.755C27.134 6.954 28.23 0 39.409 0h.85zM80.89 5.547c-5.177 0-6.03 2.8-6.03 4.776v.303c0 1.976.908 4.887 6.057 4.887 5.15 0 6.032-2.91 6.032-4.887v-.303c0-1.976-.882-4.776-6.059-4.776z" fill="currentColor" fill-rule="evenodd" /></svg>
+        {% block corner %}{% endblock %}
+      </header>
+      {% if test_mode %}
+      <p class="say test"><strong>Test mode.</strong> No money moves. Pay with card 4242 4242 4242 4242, any future date and any CVC.</p>
+      {% endif %}
+      {% if notice %}<p class="say good" role="status">{{ notice }}</p>{% endif %}
+      {% if error %}<p class="say bad" role="alert">{{ error }}</p>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </body>
+</html>
