@@ -17,9 +17,9 @@ flowchart LR
 |---|---|
 | Scope | Direct and indirect dependencies in pnpm (Node) and uv (Python), GitHub Actions, Docker base images, and Terraform providers |
 | One PR for | One dependency, or one group that must move together, for example `opentelemetry-*`. A major bump of a group member gets its own PR. |
-| Only that package | A PR changes only the packages that it names and the packages that they need. If another package changes, the job fails and opens no PR. Put packages that must move together in one group in `.github/deps-groups.json`. |
+| Only that package | A PR changes only the packages that it names and the packages that they need. A needed package can add a new version next to the old one. If another package moves from its locked version, the job fails and opens no PR. Put packages that must move together in one group in `.github/deps-groups.json`. |
 | Title | The title names each version change, for example `bump @babel/parser from 7.29.11 to 7.29.12 and from 8.0.8 to 8.0.10`. |
-| Cooldown | A version younger than 3 days waits. The job passes `--config.minimumReleaseAge=4320` to pnpm and `--exclude-newer "3 days"` to uv. |
+| Cooldown | A version younger than 3 days waits. The job passes `--config.minimumReleaseAge=4320` to pnpm and `--exclude-newer "3 days"` to uv. If a Python project already locks a younger version, the bumps of other packages keep that version. |
 | Labels | `dependencies`, and the ecosystem: `npm`, `uv`, `github-actions`, `docker`, or `terraform` |
 | Limit | 250 PRs in one night, because GitHub allows 256 jobs in a matrix. The job summary lists the rest under "Left for the next night". |
 | Ignore | See [Skip, close, or ignore](#skip-close-or-ignore). |
@@ -215,7 +215,7 @@ Packages that changed in the lock files (1):
 
 ---
 
-The nightly dependency job made this change. It only uses versions that are at least 3 days old.
+The nightly dependency job made this change. It only adds versions that are at least 3 days old.
 
 ### Projects that moved
 

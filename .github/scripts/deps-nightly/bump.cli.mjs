@@ -16,12 +16,13 @@ import {
   findDowngrades,
   findMissing,
   findUnplanned,
-  hasUvCooldown,
+  findYoung,
   normalizeName,
   parsePnpmPackages,
   parseUvPackages,
   pinEdit,
   restoreUvLockHeader,
+  uvCooldownFlags,
   youngVersionOf,
 } from './locks.mjs';
 import { lockFiles, renderPr } from './pr.mjs';
@@ -88,8 +89,6 @@ function bumpUv() {
   const pyprojects = new Map(
     folders.map((folder) => [folder, readFileSync(`${folder}/pyproject.toml`, 'utf8')]),
   );
-  const cooldownFlag = (folder) =>
-    hasUvCooldown(pyprojects.get(folder)) ? [] : ['--exclude-newer', `${config.cooldownDays} days`];
   for (const [folder, text] of pyprojects) {
     const edited = entry.members.reduce(
       (current, { name, to }) => pinEdit(current, normalizeName(name), to),
@@ -110,7 +109,13 @@ function bumpUv() {
     if (!needsRelock(behind, lockIsCurrent)) {
       continue;
     }
-    runOrThrow('uv', uvLockArgs(behind, cooldownFlag(folder)), { cwd: folder, env: sandboxEnv() });
+    const cooldown = { cooldownDays: config.cooldownDays, now: Date.now() };
+    const cooldownFlags = uvCooldownFlags({
+      pyproject: pyprojects.get(folder),
+      lock: before,
+      ...cooldown,
+    });
+    runOrThrow('uv', uvLockArgs(behind, cooldownFlags), { cwd: folder, env: sandboxEnv() });
     const after = restoreUvLockHeader(readFileSync(`${folder}/uv.lock`, 'utf8'), before);
     writeFileSync(`${folder}/uv.lock`, after);
     const missing = findMissing(
@@ -118,6 +123,12 @@ function bumpUv() {
       behind.map(({ name }) => name),
     );
     assert.deepStrictEqual(missing, [], `The lock in ${folder} lost: ${missing.join(', ')}`);
+    const young = findYoung({ before, after, ...cooldown });
+    assert.deepStrictEqual(
+      young,
+      [],
+      `The lock in ${folder} got versions younger than ${config.cooldownDays} days: ${young.join(', ')}`,
+    );
     const downgrades = findDowngrades(held, parseUvPackages(after));
     assert.deepStrictEqual(
       downgrades,
