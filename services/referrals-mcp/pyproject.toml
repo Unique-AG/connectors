@@ -37,7 +37,7 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "aiosqlite==0.22.1",
-    "basedpyright==1.40.2",
+    "basedpyright==1.40.3",
     "datamodel-code-generator==0.115.0",
     "jsonschema==4.26.0",
     "mcp-architecture==0.1.0",

@@ -59,7 +59,7 @@ dev = [
     "pytest-asyncio==1.5.0",
     "hatchling==1.33.0",
     "ruff==0.17.8",
-    "basedpyright==1.40.2",
+    "basedpyright==1.40.3",
     "respx==0.23.1",
     "testcontainers==4.15.0",
     "certifi==2026.11.20",
