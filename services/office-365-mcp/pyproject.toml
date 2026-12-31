@@ -22,7 +22,7 @@ dependencies = [
     "starlette==1.11.2",
     "pydantic==2.14.4",
     "pydantic-settings==2.16.4",
-    "python-dotenv==1.2.4",
+    "python-dotenv==1.2.5",
     # The http2 extra (h2) is what `graph_client` builds its transport with, matching the Graph
     # SDK's own default client; the SDK pulls the same extra, but we ask for it directly because
     # we are the ones passing `http2=True`.
