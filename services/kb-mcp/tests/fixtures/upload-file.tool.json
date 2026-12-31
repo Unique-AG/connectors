@@ -1,0 +1,81 @@
+{
+  "name": "upload_file",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "file": {
+        "description": "The file from this chat to save.",
+        "properties": {
+          "id": {
+            "description": "Names the file within this call.",
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          },
+          "size": {
+            "description": "Size in bytes.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "digest": {
+            "properties": {
+              "algorithm": {
+                "const": "sha-256",
+                "type": "string"
+              },
+              "value": {
+                "description": "The hash, base64url without padding.",
+                "type": "string"
+              }
+            },
+            "required": ["algorithm", "value"],
+            "type": "object"
+          }
+        },
+        "required": ["id", "mimeType", "size"],
+        "type": "object",
+        "x-mcp-file": {
+          "accept": [".pdf", ".docx", ".pptx", ".xlsx", ".csv", ".txt", ".md", ".html"],
+          "maxSize": 50000000
+        }
+      },
+      "folder_path": {
+        "description": "Path of an existing folder to save in, such as /Reports/2026.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "file_name": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null,
+        "description": "Name to save the file as. Omit to keep its own name."
+      },
+      "replace": {
+        "default": false,
+        "description": "Save as a new version of the file with this name. Set it only when the user asked to replace the file. The user is asked to confirm.",
+        "type": "boolean"
+      }
+    },
+    "required": ["file", "folder_path"]
+  },
+  "_meta": {
+    "unique.app/context-requirements": {
+      "required": ["unique.app/files"],
+      "optional": [],
+      "accepts_custom": false
+    }
+  }
+}

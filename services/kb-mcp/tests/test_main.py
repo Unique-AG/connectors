@@ -4,8 +4,10 @@ import os
 from unittest.mock import MagicMock, patch
 
 import pytest
+from fastmcp import FastMCP
 
 from kb_mcp.main import main
+from kb_mcp.tools.upload_file import upload_file
 
 pytestmark = pytest.mark.ai
 
@@ -65,7 +67,7 @@ def test_apply_enabled_tools_disables_hidden_names(monkeypatch):
     mcp = MagicMock()
     apply_enabled_tools(mcp, get_settings())
     mcp.disable.assert_called_once_with(
-        names={"content_tree", "content_metadata"},
+        names={"content_tree", "content_metadata", "upload_file"},
         components={"tool"},
     )
 
@@ -96,3 +98,29 @@ def test_server_instructions_points_at_the_skill_only_when_available():
 
     assert SERVER_INSTRUCTIONS_SKILL_POINTER in server_instructions(True)
     assert SERVER_INSTRUCTIONS_SKILL_POINTER not in server_instructions(False)
+
+
+async def test_upload_file_is_hidden_unless_enabled(monkeypatch):
+    from kb_mcp.main import apply_enabled_tools
+    from kb_mcp.settings import get_settings
+
+    monkeypatch.delenv("KB_MCP_ENABLED_TOOLS", raising=False)
+    mcp = FastMCP("kb-mcp-test")
+    mcp.add_tool(upload_file)
+    apply_enabled_tools(mcp, get_settings())
+
+    assert await mcp.list_tools() == []
+
+
+@pytest.mark.parametrize(("tools", "registered"), [("search", 0), ("upload_file", 1)])
+def test_files_extension_follows_upload_file(monkeypatch, tools, registered):
+    from kb_mcp.main import add_files_extension
+    from kb_mcp.settings import get_settings
+
+    monkeypatch.setenv("KB_MCP_ENABLED_TOOLS", tools)
+    monkeypatch.setenv("KB_MCP_FILE_STREAM_URL", "http://ingestion.test/stream")
+    get_settings.cache_clear()
+    mcp = MagicMock()
+    add_files_extension(mcp, get_settings())
+
+    assert mcp.add_extension.call_count == registered

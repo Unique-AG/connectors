@@ -4,10 +4,13 @@ version = "0.1.10"
 description = "Knowledge Base Search MCP — Unique KB search, content tree, and read_file tools"
 requires-python = ">=3.14"
 dependencies = [
+    "anyio==4.16.0",
     "cryptography==50.0.2",
     "fastmcp==4.2.11",
     "mcp-auth==0.1.0",
     "mcp-configs[workload-identity]==0.1.0",
+    "mcp-elicitation==0.1.0",
+    "mcp-files==0.1.0",
     "mcp-observability==0.1.0",
     "pydantic==2.14.4",
     # fastmcp already depends on py-key-value-aio[filetree,memory];
@@ -20,6 +23,7 @@ dependencies = [
     "unique-sdk==2026.52.0",
     "httpx==0.28.1",
     "starlette==1.11.2",
+    "requests==2.34.2",
     "pydantic-settings==2.16.4",
     "python-dotenv==1.2.4",
     "mcp==2.3.0",
@@ -106,4 +110,6 @@ reportUnannotatedClassAttribute = "none"
 [tool.uv.sources]
 mcp-auth = { path = "../../packages/mcp-auth" }
 mcp-configs = { path = "../../packages/mcp-configs" }
+mcp-elicitation = { path = "../../packages/mcp-elicitation" }
+mcp-files = { path = "../../packages/mcp-files" }
 mcp-observability = { path = "../../packages/mcp-observability" }

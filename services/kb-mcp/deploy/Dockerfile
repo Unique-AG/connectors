@@ -6,6 +6,8 @@ ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=0 UV_PROJECT_ENV
 WORKDIR /workspace/services/kb-mcp
 COPY packages/mcp-auth /workspace/packages/mcp-auth
 COPY packages/mcp-configs /workspace/packages/mcp-configs
+COPY packages/mcp-elicitation /workspace/packages/mcp-elicitation
+COPY packages/mcp-files /workspace/packages/mcp-files
 COPY packages/mcp-observability /workspace/packages/mcp-observability
 RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=services/kb-mcp/uv.lock,target=uv.lock \

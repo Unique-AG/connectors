@@ -137,7 +137,10 @@ def install_pooled_http_client(settings: Settings) -> None:
         max_keepalive_connections=settings.http_max_keepalive_connections,
         pool_timeout_seconds=settings.http_pool_timeout_seconds,
     )
-    unique_sdk.default_http_client = RequestsClient(async_fallback_client=client)
+    # Only upload_file calls synchronously, holding the one transfer slot, so a stall must end soon.
+    unique_sdk.default_http_client = RequestsClient(
+        timeout=20, async_fallback_client=client
+    )
     _installed = client
 
 
