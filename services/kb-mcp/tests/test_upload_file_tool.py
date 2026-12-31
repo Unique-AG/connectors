@@ -29,6 +29,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 from unique_sdk import APIConnectionError, APIError, InvalidRequestError
+from unique_sdk._error import PermissionError as UniquePermissionError
 
 from kb_mcp.elicitation import get_elicitation
 from kb_mcp.http_client import install_pooled_http_client
@@ -528,7 +529,8 @@ async def test_a_failed_put_does_not_invite_a_retry(stream_url, unique, caplog):
 
     is_error, text = await _upload(stream_url)
 
-    assert (is_error, "may already be in the folder" in text) == (True, True)
+    assert (is_error, "unfinished entry may now hold this name" in text) == (True, True)
+    assert "allowed" not in text
     assert "try again" not in text.lower()
     assert _saved(unique) == []
     assert "error_type=RuntimeError" in caplog.text
@@ -677,3 +679,22 @@ async def test_a_stalled_save_cannot_hold_the_slot_for_minutes(
         unique.put.call_args.kwargs["timeout"],
     )
     assert timeouts == (20, 30)
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [APIConnectionError("lost"), UniquePermissionError("no", http_status=403)],
+)
+@pytest.mark.parametrize("replace", [False, True])
+async def test_a_failure_after_the_first_upsert_does_not_blame_permissions(
+    stream_url, unique, replace, failure
+):
+    unique.search.return_value = [_found()] if replace else []
+    unique.upsert.side_effect = [unique.upsert.return_value, failure]
+
+    _, text = await _upload(stream_url, unique=unique, replace=replace)
+
+    assert text.startswith("The transfer did not finish.")
+    assert "allowed" not in text
+    assert ("Check the file in the folder" in text) == replace
+    assert ("unfinished entry" in text) == (not replace)

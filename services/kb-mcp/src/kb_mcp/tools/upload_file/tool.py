@@ -72,6 +72,15 @@ _SAVE_FAILED = (
 _NOTHING_SAVED = (
     "Nothing was saved. The user may not be allowed to add files to this folder."
 )
+_CUT_NEW = (
+    "The transfer did not finish. An unfinished entry may now hold this name, so the "
+    "user can ask to replace it or choose another file_name. Check with the user "
+    "before calling this tool again."
+)
+_CUT_REPLACE = (
+    "The transfer did not finish. Check the file in the folder with the user before "
+    "calling this tool again."
+)
 
 _META = merge_tool_meta(
     {
@@ -87,6 +96,10 @@ _META = merge_tool_meta(
 
 class _RowRefused(Exception):
     """Unique refused the first upsert of a new file, so no entry exists."""
+
+
+class _Unfinished(Exception):
+    """A step after the first upsert failed, so the user was allowed to write."""
 
 
 def _name_for(file: FileInput, file_name: str | None) -> str:
@@ -249,27 +262,30 @@ def _save(
         if is_new and 400 <= (exc.http_status or 0) < 500:
             raise _RowRefused from exc
         raise
-    assert created.writeUrl is not None
-    with path.open("rb") as body:
-        response = requests.put(
-            _apply_ingestion_upload_url_override(created.writeUrl),
-            data=body,
-            headers={
-                "X-Ms-Blob-Content-Type": mime_type,
-                "X-Ms-Blob-Type": "BlockBlob",
-            },
-            timeout=_PUT_STALL_SECONDS,
+    try:
+        assert created.writeUrl is not None
+        with path.open("rb") as body:
+            response = requests.put(
+                _apply_ingestion_upload_url_override(created.writeUrl),
+                data=body,
+                headers={
+                    "X-Ms-Blob-Content-Type": mime_type,
+                    "X-Ms-Blob-Type": "BlockBlob",
+                },
+                timeout=_PUT_STALL_SECONDS,
+            )
+        if response.status_code >= 400:
+            raise RuntimeError(f"PUT failed with status {response.status_code}")
+        unique_sdk.Content.upsert(
+            user_id=user_id,
+            company_id=company_id,
+            input={**row, "byteSize": path.stat().st_size},
+            fileUrl=created.readUrl,
+            scopeId=folder_id,
+            versioningEnabled=True,
         )
-    if response.status_code >= 400:
-        raise RuntimeError(f"PUT failed with status {response.status_code}")
-    unique_sdk.Content.upsert(
-        user_id=user_id,
-        company_id=company_id,
-        input={**row, "byteSize": path.stat().st_size},
-        fileUrl=created.readUrl,
-        scopeId=folder_id,
-        versioningEnabled=True,
-    )
+    except Exception as exc:
+        raise _Unfinished from exc
     return created.id
 
 
@@ -413,6 +429,14 @@ async def upload_file(
                     type(exc.__cause__).__name__,
                 )
                 raise ToolError(_NOTHING_SAVED) from None
+            except _Unfinished as exc:
+                # Class only: an upload error's text can hold the write link and its key.
+                _LOGGER.error(
+                    "upload_file save failed correlation_id=%s error_type=%s",
+                    cid,
+                    type(exc.__cause__).__name__,
+                )
+                raise ToolError(_CUT_REPLACE if found else _CUT_NEW) from None
             except UniquePermissionError:
                 raise
             except Exception as exc:  # noqa: BLE001
