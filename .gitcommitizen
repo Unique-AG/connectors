@@ -51,6 +51,7 @@ mcp-auth = packages/mcp-auth/**
 mcp-configs = packages/mcp-configs/**
 mcp-observability = packages/mcp-observability/**
 mcp-elicitation = packages/mcp-elicitation/**
+mcp-files = packages/mcp-files/**
 mcp-oauth = packages/mcp-oauth/**
 mcp-openapi = packages/mcp-openapi/**
 mcp-scaffold = packages/mcp-scaffold/**
