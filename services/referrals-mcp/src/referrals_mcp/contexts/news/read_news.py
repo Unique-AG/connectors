@@ -25,12 +25,8 @@ def read_news(request: ResearchNews, text: str) -> NewsResult:
     if news is None:
         return _without_news(text)
     asked_for = request.client if isinstance(request.client, str) else None
-    # A candidate `nc-…` who became a client has a `cw-…` id too, and either may name them.
-    if (
-        asked_for is not None
-        and asked_for[:3] == news.person.id[:3]
-        and asked_for != news.person.id
-    ):
+    # A candidate `nc-ab12cd` is `cw-ab12cd` as a client, and the space may answer with either.
+    if asked_for is not None and asked_for[3:] != news.person.id[3:]:
         raise SpaceAnswerError("answer about another person")
     return NewsResult(
         status="done",

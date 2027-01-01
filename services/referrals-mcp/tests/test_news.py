@@ -165,9 +165,16 @@ async def test_a_person_the_news_named_can_be_researched_by_id_with_the_other_to
         {"schema": "network-answer", "status": "failed", "why": "no person nc-ab12cd"},
         DONE_BLOCK,
         {**NEWS_BLOCK, "person": {"id": "nc-zz99zz", "name": "Zed Other"}},
+        {**NEWS_BLOCK, "person": {"id": "cw-zz99zz", "name": "Zed Other"}},
         {**NEWS_BLOCK, "narrative": ""},
     ],
-    ids=["failed in the space", "a network", "about another person", "without a text"],
+    ids=[
+        "failed in the space",
+        "a network",
+        "about another person",
+        "about another client",
+        "without a text",
+    ],
 )
 async def test_fails_when_the_space_answers_without_the_news_asked_for(
     client: McpClient, space: FakeSpace, block: dict[str, object]

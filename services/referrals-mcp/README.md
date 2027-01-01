@@ -27,10 +27,10 @@ request is a job:
 1. The tool asks the space in a new chat and waits up to `JOBS_WAIT_SECONDS`. If the space has
    not answered by then, the call returns `status: running` and a `job_id`.
 2. The client calls `get_job` with the `job_id`, and each call waits again, until it returns
-   `status: done` with the result in `network`.
+   `status: done` with the result in `network`, or in `news` for `research_news`.
 
 A client that supports MCP tasks (the `io.modelcontextprotocol/tasks` extension, protocol 2026-07-28
-or later) needs none of that. The two research tools are declared `task=optional`, so such a client gets
+or later) needs none of that. The three research tools are declared `task=optional`, so such a client gets
 a task handle straight away, polls `tasks/get` itself and receives the finished result, and can
 cancel the task, which cancels the job and deletes its chat. Any other client keeps the rounds
 above. The tasks run on `fastmcp-tasks` with its in-memory backend, so they live in the pod and a
