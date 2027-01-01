@@ -2,7 +2,7 @@
 [project]
 name = "referrals-mcp"
 version = "0.2.2"
-description = "Researches the referral network around a person in public sources through a preconfigured Unique space."
+description = "Researches the referral network and the news around a person in public sources through a preconfigured Unique space."
 classifiers = ["Development Status :: 3 - Alpha"]
 requires-python = ">=3.14"
 dependencies = [

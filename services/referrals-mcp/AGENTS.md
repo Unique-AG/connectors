@@ -12,8 +12,9 @@ serve this MCP, with `referrals-mcp` for `<name>`.
 
 ## This MCP
 
-Researches the referral network around a person in public sources through a preconfigured Unique
-space. The [README](README.md) says how it works and why. A change keeps these rules:
+Researches the referral network and the news around a person in public sources through a
+preconfigured Unique space. The [README](README.md) says how it works and why. A change keeps these
+rules:
 
 - Only `show_progress` and `show_network` name the MCP App view; the research tools never do.
 - No tool result carries the whole network: the map reads its people through
