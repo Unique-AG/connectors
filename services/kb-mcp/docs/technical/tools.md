@@ -79,7 +79,7 @@ link: `unique://content/{id}` for Unique AI, otherwise the knowledge-upload deep
 frontend URL and folder are known, else `unique://content/{id}`.
 
 A file is shown and searched by its title, or by its stored key if it has none; a `/` in a title
-reads as `_`. Files that share a name in a folder carry their `content_id` in `mode='tree'`. A `metadata_filter` on `key` matches the stored key, so filter on `title` to match the name shown.
+reads as `_`. Files that share a name in a folder carry their `content_id` in `mode='tree'`. A `metadata_filter` matches stored values, not the name shown: `key` is the stored key, and `title` differs from the name shown when it contains `/` or is missing.
 
 | Argument | Applies to | Purpose |
 |---|---|---|
