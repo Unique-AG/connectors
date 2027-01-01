@@ -1,7 +1,9 @@
-"""The JSON schemas of the `remy-referral-network-research` skill, which the network space runs.
+"""The JSON schemas of the skills the network space runs.
 
-Copied from Unique-AG/monorepo `agents/remy/referrals/skills/remy-referral-network-research/
-references/` at 3f0f905b53d8. Copy them again when the skill changes them.
+Copied from Unique-AG/monorepo: the network's from
+`agents/remy/referrals/skills/remy-referral-network-research/references/` at 3f0f905b53d8, the
+news' from `agents/remy/news_research/skills/remy-news-research/references/` at d72e3280ca65. Copy
+them again when a skill changes them.
 """
 
 from collections.abc import Iterator
@@ -25,6 +27,8 @@ def _validator(name: str) -> Draft202012Validator:
 
 NETWORK_REQUEST = _validator("network-request")
 NETWORK_ANSWER = _validator("network-answer")
+NEWS_REQUEST = _validator("news-request")
+NEWS_ANSWER = _validator("news-answer")
 
 
 def schema_errors(validator: Draft202012Validator, instance: dict[str, object]) -> list[str]:

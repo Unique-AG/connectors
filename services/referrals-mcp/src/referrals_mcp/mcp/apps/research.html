@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Network research</title>
 <!--
-  Follows a network research and shows its network. show_progress opens it as a progress card,
-  which polls show_progress until the research ends and then offers the map; show_network opens
+  Follows a research, of a network, a lead or the news, and shows its network. show_progress opens
+  it as a progress card, which polls show_progress until the research ends and then offers the map,
+  which the news have none of; show_network opens
   it as the map. The map loads the network's best people through get_network_people, and a lead's sources through
   get_lead_details once the lead is opened, so no tool result carries the whole network.
 
@@ -348,14 +349,18 @@
     leadFailed: "The researched lead could not be added to the map. ",
     noNetwork: "No one in this network to show yet.",
     progress: {
-      titles: { research_network: "Researching {{name}}'s network", research_lead: "Researching {{name}}" },
-      fallbackTitles: { research_network: "Researching the network", research_lead: "Researching the lead" },
+      titles: { research_network: "Researching {{name}}'s network", research_lead: "Researching {{name}}", research_news: "Researching the news around {{name}}" },
+      fallbackTitles: { research_network: "Researching the network", research_lead: "Researching the lead", research_news: "Researching the news" },
       doneTitles: { research_network: "{{name}}'s network is ready", research_lead: "The research on {{name}} is ready" },
       fallbackDoneTitles: { research_network: "The network is ready", research_lead: "The research on the lead is ready" },
       endedTitle: "The research has ended",
       failedTitle: "The research stopped",
       starting: "Starting the research.",
-      running: "The answer comes once the research is done. A network takes up to two hours.",
+      running: {
+        research_network: "The answer comes once the research is done. A network takes up to two hours.",
+        research_lead: "The answer comes once the research is done. A network takes up to two hours.",
+        research_news: "The answer comes once the research is done, which takes a few minutes.",
+      },
       finishing: "Writing up the result.",
       steps: "{{count}} steps so far", oneStep: "1 step so far",
       done: "Done in {{time}}.",
@@ -1422,8 +1427,8 @@
     clearInterval(progress.clockTimer);
     $("progress").classList.add(stage);
     $("p-icon").replaceChildren(stage === "done" ? icon("check", 16) : icon("alert", 16));
-    // A done without a network asks the user something (a choice of people, nobody found),
-    // which the model's answer says.
+    // A done without a network asks the user something (a choice of people, nobody found) or is
+    // the news, which the model's answer tells.
     const shown = stage === "done" && !view?.network_id ? "ended" : stage;
     setState(shown);
     renderProgressHead(shown, view?.steps ?? 0);
@@ -1459,7 +1464,7 @@
       renderProgressHead("running", view.steps ?? 0);
       const finishing = /^Asking the space/.test(view.message);
       setState(finishing ? "finishing" : "running");
-      $("p-message").textContent = finishing ? PROGRESS.finishing : PROGRESS.running;
+      $("p-message").textContent = finishing ? PROGRESS.finishing : PROGRESS.running[progress.tool];
       announce(view.message);
       return;
     }
@@ -1539,7 +1544,7 @@
 
   // ---- What the view is for: show_progress's arguments, or show_network's ----
 
-  const RESEARCH_TOOLS = ["research_network", "research_lead"];
+  const RESEARCH_TOOLS = ["research_network", "research_lead", "research_news"];
   const NETWORK_ID = /^[A-Za-z0-9_-]+={0,2}$/;
 
   function onInput(input) {

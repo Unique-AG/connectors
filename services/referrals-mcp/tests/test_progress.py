@@ -67,6 +67,7 @@ async def jobs(
     [
         ("research_network", NAMED),
         ("research_network", {"person": {"type": "id", "client_id": "cw-ab12cd"}, "leads": 5}),
+        ("research_news", {**NAMED, "since": "2026-10-01", "minutes": 10}),
         (
             "research_lead",
             {"network_id": network_id(HANDLE_KEY), "lead": "cn-0123456789ab"},
@@ -79,7 +80,13 @@ async def jobs(
             },
         ),
     ],
-    ids=["research_network", "by id", "research_lead", "a network id more than a day old"],
+    ids=[
+        "research_network",
+        "by id",
+        "research_news",
+        "research_lead",
+        "a network id more than a day old",
+    ],
 )
 def test_takes_the_arguments_of_the_call_that_started_the_job(
     jobs: contexts.Jobs, tool: ResearchTool, arguments: dict[str, JsonValue]
@@ -91,6 +98,7 @@ def test_takes_the_arguments_of_the_call_that_started_the_job(
     ("tool", "arguments"),
     [
         ("research_network", {"unexpected": True}),
+        ("research_news", {"since": "2026-10-01"}),
         ("research_lead", NAMED),
         (
             "research_lead",
@@ -99,6 +107,7 @@ def test_takes_the_arguments_of_the_call_that_started_the_job(
     ],
     ids=[
         "not a research call",
+        "news of nobody",
         "a network's arguments",
         "a network id another server gave",
     ],

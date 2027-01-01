@@ -1,0 +1,78 @@
+{
+  "$defs": {
+    "NewsPerson": {
+      "additionalProperties": false,
+      "description": "Whom the news is about.",
+      "properties": {
+        "id": {
+          "description": "`cw-…` or `nc-…`.",
+          "minLength": 1,
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "headline": {
+          "default": "",
+          "title": "Headline",
+          "type": "string"
+        },
+        "location": {
+          "default": "",
+          "title": "Location",
+          "type": "string"
+        }
+      },
+      "required": ["id", "name"],
+      "title": "NewsPerson",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "What a news request is answered with once the person is known.",
+  "properties": {
+    "schema": {
+      "const": "news-answer",
+      "default": "news-answer",
+      "title": "Schema",
+      "type": "string"
+    },
+    "schema_version": {
+      "default": 1,
+      "minimum": 1,
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "status": {
+      "const": "done",
+      "default": "done",
+      "title": "Status",
+      "type": "string"
+    },
+    "person": {
+      "$ref": "#/$defs/NewsPerson"
+    },
+    "since": {
+      "description": "The first day the request asked for.",
+      "title": "Since",
+      "type": "string"
+    },
+    "generated_at": {
+      "description": "When it was written, ISO 8601.",
+      "title": "Generated At",
+      "type": "string"
+    },
+    "narrative": {
+      "description": "The text for a reader, Markdown: what stands out, then each finding with its day and links to its pages.",
+      "minLength": 1,
+      "title": "Narrative",
+      "type": "string"
+    }
+  },
+  "required": ["person", "since", "generated_at", "narrative"],
+  "title": "NewsAnswer",
+  "type": "object"
+}

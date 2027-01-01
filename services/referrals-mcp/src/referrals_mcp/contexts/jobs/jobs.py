@@ -34,6 +34,10 @@ from referrals_mcp.contexts.networks import read_people
 from referrals_mcp.contexts.networks import read_records
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchRecords
+from referrals_mcp.contexts.news import ask_news
+from referrals_mcp.contexts.news import NewsResult
+from referrals_mcp.contexts.news import read_news
+from referrals_mcp.contexts.news import ResearchNews
 from referrals_mcp.contexts.space_chat import ChatGoneError
 from referrals_mcp.contexts.space_chat import create_chat
 from referrals_mcp.contexts.space_chat import delete_chat
@@ -62,12 +66,16 @@ _PASSING_STATUSES = frozenset(
 _UNIQUE_FAILED = "Unique could not run the request. Try again later."
 _START_TOO_SLOW = "Starting the request took too long, so it was stopped. Try again."
 _NO_RESULT = "This research has no result, and calling get_job again will not change that."
-_CHAT_GONE = f"{_NO_RESULT} Only a new research can give one, which takes 30 minutes to 2 hours."
-_MAY_WORK = f"{_NO_RESULT} A new research may work, and takes 30 minutes to 2 hours."
 _WILL_FAIL = f"{_NO_RESULT} A new research will most likely fail too."
+_NEWS_STEP = (
+    "Tell the user the news from the narrative, first what matters most for what they asked. "
+    "Keep the date of each finding and the links to its pages, and keep apart what a page says "
+    "and what the research concludes from it. Say what it could not find when that bears on the "
+    "question. There is no map to show."
+)
 _QUIET_START_SECONDS = 300
 
-type JobKind = Literal["research_network", "research_lead"]
+type JobKind = Literal["research_network", "research_lead", "research_news"]
 type OnProgress = Callable[[JobProgress], Awaitable[None]]
 type JobStage = Literal["running", "done", "failed"]
 # Logged and stored, so only ever our own words.
@@ -82,9 +90,15 @@ _WORTH_A_NEW_RESEARCH: Final[frozenset[_FailureReason]] = frozenset(
 # What the sweep found the chat of a job holding its lease to be: still running, not read this
 # time, its run over so the lease ended, or gone or abandoned so the job was forgotten.
 type _LeaseCheck = Literal["running", "unread", "ended", "forgotten"]
-_DOING: Final[dict[str, str]] = {
+_DOING: Final[dict[JobKind, str]] = {
     "research_network": "Researching the network",
     "research_lead": "Researching the lead",
+    "research_news": "Researching the news",
+}
+_TAKES: Final[dict[JobKind, str]] = {
+    "research_network": "30 minutes to 2 hours",
+    "research_lead": "30 minutes to 2 hours",
+    "research_news": "a few minutes",
 }
 # What a lead's job keeps when its first seal found no drawing to seal its network to.
 _NO_DRAWING = ""
@@ -98,8 +112,8 @@ _UNKNOWN_NETWORK = (
     "the person again to get a new one."
 )
 _UNKNOWN_PERSON = (
-    "No research of yours gave this id. Run research_network for the person by name and place, "
-    "and use an id its result gives."
+    "No research of yours gave this id. Name the person by name and place instead, and from "
+    "then on by an id the result gives."
 )
 
 
@@ -513,7 +527,7 @@ class Jobs:
         # one call reads it at a time, and the others get the result it took or its failure.
         chat = self._chats.setdefault(state.chat_id, _Chat())
         try:
-            if not opened and (error := await self._failed_with(state.chat_id)) is not None:
+            if not opened and (error := await self._failed_with(state)) is not None:
                 raise JobFailedError(error)
             return await self._wait(state, chat, wait=wait)
         except JobFailedError as error:
@@ -558,7 +572,7 @@ class Jobs:
             try:
                 return await self._advance(state, chat)
             except ChatGoneError:
-                chat.error = await self._failed_with(state.chat_id) or _CHAT_GONE
+                chat.error = await self._failed_with(state) or _chat_gone(state.request.kind)
                 _LOGGER.info("The chat of a job is gone", extra={"chat_id": state.chat_id})
                 await self._update_job(state.chat_id, self._store.forget_by_chat(state.chat_id))
                 raise JobFailedError(chat.error) from None
@@ -592,14 +606,8 @@ class Jobs:
         next_question = None if read.answer is None else follow_up(read.answer.text)
         if read.answer is not None and next_question is None:
             finished = read.answer.completed_at
-            network, source = read_network(
-                state.request,
-                read.answer.text,
-                issued_at=state.issued_at,
-                user_id=state.user_id,
-                client_key=state.client_key,
-            )
-            recorded = await self._record_people(state, network)
+            answer, source = self._read(state, read.answer.text)
+            recorded = await self._record_people(state, _person_ids(answer))
             if not recorded and not self._past_run_time(state):
                 return None
             if await self._timed_out(state.chat_id):
@@ -615,7 +623,7 @@ class Jobs:
                     else finished,
                 )
             chat.result = _Result(
-                network=network,
+                answer=answer,
                 source=source,
                 took_seconds=int(
                     max(0, (self._clock() if finished is None else finished) - state.started_at)
@@ -643,8 +651,22 @@ class Jobs:
         _LOGGER.info("Asked the space to finish its answer", extra={"chat_id": state.chat_id})
         return None
 
-    async def _record_people(self, state: JobState, network: NetworkResult) -> bool:
-        """Records the person ids `network` gives with the job's pool user, and returns whether it
+    def _read(
+        self, state: JobState, text: str
+    ) -> tuple[NetworkResult | NewsResult, NetworkSource | None]:
+        """The answer `text`: the news, or a network and its result file, if any."""
+        if isinstance(state.request, ResearchNews):
+            return read_news(state.request, text), None
+        return read_network(
+            state.request,
+            text,
+            issued_at=state.issued_at,
+            user_id=state.user_id,
+            client_key=state.client_key,
+        )
+
+    async def _record_people(self, state: JobState, person_ids: list[str]) -> bool:
+        """Records the person ids an answer gives with the job's pool user, and returns whether it
         could. An id not on record is refused in every later request, so a job whose ids could not
         be recorded keeps running, and its next poll reads the answer and records them again,
         until its run time is up: then it answers without them rather than lose the answer.
@@ -653,7 +675,7 @@ class Jobs:
             return True
         try:
             await self._store.record_people(
-                state.client_key, _person_ids(network), user_id=state.user_id, at=self._clock()
+                state.client_key, person_ids, user_id=state.user_id, at=self._clock()
             )
         except Exception:
             _LOGGER.warning(
@@ -673,7 +695,7 @@ class Jobs:
         return self._clock() - state.started_at > self._network.max_run_seconds
 
     async def _fail(self, state: JobState, chat: _Chat, reason: _FailureReason) -> NoReturn:
-        chat.error = _failure_error(reason)
+        chat.error = _failure_error(reason, kind=state.request.kind)
         await self._record_failure(state.chat_id, reason, issued_at=state.issued_at)
         await self._delete_chat(state, retry_after_seconds=self._settings.poll_interval_seconds)
         raise JobFailedError(chat.error)
@@ -692,10 +714,10 @@ class Jobs:
             ),
         )
 
-    async def _failed_with(self, chat_id: str) -> str | None:
-        """The error of the job of `chat_id` when it is known to have failed."""
-        reason = await self._kept(chat_id, self._store.failure(chat_id))
-        return None if reason is None else _failure_error(reason)
+    async def _failed_with(self, state: JobState) -> str | None:
+        """The error of the job when it is known to have failed."""
+        reason = await self._kept(state.chat_id, self._store.failure(state.chat_id))
+        return None if reason is None else _failure_error(reason, kind=state.request.kind)
 
     async def _delete_chat(self, state: JobState, *, retry_after_seconds: float) -> None:
         """Deletes the chat to stop its run, and forgets the job once the chat is gone. While the
@@ -790,6 +812,8 @@ class Jobs:
             )
 
     def _question(self, request: JobRequest) -> Question:
+        if isinstance(request, ResearchNews):
+            return ask_news(self._network, request)
         return ask_network(self._network, request)
 
     def _progress(self, state: JobState, chat: _Chat) -> str:
@@ -803,11 +827,9 @@ class Jobs:
         return f"{doing}: {steps}, {_took(seconds)} so far."
 
     def _status(self, state: JobState, result: _Result | None, progress: str | None) -> JobStatus:
-        kind: JobKind = (
-            "research_lead" if isinstance(state.request, ResearchLead) else "research_network"
-        )
-        network = None
-        if result is not None:
+        kind = state.request.kind
+        answer = None if result is None else result.answer
+        if result is not None and isinstance(answer, NetworkResult):
             network_id = None if result.source is None else self._handles.seal(result.source)
             if (
                 network_id is not None
@@ -815,18 +837,19 @@ class Jobs:
             ):
                 # A lead's research may end after its network's id expired, when it opens nothing.
                 network_id = None
-            network = result.network.model_copy(update={"network_id": network_id})
+            answer = answer.model_copy(update={"network_id": network_id})
         return JobStatus(
-            status="running" if network is None else "done",
+            status="running" if result is None else "done",
             job_id=self._handles.seal(state),
             kind=kind,
             running_seconds=int(self._clock() - state.started_at)
             if result is None
             else result.took_seconds,
             progress=progress,
-            network=network,
+            network=answer if isinstance(answer, NetworkResult) else None,
+            news=answer if isinstance(answer, NewsResult) else None,
             next_step=_next_step(
-                kind, network, people_recorded=result is None or result.people_recorded
+                kind, answer, people_recorded=result is None or result.people_recorded
             ),
         )
 
@@ -842,19 +865,21 @@ def _refusal(refusal: LeaseRefusal, *, limit: int) -> str:
     }[refusal.cap]
     oldest = datetime.fromtimestamp(refusal.oldest_started_at, UTC).strftime("%Y-%m-%d %H:%M UTC")
     return (
-        f"{whose} as many researches as it may at once ({limit}). A research takes 30 "
-        f"minutes to 2 hours, and the oldest of these started at {oldest}. Nothing is queued: "
-        "try again once one of them has finished."
+        f"{whose} as many researches as it may at once ({limit}). A research takes "
+        f"{_TAKES['research_network']}, or {_TAKES['research_news']} for the news, and the oldest "
+        f"of these started at {oldest}. Nothing is queued: try again once one of them has finished."
     )
 
 
-def _person_ids(network: NetworkResult) -> list[str]:
-    """The ids `network` gives a later request to name a person by: its candidates' and its
-    client's.
+def _person_ids(answer: NetworkResult | NewsResult) -> list[str]:
+    """The ids `answer` gives a later request to name a person by: its candidates' and that of
+    the person it is about.
     """
-    ids = [one for candidate in network.candidates for one in (candidate.id, candidate.client_id)]
-    if network.client is not None:
-        ids.append(network.client.client_id)
+    ids = [one for candidate in answer.candidates for one in (candidate.id, candidate.client_id)]
+    if isinstance(answer, NewsResult):
+        ids.append("" if answer.person is None else answer.person.id)
+    elif answer.client is not None:
+        ids.append(answer.client.client_id)
     return [one for one in ids if one]
 
 
@@ -876,8 +901,14 @@ def _start_failed() -> JobFailedError:
     return JobFailedError(_UNIQUE_FAILED)
 
 
-def _failure_error(reason: str) -> str:
-    return _MAY_WORK if reason in _WORTH_A_NEW_RESEARCH else _WILL_FAIL
+def _failure_error(reason: str, *, kind: JobKind) -> str:
+    if reason in _WORTH_A_NEW_RESEARCH:
+        return f"{_NO_RESULT} A new research may work, and takes {_TAKES[kind]}."
+    return _WILL_FAIL
+
+
+def _chat_gone(kind: JobKind) -> str:
+    return f"{_NO_RESULT} Only a new research can give one, which takes {_TAKES[kind]}."
 
 
 def _took(seconds: float) -> str:
@@ -948,19 +979,21 @@ class _Wait(BaseModel):
 
 
 class _Result(BaseModel):
-    """A finished job's answer, the result file of the network it is about, if any, how long
+    """A finished job's answer, a network or news, the result file of the network, if any, how long
     its run took, which later reads of the answer, however late, report, and whether the person
     ids it gives were recorded, without which a research by one of them is refused.
     """
 
-    network: NetworkResult
+    answer: NetworkResult | NewsResult
     source: NetworkSource | None
     took_seconds: int
     people_recorded: bool
 
 
-def _next_step(kind: JobKind, network: NetworkResult | None, *, people_recorded: bool) -> str:
-    if network is None:
+def _next_step(
+    kind: JobKind, answer: NetworkResult | NewsResult | None, *, people_recorded: bool
+) -> str:
+    if answer is None:
         return (
             "The job is still running. If you have not called show_progress for this research "
             f"yet, call it once now with tool `{kind}`, the arguments you called {kind} with "
@@ -968,37 +1001,45 @@ def _next_step(kind: JobKind, network: NetworkResult | None, *, people_recorded:
             "keep calling it until status is done. Do not stop, and do not ask the user whether "
             "to go on: they asked for the result, not for progress."
         )
-    if network.status == "needs_choice" and kind == "research_lead":
+    if kind == "research_lead" and answer.status == "needs_choice":
         return (
             "The lead fits more than one person of the network. Show the user the candidates "
             "with what tells them apart, ask which one they mean, then call research_lead again "
             "with the same network_id and lead set to the candidate's id."
         )
-    if network.status == "not_found" and kind == "research_lead":
+    if kind == "research_lead" and answer.status == "not_found":
         return (
             "The network has no such lead. Tell the user, ask which person of the network they "
             "mean, then call research_lead again with the same network_id and that lead."
         )
-    if network.status == "needs_choice" and not people_recorded:
-        return (
-            "The name fits more than one person, and the candidates' ids cannot be used. Show "
-            "the user the candidates with what tells them apart, ask which one they mean, then "
-            'call research_network again with person set to {"type": "name", "first_name": '
-            '..., "last_name": ..., "location": ...}: the name and the town or country of the '
-            "one they mean."
-        )
-    if network.status == "needs_choice":
-        return (
-            "The name fits more than one person. Show the user the candidates with what tells "
-            "them apart, ask which one they mean, then call research_network again with person "
-            'set to {"type": "id", "client_id": ...}: the candidate\'s client_id when it has one, '
-            "else its id."
-        )
-    if network.status == "not_found":
+    if answer.status == "needs_choice":
+        return _choose_person(kind, people_recorded=people_recorded)
+    if answer.status == "not_found":
         return (
             "Nobody matching the name and place was found. Tell the user, and ask for a fuller "
             "name or a more precise place."
         )
+    return _NEWS_STEP if isinstance(answer, NewsResult) else _network_step(kind, answer)
+
+
+def _choose_person(kind: JobKind, *, people_recorded: bool) -> str:
+    if not people_recorded:
+        return (
+            "The name fits more than one person, and the candidates' ids cannot be used. Show "
+            "the user the candidates with what tells them apart, ask which one they mean, then "
+            f'call {kind} again with person set to {{"type": "name", "first_name": '
+            '..., "last_name": ..., "location": ...}: the name and the town or country of the '
+            "one they mean."
+        )
+    return (
+        "The name fits more than one person. Show the user the candidates with what tells "
+        f"them apart, ask which one they mean, then call {kind} again with person "
+        'set to {"type": "id", "client_id": ...}: the candidate\'s client_id when it has one, '
+        "else its id."
+    )
+
+
+def _network_step(kind: JobKind, network: NetworkResult) -> str:
     told = (
         "Tell the user what the research found on the lead, from the narrative and the lead's "
         "sources."
@@ -1039,7 +1080,8 @@ class JobStatus(BaseModel):
     """Where a job stands. While it is running, call get_job with its job_id."""
 
     status: Literal["running", "done"] = Field(
-        description="`running`: call get_job with job_id. `done`: see network."
+        description="`running`: call get_job with job_id. `done`: see network, or news for "
+        "research_news."
     )
     job_id: str = Field(
         description="Pass it to get_job while the job is running. Once it is done, get_job gives "
@@ -1051,7 +1093,10 @@ class JobStatus(BaseModel):
         description="While the job runs, where it stands, such as the steps the research has "
         "taken, in words the user can be shown; null once it is done."
     )
-    network: NetworkResult | None = Field(description="Once status is done; otherwise null.")
+    network: NetworkResult | None = Field(
+        description="Once research_network or research_lead is done; otherwise null."
+    )
+    news: NewsResult | None = Field(description="Once research_news is done; otherwise null.")
     next_step: str = Field(description="What to do with this result.")
 
 

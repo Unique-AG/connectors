@@ -1,7 +1,7 @@
 apiVersion: v2
 name: referrals-mcp
 description: >-
-  Researches the referral network around a person in public sources through a
+  Researches the referral network and the news around a person in public sources through a
   preconfigured Unique space.
 type: application
 version: 0.2.2

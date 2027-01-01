@@ -4,6 +4,7 @@ import pytest
 
 from referrals_mcp.contexts import JobStatus
 from referrals_mcp.contexts import NetworkResult
+from referrals_mcp.contexts import NewsResult
 from tests.offline_server import McpClient
 
 
@@ -40,3 +41,8 @@ def error_text(result: CallToolResult) -> str:
 def network(result: JobStatus) -> NetworkResult:
     assert result.network is not None
     return result.network
+
+
+def news(result: JobStatus) -> NewsResult:
+    assert result.news is not None
+    return result.news

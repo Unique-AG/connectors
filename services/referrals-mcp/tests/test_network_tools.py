@@ -498,6 +498,7 @@ async def test_opens_the_view_only_from_show_progress_and_show_network(client: M
         "get_research_records": None,
         "research_lead": None,
         "research_network": None,
+        "research_news": None,
         "show_network": VIEW_URI,
         "show_progress": VIEW_URI,
     }

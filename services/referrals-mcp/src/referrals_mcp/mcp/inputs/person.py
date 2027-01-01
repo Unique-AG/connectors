@@ -58,7 +58,7 @@ class PersonByName(BaseModel):
 
 
 class PersonById(BaseModel):
-    """The person by an id an earlier network result gave."""
+    """The person by an id an earlier result gave."""
 
     model_config: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 

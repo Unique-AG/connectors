@@ -10,6 +10,7 @@ from referrals_mcp.contexts import Lead
 from referrals_mcp.contexts import NetworkPeople
 from scripts.serve_mock import MockSpace
 from tests.calls import network
+from tests.calls import news
 from tests.calls import status
 from tests.offline_server import build_server
 from tests.offline_server import fake_upstream_settings
@@ -79,6 +80,17 @@ async def test_researches_a_lead_of_a_network_it_found() -> None:
     assert researched.network_id is not None
     assert details.name == "Mira Oakhart"
     assert len(details.sources) == 2
+
+
+async def test_answers_with_news_of_the_person_since_the_day_asked_for() -> None:
+    server = build_server(fake_upstream_settings(), MockSpace(seconds=0).transport())
+    async with Client(server) as client:
+        result = await client.call_tool("research_news", {**NAMED, "since": "2026-10-01"})
+
+    found = news(status(result))
+    assert found.status == "done"
+    assert found.since == "2026-10-01"
+    assert "Ada Example" in found.narrative
 
 
 async def test_takes_research_steps_before_it_answers() -> None:

@@ -10,14 +10,17 @@ While a chat runs, the space writes one research step after another, evenly over
 time, so a client sees the job's progress ("Researching the network: 4 steps, 20 s so far.")
 grow as it would for a real run.
 
-research_network answers with the network below around the person asked about, research_lead
-with one of its leads. As the real space does, the answer is the skill's JSON alone, with the
-best ranked leads without their sources, and the result file holds everyone with theirs. A last
-name of "Nobody" answers `not_found`, and of "Twins" `needs_choice`.
+research_network answers with the network below around the person asked about, research_lead with
+one of its leads, research_news with two findings about them. As the real space does, the answer
+is the skill's JSON alone, with the best ranked leads without their sources, and the result file
+holds everyone with theirs. A last name of "Nobody" answers `not_found`, and of "Twins"
+`needs_choice`.
 """
 
 import argparse
 from collections.abc import Callable
+from datetime import date
+from datetime import timedelta
 import json
 from pathlib import Path
 import re
@@ -164,6 +167,35 @@ def _answer_json(block: dict[str, object]) -> str:
     )
 
 
+def _news(asked: dict[str, object], client: dict[str, object]) -> str:
+    """The final message of the news skill, each finding with its page."""
+    name = client["name"]
+    narrative = (
+        f"**What stands out:** Example Widgets, which {name} founded, took in a new investor "
+        "(mock).\n\n"
+        "- **12 November 2026:** Sample Capital bought 20% of Example Widgets "
+        "([Example Times](https://times.example/widgets)).\n"
+        f"- **3 October 2026:** {name} joined the board of the Example Foundation "
+        "([register entry](https://register.example/entry)).\n\n"
+        "**Not found:** what Sample Capital paid."
+    )
+    return json.dumps(
+        {
+            "schema": "news-answer",
+            "schema_version": 1,
+            "status": "done",
+            "person": {
+                "id": _CLIENT_ID,
+                **{key: client[key] for key in ("name", "headline", "location")},
+            },
+            "since": asked.get("since", (date.today() - timedelta(days=365)).isoformat()),
+            "generated_at": "2026-12-15T10:00:00+00:00",
+            "narrative": narrative,
+        },
+        ensure_ascii=False,
+    )
+
+
 class MockSpace:
     """unique-api's space routes, answering each question `seconds` after it was asked, after
     `steps` research steps.
@@ -283,6 +315,8 @@ class MockSpace:
             ]
             return _answer_json({"status": "needs_choice", "candidates": candidates})
         client = _client(asked)
+        if asked["request"] == "research_news":
+            return _news(asked, client)
         people = _people()
         if asked["request"] == "research_lead":
             wanted = str(asked.get("lead", ""))
