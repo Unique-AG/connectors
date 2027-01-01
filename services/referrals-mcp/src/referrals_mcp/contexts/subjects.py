@@ -1,10 +1,21 @@
-"""The person a network request names by name and place."""
+"""The person a request is about, by name and place or by an id an earlier answer gave."""
 
 from typing import ClassVar
 
 from pydantic import BaseModel
 from pydantic import ConfigDict
 from pydantic import Field
+
+
+def person_fields(person: Subject | str) -> dict[str, str]:
+    """`person` as the space's skill reads them in a request."""
+    if isinstance(person, str):
+        return {"client": person}
+    return {
+        "first_name": person.first_name,
+        "last_name": person.last_name,
+        "location": person.location,
+    }
 
 
 class Subject(BaseModel):

@@ -26,6 +26,7 @@ from tests.calls import error_text
 from tests.calls import MAY_WORK
 from tests.calls import WILL_FAIL
 from tests.network_data import DONE_BLOCK
+from tests.news_data import NEWS_BLOCK
 from tests.offline_server import build_server
 from tests.offline_server import FakeSpace
 from tests.offline_server import McpClient
@@ -200,6 +201,39 @@ async def test_writes_no_person_prompt_or_answer_to_logs_or_spans(
     lines = server_log.getvalue()
     traced = "\n".join(span.to_json() for span in spans.get_finished_spans())
     assert space.requests, "the research reached the space"
+    assert lines, "the server logged the research"
+    assert traced, "the server traced the research"
+    assert [value for value in PRIVATE if value in lines] == []
+    assert [value for value in PRIVATE if value in traced] == []
+
+
+@pytest.mark.parametrize("status", ["done", "failed"])
+@pytest.mark.parametrize("as_task", [False, True], ids=["polling", "task"])
+async def test_writes_nothing_of_a_request_for_news_to_logs_or_spans(
+    upstream_settings: UpstreamSettings,
+    *,
+    server_log: io.StringIO,
+    spans: InMemorySpanExporter,
+    status: str,
+    as_task: bool,
+) -> None:
+    space = failing_space("failed in the space")
+    if status == "done":
+        block = {**NEWS_BLOCK, "narrative": f"{NARRATIVE} on Zebediah Quixotesque"}
+        space.answer = {"text": json.dumps(block), "completedAt": DONE}
+    server = build_server(upstream_settings, space.transport())
+    arguments = {**ARGUMENTS, "since": "2026-10-01"}
+
+    async with (Client if as_task else PollingClient)(server) as client:
+        if as_task:
+            task = await call_tool_task(client, "research_news", arguments, raise_on_error=False)
+            result = await task.result()
+        else:
+            result = await client.call_tool("research_news", arguments, raise_on_error=False)
+
+    lines = server_log.getvalue()
+    traced = "\n".join(span.to_json() for span in spans.get_finished_spans())
+    assert result.is_error is (status == "failed")
     assert lines, "the server logged the research"
     assert traced, "the server traced the research"
     assert [value for value in PRIVATE if value in lines] == []

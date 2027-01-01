@@ -1,15 +1,17 @@
 # Referrals MCP
 
-Researches the referral network around a person in public web sources, for an MCP client that
-cannot run web searches itself. It runs each request in a preconfigured Unique space,
+Researches the referral network and the news around a person in public web sources, for an MCP
+client that cannot run web searches itself. It runs each request in a preconfigured Unique space,
 `NETWORK_SPACE_ID`, which has web search and the `remy-referral-network-research` skill turned on,
-and returns the space's answer as structured output:
+and for `research_news` the `remy-news-research` skill too, and returns the space's answer as
+structured output:
 
 | Tool | What it does |
 |---|---|
 | `research_network` | Finds out who a person is, then researches and ranks the people around them as referral leads |
 | `research_lead` | Researches one lead of a network further |
-| `get_job` | Waits for a job either of the two started, and returns its result |
+| `research_news` | Researches what has happened around a person since a given day, to them and at their companies, boards and foundations |
+| `get_job` | Waits for a job one of the three started, and returns its result |
 | `get_network_people` | The people of a finished network, best first and 40 at a time by default, without their sources |
 | `get_lead_details` | One person of a finished network, with their sources |
 | `get_research_records` | The research behind a finished network, unranked and unscored, for a program that judges it itself, such as Remy at a bank |
@@ -18,8 +20,9 @@ and returns the space's answer as structured output:
 
 ## How a request runs
 
-A network takes from several minutes to a few hours, longer than an MCP client waits
-for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every request is a job:
+A network takes from several minutes to a few hours and the news a few minutes, longer than an
+MCP client waits for one tool call (the Unique MCP Hub stops waiting after 30 seconds). So every
+request is a job:
 
 1. The tool asks the space in a new chat and waits up to `JOBS_WAIT_SECONDS`. If the space has
    not answered by then, the call returns `status: running` and a `job_id`.
@@ -150,7 +153,20 @@ the network's `network_id` on.
 A name that fits several people returns `status: needs_choice` with the candidates; the client
 asks the user which one is meant and repeats the request with that candidate's `nc-…` id,
 `{"type": "id", "client_id": "nc-…"}`. Later requests about the same person use the `cw-…` id
-the result gives. `research_network` names the person in one `person` field, either `{"type": "name", "first_name": …, "last_name": …, "location": …}` or that id.
+the result gives. `research_network` and `research_news` name the person in one `person` field, either `{"type": "name", "first_name": …, "last_name": …, "location": …}` or that id.
+
+### The news answer
+
+`research_news` asks the same space through the same skill, which hands the request on to
+`remy-news-research`: `{"request": "research_news", …}` with the person as above, then `since`, a
+day, and `minutes` when the request has them. The finished answer is the JSON of the `news-answer`
+shape: the person with their id, `since`, and the news as one Markdown text with the links to its
+pages, which the tool returns in `news.narrative`. Unique numbers each link for its own chat with a
+`<sup>` mark, which the MCP takes out. When the name fits several people, when nobody fits it and
+when the research failed, the space answers in the `network-answer` shape, as for a network. The
+ids of either answer name the person in a later request of any of the tools. The news have no
+`network_id` and no map. A space whose build lacks `remy-news-research` cannot answer, and the job
+fails. `tests/skill_schemas/` holds the `news-request` and `news-answer` schemas too.
 
 ### The network map
 
@@ -244,8 +260,8 @@ carries on with the job.
   outlives a restart. Only leases count toward the caps: deleting a chat, reading a chat or a
   network's file takes none.
 - A research past either cap is refused, not queued. The error says that a research takes 30
-  minutes to 2 hours and when the oldest job counted by the full cap started, the client's, the
-  server's or, for a job bound to one user, that user's, without naming the client or a pool
+  minutes to 2 hours, or a few minutes for the news, and when the oldest job counted by the full
+  cap started, the client's, the server's or, for a job bound to one user, that user's, without naming the client or a pool
   user; the agent decides when to try again. Polling a running job with `get_job`,
   `show_progress` and the network tools is never refused.
 - A lease holds a place while its run goes on, and a chat record keeps the chat the job opened

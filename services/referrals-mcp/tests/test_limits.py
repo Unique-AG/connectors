@@ -61,8 +61,8 @@ async def test_refuses_a_research_while_every_pool_user_runs_its_most(
 
     assert error_text(refused).startswith(
         "This server already runs, across the organisations it serves, as many researches as "
-        "it may at once (3). A research takes 30 minutes to 2 hours, and the oldest of these "
-        "started at "
+        "it may at once (3). A research takes 30 minutes to 2 hours, or a few minutes for the "
+        "news, and the oldest of these started at "
     )
     assert len(space.bodies("/space/chat")) == 3
 

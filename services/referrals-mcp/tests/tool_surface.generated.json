@@ -6,7 +6,7 @@
       "openWorldHint": true,
       "readOnlyHint": false
     },
-    "description": "Wait for a job research_network or research_lead started, and get its result once it is\ndone.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its result is already in this answer. An error is final too:\ncalling again with the same job_id gives the same error. It says whether a new research may\nwork.",
+    "description": "Wait for a job a research tool started (research_network, research_lead, research_news),\nand get its result once it is done.\n\nEach call waits up to about 20 seconds. While status is `running`, call it again straight\naway, and keep calling until status is `done`; then follow the result's next_step. Never\nstop early and never ask the user whether to keep going. Do not call it again once status is\n`done`: the job has ended, and its result is already in this answer. An error is final too:\ncalling again with the same job_id gives the same error. It says whether a new research may\nwork.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -34,7 +34,8 @@
           "description": "The research the job runs.",
           "enum": [
             "research_network",
-            "research_lead"
+            "research_lead",
+            "research_news"
           ],
           "type": "string"
         },
@@ -821,7 +822,150 @@
               "type": "null"
             }
           ],
-          "description": "Once status is done; otherwise null."
+          "description": "Once research_network or research_lead is done; otherwise null."
+        },
+        "news": {
+          "anyOf": [
+            {
+              "description": "What the news research answered.",
+              "properties": {
+                "candidates": {
+                  "description": "With `needs_choice`: who the name could mean.",
+                  "items": {
+                    "description": "One person the name could mean.",
+                    "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
+                      "country": {
+                        "default": "",
+                        "description": "The country they are based in.",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "default": [],
+                        "description": "Pages that show this person.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "headline": {
+                        "default": "",
+                        "description": "Role and organisation, one line.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "Their id, to choose them as the next step says: `nc-\u2026` for a person the name could mean, `cn-\u2026` for a lead of a network.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Their full name.",
+                        "type": "string"
+                      },
+                      "summary": {
+                        "default": "",
+                        "description": "Who this is, career first.",
+                        "type": "string"
+                      },
+                      "town": {
+                        "default": "",
+                        "description": "Where they are based.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "generated_at": {
+                  "description": "With `done`: when it was written, ISO 8601; else empty.",
+                  "type": "string"
+                },
+                "narrative": {
+                  "description": "With `done`: the news for a reader, in Markdown. First what stands out and what may come next, then each finding with its day and links to its pages, and last what could not be found.",
+                  "type": "string"
+                },
+                "person": {
+                  "anyOf": [
+                    {
+                      "description": "The person the news are about.",
+                      "properties": {
+                        "headline": {
+                          "default": "",
+                          "description": "Role and organisation, one line.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "Their id, to name them by in a later request of any research tool: `nc-\u2026` or `cw-\u2026`.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "location": {
+                          "default": "",
+                          "description": "Where they are based.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Their full name.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "With `done`: the person the news are about."
+                },
+                "since": {
+                  "description": "With `done`: the first day that counted as news, YYYY-MM-DD; else empty.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "`needs_choice`: the name fits several people, see candidates. `not_found`: nobody fits. `done`: the research finished, also when it found nothing new.",
+                  "enum": [
+                    "needs_choice",
+                    "not_found",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "narrative",
+                "candidates",
+                "person",
+                "since",
+                "generated_at"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Once research_news is done; otherwise null."
         },
         "next_step": {
           "description": "What to do with this result.",
@@ -843,7 +987,7 @@
           "type": "integer"
         },
         "status": {
-          "description": "`running`: call get_job with job_id. `done`: see network.",
+          "description": "`running`: call get_job with job_id. `done`: see network, or news for research_news.",
           "enum": [
             "running",
             "done"
@@ -858,6 +1002,7 @@
         "running_seconds",
         "progress",
         "network",
+        "news",
         "next_step"
       ],
       "type": "object"
@@ -1282,7 +1427,8 @@
           "description": "The research the job runs.",
           "enum": [
             "research_network",
-            "research_lead"
+            "research_lead",
+            "research_news"
           ],
           "type": "string"
         },
@@ -2069,7 +2215,150 @@
               "type": "null"
             }
           ],
-          "description": "Once status is done; otherwise null."
+          "description": "Once research_network or research_lead is done; otherwise null."
+        },
+        "news": {
+          "anyOf": [
+            {
+              "description": "What the news research answered.",
+              "properties": {
+                "candidates": {
+                  "description": "With `needs_choice`: who the name could mean.",
+                  "items": {
+                    "description": "One person the name could mean.",
+                    "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
+                      "country": {
+                        "default": "",
+                        "description": "The country they are based in.",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "default": [],
+                        "description": "Pages that show this person.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "headline": {
+                        "default": "",
+                        "description": "Role and organisation, one line.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "Their id, to choose them as the next step says: `nc-\u2026` for a person the name could mean, `cn-\u2026` for a lead of a network.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Their full name.",
+                        "type": "string"
+                      },
+                      "summary": {
+                        "default": "",
+                        "description": "Who this is, career first.",
+                        "type": "string"
+                      },
+                      "town": {
+                        "default": "",
+                        "description": "Where they are based.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "generated_at": {
+                  "description": "With `done`: when it was written, ISO 8601; else empty.",
+                  "type": "string"
+                },
+                "narrative": {
+                  "description": "With `done`: the news for a reader, in Markdown. First what stands out and what may come next, then each finding with its day and links to its pages, and last what could not be found.",
+                  "type": "string"
+                },
+                "person": {
+                  "anyOf": [
+                    {
+                      "description": "The person the news are about.",
+                      "properties": {
+                        "headline": {
+                          "default": "",
+                          "description": "Role and organisation, one line.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "Their id, to name them by in a later request of any research tool: `nc-\u2026` or `cw-\u2026`.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "location": {
+                          "default": "",
+                          "description": "Where they are based.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Their full name.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "With `done`: the person the news are about."
+                },
+                "since": {
+                  "description": "With `done`: the first day that counted as news, YYYY-MM-DD; else empty.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "`needs_choice`: the name fits several people, see candidates. `not_found`: nobody fits. `done`: the research finished, also when it found nothing new.",
+                  "enum": [
+                    "needs_choice",
+                    "not_found",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "narrative",
+                "candidates",
+                "person",
+                "since",
+                "generated_at"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Once research_news is done; otherwise null."
         },
         "next_step": {
           "description": "What to do with this result.",
@@ -2091,7 +2380,7 @@
           "type": "integer"
         },
         "status": {
-          "description": "`running`: call get_job with job_id. `done`: see network.",
+          "description": "`running`: call get_job with job_id. `done`: see network, or news for research_news.",
           "enum": [
             "running",
             "done"
@@ -2106,6 +2395,7 @@
         "running_seconds",
         "progress",
         "network",
+        "news",
         "next_step"
       ],
       "type": "object"
@@ -2195,7 +2485,7 @@
             },
             {
               "additionalProperties": false,
-              "description": "The person by an id an earlier network result gave.",
+              "description": "The person by an id an earlier result gave.",
               "properties": {
                 "client_id": {
                   "description": "A client's `cw-\u2026` id, or the `nc-\u2026` id of the candidate the user chose.",
@@ -2234,7 +2524,8 @@
           "description": "The research the job runs.",
           "enum": [
             "research_network",
-            "research_lead"
+            "research_lead",
+            "research_news"
           ],
           "type": "string"
         },
@@ -3021,7 +3312,150 @@
               "type": "null"
             }
           ],
-          "description": "Once status is done; otherwise null."
+          "description": "Once research_network or research_lead is done; otherwise null."
+        },
+        "news": {
+          "anyOf": [
+            {
+              "description": "What the news research answered.",
+              "properties": {
+                "candidates": {
+                  "description": "With `needs_choice`: who the name could mean.",
+                  "items": {
+                    "description": "One person the name could mean.",
+                    "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
+                      "country": {
+                        "default": "",
+                        "description": "The country they are based in.",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "default": [],
+                        "description": "Pages that show this person.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "headline": {
+                        "default": "",
+                        "description": "Role and organisation, one line.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "Their id, to choose them as the next step says: `nc-\u2026` for a person the name could mean, `cn-\u2026` for a lead of a network.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Their full name.",
+                        "type": "string"
+                      },
+                      "summary": {
+                        "default": "",
+                        "description": "Who this is, career first.",
+                        "type": "string"
+                      },
+                      "town": {
+                        "default": "",
+                        "description": "Where they are based.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "generated_at": {
+                  "description": "With `done`: when it was written, ISO 8601; else empty.",
+                  "type": "string"
+                },
+                "narrative": {
+                  "description": "With `done`: the news for a reader, in Markdown. First what stands out and what may come next, then each finding with its day and links to its pages, and last what could not be found.",
+                  "type": "string"
+                },
+                "person": {
+                  "anyOf": [
+                    {
+                      "description": "The person the news are about.",
+                      "properties": {
+                        "headline": {
+                          "default": "",
+                          "description": "Role and organisation, one line.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "Their id, to name them by in a later request of any research tool: `nc-\u2026` or `cw-\u2026`.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "location": {
+                          "default": "",
+                          "description": "Where they are based.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Their full name.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "With `done`: the person the news are about."
+                },
+                "since": {
+                  "description": "With `done`: the first day that counted as news, YYYY-MM-DD; else empty.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "`needs_choice`: the name fits several people, see candidates. `not_found`: nobody fits. `done`: the research finished, also when it found nothing new.",
+                  "enum": [
+                    "needs_choice",
+                    "not_found",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "narrative",
+                "candidates",
+                "person",
+                "since",
+                "generated_at"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Once research_news is done; otherwise null."
         },
         "next_step": {
           "description": "What to do with this result.",
@@ -3043,7 +3477,7 @@
           "type": "integer"
         },
         "status": {
-          "description": "`running`: call get_job with job_id. `done`: see network.",
+          "description": "`running`: call get_job with job_id. `done`: see network, or news for research_news.",
           "enum": [
             "running",
             "done"
@@ -3058,11 +3492,1108 @@
         "running_seconds",
         "progress",
         "network",
+        "news",
         "next_step"
       ],
       "type": "object"
     },
     "title": "Research a Person's Network"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": false
+    },
+    "description": "Research the news around a person: find out who they are, then what has happened lately\nto them and at their companies, boards and foundations, above all what may bring them money\nor move it, for example the sale of a company or a stake, a new investor or a listing.\n\nIt is how a relationship manager at a bank or wealth manager keeps up with a client or\nprepares to talk to one. It reads public web pages and public registers only, every finding\nlinks its pages, bad news counts too, and nothing contacts anyone.\n\nUse it, not a web search, whenever the user asks what is new with a person, for the news on\nthem or their companies, or what has happened since they last met: it searches the web\nitself, tells namesakes apart, and looks at the person's companies too, where most news\nnever names them, so call it straight away rather than looking the person up first. For who\nthe person knows, use research_network. \"What is new with Jane Smith in Zurich since\nOctober?\" is person `{\"type\": \"name\", \"first_name\": \"Jane\", \"last_name\": \"Smith\",\n\"location\": \"Zurich\"}` and since the first of that October; when the user names no place,\nask them for one. Use `{\"type\": \"id\", \"client_id\": ...}` only with an id an earlier result\ngave, of this tool or of research_network. When the name fits several people the result's\nstatus is `needs_choice`: ask the user which candidate they mean and call again with that\ncandidate's id.\n\nThe research takes a few minutes. As soon as the call comes back, as a background task or\nwith a job_id, call show_progress once with `research_news`, the same arguments and the\ntask's `taskId` or the job_id, copied exactly as the call gave it and never made up, so the\nuser sees it run. With a background task, then end your turn: the result comes when the task\nends. With a job_id, call get_job with it straight away, and keep calling until status is\n`done`, without asking the user whether to go on. Once it is done, answer the user from the\nresult's news, with the links to the pages. It has no network, so show no map.\n\nWhen as many researches run as the server allows, the call is refused rather than queued,\nwith when the oldest of them started. Tell the user, and let them say when to try again.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "minutes": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long the research may run. 10 when left out."
+        },
+        "person": {
+          "description": "Who the request is about: `{\"type\": \"name\", \"first_name\": \u2026, \"last_name\": \u2026, \"location\": \u2026}`, or `{\"type\": \"id\", \"client_id\": \u2026}` once an earlier result gave an id.",
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "description": "The person by name and place, for a first request.",
+              "properties": {
+                "first_name": {
+                  "description": "The person's first name, with any middle names, e.g. `Jane`. Only the name.",
+                  "maxLength": 50,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "last_name": {
+                  "description": "The person's last name, e.g. `Smith`. Only the name.",
+                  "maxLength": 50,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "location": {
+                  "description": "The person's town and country, e.g. `Zurich, Switzerland`; one of the two will do. Never a company, nor anything else about the person.",
+                  "maxLength": 60,
+                  "minLength": 1,
+                  "pattern": "^[^\\x00-\\x1f\\x7f-\\x9f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "name",
+                  "description": "`name`: the person by name and place.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "first_name",
+                "last_name",
+                "location"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "The person by an id an earlier result gave.",
+              "properties": {
+                "client_id": {
+                  "description": "A client's `cw-\u2026` id, or the `nc-\u2026` id of the candidate the user chose.",
+                  "pattern": "^(cw|nc)-[a-z0-9]{6}$",
+                  "type": "string"
+                },
+                "type": {
+                  "const": "id",
+                  "description": "`id`: the person by an earlier result's id.",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type",
+                "client_id"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Only what happened on this day or later, YYYY-MM-DD, e.g. the day the user last met the person. A year back when left out. Never a day ahead."
+        }
+      },
+      "required": [
+        "person"
+      ],
+      "type": "object"
+    },
+    "name": "research_news",
+    "outputSchema": {
+      "description": "Where a job stands. While it is running, call get_job with its job_id.",
+      "properties": {
+        "job_id": {
+          "description": "Pass it to get_job while the job is running. Once it is done, get_job gives its answer again until the id expires.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "The research the job runs.",
+          "enum": [
+            "research_network",
+            "research_lead",
+            "research_news"
+          ],
+          "type": "string"
+        },
+        "network": {
+          "anyOf": [
+            {
+              "description": "What the network research answered. Which parts are filled goes by the status and the\nrequest: a network has `leads`, a lead request `lead`.",
+              "properties": {
+                "candidates": {
+                  "description": "With `needs_choice`: who the name could mean.",
+                  "items": {
+                    "description": "One person the name could mean.",
+                    "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
+                      "country": {
+                        "default": "",
+                        "description": "The country they are based in.",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "default": [],
+                        "description": "Pages that show this person.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "headline": {
+                        "default": "",
+                        "description": "Role and organisation, one line.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "Their id, to choose them as the next step says: `nc-\u2026` for a person the name could mean, `cn-\u2026` for a lead of a network.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Their full name.",
+                        "type": "string"
+                      },
+                      "summary": {
+                        "default": "",
+                        "description": "Who this is, career first.",
+                        "type": "string"
+                      },
+                      "town": {
+                        "default": "",
+                        "description": "Where they are based.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "client": {
+                  "anyOf": [
+                    {
+                      "description": "The person the network is researched around.",
+                      "properties": {
+                        "client_id": {
+                          "description": "Their id for later requests: `cw-\u2026`.",
+                          "type": "string"
+                        },
+                        "headline": {
+                          "default": "",
+                          "description": "Role and organisation, one line.",
+                          "type": "string"
+                        },
+                        "location": {
+                          "default": "",
+                          "description": "Where they are based.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Their full name.",
+                          "type": "string"
+                        },
+                        "summary": {
+                          "default": "",
+                          "description": "Who this is, career first.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "client_id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The person the research runs around."
+                },
+                "counts": {
+                  "anyOf": [
+                    {
+                      "description": "How many people the network holds, by where they stand.",
+                      "properties": {
+                        "ask_first": {
+                          "default": 0,
+                          "description": "Ranked leads in the `ask_first` band.",
+                          "type": "integer"
+                        },
+                        "disqualified": {
+                          "default": 0,
+                          "description": "Leads a failed check rules out.",
+                          "type": "integer"
+                        },
+                        "further_out": {
+                          "default": 0,
+                          "description": "Ranked leads in the `further_out` band.",
+                          "type": "integer"
+                        },
+                        "leads": {
+                          "default": 0,
+                          "description": "People who are not family.",
+                          "type": "integer"
+                        },
+                        "people": {
+                          "default": 0,
+                          "description": "Everyone found around the client.",
+                          "type": "integer"
+                        },
+                        "ranked": {
+                          "default": 0,
+                          "description": "Leads with a rank.",
+                          "type": "integer"
+                        },
+                        "researched": {
+                          "default": 0,
+                          "description": "Leads a research run has looked at.",
+                          "type": "integer"
+                        },
+                        "waiting": {
+                          "default": 0,
+                          "description": "Leads no research run has looked at yet.",
+                          "type": "integer"
+                        },
+                        "worth_a_look": {
+                          "default": 0,
+                          "description": "Ranked leads in the `worth_a_look` band.",
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "How many people the network holds."
+                },
+                "generated_at": {
+                  "description": "When the result was drawn, ISO 8601.",
+                  "type": "string"
+                },
+                "lead": {
+                  "anyOf": [
+                    {
+                      "description": "One person around the client, with the sources their row rests on.",
+                      "properties": {
+                        "band": {
+                          "default": "",
+                          "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
+                          "type": "string"
+                        },
+                        "came_into_money": {
+                          "default": false,
+                          "description": "The money event came in the last 12 months, or is due within three months.",
+                          "type": "boolean"
+                        },
+                        "checks": {
+                          "additionalProperties": {
+                            "description": "One check that may rule the lead out.",
+                            "properties": {
+                              "result": {
+                                "description": "`pass`, `fail` or `open`.",
+                                "type": "string"
+                              },
+                              "why": {
+                                "default": "",
+                                "description": "What the result rests on.",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "result"
+                            ],
+                            "type": "object"
+                          },
+                          "default": {},
+                          "description": "By name: `domicile`, `pep`, `adverse_news`, `family_office` and `banking`.",
+                          "type": "object"
+                        },
+                        "company": {
+                          "default": "",
+                          "description": "Where they work.",
+                          "type": "string"
+                        },
+                        "country": {
+                          "default": "",
+                          "description": "The country they live in.",
+                          "type": "string"
+                        },
+                        "disqualified": {
+                          "default": [],
+                          "description": "One reason per failed check.",
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "id": {
+                          "description": "The lead's id, for research_lead: `cn-\u2026`.",
+                          "type": "string"
+                        },
+                        "kind": {
+                          "default": "",
+                          "description": "The tie, finer: board, acquisition, alumni\u2026",
+                          "type": "string"
+                        },
+                        "lead_type": {
+                          "default": "",
+                          "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                          "type": "string"
+                        },
+                        "location": {
+                          "default": "in",
+                          "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
+                          "type": "string"
+                        },
+                        "money_event": {
+                          "anyOf": [
+                            {
+                              "description": "The event the lead's propensity is read from.",
+                              "properties": {
+                                "date": {
+                                  "default": "",
+                                  "description": "A day, a month or a year; empty when unknown.",
+                                  "type": "string"
+                                },
+                                "event": {
+                                  "description": "What happened or will happen, e.g. the sale of a company.",
+                                  "type": "string"
+                                },
+                                "expected": {
+                                  "default": false,
+                                  "description": "It has not happened yet.",
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "event"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "name": {
+                          "description": "Their full name.",
+                          "type": "string"
+                        },
+                        "network": {
+                          "default": "",
+                          "description": "The kind of network the tie belongs to.",
+                          "type": "string"
+                        },
+                        "rank": {
+                          "default": 0,
+                          "description": "1 is the best lead; 0 when unranked.",
+                          "type": "integer"
+                        },
+                        "relation": {
+                          "default": "",
+                          "description": "How they know the client, then where.",
+                          "type": "string"
+                        },
+                        "researched": {
+                          "default": false,
+                          "description": "A research run has looked at them.",
+                          "type": "boolean"
+                        },
+                        "role": {
+                          "default": "",
+                          "description": "What they do there.",
+                          "type": "string"
+                        },
+                        "score": {
+                          "anyOf": [
+                            {
+                              "type": "integer"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null,
+                          "description": "Their priority, 0 to 9; null for family."
+                        },
+                        "scores": {
+                          "anyOf": [
+                            {
+                              "description": "The parts the lead's score adds up from.",
+                              "properties": {
+                                "propensity": {
+                                  "description": "How likely they are to move money now.",
+                                  "type": "integer"
+                                },
+                                "warmth": {
+                                  "description": "0 to 3: how close and how recent the tie is.",
+                                  "type": "integer"
+                                },
+                                "wealth": {
+                                  "description": "0 to 3.",
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "wealth",
+                                "propensity",
+                                "warmth"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "sources": {
+                          "default": [],
+                          "description": "What their row rests on.",
+                          "items": {
+                            "description": "What a fact of the lead's row rests on, as the research recorded it.",
+                            "properties": {
+                              "date": {
+                                "default": "",
+                                "description": "The day the source is of, when it has one.",
+                                "type": "string"
+                              },
+                              "title": {
+                                "description": "What the source is or says.",
+                                "type": "string"
+                              },
+                              "type": {
+                                "default": "",
+                                "description": "The kind of source, as the research named it.",
+                                "type": "string"
+                              },
+                              "url": {
+                                "default": "",
+                                "description": "The public page an outside source is.",
+                                "type": "string"
+                              },
+                              "used": {
+                                "default": "",
+                                "description": "Which part of the row it was used for.",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "title"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "strength": {
+                          "default": 2,
+                          "description": "How close the tie is, 1 to 3.",
+                          "type": "integer"
+                        },
+                        "town": {
+                          "default": "",
+                          "description": "Where they live.",
+                          "type": "string"
+                        },
+                        "why": {
+                          "anyOf": [
+                            {
+                              "description": "What each part of the score rests on, one line each.",
+                              "properties": {
+                                "interest": {
+                                  "default": "",
+                                  "description": "The money event or the interest in a new bank.",
+                                  "type": "string"
+                                },
+                                "warmth": {
+                                  "default": "",
+                                  "description": "The tie, with the years it began and was active.",
+                                  "type": "string"
+                                },
+                                "wealth": {
+                                  "default": "",
+                                  "description": "Why the wealth score.",
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "default": null
+                        },
+                        "works_in_banking": {
+                          "default": false,
+                          "description": "They work in banking or wealth management.",
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "For research_lead: the lead, with its sources."
+                },
+                "leads": {
+                  "description": "For a network: its best ranked leads by rank, without their sources. get_network_people gives the rest, best first, a page at a time, get_lead_details one lead with its sources.",
+                  "items": {
+                    "description": "One person around the client, without the sources their row rests on.",
+                    "properties": {
+                      "band": {
+                        "default": "",
+                        "description": "`ask_first`, `worth_a_look` or `further_out`; empty when unranked.",
+                        "type": "string"
+                      },
+                      "came_into_money": {
+                        "default": false,
+                        "description": "The money event came in the last 12 months, or is due within three months.",
+                        "type": "boolean"
+                      },
+                      "checks": {
+                        "additionalProperties": {
+                          "description": "One check that may rule the lead out.",
+                          "properties": {
+                            "result": {
+                              "description": "`pass`, `fail` or `open`.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "default": "",
+                              "description": "What the result rests on.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "result"
+                          ],
+                          "type": "object"
+                        },
+                        "default": {},
+                        "description": "By name: `domicile`, `pep`, `adverse_news`, `family_office` and `banking`.",
+                        "type": "object"
+                      },
+                      "company": {
+                        "default": "",
+                        "description": "Where they work.",
+                        "type": "string"
+                      },
+                      "country": {
+                        "default": "",
+                        "description": "The country they live in.",
+                        "type": "string"
+                      },
+                      "disqualified": {
+                        "default": [],
+                        "description": "One reason per failed check.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "id": {
+                        "description": "The lead's id, for research_lead: `cn-\u2026`.",
+                        "type": "string"
+                      },
+                      "kind": {
+                        "default": "",
+                        "description": "The tie, finer: board, acquisition, alumni\u2026",
+                        "type": "string"
+                      },
+                      "lead_type": {
+                        "default": "",
+                        "description": "`qualified`: every check passed. `potential`: none failed, some open. `disqualified`: a check failed. `family`: a relative, shown for context only.",
+                        "type": "string"
+                      },
+                      "location": {
+                        "default": "in",
+                        "description": "The domicile check: `in` when it passed, `out` when it failed, `unknown` while it is open.",
+                        "type": "string"
+                      },
+                      "money_event": {
+                        "anyOf": [
+                          {
+                            "description": "The event the lead's propensity is read from.",
+                            "properties": {
+                              "date": {
+                                "default": "",
+                                "description": "A day, a month or a year; empty when unknown.",
+                                "type": "string"
+                              },
+                              "event": {
+                                "description": "What happened or will happen, e.g. the sale of a company.",
+                                "type": "string"
+                              },
+                              "expected": {
+                                "default": false,
+                                "description": "It has not happened yet.",
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "event"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "name": {
+                        "description": "Their full name.",
+                        "type": "string"
+                      },
+                      "network": {
+                        "default": "",
+                        "description": "The kind of network the tie belongs to.",
+                        "type": "string"
+                      },
+                      "rank": {
+                        "default": 0,
+                        "description": "1 is the best lead; 0 when unranked.",
+                        "type": "integer"
+                      },
+                      "relation": {
+                        "default": "",
+                        "description": "How they know the client, then where.",
+                        "type": "string"
+                      },
+                      "researched": {
+                        "default": false,
+                        "description": "A research run has looked at them.",
+                        "type": "boolean"
+                      },
+                      "role": {
+                        "default": "",
+                        "description": "What they do there.",
+                        "type": "string"
+                      },
+                      "score": {
+                        "anyOf": [
+                          {
+                            "type": "integer"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null,
+                        "description": "Their priority, 0 to 9; null for family."
+                      },
+                      "scores": {
+                        "anyOf": [
+                          {
+                            "description": "The parts the lead's score adds up from.",
+                            "properties": {
+                              "propensity": {
+                                "description": "How likely they are to move money now.",
+                                "type": "integer"
+                              },
+                              "warmth": {
+                                "description": "0 to 3: how close and how recent the tie is.",
+                                "type": "integer"
+                              },
+                              "wealth": {
+                                "description": "0 to 3.",
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "wealth",
+                              "propensity",
+                              "warmth"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "strength": {
+                        "default": 2,
+                        "description": "How close the tie is, 1 to 3.",
+                        "type": "integer"
+                      },
+                      "town": {
+                        "default": "",
+                        "description": "Where they live.",
+                        "type": "string"
+                      },
+                      "why": {
+                        "anyOf": [
+                          {
+                            "description": "What each part of the score rests on, one line each.",
+                            "properties": {
+                              "interest": {
+                                "default": "",
+                                "description": "The money event or the interest in a new bank.",
+                                "type": "string"
+                              },
+                              "warmth": {
+                                "default": "",
+                                "description": "The tie, with the years it began and was active.",
+                                "type": "string"
+                              },
+                              "wealth": {
+                                "default": "",
+                                "description": "Why the wealth score.",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ],
+                        "default": null
+                      },
+                      "works_in_banking": {
+                        "default": false,
+                        "description": "They work in banking or wealth management.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "narrative": {
+                  "description": "The answer for a reader, in Markdown: for a network, who the client is, what was researched and the ranked leads with a reason for each; for a lead, what the research found.",
+                  "type": "string"
+                },
+                "network_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The network's id: show_network, get_network_people, get_lead_details and research_lead take it. Null when there is no network on file, as without a result."
+                },
+                "people_left_out": {
+                  "description": "For a network: how many ranked leads `leads` has no room for.",
+                  "type": "integer"
+                },
+                "research": {
+                  "description": "For research_lead: the runs on the lead.",
+                  "items": {
+                    "description": "One research run on a lead.",
+                    "properties": {
+                      "conflict": {
+                        "default": "",
+                        "description": "What contradicts the lead's row, if anything.",
+                        "type": "string"
+                      },
+                      "identity": {
+                        "default": "",
+                        "description": "How sure the run is it found the person.",
+                        "type": "string"
+                      },
+                      "pages_opened": {
+                        "default": 0,
+                        "description": "How many pages it read.",
+                        "type": "integer"
+                      },
+                      "ran_at": {
+                        "default": "",
+                        "description": "When it ran, ISO 8601.",
+                        "type": "string"
+                      },
+                      "verdicts": {
+                        "default": [],
+                        "description": "The questions it answered.",
+                        "items": {
+                          "description": "One question a lead's research answered.",
+                          "properties": {
+                            "outcome": {
+                              "description": "What the research found.",
+                              "type": "string"
+                            },
+                            "question": {
+                              "description": "What was asked.",
+                              "type": "string"
+                            },
+                            "why": {
+                              "default": "",
+                              "description": "What the outcome rests on.",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "question",
+                            "outcome"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "status": {
+                  "description": "`needs_choice`: the name fits several people, see candidates. `not_found`: nobody fits. `done`: the research finished. `partial`: it stopped before covering everyone, for example at its time limit.",
+                  "enum": [
+                    "needs_choice",
+                    "not_found",
+                    "done",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "narrative",
+                "candidates",
+                "client",
+                "counts",
+                "generated_at",
+                "leads",
+                "people_left_out",
+                "lead",
+                "research",
+                "network_id"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Once research_network or research_lead is done; otherwise null."
+        },
+        "news": {
+          "anyOf": [
+            {
+              "description": "What the news research answered.",
+              "properties": {
+                "candidates": {
+                  "description": "With `needs_choice`: who the name could mean.",
+                  "items": {
+                    "description": "One person the name could mean.",
+                    "properties": {
+                      "career": {
+                        "default": [],
+                        "description": "Facts about them, one sentence each, to tell them apart.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "client_id": {
+                        "default": "",
+                        "description": "Their `cw-\u2026` id when the network around them was researched before; empty otherwise.",
+                        "type": "string"
+                      },
+                      "country": {
+                        "default": "",
+                        "description": "The country they are based in.",
+                        "type": "string"
+                      },
+                      "evidence": {
+                        "default": [],
+                        "description": "Pages that show this person.",
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "headline": {
+                        "default": "",
+                        "description": "Role and organisation, one line.",
+                        "type": "string"
+                      },
+                      "id": {
+                        "description": "Their id, to choose them as the next step says: `nc-\u2026` for a person the name could mean, `cn-\u2026` for a lead of a network.",
+                        "type": "string"
+                      },
+                      "name": {
+                        "description": "Their full name.",
+                        "type": "string"
+                      },
+                      "summary": {
+                        "default": "",
+                        "description": "Who this is, career first.",
+                        "type": "string"
+                      },
+                      "town": {
+                        "default": "",
+                        "description": "Where they are based.",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "generated_at": {
+                  "description": "With `done`: when it was written, ISO 8601; else empty.",
+                  "type": "string"
+                },
+                "narrative": {
+                  "description": "With `done`: the news for a reader, in Markdown. First what stands out and what may come next, then each finding with its day and links to its pages, and last what could not be found.",
+                  "type": "string"
+                },
+                "person": {
+                  "anyOf": [
+                    {
+                      "description": "The person the news are about.",
+                      "properties": {
+                        "headline": {
+                          "default": "",
+                          "description": "Role and organisation, one line.",
+                          "type": "string"
+                        },
+                        "id": {
+                          "description": "Their id, to name them by in a later request of any research tool: `nc-\u2026` or `cw-\u2026`.",
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "location": {
+                          "default": "",
+                          "description": "Where they are based.",
+                          "type": "string"
+                        },
+                        "name": {
+                          "description": "Their full name.",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "With `done`: the person the news are about."
+                },
+                "since": {
+                  "description": "With `done`: the first day that counted as news, YYYY-MM-DD; else empty.",
+                  "type": "string"
+                },
+                "status": {
+                  "description": "`needs_choice`: the name fits several people, see candidates. `not_found`: nobody fits. `done`: the research finished, also when it found nothing new.",
+                  "enum": [
+                    "needs_choice",
+                    "not_found",
+                    "done"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "status",
+                "narrative",
+                "candidates",
+                "person",
+                "since",
+                "generated_at"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Once research_news is done; otherwise null."
+        },
+        "next_step": {
+          "description": "What to do with this result.",
+          "type": "string"
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "While the job runs, where it stands, such as the steps the research has taken, in words the user can be shown; null once it is done."
+        },
+        "running_seconds": {
+          "description": "Seconds the job has run, or took once it is done.",
+          "type": "integer"
+        },
+        "status": {
+          "description": "`running`: call get_job with job_id. `done`: see network, or news for research_news.",
+          "enum": [
+            "running",
+            "done"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "job_id",
+        "kind",
+        "running_seconds",
+        "progress",
+        "network",
+        "news",
+        "next_step"
+      ],
+      "type": "object"
+    },
+    "title": "Research the News around a Person"
   },
   {
     "annotations": {
@@ -3139,7 +4670,7 @@
       "openWorldHint": false,
       "readOnlyHint": true
     },
-    "description": "Show the user the progress of a research: a card with its steps and the time it has run,\nwhich updates by itself until the research ends.\n\nCall it once, as soon as research_network or research_lead comes back, as a background task\nor with a job_id, with that tool's name, the same arguments, and the task's `taskId` or the\njob_id, copied exactly as that call gave it; never make one up. Never call it after the\nresearch's result.",
+    "description": "Show the user the progress of a research: a card with its steps and the time it has run,\nwhich updates by itself until the research ends.\n\nCall it once, as soon as research_network, research_lead or research_news comes back, as a\nbackground task or with a job_id, with that tool's name, the same arguments, and the task's\n`taskId` or the job_id, copied exactly as that call gave it; never make one up. Never call it\nafter the research's result.",
     "inputSchema": {
       "additionalProperties": false,
       "properties": {
@@ -3176,7 +4707,8 @@
           "description": "The research tool you called, e.g. `research_network`.",
           "enum": [
             "research_network",
-            "research_lead"
+            "research_lead",
+            "research_news"
           ],
           "type": "string"
         }
@@ -3206,7 +4738,7 @@
             }
           ],
           "default": null,
-          "description": "Once the job is done, the id of the network it is about, for the map.",
+          "description": "Once the job is done, the id of the network it is about, if any, for the map.",
           "title": "Network Id"
         },
         "running_seconds": {

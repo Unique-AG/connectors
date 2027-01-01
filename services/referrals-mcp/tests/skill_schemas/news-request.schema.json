@@ -1,0 +1,65 @@
+{
+  "additionalProperties": false,
+  "description": "One request for the news around a person, as the JSON object the\ncaller sends.",
+  "properties": {
+    "client": {
+      "default": "",
+      "description": "An id an earlier answer gave: a client `cw-…` or a candidate `nc-…`. In place of the three name fields.",
+      "pattern": "^((cw|nc)-[A-Za-z0-9_-]{1,64})?$",
+      "title": "Client",
+      "type": "string"
+    },
+    "first_name": {
+      "default": "",
+      "title": "First Name",
+      "type": "string"
+    },
+    "last_name": {
+      "default": "",
+      "title": "Last Name",
+      "type": "string"
+    },
+    "location": {
+      "default": "",
+      "description": "A town or a country.",
+      "title": "Location",
+      "type": "string"
+    },
+    "request": {
+      "const": "research_news",
+      "title": "Request",
+      "type": "string"
+    },
+    "since": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Only what happened on this day or later, YYYY-MM-DD; a year back when left out.",
+      "title": "Since"
+    },
+    "minutes": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "How long the request may take; 10 when left out.",
+      "title": "Minutes"
+    }
+  },
+  "required": ["request"],
+  "title": "NewsRequest",
+  "type": "object"
+}

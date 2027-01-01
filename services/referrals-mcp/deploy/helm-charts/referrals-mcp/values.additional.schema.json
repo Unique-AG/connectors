@@ -142,7 +142,7 @@
         },
         "network": {
           "type": "object",
-          "description": "The space that runs the network research skill, for research_network and research_lead.",
+          "description": "The space that runs the network research skill, for research_network, research_lead and research_news.",
           "properties": {
             "spaceId": {
               "type": "string",

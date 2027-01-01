@@ -1,8 +1,8 @@
 """The answer of the network research space, and what of it a caller gets.
 
-Every answer ends with one ```json block in the skill's `network-answer` shape, or is that JSON
-alone, without the fence, as the space sometimes answers. The models read it leniently, ignoring
-keys they do not show, so a field the skill adds later breaks nothing.
+Every answer, also to a request for news, ends with one ```json block in the skill's shape, or is
+that JSON alone, without the fence, as the space sometimes answers. The models read it leniently,
+ignoring keys they do not show, so a field the skill adds later breaks nothing.
 """
 
 import re
@@ -20,7 +20,7 @@ _BLOCK = re.compile(r"```json[ \t]*\n(.*?)\n[ \t]*```", re.DOTALL)
 
 def read_answer(text: str) -> SpaceNetworkAnswer | None:
     """The answer's JSON, or None when it has none the models can read."""
-    block = _json(text)
+    block = answer_json(text)
     if block is None:
         return None
     try:
@@ -36,7 +36,7 @@ def follow_up(text: str) -> str | None:
     A block the models cannot read is no such step: the space answered without the skill, most
     often because the skill is not installed, and asking again gets the same answer.
     """
-    if _json(text) is None:
+    if answer_json(text) is None:
         return (
             "Continue the request where you stopped, and end with the answer the skill "
             "describes, its JSON block last."
@@ -53,7 +53,7 @@ def prose(text: str) -> str:
     return _BLOCK.sub("", text).strip()
 
 
-def _json(text: str) -> str | None:
+def answer_json(text: str) -> str | None:
     """The answer's last ```json block, else the whole answer when it is JSON without a fence."""
     # One group in the pattern, so each match is the block's text.
     blocks = cast(list[str], _BLOCK.findall(text))

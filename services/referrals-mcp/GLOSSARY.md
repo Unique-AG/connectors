@@ -1,6 +1,6 @@
 # Referrals MCP
 
-Researches the referral network around a person through a Unique space, running each research as
+Researches the referral network and the news around a person through a Unique space, running each research as
 one of a pool of Unique users.
 
 ## Language

@@ -148,8 +148,9 @@ async def test_refuses_a_job_once_every_user_runs_its_most_saying_when_the_oldes
 
     assert str(refused.value) == (
         "This server already runs, across the organisations it serves, as many researches as "
-        f"it may at once (3). A research takes 30 minutes to 2 hours, and the oldest of these "
-        f"started at {at(first)}. Nothing is queued: try again once one of them has finished."
+        "it may at once (3). A research takes 30 minutes to 2 hours, or a few minutes for the "
+        f"news, and the oldest of these started at {at(first)}. Nothing is queued: try again "
+        "once one of them has finished."
     )
     assert len(space.bodies("/space/chat")) == 3
 
@@ -170,7 +171,8 @@ async def test_refuses_a_client_past_its_own_cap_while_another_client_still_star
 
     assert str(refused.value) == (
         "Your organisation already runs as many researches as it may at once (1). A research "
-        f"takes 30 minutes to 2 hours, and the oldest of these started at {at(own)}. Nothing "
+        "takes 30 minutes to 2 hours, or a few minutes for the news, and the oldest of these "
+        f"started at {at(own)}. Nothing "
         "is queued: try again once one of them has finished."
     )
     assert other.status == "running"
@@ -841,8 +843,8 @@ async def test_refuses_an_id_no_answer_gave_the_client(jobs: Jobs, space: FakeSp
         await jobs.start(ResearchNetwork(client="cw-ab12cd"), to_end=False, client=CLIENT)
 
     assert str(refused.value) == (
-        "No research of yours gave this id. Run research_network for the person by name and "
-        "place, and use an id its result gives."
+        "No research of yours gave this id. Name the person by name and place instead, and from "
+        "then on by an id the result gives."
     )
     assert len(space.bodies("/space/chat")) == 1
 
@@ -861,9 +863,9 @@ async def test_refuses_a_person_by_id_while_their_user_runs_its_most_though_othe
 
     assert str(refused.value) == (
         "The researches about this person run in one place, which already runs as many "
-        "researches as it may at once (1). A research takes 30 minutes to 2 hours, and the "
-        f"oldest of these started at {at(started)}. Nothing is queued: try again once one of "
-        "them has finished."
+        "researches as it may at once (1). A research takes 30 minutes to 2 hours, or a "
+        f"few minutes for the news, and the oldest of these started at {at(started)}. Nothing is "
+        "queued: try again once one of them has finished."
     )
     assert opened_as(space) == ["user_fake", "user_fake"]
 

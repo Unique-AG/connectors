@@ -14,7 +14,7 @@ from referrals_mcp.mcp.inputs.network import NetworkId
 from referrals_mcp.mcp.inputs.person import LeadIdOrName
 from referrals_mcp.mcp.inputs.person import Person
 
-type ResearchTool = Literal["research_network", "research_lead"]
+type ResearchTool = Literal["research_network", "research_lead", "research_news"]
 # Outlives the longest-lived job id (8 days at JOBS_KEEP_RESULTS_BUSINESS_DAYS=5, plus a day for
 # a clock change), with room for far more jobs than run in that time, each under up to two ids.
 _KEEP_SECONDS = 9 * 86_400
@@ -82,7 +82,7 @@ class ProgressView(BaseModel):
     )
     network_id: str | None = Field(
         default=None,
-        description="Once the job is done, the id of the network it is about, for the map.",
+        description="Once the job is done, the id of the network it is about, if any, for the map.",
     )
 
 
@@ -101,7 +101,7 @@ def takes_arguments(
             # network, so its id is taken at any age.
             _ = jobs.network(lead.network_id, client=client, any_age=True)
         else:
-            _ = _NetworkArguments.model_validate(arguments)
+            _ = _PersonArguments.model_validate(arguments)
     except ValidationError, contexts.UnknownJobError:
         return False
     return True
@@ -112,7 +112,7 @@ class _LeadArguments(BaseModel):
     lead: LeadIdOrName
 
 
-class _NetworkArguments(BaseModel):
+class _PersonArguments(BaseModel):
     person: Person
 
 

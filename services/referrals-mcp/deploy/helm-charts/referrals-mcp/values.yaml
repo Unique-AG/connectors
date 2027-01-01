@@ -63,7 +63,7 @@ mcpConfig:
       maxWaitSeconds: null
   network:
     # NETWORK_SPACE_ID, the space (its assistant id) with the remy-referral-network-research
-    # skill and web search on, for research_network and research_lead. Required.
+    # skill and web search on, for research_network, research_lead and research_news. Required.
     spaceId: ""
     # NETWORK_PROMPT. Replaces the message the space is sent, to try a change without a release.
     # It names {request}, where the request's JSON object goes, at least once, and doubles a

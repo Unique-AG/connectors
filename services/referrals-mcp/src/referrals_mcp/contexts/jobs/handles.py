@@ -29,6 +29,7 @@ from pydantic import ValidationError
 from referrals_mcp.contexts.networks import NetworkSource
 from referrals_mcp.contexts.networks import ResearchLead
 from referrals_mcp.contexts.networks import ResearchNetwork
+from referrals_mcp.contexts.news import ResearchNews
 
 _LABEL = b"referrals-mcp job handles"
 _CLIENT_LABEL = b"referrals-mcp client keys\x1f"
@@ -111,7 +112,9 @@ def _next_business_day(day: date) -> date:
     return following
 
 
-type JobRequest = Annotated[ResearchNetwork | ResearchLead, Field(discriminator="kind")]
+type JobRequest = Annotated[
+    ResearchNetwork | ResearchLead | ResearchNews, Field(discriminator="kind")
+]
 
 
 class JobState(BaseModel):

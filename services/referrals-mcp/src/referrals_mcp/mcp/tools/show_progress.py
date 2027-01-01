@@ -69,10 +69,10 @@ async def show_progress(
     """Show the user the progress of a research: a card with its steps and the time it has run,
     which updates by itself until the research ends.
 
-    Call it once, as soon as research_network or research_lead comes back, as a background task
-    or with a job_id, with that tool's name, the same arguments, and the task's `taskId` or the
-    job_id, copied exactly as that call gave it; never make one up. Never call it after the
-    research's result.
+    Call it once, as soon as research_network, research_lead or research_news comes back, as a
+    background task or with a job_id, with that tool's name, the same arguments, and the task's
+    `taskId` or the job_id, copied exactly as that call gave it; never make one up. Never call it
+    after the research's result.
     """
     client = get_client(ctx)
     if not takes_arguments(tool, arguments, jobs, client=client):
