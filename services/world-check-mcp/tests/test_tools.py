@@ -1805,7 +1805,10 @@ async def test_a_write_tool_does_not_write_when_the_client_cannot_answer_the_app
 ) -> None:
     _writes.clear()
     async with Client(_server()) as client:
-        with pytest.raises(MCPError, match="Elicitation not supported"):
+        with pytest.raises(
+            MCPError,
+            match="This request needs input the client did not declare support for: elicitation",
+        ):
             await client.call_tool(tool, arguments)
 
     assert _writes == []
