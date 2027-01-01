@@ -398,55 +398,59 @@ async def upload_file(
             )
             if needs_answer(answer):
                 return answer
+        key = found[0].key if found else _new_key(name)
+        async with _one_transfer(started):
+            # The folder can change while a question is open or another upload runs.
             now = await _files_named(
                 name, folder_id, user_id=user_id, company_id=company_id
             )
-            before = (found[0].id, found[0].key)
-            if before not in [(file_.id, file_.key) for file_ in now]:
+            if [(f.id, f.key) for f in now] != [(f.id, f.key) for f in found] or (
+                now and not _is_plain_upload(now[0], name)
+            ):
                 raise ToolError(
-                    f"{name} changed while the question was open, so nothing was saved."
+                    f"{name} changed in this folder while this call ran, "
+                    "so nothing was saved."
                 )
-        key = found[0].key if found else _new_key(name)
-        async with _one_transfer(started), fetch_file(file) as path:
-            try:
-                # A cancelled call waits here, so the file outlives the thread that reads it.
-                content_id = await anyio.to_thread.run_sync(
-                    functools.partial(
-                        _save,
-                        path,
-                        key=key,
-                        name=name,
-                        folder_id=folder_id,
-                        user_id=user_id,
-                        company_id=company_id,
-                        is_new=not found,
+            async with fetch_file(file) as path:
+                try:
+                    # A cancelled call waits here, so the file outlives the thread that reads it.
+                    content_id = await anyio.to_thread.run_sync(
+                        functools.partial(
+                            _save,
+                            path,
+                            key=key,
+                            name=name,
+                            folder_id=folder_id,
+                            user_id=user_id,
+                            company_id=company_id,
+                            is_new=not found,
+                        )
                     )
-                )
-            except _RowRefused as exc:
-                _LOGGER.warning(
-                    "upload_file refused correlation_id=%s error_type=%s",
-                    cid,
-                    type(exc.__cause__).__name__,
-                )
-                raise ToolError(_NOTHING_SAVED) from None
-            except _Unfinished as exc:
-                # Class only: an upload error's text can hold the write link and its key.
-                _LOGGER.error(
-                    "upload_file save failed correlation_id=%s error_type=%s",
-                    cid,
-                    type(exc.__cause__).__name__,
-                )
-                raise ToolError(_CUT_REPLACE if found else _CUT_NEW) from None
-            except UniquePermissionError:
-                raise
-            except Exception as exc:  # noqa: BLE001
-                # Class only: an upload error's text can hold the write link and its key.
-                _LOGGER.error(
-                    "upload_file save failed correlation_id=%s error_type=%s",
-                    cid,
-                    type(exc).__name__,
-                )
-                raise ToolError(_SAVE_FAILED) from None
+                except _RowRefused as exc:
+                    _LOGGER.warning(
+                        "upload_file refused correlation_id=%s error_type=%s",
+                        cid,
+                        type(exc.__cause__).__name__,
+                    )
+                    raise ToolError(_NOTHING_SAVED) from None
+                except _Unfinished as exc:
+                    # Class only: an upload error's text can hold the write link and its key.
+                    _LOGGER.error(
+                        "upload_file save failed correlation_id=%s error_type=%s",
+                        cid,
+                        type(exc.__cause__).__name__,
+                    )
+                    raise ToolError(_CUT_REPLACE if found else _CUT_NEW) from None
+                except UniquePermissionError:
+                    raise
+                except Exception as exc:  # noqa: BLE001
+                    # Class only: an upload error's text can hold the write link and its key.
+                    _LOGGER.error(
+                        "upload_file save failed correlation_id=%s error_type=%s",
+                        cid,
+                        type(exc).__name__,
+                    )
+                    raise ToolError(_SAVE_FAILED) from None
         _LOGGER.info(
             "upload_file complete correlation_id=%s content_id=%s size=%s",
             cid,

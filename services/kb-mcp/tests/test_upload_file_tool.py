@@ -483,7 +483,13 @@ async def test_a_gateway_error_does_not_claim_nothing_was_saved(stream_url, uniq
 
 
 @pytest.mark.parametrize(
-    "now", [[], [MagicMock(id="cont_other", key="report.txt", title="report.txt")]]
+    "now",
+    [
+        [],
+        [MagicMock(id="cont_other", key="report.txt", title="report.txt")],
+        [_found(), _found()],
+        [_found(url="https://sharepoint.invalid/report.txt")],
+    ],
 )
 async def test_a_file_that_changed_during_the_question_is_not_replaced(
     stream_url, unique, downloads, now
@@ -494,7 +500,7 @@ async def test_a_file_that_changed_during_the_question_is_not_replaced(
         stream_url, unique=unique, mode="legacy", replace=True
     )
 
-    assert (is_error, "changed while the question was open" in text) == (True, True)
+    assert (is_error, "changed in this folder" in text) == (True, True)
     assert (len(unique.questions), downloads, unique.upsert.call_count) == (1, [], 0)
 
 
@@ -638,6 +644,30 @@ async def test_a_second_transfer_waits_and_then_gives_up(
     assert (is_error, "still being saved" in text, len(downloads)) == (True, True, 1)
     assert (await first)[0] is False
     assert (await _upload(stream_url))[0] is False
+
+
+async def test_two_new_uploads_of_one_name_save_once(stream_url, unique, downloads):
+    unique.search.side_effect = lambda **_: [_found()] if _saved(unique) else []
+    release = threading.Event()
+
+    def held_put(*_: object, **__: object) -> MagicMock:
+        release.wait(5)
+        return MagicMock(status_code=201)
+
+    unique.put.side_effect = held_put
+    first = asyncio.create_task(_upload(stream_url))
+    while not unique.put.called:
+        await asyncio.sleep(0.01)
+    searches = unique.search.await_count
+    second = asyncio.create_task(_upload(stream_url))
+    while unique.search.await_count == searches:
+        await asyncio.sleep(0.01)
+    release.set()
+
+    assert (await first)[0] is False
+    is_error, text = await second
+    assert (is_error, "changed in this folder" in text) == (True, True)
+    assert (len(downloads), len(_saved(unique))) == (1, 1)
 
 
 async def test_a_late_call_still_saves_when_nothing_else_is(
