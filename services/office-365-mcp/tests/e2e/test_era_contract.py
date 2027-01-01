@@ -22,7 +22,16 @@ from mcp.types import ElicitResult as CarriedAnswer
 
 from tests.e2e.recording import stand_in
 from tests.e2e.recording.record import persona_values, synthetic_extras, with_personas
-from tests.e2e.test_scenarios import HERE, Replay, build_server, items, mapping, patch_obo, resolved
+from tests.e2e.test_scenarios import (
+    HERE,
+    Person,
+    Replay,
+    build_server,
+    items,
+    mapping,
+    patch_obo,
+    resolved,
+)
 from tests.e2e.test_tool_cases import RUNNABLE, freeze_the_clock
 
 _IDS = {
@@ -227,7 +236,7 @@ async def _walk(
     asked: set[str] = set()
     with respx.mock(assert_all_mocked=True) as graph:
         _ = graph.route().mock(side_effect=replay)
-        async with Client(FastMCPTransport(server)) as client:
+        async with Client(FastMCPTransport(server), elicitation_handler=Person()) as client:
             for step in steps:
                 tool = str(step.get("pick", step.get("tool")))
                 given = {**mapping(step.get("args", {})), **mapping(step.get("bind", {}))}

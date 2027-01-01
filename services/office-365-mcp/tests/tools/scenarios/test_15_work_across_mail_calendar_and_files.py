@@ -1058,7 +1058,7 @@ class TestASharingLinkNeedsMiasClearAgreement:
 
         with pytest.MonkeyPatch.context() as patch:
             patch_obo(patch)
-            async with Client(FastMCPTransport(_server())) as client:
+            async with Client(FastMCPTransport(_server()), elicitation_handler=Person()) as client:
                 first = await client.session.call_tool(
                     tool, {target[0]: target[1]} | dict(approved), allow_input_required=True
                 )

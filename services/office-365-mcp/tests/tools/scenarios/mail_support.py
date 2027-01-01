@@ -95,7 +95,7 @@ async def invoke_as(
 async def asked_of(tool: str, arguments: Mapping[str, object]) -> InputRequiredResult:
     with pytest.MonkeyPatch.context() as patch:
         patch_obo(patch)
-        async with Client(FastMCPTransport(_server())) as client:
+        async with Client(FastMCPTransport(_server()), elicitation_handler=Person()) as client:
             first = await client.session.call_tool(tool, dict(arguments), allow_input_required=True)
     assert isinstance(first, InputRequiredResult), f"{tool} did not hand the question back"
     return first

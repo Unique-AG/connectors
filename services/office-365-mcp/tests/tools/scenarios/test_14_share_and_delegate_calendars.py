@@ -681,7 +681,9 @@ class TestNothingIsDoneWithoutAnApproval:
         writes = _writes(graph)
         with pytest.MonkeyPatch.context() as patch:
             patch_obo(patch)
-            async with Client(FastMCPTransport(build_server())) as client:
+            async with Client(
+                FastMCPTransport(build_server()), elicitation_handler=Person()
+            ) as client:
                 first = await client.session.call_tool(
                     tool, dict(approved), allow_input_required=True
                 )

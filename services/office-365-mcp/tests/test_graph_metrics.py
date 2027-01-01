@@ -858,6 +858,10 @@ class TestEverySeriesAnAlertCountsStartsAtZero:
         }
 
 
+async def _advertise_elicitation(*_args: object, **_kwargs: object) -> None:
+    raise AssertionError("zz_asks must return InputRequired, not elicit")
+
+
 def _probe_server(client: GraphServiceClient) -> FastMCP[None]:
     server: FastMCP[None] = FastMCP("probe", middleware=[GraphOperationMiddleware()])
 
@@ -1094,7 +1098,7 @@ class TestEachToolCallIsCountedUnderHowItEnded:
         )
         before = _samples(TOOL_OUTCOMES_TOTAL)
 
-        async with Client(_probe_server(client)) as mcp:
+        async with Client(_probe_server(client), elicitation_handler=_advertise_elicitation) as mcp:
             if outcome == "asked":
                 first = await mcp.session.call_tool(tool, {}, allow_input_required=True)
                 assert isinstance(first, InputRequiredResult), (
