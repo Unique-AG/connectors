@@ -310,7 +310,7 @@ class TestAReplyStartsOnlyAfterMiaAgrees:
 
         with pytest.MonkeyPatch.context() as patch:
             patch_obo(patch)
-            async with Client(FastMCPTransport(_server())) as client:
+            async with Client(FastMCPTransport(_server()), elicitation_handler=Person()) as client:
                 first = await _asked(client, KEEP_MESSAGES)
                 with pytest.raises(MCPError, match="Invalid or expired requestState"):
                     _ = await _agreed(client, KEEP_MESSAGES | {"end": "2026-11-14T00:00:00"}, first)
@@ -325,7 +325,7 @@ class TestAReplyStartsOnlyAfterMiaAgrees:
 
         with pytest.MonkeyPatch.context() as patch:
             patch_obo(patch)
-            async with Client(FastMCPTransport(_server())) as client:
+            async with Client(FastMCPTransport(_server()), elicitation_handler=Person()) as client:
                 first = await _asked(client, KEEP_MESSAGES)
                 mailbox.reply["internalReplyMessage"] = "<p>Changed after Mia was asked.</p>"
                 second = await _agreed(client, KEEP_MESSAGES, first)
