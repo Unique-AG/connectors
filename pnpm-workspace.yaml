@@ -55,7 +55,7 @@ catalog:
   cron: 5.0.0
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
-  graphql: 17.1.0
+  graphql: 17.2.0
   graphql-request: 7.4.0
   istanbul-badges-readme: 1.9.0
   js-yaml: 5.6.1
