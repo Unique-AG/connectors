@@ -28,7 +28,7 @@ from unique_mcp import (
 )
 from unique_sdk._error import UniqueError
 from unique_toolkit.content.schemas import ContentInfo
-from unique_toolkit.experimental.components.content_tree import ContentTree, FuzzyMatch
+from unique_toolkit.experimental.components.content_tree import FuzzyMatch
 from unique_toolkit.experimental.components.content_tree.schemas import (
     FolderWalkSnapshot,
 )
@@ -45,6 +45,8 @@ from kb_mcp.common.metadata_filter import (
     merge_request_metadata_filter,
     try_parse_llm_metadata_filter,
 )
+from kb_mcp.common.named_tree import NamedContentTree as ContentTree
+from kb_mcp.common.named_tree import shown_name
 from kb_mcp.common.references import (
     METADATA_FILTER_EMPTY_RETRY_HINT,
     UNEXPECTED_ERROR_MESSAGE,
@@ -68,6 +70,7 @@ from kb_mcp.tools.content_tree.path_utils import (
     normalize_path_segment,
     path_parts,
     render_tree_with_folder_ids,
+    with_distinct_names,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -319,7 +322,7 @@ def _substring_matches(
     needle = query if case_sensitive else query.lower()
     matches: list[FuzzyMatch] = []
     for content_info, path in files:
-        key = content_info.key or ""
+        key = shown_name(content_info)
         display = display_path(path)
         key_matches = needle in key if case_sensitive else needle in key.lower()
         path_matches = (
@@ -663,7 +666,7 @@ async def content_tree(
             # Files and folders each get their own cap and notice (never one
             # shared count), but `limit` sizes both by default so a small ask stays small.
             capped = _cap_tree(
-                snapshot,
+                with_distinct_names(snapshot),
                 limit=limit if limit is not None else config.default_tree_limit,
                 max_depth=max_depth,
                 folders_only=folders_only,

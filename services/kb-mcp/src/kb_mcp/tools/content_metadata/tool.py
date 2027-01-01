@@ -30,7 +30,6 @@ from unique_mcp import (
     get_unique_settings_async,
     merge_tool_meta,
 )
-from unique_toolkit.experimental.components.content_tree import ContentTree
 
 from kb_mcp.common.cached_walk import resolve_filtered_snapshot
 from kb_mcp.common.correlation import correlation_id
@@ -39,6 +38,7 @@ from kb_mcp.common.metadata_filter import (
     DEFAULT_METADATA_FILTER_STATEMENT,
     merge_request_metadata_filter,
 )
+from kb_mcp.common.named_tree import NamedContentTree as ContentTree
 from kb_mcp.common.references import UNEXPECTED_ERROR_MESSAGE
 from kb_mcp.common.scoped_walk import ScopedContentTree
 from kb_mcp.common.tree_cache import get_tree_cache

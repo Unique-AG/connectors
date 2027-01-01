@@ -62,7 +62,9 @@ def sorted_by_depth(snapshot: FolderWalkSnapshot) -> FolderWalkSnapshot:
     order. Never mutates ``snapshot``: it may be the live, shared cache entry
     a background walk is still appending to."""
     return FolderWalkSnapshot(
-        files=sorted(snapshot.files, key=lambda row: _depth_order_key(row[1])),
+        files=sorted(
+            snapshot.files, key=lambda row: (_depth_order_key(row[1]), row[0].id)
+        ),
         folder_paths=sorted(snapshot.folder_paths, key=_depth_order_key),
         complete=snapshot.complete,
     )
