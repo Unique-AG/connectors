@@ -29,7 +29,7 @@
     "rimraf": "6.1.6",
     "skills": "1.11.0",
     "syncpack": "15.6.0",
-    "turbo": "2.11.17",
+    "turbo": "2.11.18",
     "typescript": "catalog:",
     "unplugin-swc": "catalog:",
     "vite": "catalog:",
