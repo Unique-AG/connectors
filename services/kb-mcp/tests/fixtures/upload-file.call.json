@@ -1,0 +1,13 @@
+{
+  "arguments": {
+    "file": { "id": "file-1", "name": "report.pdf", "mimeType": "application/pdf", "size": 1234 },
+    "folder_path": "/Reports/2026"
+  },
+  "_meta": {
+    "unique.app/files": {
+      "uploads": [
+        { "fileId": "file-1", "url": "http://localhost:8091/scoped/stream?key=made-up-key" }
+      ]
+    }
+  }
+}

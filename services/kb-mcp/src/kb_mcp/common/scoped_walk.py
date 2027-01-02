@@ -12,7 +12,6 @@ from pathlib import PurePosixPath
 from typing import Any, override
 
 from unique_toolkit.content.schemas import BaseFolderInfo, ContentInfo
-from unique_toolkit.experimental.components.content_tree import ContentTree
 
 # Reused rather than reimplemented: the per-folder listing primitive
 # unique_toolkit's own walk calls for every folder it visits (root or not) —
@@ -27,6 +26,8 @@ from unique_toolkit.experimental.components.content_tree.functions import (
 from unique_toolkit.experimental.components.content_tree.schemas import (
     FolderWalkSnapshot,
 )
+
+from kb_mcp.common.named_tree import NamedContentTree
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -160,7 +161,7 @@ async def walk_visible_paths_via_folders_async(
     return await walk
 
 
-class ScopedContentTree(ContentTree):
+class ScopedContentTree(NamedContentTree):
     """``ContentTree`` whose folder walk is rooted at ``root_scope_ids``
     instead of the knowledge-base root — see module docstring."""
 

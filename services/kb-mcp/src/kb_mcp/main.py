@@ -10,7 +10,9 @@ from fastmcp import FastMCP
 from fastmcp.server.providers import FileSystemProvider
 from fastmcp.server.providers.base import Provider
 from fastmcp.server.providers.skills import SkillsDirectoryProvider
-from mcp_configs import LoggingSettings, RateLimitSettings
+from mcp_configs import ElicitationSettings, LoggingSettings, RateLimitSettings
+from mcp_elicitation import create_request_state_security
+from mcp_files import FilesExtension
 from mcp_observability import (
     RateLimitMiddleware,
     SecretRedaction,
@@ -68,6 +70,12 @@ def server_instructions(skill_available: bool) -> str:
     if not skill_available:
         return SERVER_INSTRUCTIONS_CITATION_GUIDANCE
     return f"{SERVER_INSTRUCTIONS_CITATION_GUIDANCE}\n\n{SERVER_INSTRUCTIONS_SKILL_POINTER}"
+
+
+def add_files_extension(mcp: FastMCP, settings: Settings) -> None:
+    if "upload_file" in settings.enabled_tools:
+        assert settings.file_stream_url is not None
+        mcp.add_extension(FilesExtension(settings.file_stream_url))
 
 
 def apply_enabled_tools(mcp: FastMCP, settings: Settings) -> None:
@@ -141,8 +149,10 @@ def main() -> None:
             ),
         ],
         mask_error_details=True,
+        request_state_security=create_request_state_security(ElicitationSettings()),
     )
     apply_enabled_tools(mcp, settings)
+    add_files_extension(mcp, settings)
     add_favicon_route(mcp)
     mount_ops_routes(mcp)
 

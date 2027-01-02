@@ -31,7 +31,7 @@ mcpConfig:
     baseUrl: "" # e.g. https://id.<tenant>.unique.app
     clientId: ""
   # -- MCP tool names to advertise, e.g. [search, read_file] to hide
-  # content_tree. Server-wide. Empty means all tools.
+  # content_tree. Server-wide. Empty means all tools except upload_file.
   enabledTools: []
   search:
     scopeLookupConcurrency: 8
@@ -81,6 +81,7 @@ resources:
   requests:
     cpu: 50m
     memory: 512Mi
+    ephemeral-storage: 256Mi
 
 probes:
   enabled: true
@@ -113,7 +114,7 @@ serviceAccount:
 volumes:
   - name: tmp
     emptyDir:
-      sizeLimit: 64Mi
+      sizeLimit: 256Mi
 
 volumeMounts:
   - name: tmp

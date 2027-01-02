@@ -28,7 +28,11 @@ from unique_mcp.util.find_env_file import find_env_file
 # main.py also loads this into the process env for libraries that bypass Settings.
 ENV_FILE: Path | None = find_env_file(filenames=["kb_mcp.env", ".env"], required=False)
 
-KNOWN_MCP_TOOLS = frozenset({"search", "content_tree", "read_file", "content_metadata"})
+KNOWN_MCP_TOOLS = frozenset(
+    {"search", "content_tree", "read_file", "content_metadata", "upload_file"}
+)
+# upload_file writes to the knowledge base, so a deployment has to name it.
+DEFAULT_MCP_TOOLS = KNOWN_MCP_TOOLS - {"upload_file"}
 
 
 class Settings(BaseSettings):
@@ -158,11 +162,21 @@ class Settings(BaseSettings):
         validation_alias="KB_MCP_HTTP_POOL_TIMEOUT_SECONDS",
     )
 
+    # ── File upload (upload_file) ──
+    file_stream_url: HttpUrl | None = Field(
+        default=None,
+        description=(
+            "node-ingestion's file stream route. Upload links must match it exactly. "
+            "Required when upload_file is enabled."
+        ),
+        validation_alias="KB_MCP_FILE_STREAM_URL",
+    )
+
     # ── MCP tool allowlist ──
     enabled_tools: Annotated[frozenset[str], NoDecode] = Field(
-        default=KNOWN_MCP_TOOLS,
+        default=DEFAULT_MCP_TOOLS,
         description=(
-            "Comma-separated tool names advertised on /mcp. Unset = all. "
+            "Comma-separated tool names advertised on /mcp. Unset = all but upload_file. "
             "Search-only ship: search,read_file (keep read_file so hits "
             "can still be opened). Restart required."
         ),
@@ -173,7 +187,7 @@ class Settings(BaseSettings):
     @classmethod
     def _parse_enabled_tools(cls, value: object) -> frozenset[str]:
         if value is None or value == "":
-            return KNOWN_MCP_TOOLS
+            return DEFAULT_MCP_TOOLS
         if isinstance(value, (frozenset, set, list, tuple)):
             names = {str(item).strip() for item in value if str(item).strip()}
         else:
@@ -192,6 +206,17 @@ class Settings(BaseSettings):
                 + ", ".join(sorted(KNOWN_MCP_TOOLS))
             )
         return frozenset(names)
+
+    @field_validator("file_stream_url", mode="before")
+    @classmethod
+    def _empty_url_is_unset(cls, value: object) -> object:
+        return None if value == "" else value
+
+    @model_validator(mode="after")
+    def _upload_needs_stream_url(self) -> Settings:
+        if "upload_file" in self.enabled_tools and self.file_stream_url is None:
+            raise ValueError("Set KB_MCP_FILE_STREAM_URL to enable upload_file.")
+        return self
 
     def secret_values(self) -> tuple[str, ...]:
         """Every configured secret, with the database password URL-decoded. asyncpg reads the

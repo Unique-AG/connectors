@@ -1,5 +1,6 @@
 """Display-path helpers for content_tree rows."""
 
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import PurePath
 
@@ -45,6 +46,21 @@ def display_path(path: PathLike) -> str:
     like ``[ORG]`` cannot break the outer ``[label](url)`` markdown wrapper.
     """
     return "/".join(display_path_segments(path))
+
+
+def with_distinct_names(snapshot: FolderWalkSnapshot) -> FolderWalkSnapshot:
+    """The render prints each path once, so files sharing one also show their id."""
+    uses = Counter(path for _info, path in snapshot.files)
+    return FolderWalkSnapshot(
+        files=[
+            (info, path.with_name(f"{path.name} (content_id={info.id})"))
+            if uses[path] > 1
+            else (info, path)
+            for info, path in snapshot.files
+        ],
+        folder_paths=snapshot.folder_paths,
+        complete=snapshot.complete,
+    )
 
 
 def folder_scope_ids(

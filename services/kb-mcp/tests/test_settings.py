@@ -7,7 +7,7 @@ import pytest
 from azure.core.credentials import AccessToken
 from pydantic import ValidationError
 
-from kb_mcp.settings import KNOWN_MCP_TOOLS, Settings, get_settings
+from kb_mcp.settings import DEFAULT_MCP_TOOLS, Settings, get_settings
 
 pytestmark = pytest.mark.ai
 
@@ -147,18 +147,18 @@ def test_content_tree_timeout_rejects_default_above_max(monkeypatch):
         get_settings()
 
 
-def test_enabled_tools_defaults_to_all_known(monkeypatch):
+def test_enabled_tools_defaults_to_all_but_upload_file(monkeypatch):
     monkeypatch.delenv("KB_MCP_ENABLED_TOOLS", raising=False)
     get_settings.cache_clear()
     settings = get_settings()
-    assert settings.enabled_tools == KNOWN_MCP_TOOLS
-    assert settings.disabled_tool_names() == frozenset()
+    assert settings.enabled_tools == DEFAULT_MCP_TOOLS
+    assert settings.disabled_tool_names() == {"upload_file"}
 
 
-def test_enabled_tools_empty_string_defaults_to_all(monkeypatch):
+def test_enabled_tools_empty_string_uses_the_default(monkeypatch):
     monkeypatch.setenv("KB_MCP_ENABLED_TOOLS", "")
     get_settings.cache_clear()
-    assert get_settings().enabled_tools == KNOWN_MCP_TOOLS
+    assert get_settings().enabled_tools == DEFAULT_MCP_TOOLS
 
 
 def test_enabled_tools_parses_comma_list(monkeypatch):
@@ -167,7 +167,7 @@ def test_enabled_tools_parses_comma_list(monkeypatch):
     settings = get_settings()
     assert settings.enabled_tools == frozenset({"search", "read_file"})
     assert settings.disabled_tool_names() == frozenset(
-        {"content_tree", "content_metadata"}
+        {"content_tree", "content_metadata", "upload_file"}
     )
 
 
@@ -213,3 +213,11 @@ def test_walk_env_names_apply(monkeypatch):
     settings = Settings()
     assert settings.walk_timeout_seconds == 11.0
     assert settings.tree_cache_max_entries == 7
+
+
+def test_upload_file_needs_the_stream_url(monkeypatch):
+    monkeypatch.setenv("KB_MCP_ENABLED_TOOLS", "upload_file")
+    monkeypatch.delenv("KB_MCP_FILE_STREAM_URL", raising=False)
+
+    with pytest.raises(ValueError, match="KB_MCP_FILE_STREAM_URL"):
+        get_settings()

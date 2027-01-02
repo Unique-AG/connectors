@@ -9,6 +9,7 @@ of the two branches below is valid by the time this runs.
 
 import base64
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import override
 
@@ -48,6 +49,8 @@ class _OAuthStore(PostgreSQLStore):
         return await asyncpg.create_pool(self._dsn, **self._connect_args)
 
 
+# Cached so the questions a tool asks share this pool.
+@lru_cache(maxsize=1)
 def build_storage(settings: Settings) -> AsyncKeyValue:
     """Durable, encrypted OAuth state. Fails closed — never silently ephemeral."""
     if settings.database_dsn and settings.encryption_key:
