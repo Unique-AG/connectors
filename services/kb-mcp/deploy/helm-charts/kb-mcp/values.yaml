@@ -31,7 +31,7 @@ mcpConfig:
     baseUrl: "" # e.g. https://id.<tenant>.unique.app
     clientId: ""
   # -- MCP tool names to advertise, e.g. [search, read_file] to hide
-  # content_tree. Server-wide. Empty means all tools.
+  # content_tree. Server-wide. Empty means all tools except upload_file.
   enabledTools: []
   search:
     scopeLookupConcurrency: 8
