@@ -207,8 +207,8 @@ importers:
         specifier: 6.1.6
         version: 6.1.6
       skills:
-        specifier: 1.11.0
-        version: 1.11.0
+        specifier: 1.13.1
+        version: 1.13.1
       syncpack:
         specifier: 15.6.0
         version: 15.6.0
@@ -5714,8 +5714,8 @@ packages:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
 
-  skills@1.11.0:
-    resolution: {integrity: sha512-vR7f/MGsM35UERuDF+puDh/7I4YtJEouYMnw1VplAeyvPLu9+sec4Cph6xsZbP0kUpQUEzczb1J5k1SUMFrfrw==}
+  skills@1.13.1:
+    resolution: {integrity: sha512-E6Hec/CGgE7Rv/TggzTHpswelEkvJ0zFNdn9iC2StyVfCpYAegJdXu99Ku2DOPrdp7p39A8r4Mx1++I3z9a77A==}
     engines: {node: '>=22.20.0'}
     hasBin: true
 
@@ -10601,7 +10601,7 @@ snapshots:
 
   signal-exit@4.1.0: {}
 
-  skills@1.11.0:
+  skills@1.13.1:
     dependencies:
       nostics: 1.4.0
       tar: 8.1.10
